@@ -1,0 +1,442 @@
+# OpenCity Unity vertical slice plan
+
+Date: 2026-12-09. **Revised 2026-12-09 to the owner's choices** (URP, browser parity first, public `kblood/OpenCityUnity`, slots on C:, kits in GameSystems `unity/`, Mote/Vireo/Halden cars). Status: plan for owner review. Nothing has been built yet.
+Effort is given in parallel AI-agent lane wall-clock (lane-days), not human engineer time.
+
+Sources: three scout reports (tech, port, workflow), the owner decisions of 2026-12-09, and Unity 6.3 docs (URP asset reference, "New in Unity 6.3"). The scouts did not open the Unity editor, run GPU jobs or edit any repo.
+Note: `docs/reviews/2026-12-09-engine-choice.md` is missing from the local OpenCity checkout, and that checkout is 376 commits behind `origin/master`. The port scout read the file contents from `origin/master`.
+
+---
+
+## 1. Decision recap
+
+On 2026-12-09 the owner decided that OpenCity gets a desktop client in Unity 6000.3.27f1 (6.3 LTS, installed at `C:\Program Files\Unity\Hub\Editor\6000.3.27f1`, active licence on this PC), on **URP**. The long-term target is hyper-realism with real building sizes and real scale; Unreal was rejected only because it is too heavy for AI agents to work with. That decision is final, and this plan does not reopen it.
+
+**The first goal is parity with what works in the browser build:** the city at real scale, walking, driving, traffic, crowd, day/night with a realtime sun and moon plus shadows, sky, street and car lights, and rain. Baked GI, APV lighting scenarios, SSGI, ray tracing and the path tracer are not in the slice; GI is a later goal (section 9).
+
+The browser build (three.js on GameSystems) stays the place to test ideas and concepts, and the city is exported from the JS generator (one source of truth), not ported. Its long-term role after the slice is an open owner question (section 8).
+
+---
+
+## 2. Slice scope
+
+### 2.1 Content
+
+| Item | Detail |
+|---|---|
+| Area | Ledger Heights, the downtown quadrant of the real-scale core: 592 x 500 m, 90 x 120 m blocks, 18.9 m downtown street right-of-way (ROW) |
+| Roads | Both 30.3 m arterials along its edges (2+2 lanes of 3.35 m, 4.9 m median) and the crossing at the origin |
+| Buildings | About 30 to 40 tower sites on 30 x 45 m lots, 6 to 40 storeys of 3.9 m over a 5.5 m lobby, with podium retail. All are tier C (no interiors, no doors) |
+| Horizon | The other three quadrants and the W0 sections appear as far-field massing and impostors only |
+| Cars | Mote hatch, Vireo coupe and Halden SUV, for both the player and traffic, in the 8 catalog paints. The Aster sedan is being removed and is never used |
+| People | One preset player look (MPFB base body, CC0). The crowd uses the same base with catalog variations |
+| Mission | "Corner Courier" (go/deliver), re-anchored to named downtown anchors |
+
+Size: about 0.35 km² that you can drive and walk, at real scale.
+
+### 2.2 Systems in the slice
+
+1. Third-person walking: Humanoid rig, locomotion from our own or CC0 clips, foot IK.
+2. Getting into and out of a parked car, using the seat and anchor JSON. No carjacking.
+3. Driving with the ported `vehicle-dynamics` solver and tyre model on a PhysX Rigidbody at 100 to 120 Hz. Energy-based dents, with no parts coming off.
+4. Traffic on the exported lane graph with signals: 25 to 35 simulated cars near the player, plus instanced cars further out.
+5. A crowd on the sidewalk graph: 40 to 60 full-rig walkers near the player, plus mid-distance and far LOD bands, with pairs and idle behaviour.
+6. Day/night: a realtime directional sun and moon with cascaded shadows, URP sky, streetlights (capped realtime pool plus emissives), emissive windows and car lights.
+7. Weather: `weather/core.js` ported to C#, limited to clear and rain, with wet grip and wet-surface materials.
+8. A minimal HUD: speedometer, objective text, and a minimap baked from the city export.
+9. Quality tiers: MINIMAL, LOW, MEDIUM and HIGH, named like the browser build's tiers; each is a URP Pipeline Asset plus a Volume profile.
+10. A `--smoke` player harness and parity tests: `dotnet test` for engine-free cores, plus batch-mode EditMode and PlayMode tests.
+
+### 2.3 Out of scope (explicit)
+
+- Weapons, combat and melee. Police, wanted level and crime. Economy, shops and interiors.
+- Wardrobe and the character creator. Transit. Radio and voices (the slice keeps ambience and engine sound only).
+- Water, animals, emergency services, activities, smashables, replay, photo mode, and save slots (settings only).
+- The other districts beyond far massing. Motorbikes, boats and aircraft. Parts coming off cars, and fire.
+- Baked GI of any kind (lightmaps, APV bakes, lighting scenarios), SSGI, ray tracing and path tracing. See section 9.
+- Linux players on the Mint runner (optional, only if the owner installs the module; §8 Q4).
+- Unity Asset Store content in the repo (local-only imports are allowed later, §4.6).
+- VR, multiplayer, any web build of the Unity client, and any change to the JS client's runtime. Allowed in OpenCity: `tools/city-export.mjs`, golden generators under `tools/`, the scripted bench route for the browser perf harness (U9), and the `unity-*` farm job kinds in `scripts/gpu-farm/` (U0; shared farm code, so it lands behind tests and without changing the existing kinds).
+
+---
+
+## 3. Tech choices
+
+| Area | Choice | Reason |
+|---|---|---|
+| Engine | Unity 6.3 LTS, 6000.3.27f1 | Installed, licensed, and supported as LTS |
+| Render pipeline | **URP 17.3**, Universal Renderer on the **Forward+** rendering path, Render Graph | Owner choice. URP is where Unity's new rendering work goes (HDRP is in maintenance mode), it is lighter for agents, and it scales down to MINIMAL. Forward+ lifts the per-object additional-light limit (the URP asset's Per Object Limit is ignored under Forward+), which a street full of lamps needs. Deferred/Deferred+ is an A/B for later, not the slice default |
+| Lighting | Realtime directional sun and a second realtime directional moon (only one casts shadows at a time; the switch is cross-faded at dusk/dawn), main-light cascaded shadows, Soft Shadows quality per tier (Low/Medium/High tent filters), SSAO renderer feature on MEDIUM/HIGH, URP fog (Lighting window fog, colour driven by time of day). No baked lighting: Light Probe System is left on legacy groups with no bake, environment lighting comes from the sky | Matches what the browser build does today, with no bake step in the pipeline. Every light and shadow moves with the clock |
+| Sky | Skybox/Procedural material driven by the sun angle (plus a moon/star layer in Shader Graph), environment lighting source = Skybox (Gradient as the MINIMAL fallback), updated at a capped rate | Cheap, fully realtime, and no HDRP physical sky needed for parity |
+| Reflections | A small set of realtime reflection probes per block (box projection, Probe Blending, Probe Atlas Blending under Forward+), re-rendered time-sliced as the sun moves; one sky probe as fallback. 6.3 adds rotatable probe volumes in URP, useful for non-axis-aligned blocks | Wet streets and glass need reflections; time-slicing keeps the cost bounded |
+| Local lights | Emissive window, lamp and car-light materials (night-factor driven, bloom does the glow), plus a **capped pool** of realtime point/spot lights nearest the camera (per-tier cap, shadows from the additional-light shadow atlas on HIGH only) | Hundreds of streetlights cannot all be realtime lights; the pool reassigns lights by distance each frame |
+| Post | URP Volumes: Tonemapping (ACES or Neutral, chosen in U2), Bloom (Gaussian on HIGH, Dual/Kawase filter on lower tiers, new in 6.3), Color Adjustments, Vignette off by default, Motion Blur off | All URP Volume overrides; one Volume profile per tier plus time-of-day and weather volumes blended on top |
+| Decals | URP Decal Renderer Feature (DBuffer technique on MEDIUM/HIGH, Screen Space on LOW; off on MINIMAL) with Decal Projectors for road markings, wear and puddles | Exact road paint without extra geometry |
+| Streaming | Additive scenes per 192 m tile, grouped into 768 m cells. Addressables load meshes, materials and prefabs referenced from those scenes | No APV data, so the earlier "Build Settings scenes only" constraint (APV disk streaming vs bundles) no longer forces the choice; U1 picks Build Settings scenes or Addressable scenes by measurement |
+| Precision | A 768 m floating-origin rebase in one frame (transforms, Rigidbodies with `Physics.SyncTransforms`, particles, graph offsets). Absolute positions are stored as doubles | URP has no camera-relative rendering; physics and animation are single precision. Without the rebase they jitter beyond 4 to 8 km from the origin |
+| Draw cost | **GPU Resident Drawer** = Instanced Drawing (URP asset; BatchRendererGroup Variants = Keep All, static batching off, Forward+ required), Small-Mesh Screen-Percentage culling per tier. GPU Occlusion Culling only after an A/B bench shows a gain. 6.3's Renderer Shader User Value (`SetShaderUserValue`) for per-car paint and per-window variation on one material | GRD suits a modular city. GPU occlusion can cost more than it saves in open scenes |
+| LOD | Mesh LOD for props. Authored LOD Groups for buildings, LOD Cross Fade (Blue Noise on HIGH, Bayer below). Our own HLOD (merged block proxies plus octahedral impostors baked in Blender) out to 8 to 12 km | Unity 6.3 has no built-in HLOD |
+| Ground | Mesh tiles for city streets, kerbs and plazas. Unity Terrain only for non-urban sections (after the slice) | Mesh tiles get GRD, decals and exact road geometry. GRD does not draw Terrain |
+| Vehicles | A custom raycast/spherecast vehicle on a PhysX Rigidbody, using the ported GameSystems solver and tyres (Pacejka-lite), continuous-speculative collision. Unity has one global fixed timestep, so "100 to 120 Hz for the player car" means: either the whole PhysX scene at 100 Hz (budgeted in §3.1), or PhysX at 50/60 Hz with the tyre/suspension solver sub-stepped 2x inside the player car's FixedUpdate. U5 picks by measurement. Traffic uses the same three simulation LOD bands as the browser game (full, cheap, kinematic or path-follow) | WheelCollider is too weak for player cars. There is no official Jolt integration in 6.3 |
+| Deformation | The GameSystems dent maths ported to C#, applied with a Burst job or compute shader and written back through the Mesh API | Keeps parity with the A3 tuning, which still needs re-validation on PhysX |
+| Crowds | Near: Mecanim with GPU skinning, and Animation Rigging only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays | The CPU (Animator plus AI) is the limit, not the GPU |
+| DOTS | Not for gameplay. Burst jobs plus plain arrays for far traffic and far crowds | Mixing ECS with GameObjects adds friction for agents |
+| Upscaling | URP asset Upscaling Filter: **Spatial-Temporal Post-Processing (STP)** on MEDIUM/HIGH (forces TAA), **FidelityFX Super Resolution 1.0** on LOW/MINIMAL. DLSS and FSR2/3 are not URP 6.3 asset options; a vendor plugin is a later option, not slice work | Verified in the 6.3 URP asset reference: the filters are Automatic, Bilinear, Nearest-Neighbor, FSR 1.0 and STP 1.0 |
+| Rain | VFX Graph rain (camera-local volume) with a particle-system fallback on MINIMAL, wet-surface layer in the Shader Graph building/road materials (darker albedo, lower roughness, puddle mask), splash decals, rain fog density in the weather Volume | Matches the browser's rain set |
+| Textures | BC7 for albedo and mask maps, BC5 for normals, BC6H for HDR, BC4 for single-channel maps. Mipmap streaming with a memory budget per tier. No Streaming Virtual Texturing | SVT is HDRP-only and experimental |
+| UI and input | UI Toolkit and the Input System | The Input System lets the smoke harness inject real input events |
+
+### 3.1 Tiers and budgets (design targets; U0/U9 measure them)
+
+All figures are estimates for the RTX 3080 Ti dev box, on the slice benchmark route, with a release (IL2CPP) build. Each tier is a separate URP Pipeline Asset (with its own Universal Renderer data) plus its own Volume profile, selected through Quality levels, not one asset with runtime toggles, because shader variants and memory differ per tier. Each Unity tier must show at least what the browser tier of the same name shows.
+
+| Tier | Target hardware | Resolution / upscale | Effects | Shadows | Local light pool (shadowed) | Crowd near/mid/far, physics cars | GPU frame p50 (3080 Ti) | Frame p95 (any thread) | VRAM | System RAM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MINIMAL | GTX 1060 / RX 580 | 1080p at 50%, FSR 1.0 | Gradient environment light, fog, no SSAO, no decals, no reflection-probe re-render (sky probe only), Bloom Kawase | 2 cascades at 1024, 120 m, Soft Shadows Low | 8 (0) | 15 / 60 / 200, 10 cars | ≤ 3 ms | ≤ 16.6 ms | ≤ 2.5 GB | ≤ 5 GB |
+| LOW | GTX 1660 to RTX 2060 | 1080p at 67%, FSR 1.0 | Procedural sky, fog, screen-space decals, 1 probe per block (slow time-slice), Bloom Dual | 2 cascades at 2048, 200 m, Soft Shadows Medium | 16 (0) | 25 / 100 / 300, 15 cars | ≤ 4 ms | ≤ 16.6 ms | ≤ 3.5 GB | ≤ 6 GB |
+| MEDIUM (default) | RTX 3060 / RX 6600 | 1440p, STP at 67% | Adds half-res SSAO, DBuffer decals, probe blending, wet reflections, Bloom Gaussian | 3 cascades at 2048, 400 m, Soft Shadows Medium | 32 (2) | 40 / 200 / 800, 25 cars | ≤ 6 ms | ≤ 16.6 ms | ≤ 5 GB | ≤ 7 GB |
+| HIGH | RTX 3080 Ti | 1440p, STP at 83% (native + TAA if the budget holds) | Full-res SSAO, Probe Atlas Blending, faster probe time-slice, HDR 64-bit only if banding shows | 4 cascades at 4096, 800 m, Soft Shadows High | 64 (8) | 60 / 300 / 1500, 35 cars | ≤ 9 ms | ≤ 16.6 ms | ≤ 7 GB | ≤ 9 GB |
+
+CPU budget on every tier: main thread ≤ 10 ms and render thread ≤ 8 ms, measured separately (crowd 3 ms + traffic 1.5 ms + physics 2 ms + URP culling and submission). Physics ≤ 2 ms per frame at 100 Hz near the player (up to 2 steps per 60 fps frame).
+The GPU numbers are lower than the HDRP draft (no volumetrics, SSGI or PCSS), and the CPU side is now the likely limit on HIGH.
+MINIMAL, LOW and MEDIUM are measured on the 3080 Ti as a proxy; that does not prove the target hardware. Treat the LOW GPU number as about 1/3 of what a GTX 1660 will see, and treat target-hardware claims as unverified until a run on such a card (§8 Q3).
+Bench runs need the measuring machine to themselves: no editor slot jobs or other farm jobs on that PC during a §7 or tier-budget run.
+These numbers are estimates until U0 and U9 measure them. Any tier that misses its budget by more than 20% goes back to its lane.
+
+---
+
+## 4. Repo and workflow
+
+### 4.1 Repo layout
+
+Decided: a new public repo, **`kblood/OpenCityUnity` (MIT)**. A `unity/` folder in OpenCity would inflate every OpenCity worktree and `gpu-run` snapshot, would mix Unity's gitattributes and merge driver with the npm tooling, and would make `ci.mjs` skip it.
+
+```
+OpenCityUnity/
+  Assets/OpenCity/{Runtime,Editor,Tests/EditMode,Tests/PlayMode,Art,Scenes,Settings}
+  Assets/OpenCity/Settings/Tiers/   URP Pipeline Assets + Renderer data + Volume profiles: MINIMAL, LOW, MEDIUM, HIGH
+  Assets/OpenCity/**/*.asmdef        one per module
+  Assets/OpenCity/Imported/          fetched city export + GLBs (content gitignored, .meta committed)
+  Assets/AssetStore/                 owner's Asset Store packages, local only, whole folder gitignored (§4.6)
+  Assets/ThirdPartyNotices/          licence files that ship with the game
+  Packages/manifest.json, packages-lock.json   GameSystems C# kits pinned by git URL + commit
+  ProjectSettings/                   Force Text, Visible Meta Files
+  tools/ fetch-opencity.mjs, fetch-assets.mjs, unity-run.mjs, check-asset-store.mjs, smoke/
+  opencity.lock.json                 pinned OpenCity commit + city-export sha256
+  assets.lock.json                   large binaries by URL + sha256
+  LICENSE (MIT), ASSETS-LICENSES.md, ASSET_STORE.md, .gitignore, .gitattributes
+```
+
+Decided: the engine-free C# kits live in **GameSystems under `unity/`**, following the Godot addon pattern (`godot/`):
+`GameSystems/unity/Packages/com.gamesystems.<kit>/` with:
+- `Runtime/Core/`: an asmdef with `noEngineReferences: true`, testable with `dotnet test` with no editor and no licence. An asmdef is not a csproj: each kit also needs a hand-written SDK-style test project (netstandard2.1 library, C# LangVersion 9 to match Unity, globbing the `Runtime/Core/*.cs` files) kept **outside** the package's Unity-visible folders, e.g. `GameSystems/unity/dotnet/<Kit>.Tests/`. The "never commit `*.csproj`" rule applies only to Unity-generated project files at the project root. Core uses `double` and no Burst/Unity.Collections; Burst jobs live in `Runtime/Unity/`. .NET SDKs 6 to 10 are installed on this PC;
+- `Runtime/Unity/`: the adapter;
+- `Tests/`: goldens generated from the JS exports;
+- `LICENSE-NOTES.md`.
+
+Lanes work in their own GameSystems worktrees from `origin/main` under `C:/Devstuff/GameDev/temp/` and never touch the main GameSystems checkout (it is dirty with another session). Project edits are ported upstream into the kits and generalised, never dropped.
+
+### 4.2 Git and LFS policy
+
+- Settings from day one: Force Text serialization, Visible Meta Files, Asset Database v2, Enter Play Mode with domain reload off, one asmdef per module.
+- Always commit `.meta` files (except under `Assets/AssetStore/`, which is ignored with its `.meta` files). Never commit `Library/`, `Temp/`, `Logs/`, `UserSettings/`, `Builds/`, `*.csproj`, `*.sln` or `.snap`.
+- `.gitattributes`: Unity YAML files (`.unity .prefab .asset .mat .anim .controller`) use `merge=unityyamlmerge` and `eol=lf`. Binaries are marked `binary`.
+- Each clone registers UnityYAMLMerge (`6000.3.27f1/Editor/Data/Tools/UnityYAMLMerge.exe`) in its local git config. Never commit it.
+- **No Git LFS at first.** On a public repo every clone, fork and farm checkout counts against the owner's LFS bandwidth. Instead:
+  - commit only exported assets, capped at 5 MB per file by a pre-commit hook and a CI check;
+  - keep sources (.blend, masters) in plain git on the Pi store, as today (never Forgejo);
+  - put large shipped packs in GitHub Release assets, pinned by sha256 in `assets.lock.json`. Full-resolution ambientCG / Poly Haven textures always go this way, never into git;
+  - revisit LFS when committed binaries in history pass **1 GB**. A CI check reports `git count-objects -vH` size-pack on every push.
+- **Generated world content is a build output, not source.** Tile scenes, generated meshes and colliders are produced in an editor slot from the pinned city export plus generator commit, then stored as broker artifacts or Release assets keyed by those two hashes. Only the generator C# and the hand-made bootstrap scenes are committed. Generated scenes get deterministic GUIDs (written `.meta` files derived from the tile id).
+- Fetched files under `Imported/` keep their `.meta` committed, so GUIDs stay stable. Trap: if Unity opens a project whose `.meta` has no asset, it deletes the orphan `.meta` and later re-creates it with a new GUID. So `fetch-assets.mjs` must run (and verify sha256) **before** any editor start in a slot, and `unity-run.mjs` refuses to start the editor while any locked asset is missing.
+- Commit and push as work lands, staging only your own hunks; never stash, force-push, reset to a remote ref, or rewrite shared history.
+
+### 4.3 Headless commands
+
+`U="C:\Program Files\Unity\Hub\Editor\6000.3.27f1\Editor\Unity.exe"`. Agents never run it directly; they go through `tools/unity-run.mjs`.
+
+| Job | Command (inside a slot) | Exit codes |
+|---|---|---|
+| Engine-free tests | `dotnet test` on the `Runtime/Core` projects | 0 = pass |
+| EditMode tests | `U -batchmode -nographics -projectPath <slot> -runTests -testPlatform EditMode -testResults <abs>/results.xml -logFile -` (no `-quit`) | 0 pass, 2 failures, 1 error |
+| PlayMode tests | Same, with `-testPlatform PlayMode`. Drop `-nographics` for tests that render (those go through the GPU lock) | Same |
+| Windows build | `U -batchmode -nographics -quit -projectPath <slot> -buildTarget StandaloneWindows64 -executeMethod OpenCity.EditorTools.Ci.BuildWindows -logFile - -- --out <slot>/Builds/win64 [--dev]` | 0 when BuildResult is Succeeded |
+| Player smoke | via `node scripts/gpu-run.mjs --lane=<x> -- OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -logFile <out>/player.log -- --smoke <route> --tier high --warmup 300 --frames 1800 --out <out>` (no `-batchmode`, or nothing renders) | 0 pass, non-zero names the failed check |
+
+The smoke harness lives in the game. It starts from a `[RuntimeInitializeOnLoadMethod]` that is active only when `--smoke` is passed. It does three things:
+1. It drives real input through Input System events on a virtual device.
+2. It takes chase-cam screenshots at named anchors.
+3. It writes `results.json`:
+   - from `FrameTimingManager`: CPU main, render-thread and GPU p50/p95/p99/max, plus hitch counts;
+   - from `ProfilerRecorder`: System Used, GC Reserved and Gfx Used memory, draw calls, SetPass calls, batches and triangles.
+
+Use release builds for frame times and dev builds for the full set of counters. Every GPU-using run (rendering player, rendering PlayMode test) goes through `gpu-run`, one job at a time, at most 4 steps per job; renders and logs are moved out of the worktree after each job.
+
+### 4.4 Parallel agents
+
+- **The licence sets the limit, not the number of agents.** Verified from Unity's licence-compliance page: a seat runs on one machine at a time, and "a separate license is required for build machines". The concurrent-instance count per seat is not stated in any Unity source. Whether batchmode test/build jobs on the seat's own PC count as a "build machine" is open (§8 Q1). Until answered, plan for 2 slots and treat the 3rd as optional.
+- **Many code lanes, few editor slots.** Agents edit C#, data and YAML in their own git worktrees and never open Unity. A worktree has no `Library/`. No junctions.
+- **`tools/unity-run.mjs`** works like `gpu-run`:
+  1. It snapshots the lane to a `gpu/<lane>/<job>` ref.
+  2. It takes a slot from a semaphore of 2 to 3 slots (**`C:\UnitySlots\s1..s3`**, lock under `OPENCITY_LOCK_ROOT\.unity-slots\`, FIFO tickets).
+  3. It runs `git checkout --force <sha>` and `git clean -fdx -e Library -e Logs -e Assets/OpenCity/Imported -e Assets/StreamingAssets/Generated -e Assets/AssetStore`, then re-verifies the fetched content by sha256. Without the excludes every job would wipe fetched and local Asset Store content and pay a full reimport.
+  4. It runs the argv from the allow-list.
+  5. It copies `test-results/` back to the lane.
+  - Slots start staggered, because of a known floating-licence loss when several instances start at once.
+- **Warm Library per slot.** A new slot is seeded with `robocopy /MIR` from a warm slot. Expect 20 to 60+ GB per slot as the city grows; U0 measures the real figure. **`unity-run.mjs` refuses to start a slot when C: has < 50 GB free.** (C: had about 464 GB free on 2026-12-09.)
+- **Unity Accelerator** runs on this PC on localhost (port from local config, not the repo), with namespace `opencity-6000.3.27f1`. The slots and the owner's interactive editor share it.
+- **Collision rules:**
+  - Each lane claims the `.unity` scene or prefab files it edits in the agent-db task queue, one lane per file.
+  - World content is generated by editor scripts from the city export, so the diffs are C#, not YAML.
+  - Changes to `ProjectSettings/`, `Packages/manifest.json` and the tier Pipeline Assets go only through the platform lane (U0, later its owner). U0 pre-sets the known ones (quality levels, fixed timestep, physics layers, GRD), and later requests go through the agent-db queue with a same-day turnaround. Where possible, set values from code at startup instead.
+  - Cancel only your own recorded pid; never kill by command-line match.
+- **Domain reload off.** Tests reset their static state, and a lint flags mutable static fields.
+- Phase 2, after the slice: a long-lived batchmode editor per slot with a command queue and a watchdog.
+
+### 4.5 Farm integration
+
+Add two job kinds to `scripts/gpu-farm/core.mjs` and `runner.mjs`, modelled on the existing Blender kind (read `docs/GPU_FARM.md` first):
+
+| Kind | Where it runs | Allow-list |
+|---|---|---|
+| `unity-editor` | Only the one licensed editor machine (this PC). It advertises `unity: 6000.3.27f1` and `unitySlots: N` | `-runTests -testPlatform EditMode/PlayMode/StandaloneWindows64`, `-testFilter`, `-testCategory`, `-assemblyNames`, `-executeMethod OpenCity.EditorTools.Ci.*`, `-buildTarget StandaloneWindows64/StandaloneLinux64`, and `--` args. The runner adds `-batchmode`, `-projectPath`, `-logFile -`, `-testResults` and the cache flags itself |
+| `unity-player` | Any GPU runner: this PC (D3D12), the 5090 (D3D12), and the Mint XTX (Vulkan; Linux player only, if the module is installed) | Only `OpenCity.exe` or `OpenCity.x86_64` from a fetched artifact, plus `-screen-*`, `-force-d3d12`, `-force-vulkan`, `-logFile` and `-- --smoke ...` |
+
+- Built players need no licence, so smokes fan out to all 3 GPUs. A/B pairs run on the same machine.
+- Builds move as broker artifacts keyed by sha + target + flavour. They never go through git or gpu-run snapshots.
+- Move renders and logs out of the worktree after each job (the 242 MB push failure).
+- The Mint runner gets no editor and runs only Linux players under the logged-in X session; never touch Bonsai, `~/llm`, `~/.cache`, `~/.ollama` or user files there, and no sudo. On the 5090 machine, never touch `C:\LLM\gpu-farm` work folders except through the farm protocol.
+- Local builds that include `Assets/AssetStore/` content are tagged `flavour=local-assetstore` and never published as public artifacts or Release assets.
+
+### 4.6 Licensing and Asset Store policy
+
+- **Unity seat.** Active on this PC. Personal applies only under $200k of revenue and funding in the last 12 months (verified on unity.com). The Made with Unity splash screen is optional on Unity 6 (verified). A mandatory credits attribution is **unverified**; read the current Unity Editor Software Terms before the first public build. Build machines need their own licence (verified; §8 Q1).
+- **Code:** MIT. C#, character code included, is written fresh or ported only from the CharacterCreator MIT snapshot `dc664c07`. CharacterCreator is GPL-3.0-or-later from 2026-10-03.
+- **Committed assets:** CC0, MIT, Apache or CC-BY with credit only, never NC/ND; new assets are CC0. Original content only: no real brands, no names, art or map from any existing game. glTFast is Apache-2.0. The ez-tree MIT notice travels with the trees. MPFB the Blender add-on is GPL, but that does not reach exported meshes; use only the CC0 MakeHuman system assets and check each community asset's licence. Unity packages (URP etc.) are under the Unity Companion Licence and are pulled by `manifest.json`, never vendored.
+- **Unity Asset Store content (owner's packages):**
+  - Imported locally by the owner only; agents cannot download them. Never committed, never in a Release asset, broker artifact or public build.
+  - Convention: every Asset Store package is imported or moved under `Assets/AssetStore/<Publisher>/<Package>/`. `.gitignore` ignores `Assets/AssetStore/` and `Assets/AssetStore.meta`. Packages that insist on their own top-level folder are moved after import, or listed in a local, untracked `asset-store.local.json` that `.git/info/exclude` covers.
+  - `tools/check-asset-store.mjs` runs as a pre-commit hook and in CI: it fails if any tracked path is under `Assets/AssetStore/` or is listed in the local manifest, and if any committed `.meta`/YAML references a GUID that lives only in Asset Store content (so the public repo always builds without it).
+  - The public game must run with CC0 fallbacks; Asset Store content may only be an optional local override (e.g. a material or prefab swap set chosen by a local config).
+  - `ASSET_STORE.md` documents the folder, the check, and the licence note: the Standard Unity Asset Store EULA allows use inside a shipped game for the licence holder but not redistribution of the source assets, so a public repo can never contain them. Each package's own licence terms are recorded locally before use in a sold build.
+- `tools/asset-licences.mjs` is extended to scan Unity `Assets/` (excluding `Assets/AssetStore/`), and fails on any asset without a ledger entry.
+- Before any sold build: add the per-file ledger for the vehicle GLBs (Mote, Vireo, Halden), and drop `public/audio/scanner.pcm` (no provenance).
+- No secrets, IPs, hostnames with credentials or usernames in any repo. Runner hosts come from local config.
+
+---
+
+## 5. Port strategy
+
+### 5.1 City data: export, do not port the generator
+
+The JS real-scale pipeline (`?world=real`) stays the only city generator (one source of truth). It is deterministic (REAL_SEED 1704, tile and graph hashes) and already runs headless in Node.
+
+A new `tools/city-export.mjs` in OpenCity writes `opencity.city-export.v1`:
+- the compiled world-layout document (sections, districts, 768 m cells, 192 m tiles anchored at -48);
+- per 192 m tile, a binary file plus a JSON index, holding:
+  - street centre lines with their class and cross-section;
+  - the lane graph with junction control and signal offsets;
+  - the sidewalk graph, parking slots and kerb runs;
+  - sites as archetype id plus parameters;
+  - props, trees, streetlight positions, colliders and named anchors;
+- far-field massing per cell;
+- `city.lock.json` with the generator commit, seed, schema version and per-file sha256. Unity refuses an export whose hash does not match.
+
+The conversion from right-handed to left-handed coordinates (negate X, mirror yaw `atan2(x, z)`) happens once, in the Unity reader. An anchor round-trip golden tests it.
+Porting the generator would cost 25 to 40 lane-days, plus permanent double maintenance. The exporter costs 4 to 6.
+
+### 5.2 Systems: port now vs later
+
+| System | Slice? | How |
+|---|---|---|
+| Vehicle dynamics and tyres | Yes | C# port with JS goldens, running on PhysX. Tolerance: 1e-6 relative per single step on recorded inputs; whole-run trajectories use 1e-4 relative on end state and summary stats (JS vs .NET libm last-bit differences) |
+| Vehicle damage (dents, glass) | Dents only | Dent maths ported; Burst or compute deformation |
+| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, rebuilt on Mecanim plus Animation Rigging |
+| Traffic (IDM, MOBIL, signals, junctions) | Yes | C# port; goldens from `tools/real-traffic-sim.mjs` |
+| Pedestrians / crowd | Yes (walk, pairs, idles) | Kit logic in C#; presentation is native |
+| Weather core | Yes (clear and rain) | Port `weather/core.js` with seed goldens; native URP visuals |
+| Time of day | Yes | Clock, sun and moon maths ported; URP sky, light and Volume blending native |
+| Missions | Runner plus 1 mission | Missions exported as JSON, re-anchored to named anchors; C# runner |
+| HUD, minimap, route search | Minimal | UI Toolkit; minimap baked from the export |
+| Quality tiers, host, event bus | Yes | C# host shaped like `gs_host`; tier names and switches match the browser's MINIMAL/LOW/MEDIUM/HIGH |
+| Save/load | Settings only | Later: same JSON schemas, if the owner wants saves shared |
+| Police, wanted, crime, combat, weapons, economy, shops, wardrobe, transit, radio, water, animals, replay | No | Later waves, same rules: logic ported with goldens, presentation native |
+| Legacy 48 m generator, vehicle-render batching, Jolt and cannon adapters, WebAudio synth, the warm-up gate | Never | Dropped |
+
+Rules for every port:
+- Constants and catalogs move into versioned `*.data.json` contracts that JS, Godot and C# all read.
+- Goldens are generated from JS and checked in CI on both sides.
+- Presentation is never ported from three.js; it is rebuilt natively.
+- New ideas are tried in the browser build first, then ported.
+
+### 5.3 Asset pipeline
+
+| Asset | Slice route | Later route |
+|---|---|---|
+| Cars | glTFast on the existing Mote, Vireo and Halden GLBs, keeping part node names (doors, hood, wheels, pivots, light emitters) | Unity target in `carkit/export.py`: FBX with `_LOD0..2`, named URP material slots (paint with clear coat, chrome, glass, rubber, lamp emissive), UV1 for livery and wear. One design source, two exports |
+| Characters | MPFB base body to FBX with blendshapes, Humanoid avatar mapped from `humanoid/bone_maps.data.json`; glTFast as a stop-gap | Higher-resolution CC0 skins, Shader Graph skin/hair |
+| Buildings | New CC0 modular URP kit made in Blender, trim-sheet based, keyed by the `buildings/real-catalog.js` archetype ids and facade params. Shader Graph (URP Lit) facades with interior mapping and night-factor window emissives | Wider archetype coverage, enterable tiers A and B |
+| Far field | Blender-baked block proxies and octahedral impostors (CC0), with an emissive night variant | Same, for all W0 sections |
+| Trees, props | glTFast on existing GLBs | Re-authored as needed |
+| Audio | OGG/WAV import as is; licence files go into `Assets/ThirdPartyNotices/` | Real voice pack (V1) |
+| Textures | BC7, BC5, BC6H, BC4 with mipmap streaming | — |
+| Owner's Asset Store packs | Not used in the slice acceptance | Local-only overrides under `Assets/AssetStore/` (§4.6) |
+
+Blender exports run headless from the existing Blender 5.2 pipeline. Sources stay on the Pi store.
+
+---
+
+## 6. Lanes
+
+Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and animation; Sonnet for plumbing, ports and tools; Haiku or Luna lanes for running tests and reviewing screenshots. All acceptance checks use `results.json` numbers and screenshots from farm runs.
+
+| Id | Goal | Depends on | Acceptance (verifiable) | Model | Lane-days |
+|---|---|---|---|---|---|
+| **U0** | Repo and CLI skeleton: public `kblood/OpenCityUnity` (MIT), empty URP 17.3 project on Forward+ with GRD on (one test scene: ground plane, sun, procedural sky, a few cubes), 4 tier Pipeline Assets + Volume profiles as stubs, settings from §4.2, `Assets/AssetStore/` ignore + `check-asset-store.mjs` + `ASSET_STORE.md`, asmdefs, `Ci.BuildWindows`, a `--smoke` harness (screenshot, FrameTimingManager, ProfilerRecorder, `results.json`), `unity-run.mjs` with 2 slots on `C:\UnitySlots` and the Accelerator, and the `unity-editor` and `unity-player` farm kinds with an artifact store | — | (1) A `unity-editor` job builds a Windows player headless with exit 0 and a logged build size. (2) A `unity-player` job runs that build on this PC **and** on the 5090: each returns a 2560x1440 PNG that is not black, and a `results.json` with ≥ 1,000 frames, GPU p50/p95, and System and Gfx memory, for each of the 4 tiers. (3) One EditMode test and one `dotnet test` pass through `unity-run`. (4) Records cold-import time, Library size and warm editor start time. (5) A second job on a warm slot starts in ≤ 90 s. (6) Release build is IL2CPP. (7) A tracked dummy file under `Assets/AssetStore/` makes the pre-commit check fail. (8) The slot guard refuses to start with < 50 GB free (simulated) | Sonnet | 5 |
+| **U1** | City export and Unity importer: `tools/city-export.mjs` in OpenCity (pinned commit), plus an editor importer that builds Ledger Heights tiles (roads, kerbs, sidewalks, building massing, colliders, anchors, streetlight sites) as additive scenes, plus floating origin | U0 | Export hash is stable across 2 runs. Anchor round-trip golden passes (error ≤ 1 mm, yaw ≤ 0.01°). A top-down screenshot overlays the browser minimap within 0.5 m. Measured road widths and storey heights match the export within 2%. Crossing a 768 m rebase leaves no position jump > 1 mm on the player or on Rigidbodies | Sonnet | 12 |
+| **U2** | URP look and building kit: CC0 modular towers and podiums per archetype, Shader Graph (URP Lit) facades with interior mapping and window emissives, street furniture, URP decals for road markings, wet-surface layer, tier Pipeline Assets and Volume profiles filled in (MINIMAL, LOW, MEDIUM, HIGH) | U0 (U1 for placement) | Covers 100% of the slice's archetype ids. Chase-cam shots at 6 anchors × 4 tiers. HIGH static-camera GPU p50 ≤ 6 ms on the 3080 Ti before traffic and crowd. Every material is Shader Graph or URP Lit (lint). Every asset has a ledger entry; zero references into `Assets/AssetStore/` | Opus high | 14 |
+| **U3** | Lighting, sky, day/night and rain (URP): realtime sun and moon with cascaded shadows and dusk/dawn hand-over, procedural sky + moon/stars, sky-driven environment light, fog by time of day, time-sliced realtime reflection probes, the capped local light pool for streetlights, emissive night factor for windows, lamps and car lights, Volume blending for time of day and weather, rain VFX, wet-surface hookup and splash decals | U1, U2, U3w | A 24-hour time-lapse of 12 shots per tier with no shadow acne, cascade seams or popping in the light pool (reviewer check, plus numeric: light pool reassignment ≤ 0.3 ms main thread, probe re-render ≤ 0.5 ms GPU per frame on HIGH). Night shots: every streetlight site within 60 m is lit (emissive or pooled light, logged). Rain wets the surfaces and lowers grip (value read from `results.json`). Tier budgets of §3.1 hold with lighting on | Opus xhigh | 7 |
+| **U3w** | Weather core port: `weather/core.js` to engine-free C# with seed goldens, plus the time-of-day clock and sun/moon maths | U0 | Weather and sun/moon goldens match JS for 3 seeds in `dotnet test`. No UnityEngine reference in Core | Sonnet | 2 |
+| **U4** | Vehicle core port: `vehicle-dynamics` solver and tyres plus dent maths to engine-free C# in GameSystems `unity/`, with JS goldens | U0 | `dotnet test`: per-step solver and tyre goldens within 1e-6 relative; 3 scripted runs (launch, brake, slalom) within 1e-4 relative on end state. Dent energy goldens within 1e-6. No UnityEngine reference in Core | Sonnet | 7 |
+| **U5** | Driving in Unity: PhysX rig for Mote, Vireo and Halden, camera, dent deformation, headlights/tail lights (emissive plus pooled lights), engine audio. Timestep choice (§3 Vehicles) | U1, U4 | A scripted drive-loop smoke with real input for each car: lap time within 5% of the browser build on the same route, no pass-through (contact gap ≤ 2 cm), and a 30 mph wall hit gives a dent with max vertex displacement ≥ 3 cm logged in `results.json` plus before and after shots. Physics ≤ 2 ms per frame | Opus high (feel) | 8 |
+| **U5e** | Car entry and exit: seat and anchor JSON on Mecanim plus Animation Rigging | U5, U7 | Enter and exit at all 3 cars; numeric check: character colliders never overlap car body colliders by > 2 cm during the clip (logged), plus shots | Opus high (animation) | 3 |
+| **U6** | Traffic: C# port of IDM, MOBIL, signals and junctions on the exported lane graph, with 3 simulation bands and far instanced cars (GRD, Shader User Value paint) | U1, U4 (U5 for car visuals) | Junction entries and conflicts per seed match `real-traffic-sim.mjs` within 2%. A 10-minute soak with 35 near cars has zero stuck cars and red-light runs equal to the JS sim's count for the same seed (expected 0). CPU cost ≤ 1.5 ms. Tier shots show the far band | Sonnet | 8 |
+| **U7** | Walking and crowd: player locomotion with foot IK, and crowd near, mid and far (VAT) on the sidewalk graph with pairs and idles | U1, U2 | Player-walk smoke: planted-foot world drift during stance ≤ 5 cm (logged). Visible walkers per tier hit the §3.1 counts. Crowd CPU ≤ 3 ms on HIGH. Zero walkers in roads outside crossings over 10 minutes | Opus high | 12 |
+| **U8** | Mission and HUD: missions exported as JSON, anchors re-mapped, C# runner, Corner Courier, speedometer, objective text, minimap | U1 (U5 and U5e for the drive leg) | An end-to-end smoke completes Corner Courier with scripted input, exit 0. Runner goldens match JS. No two UI Toolkit element rects intersect at 1080p and 1440p (PlayMode test), plus shots | Sonnet | 6 |
+| **U9** | Bench and parity acceptance: benchmark route in both clients, parity checklist runner, A/B harness, browser comparison runs per tier, blind review pack | U0, then all lanes | §7 measured on the 3080 Ti for all 4 tiers, the same route in both clients. Report with the parity checklist, p50/p95, memory and review scores. GPU occlusion A/B result recorded | Sonnet (Opus for review prompts) | 6 |
+
+Total: about 90 lane-days (was 95: U2 −1, U3 −3 with no bakes or scenarios). Wall-clock is set by the critical path, not the total. With the lighting work shrunk, the look path U0 (5) → U2 (14) → U3 (7) → U9 acceptance (about 4 of its 6) is ≈ 30 lane-days, and the **critical path moves to the character/drive chain**: U0 (5) → U1 (12) → U7 (12) → U5e (3) → U8 drive-leg tail (~2) → U9 (~4) ≈ 38 lane-days. Mitigation built into the order: U7 starts player locomotion on a stub scene right after U0 (crowd work waits for U1), so U5e can start when U5 lands (U0 5 + U1 12 + U5 8 = day 25), giving ≈ 25 + 3 + 2 + 4 = **34 lane-days**, plus up to 3 review rounds. About **6 to 7 weeks** of wall-clock including U0. Shortening it means splitting U2 (kit lane plus facade-shader lane) so U3 can start on a first archetype subset, and splitting U7 (player locomotion vs crowd).
+Order:
+- U0 first.
+- Then U1, U2, U3w and U4 in parallel (and U7's player locomotion on a stub scene).
+- Then U3, U5, U6, U7 crowd and U8; U5e once U5 and U7 land.
+- U9 sets up its harness early (including the browser side of the route) and runs acceptance last.
+
+Editor slots (2, maybe 3; see §4.4) are the shared bottleneck. With no lighting bakes, U2 and U7 are the heavy slot users (imports, look-dev shots); U3 is lighter than in the HDRP draft. Lanes U3w, U4, U6 and U8 work mostly through `dotnet test` and need little slot time.
+
+---
+
+## 7. Slice acceptance vs the browser build (parity first)
+
+Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.
+
+### 7.1 Parity checklist (all must hold)
+
+Every system that works in the browser build on that route works in Unity, checked by the smoke harness with real input:
+- city at real scale (U1 checks), walking, entering/exiting and driving each of the 3 cars;
+- traffic obeying signals and the crowd on sidewalks, at counts ≥ the browser's on the same tier;
+- day/night with realtime sun and moon and moving shadows, sky, streetlights, window lights and car lights at night;
+- rain with wet surfaces and wet grip;
+- the mission completes, HUD and minimap work.
+
+### 7.2 Numbers
+
+| Metric | Unity HIGH | Unity MEDIUM | Unity LOW | Unity MINIMAL | Relative to browser (same tier) |
+|---|---|---|---|---|---|
+| Frame time p50 (whole frame) | ≤ 16.6 ms, GPU ≤ 9 ms | ≤ 16.6 ms, GPU ≤ 6 ms | GPU ≤ 4 ms | GPU ≤ 3 ms | ≤ the browser's p50 |
+| Frame time p95 | ≤ 16.6 ms | ≤ 16.6 ms | ≤ 16.6 ms | ≤ 16.6 ms | ≤ the browser's p95 |
+| Hitches > 33 ms | ≤ 1 per minute | ≤ 1 per minute | ≤ 1 per minute | ≤ 1 per minute | ≤ the browser |
+| VRAM peak (Gfx Used) | ≤ 7 GB | ≤ 5 GB | ≤ 3.5 GB | ≤ 2.5 GB | Reported |
+| Process RAM peak | ≤ 9 GB | ≤ 7 GB | ≤ 6 GB | ≤ 5 GB | ≤ the browser tab (GPU process + renderer) or within 1.5x, reported side by side |
+| Cold start to control | ≤ 30 s | — | — | — | Reported |
+| Visible walkers / simulated cars | 60 / 35 | 40 / 25 | 25 / 15 | 15 / 10 | ≥ the browser |
+
+The browser numbers come from its existing perf harness via gpu-run, on the same route and the same day. Unity numbers come from a release build's `results.json`.
+
+### 7.3 Blind visual review rubric
+
+- **Pairs:** 12 matched pairs (same anchor, camera, time of day and weather): 4 day, 4 dusk, 2 night, 2 rain. Unity HIGH vs the browser's HIGH, plus a 4-pair spot check at MEDIUM. File names are randomised, and the side of each image is shuffled.
+- **Reviewers:** 3 vision-model reviewers (separate sessions, no project context), plus the owner as the final reviewer.
+- **Each image is scored 1 to 5 on:**
+  1. Scale and proportion read (real-sized buildings and streets).
+  2. Lighting: sun and shade, shadows, dusk, night lighting.
+  3. Materials and surfaces (wet roads, glass, paint).
+  4. Life and density (traffic, crowd, props).
+  5. Coherence (no pop-in, clipping, artefacts or obviously fake parts).
+- **Pass:** Unity is preferred or rated equal in ≥ 8 of 12 pairs (most pairs), and in no category is Unity's mean below the browser's mean by more than 0.25.
+- **Max 3 rounds.** After each failed round the lowest category goes back to its lane, with the reviewer notes. If round 3 fails, stop and take the result to the owner. Do not add a fourth round.
+
+### 7.4 Done means
+
+All of the following hold:
+- §7.1 parity checklist passes on all four tiers.
+- §7.2 holds on all four tiers.
+- §7.3 passes.
+- Every lane's acceptance check is green on the farm.
+- The licence scan is clean and `check-asset-store.mjs` finds no Asset Store content or references.
+- A player-perspective review (real input, chase-cam shots on every tier) has been done.
+
+---
+
+## 8. Risks and owner questions
+
+### 8.1 Risks (handled inside the plan)
+
+| Risk | Mitigation |
+|---|---|
+| URP without baked GI looks flatter than the long-term target (street canyons, interiors of arcades) | Parity is the slice bar; SSAO, sky-driven ambient, reflection probes and emissives carry the look; GI is the first "Later" item (§9) |
+| URP has no camera-relative rendering | Floating-origin rebase at 768 m (U1), tested numerically |
+| Many streetlights vs realtime light cost | Capped light pool per tier plus emissives; pool cost measured in U3 |
+| Realtime reflection probe re-render cost | Time-slicing per tier, sky-probe-only on MINIMAL; cost measured in U3 |
+| The licence limits editor parallelism (one machine at a time; build machines need their own licence; instance count unverified) | Slot semaphore sized 2 by default, code-first lanes, and `dotnet test` for cores; owner Q1 |
+| Slot Libraries fill C: | Free-space guard (≥ 50 GB) in `unity-run.mjs`, sizes measured in U0 |
+| Asset Store content leaks into the public repo | Ignored `Assets/AssetStore/`, pre-commit and CI check, GUID-reference check, CC0 fallbacks required |
+| Generated scenes and meshes bloat git history | Treated as build outputs keyed by export + generator hash (§4.2) |
+| JS and C# drift | Data contracts, goldens in CI on both sides, a hash-locked city export |
+| Asset authoring, not code, sets the pace | U2 starts on day 1 after U0; carkit FBX target |
+| Jolt to PhysX changes how the cars feel | U5 lap-time and contact checks against the browser |
+| Library size and cold imports | Warm slots, the Accelerator, sizes measured in U0 |
+| CharacterCreator GPL relicense | Only CC0 assets and the MIT snapshot `dc664c07` |
+| All perf numbers are estimates | U0 and U9 measure them; budgets are re-set once, after U0 |
+
+### 8.2 Questions still open for the owner
+
+Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster).
+
+1. **Licence for agent jobs and seat.** Personal or Pro, and does the project meet the $200k rule? Unity says build machines need a separate licence. Is running agent batchmode tests/builds on the seat's own PC acceptable under the terms, or should a Build Server licence be bought before agent lanes start? The allowed number of concurrent instances is not stated in any Unity source.
+2. **Browser client role later.** Once the slice passes: keep developing it in parallel as the concept lab (current default), freeze it as the public demo, or keep it only as the layout authoring tool? This decides how much JS/C# parity is worth paying for.
+3. **Target-hardware proof.** MINIMAL/LOW/MEDIUM claim GTX 1060 / 1660 / RTX 3060 class but the farm has no such card. Buy or borrow one, or accept "3080 Ti proxy only" for the slice?
+4. **Linux module.** Install the Linux build module through Unity Hub so the Mint XTX can run Linux players? (Also: are the MSVC C++ build tools installed for Windows IL2CPP?)
+5. **Absolute realism bar, later.** §7.3 compares Unity against the browser build, which suits parity. When GI and the realism push start, add an absolute bar (reviewers score realism against a written description of the target look, never against screenshots of any existing game)?
+
+---
+
+## 9. Later (not in the slice)
+
+- **GI:** Adaptive Probe Volumes in URP (Light Probe System = Adaptive Probe Volumes, SH L1/L2, Enable Streaming) with sky occlusion so the sky term follows the clock, the sun kept out of the bake, and possibly "unlit"/"lit" lighting scenarios for night bounce. Measure bake time and disk per section first; note that APV disk streaming and scenes in AssetBundles/Addressables are mutually exclusive, which constrains §3 Streaming once APV is on.
+- Screen-space GI or a realtime GI option if Unity ships one for URP; ray tracing only if URP gains it.
+- Deferred+ vs Forward+ A/B for dense night scenes.
+- DLSS/FSR2+ through a vendor plugin if STP is not enough.
+- An ULTRA tier above HIGH for the 5090.
+- Owner's Asset Store packs as optional local overrides (§4.6).
+
+---
+
+## Review changes
+
+### Revision 2026-12-09 (owner's choices)
+
+1. HDRP replaced by URP 17.3 (Forward+, GRD, Render Graph, STP/FSR 1.0, URP decals, Volumes). Upscaling options checked in the 6.3 URP asset reference; DLSS is not a URP asset option.
+2. APV, lighting scenarios, SSGI, RT and the path tracer removed from the slice; lighting is realtime sun/moon with cascades, procedural sky, realtime reflection probes, emissives, a capped light pool and fog. GI moved to §9.
+3. Tiers are MINIMAL/LOW/MEDIUM/HIGH like the browser, each a URP Pipeline Asset plus Volume profile; budgets re-derived (estimates).
+4. §7 is parity first: a parity checklist, numbers against the browser per tier, and a blind review where Unity must be preferred or equal on most pairs. GI rubric items removed.
+5. U3 renamed and shrunk to 7 days; U2 to 14; total about 90 lane-days; critical path now U0 → U1 → U5/U7 → U5e → U8 → U9, about 34 lane-days with U7's player locomotion started on a stub scene (38 without), so still about 6 to 7 weeks.
+6. §4: public `kblood/OpenCityUnity`, `C:\UnitySlots` with a 50 GB guard, Asset Store local-only policy, kits in GameSystems `unity/`.
+7. Cars: Mote hatch, Vireo coupe, Halden SUV; Aster removed.
+8. §8.2 trimmed to the five questions still open.
+
+### Adversarial review, 2026-12-09 (HDRP draft; items that still apply)
+
+Claims checked against Unity docs by web search; nothing was run in Unity.
+
+1. §3 Vehicles: "100 to 120 Hz for the player car" is not possible per body in Unity (one global fixed timestep). The plan offers global 100 Hz or a sub-stepped solver at 50/60 Hz.
+2. §3.1: the CPU budget is split into main ≤ 10 ms and render ≤ 8 ms. The 3080 Ti is only a proxy for lower tiers, and bench runs get the machine to themselves.
+3. §4.1: an asmdef is not a csproj. Hand-written `dotnet test` projects outside Unity-visible folders; Core is double-precision with no Burst.
+4. §4.2: LFS revisit threshold 1 GB; full-resolution textures go to Release assets; generated tile scenes and meshes are build outputs; the orphan-`.meta` GUID trap and a fetch-before-editor rule.
+5. §4.4: the slot `git clean` excludes fetched and generated content; the "3 instances per seat" claim is unverified, so slots default to 2; build machines need a separate licence.
+6. §4.6: credits attribution unverified; $200k limit and optional splash screen verified; MPFB GPL-vs-CC0 notes; Unity Companion Licence packages.
+7. §2.3: the allowed OpenCity changes (exporter, golden generators, browser bench route, farm job kinds) are listed.
+8. §5.2/U4: golden tolerance 1e-6 per step, 1e-4 for whole chaotic runs.
+9. §6: U3w and U5e split out; screenshot-only checks got numeric checks; U6 red-light wording made consistent; U0 gained IL2CPP and a fact check.
+
+Superseded by the revision: the HDRP pipeline row, APV/scenario GI, the Build-Settings-only streaming rule (now only relevant once APV arrives, §9), HDRP upscaling rules, the RT/ULTRA tier, and the D: disk numbers.

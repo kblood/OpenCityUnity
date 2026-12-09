@@ -1,0 +1,67 @@
+# Text by default, LF in the repo
+* text=auto
+
+# Unity YAML: smart merge, LF everywhere. Register the driver once per clone (see README, "Git setup").
+*.unity     merge=unityyamlmerge eol=lf
+*.prefab    merge=unityyamlmerge eol=lf
+*.asset     merge=unityyamlmerge eol=lf
+*.mat       merge=unityyamlmerge eol=lf
+*.anim      merge=unityyamlmerge eol=lf
+*.controller merge=unityyamlmerge eol=lf
+*.overrideController merge=unityyamlmerge eol=lf
+*.physicMaterial merge=unityyamlmerge eol=lf
+*.physicsMaterial merge=unityyamlmerge eol=lf
+*.playable  merge=unityyamlmerge eol=lf
+*.mask      merge=unityyamlmerge eol=lf
+*.brush     merge=unityyamlmerge eol=lf
+*.flare     merge=unityyamlmerge eol=lf
+*.fontsettings merge=unityyamlmerge eol=lf
+*.guiskin   merge=unityyamlmerge eol=lf
+*.giparams  merge=unityyamlmerge eol=lf
+*.renderTexture merge=unityyamlmerge eol=lf
+*.spriteatlas merge=unityyamlmerge eol=lf
+*.terrainlayer merge=unityyamlmerge eol=lf
+*.lighting  merge=unityyamlmerge eol=lf
+*.preset    merge=unityyamlmerge eol=lf
+*.meta      eol=lf
+*.asmdef    eol=lf
+*.asmref    eol=lf
+*.inputactions eol=lf
+*.shadergraph eol=lf
+*.shadersubgraph eol=lf
+*.cs        text diff=csharp
+*.mjs       text eol=lf
+*.json      text eol=lf
+
+# Binaries
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.tga  binary
+*.tif  binary
+*.tiff binary
+*.psd  binary
+*.exr  binary
+*.hdr  binary
+*.ktx2 binary
+*.dds  binary
+*.fbx  binary
+*.FBX  binary
+*.obj  binary
+*.glb  binary
+*.gltf text
+*.blend binary
+*.wav  binary
+*.ogg  binary
+*.mp3  binary
+*.mp4  binary
+*.ttf  binary
+*.otf  binary
+*.dll  binary
+*.so   binary
+*.a    binary
+*.exe  binary
+*.zip  binary
+*.bytes binary
+*.cubemap binary
+*.unitypackage binary

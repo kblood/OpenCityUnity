@@ -1,0 +1,440 @@
+#!/usr/bin/env node
+// unity-run: run one allow-listed Unity editor job (tests, a build, a Ci.* method) headless in a warm editor slot.
+// Agents never start Unity.exe themselves; they call this (docs/SLICE_PLAN.md 4.4).
+//
+//   node tools/unity-run.mjs [options] -- -runTests -testPlatform EditMode [-testFilter X] [-testCategory X] [-assemblyNames X]
+//   node tools/unity-run.mjs [options] -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows [-buildTarget StandaloneWindows64] -- --out Builds/win64 [--dev]
+//
+// Per job:
+//   1. Snapshots the lane checkout (tracked changes plus untracked files under 20 MB, never HEAD, the index or a branch)
+//      into a commit, kept under the local ref refs/unity-run/<job> (nothing is pushed).
+//   2. Takes a slot from a FIFO semaphore of N slots (default 2) under C:/UnitySlots/s1..sN. Lock files live in
+//      $OPENCITY_LOCK_ROOT/.unity-slots, else <slots root>/.locks. Refuses to start with less than 50 GB free there.
+//   3. In the slot: git fetch the ref from the lane, checkout --force, git clean -ffdx keeping Library/, Logs/ and the
+//      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), so a warm
+//      Library survives.
+//   4. Runs Unity -batchmode -nographics -projectPath <slot> -logFile <...> plus the allow-listed argv. Only the pid it
+//      started is ever stopped (Ctrl+C, the timeout).
+//   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
+//      lane's Builds/<name>-<sha10>.zip (gitignored), and writes test-results/unity-run/<job>.json (timings, slot,
+//      warm or cold Library, exit code).
+// Options:
+//   --lane=<name>          names the job (default: branch or folder)
+//   --slots=<n>            semaphore size (default 2, max 3; UNITY_RUN_SLOTS)
+//   --slots-root=<dir>     default C:/UnitySlots (UNITY_SLOTS_ROOT)
+//   --min-free-gb=<n>      free-space guard (default 50; UNITY_RUN_MIN_FREE_GB)
+//   --simulate-free-gb=<n> pretend the disk has this much free (to test the guard)
+//   --timeout-min=<n>      stop the editor after this long (default 60)
+//   --measure-library      also record the slot's Library size (slow on a big Library)
+//   --dry-run              check the argv and the guard, print the command, run nothing
+// Exit code: Unity's (0 pass; for -runTests 2 = test failures), 2 = refused (allow-list, guard), 3 = slot/git failure.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import {
+  cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const UNITY_VERSION_FALLBACK = '6000.3.27f1';
+const SAFE_ARG = /^[\w@%+=:,./-]*$/;
+const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated'];
+const say = message => console.error(`[unity-run] ${message}`);
+
+/** Why `arg` is refused, or null: no parent dirs, no absolute paths, no shell syntax (same rule as the GPU farm). */
+export function argProblem(arg) {
+  if (typeof arg !== 'string') return 'not a string';
+  if (arg.length > 300) return 'too long';
+  if (!SAFE_ARG.test(arg)) return `characters outside [\\w@%+=:,./-] in ${JSON.stringify(arg)}`;
+  if (arg.split(/[=,:]/).some(part => part.split('/').includes('..'))) return `parent directory in ${arg}`;
+  if (/(^|[=,])\//.test(arg) || /(^|[=,])[A-Za-z]:/.test(arg)) return `absolute path in ${arg}`;
+  return null;
+}
+
+/**
+ * Checks a Unity argv against the allow-list. Returns { kind: 'tests'|'method', platform?, method?, unity: [...],
+ * methodArgs: [...] } or throws. unity-run adds -batchmode, -nographics, -projectPath, -logFile, -testResults itself.
+ */
+export function normalizeUnityArgs(argv) {
+  if (!Array.isArray(argv) || !argv.length) throw new Error('no Unity arguments');
+  const cut = argv.indexOf('--');
+  const head = cut < 0 ? argv : argv.slice(0, cut);
+  const methodArgs = cut < 0 ? [] : argv.slice(cut + 1);
+  const out = { kind: null, unity: [], methodArgs };
+  const takeValue = (i, name, test) => {
+    const value = head[i + 1];
+    if (value === undefined || !test(value)) throw new Error(`${name} needs a valid value (got ${value ?? 'nothing'})`);
+    return value;
+  };
+  for (let i = 0; i < head.length; i += 1) {
+    const word = head[i];
+    switch (word) {
+      case '-runTests':
+        out.kind = out.kind === 'method' ? fail('-runTests and -executeMethod in one job') : 'tests';
+        out.unity.push(word);
+        break;
+      case '-testPlatform': {
+        const value = takeValue(i, word, v => ['EditMode', 'PlayMode', 'StandaloneWindows64'].includes(v));
+        out.platform = value;
+        out.unity.push(word, value);
+        i += 1;
+        break;
+      }
+      case '-testFilter': case '-testCategory': case '-assemblyNames': {
+        const value = takeValue(i, word, v => /^[\w.;:|*+-]{1,200}$/.test(v));
+        out.unity.push(word, value);
+        i += 1;
+        break;
+      }
+      case '-executeMethod': {
+        const value = takeValue(i, word, v => /^OpenCity\.EditorTools\.Ci\.[A-Z]\w{0,60}$/.test(v));
+        out.kind = out.kind === 'tests' ? fail('-runTests and -executeMethod in one job') : 'method';
+        out.method = value;
+        out.unity.push(word, value);
+        i += 1;
+        break;
+      }
+      case '-buildTarget': {
+        const value = takeValue(i, word, v => ['StandaloneWindows64', 'StandaloneLinux64'].includes(v));
+        out.unity.push(word, value);
+        i += 1;
+        break;
+      }
+      default:
+        throw new Error(`Unity option not allowed: ${word} (only -runTests, -testPlatform, -testFilter, -testCategory, -assemblyNames, -executeMethod OpenCity.EditorTools.Ci.*, -buildTarget)`);
+    }
+  }
+  if (!out.kind) throw new Error('nothing to run: give -runTests or -executeMethod OpenCity.EditorTools.Ci.<Name>');
+  if (out.kind === 'tests' && !out.platform) throw new Error('-runTests needs -testPlatform EditMode or PlayMode');
+  if (out.kind === 'tests' && methodArgs.length) throw new Error('arguments after -- are for -executeMethod only');
+  for (const arg of methodArgs) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+  return out;
+  function fail(message) { throw new Error(message); }
+}
+
+/** The free space at `dir` in GB, or `simulated` when given. */
+export function freeGb(dir, simulated = null) {
+  if (simulated !== null && simulated !== undefined && simulated !== '') return Number(simulated);
+  const fs = statfsSync(dir);
+  return (Number(fs.bavail) * Number(fs.bsize)) / 1024 ** 3;
+}
+
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+
+/**
+ * FIFO slot semaphore. Waiters write tickets (named by time and pid, so they sort in arrival order) and refresh them;
+ * a ticket whose process died or that went 60 s without a refresh is reaped. The waiter at rank r may take a free
+ * slot when r < (number of free slots). A slot is held by an exclusively created directory with owner.json inside.
+ */
+export class SlotSemaphore {
+  constructor({ lockDir, slots = 2, now = () => Date.now(), pid = process.pid, isAlive = alive }) {
+    Object.assign(this, { lockDir, slots, now, pid, isAlive });
+    this.ticketDir = join(lockDir, 'tickets');
+    mkdirSync(this.ticketDir, { recursive: true });
+  }
+
+  slotDir(index) { return join(this.lockDir, `s${index}.held`); }
+
+  owner(index) { return readJson(join(this.slotDir(index), 'owner.json')); }
+
+  /** Frees slots whose holder died; drops dead or stale tickets. */
+  reap() {
+    for (let i = 1; i <= this.slots; i += 1) {
+      const dir = this.slotDir(i);
+      if (!existsSync(dir)) continue;
+      const owner = this.owner(i);
+      const age = this.now() - (owner?.time ?? statSync(dir).mtimeMs);
+      if ((owner?.pid && !this.isAlive(owner.pid)) || (!owner && age > 30_000)) rmSync(dir, { recursive: true, force: true });
+    }
+    for (const name of readdirSync(this.ticketDir)) {
+      const file = join(this.ticketDir, name);
+      const ticket = readJson(file);
+      let mtime = 0;
+      try { mtime = statSync(file).mtimeMs; } catch { continue; }
+      if (!ticket || (ticket.pid && !this.isAlive(ticket.pid)) || this.now() - mtime > 60_000) rmSync(file, { force: true });
+    }
+  }
+
+  ticket(job) {
+    const name = `${String(this.now()).padStart(15, '0')}-${String(this.pid).padStart(8, '0')}-${randomUUID().slice(0, 6)}.json`;
+    writeFileSync(join(this.ticketDir, name), JSON.stringify({ pid: this.pid, job, time: this.now() }));
+    return name;
+  }
+
+  freeSlots() {
+    const free = [];
+    for (let i = 1; i <= this.slots; i += 1) if (!existsSync(this.slotDir(i))) free.push(i);
+    return free;
+  }
+
+  /** One attempt: returns the slot index taken, or null (not our turn, or lost a race). */
+  tryTake(ticketName, job) {
+    this.reap();
+    const tickets = readdirSync(this.ticketDir).sort();
+    const rank = tickets.indexOf(ticketName);
+    if (rank < 0) { writeFileSync(join(this.ticketDir, ticketName), JSON.stringify({ pid: this.pid, job, time: this.now() })); return null; }
+    const free = this.freeSlots();
+    if (rank >= free.length) {
+      writeFileSync(join(this.ticketDir, ticketName), JSON.stringify({ pid: this.pid, job, time: this.now() })); // refresh
+      return null;
+    }
+    for (const index of free) {
+      try { mkdirSync(this.slotDir(index)); }
+      catch (error) { if (error.code === 'EEXIST') continue; throw error; }
+      writeFileSync(join(this.slotDir(index), 'owner.json'), JSON.stringify({ pid: this.pid, job, time: this.now() }));
+      rmSync(join(this.ticketDir, ticketName), { force: true });
+      return index;
+    }
+    return null;
+  }
+
+  async acquire(job, { pollMs = 1000, timeoutMs = 6 * 3600_000, onWait } = {}) {
+    const name = this.ticket(job);
+    const deadline = this.now() + timeoutMs;
+    let said = false;
+    try {
+      for (;;) {
+        const index = this.tryTake(name, job);
+        if (index) return index;
+        if (!said) { onWait?.(); said = true; }
+        if (this.now() > deadline) throw new Error('timed out waiting for a Unity slot');
+        await delay(pollMs);
+      }
+    } finally { rmSync(join(this.ticketDir, name), { force: true }); }
+  }
+
+  release(index) {
+    const owner = this.owner(index);
+    if (owner && owner.pid !== this.pid) return; // never free a slot someone else holds
+    rmSync(this.slotDir(index), { recursive: true, force: true });
+  }
+
+  /** Editors start at least `gapMs` apart (a floating licence was lost when several started at once). */
+  async stagger(gapMs = 15_000) {
+    const file = join(this.lockDir, 'last-start.json');
+    for (;;) {
+      const last = readJson(file)?.time ?? 0;
+      const wait = last + gapMs - this.now();
+      if (wait <= 0) break;
+      await delay(Math.min(wait, 5000));
+    }
+    writeFileSync(file, JSON.stringify({ time: this.now(), pid: this.pid }));
+  }
+}
+
+function parseArgs(argv) {
+  const split = argv.indexOf('--');
+  const options = {};
+  for (const arg of split < 0 ? argv : argv.slice(0, split)) {
+    const [key, value = true] = arg.replace(/^--/, '').split(/=(.*)/s);
+    options[key] = value;
+  }
+  return { options, command: split < 0 ? [] : argv.slice(split + 1) };
+}
+
+const git = (cwd, args, options = {}) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim();
+
+/** Commits the lane's working tree to refs/unity-run/<job> without touching HEAD, the index or a branch. */
+function snapshot(root, job) {
+  const head = git(root, ['rev-parse', 'HEAD']);
+  const index = join(tmpdir(), `unity-run-index-${process.pid}-${randomUUID().slice(0, 8)}`);
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  try {
+    git(root, ['read-tree', 'HEAD'], { env });
+    git(root, ['add', '-u'], { env });
+    const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'], { env }).split('\0').filter(Boolean).filter(rel => {
+      if (/(^|\/)(\.env[^/]*|.*secret.*|.*credential.*|.*\.pem|.*\.key|.*\.local\.[^/]*|.*\.log)$/i.test(rel)) return false;
+      try { return statSync(join(root, rel)).size <= 20 * 1024 * 1024; } catch { return false; }
+    });
+    if (untracked.length) git(root, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], { env, input: untracked.join('\0') });
+    const tree = git(root, ['write-tree'], { env });
+    const dirty = tree !== git(root, ['rev-parse', 'HEAD^{tree}']);
+    const sha = dirty ? git(root, ['commit-tree', tree, '-p', head, '-m', `unity-run snapshot ${job} of ${head.slice(0, 10)}`]) : head;
+    const ref = `refs/unity-run/${job}`;
+    git(root, ['update-ref', ref, sha]);
+    return { ref, sha, head, dirty };
+  } finally { rmSync(index, { force: true }); }
+}
+
+function unityExe(root) {
+  if (process.env.UNITY_EDITOR) return process.env.UNITY_EDITOR;
+  let version = UNITY_VERSION_FALLBACK;
+  try { version = /m_EditorVersion:\s*(\S+)/.exec(readFileSync(join(root, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8'))[1]; } catch { /* fallback */ }
+  return process.platform === 'win32' ? `C:/Program Files/Unity/Hub/Editor/${version}/Editor/Unity.exe` : `${process.env.HOME}/Unity/Hub/Editor/${version}/Editor/Unity`;
+}
+
+function dirBytes(dir) {
+  let total = 0;
+  const walk = d => {
+    let entries = [];
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else { try { total += statSync(p).size; } catch { /* gone */ } }
+    }
+  };
+  walk(dir);
+  return total;
+}
+
+/** Stops the pid we started and its children, nothing else. */
+function killTree(pid) {
+  if (!pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 20_000 });
+  else { try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } } }
+}
+
+export async function unityRun(command, { root, options = {} }) {
+  let job;
+  try { job = normalizeUnityArgs(command); }
+  catch (error) { say(`refused: ${error.message}`); return 2; }
+  const slotsRoot = resolve(options['slots-root'] ?? process.env.UNITY_SLOTS_ROOT ?? (process.platform === 'win32' ? 'C:/UnitySlots' : join(process.env.HOME, 'UnitySlots')));
+  const slots = Math.min(3, Math.max(1, Number(options.slots ?? process.env.UNITY_RUN_SLOTS ?? 2)));
+  const minFree = Number(options['min-free-gb'] ?? process.env.UNITY_RUN_MIN_FREE_GB ?? 50);
+  mkdirSync(slotsRoot, { recursive: true });
+  const free = freeGb(slotsRoot, options['simulate-free-gb']);
+  if (!(free >= minFree)) {
+    say(`refused: ${free.toFixed(1)} GB free at ${slotsRoot}, under the ${minFree} GB guard${options['simulate-free-gb'] ? ' (simulated)' : ''}`);
+    return 2;
+  }
+  const exe = unityExe(root);
+  if (!existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
+
+  const lane = String(options.lane ?? (() => {
+    try { return git(root, ['branch', '--show-current']) || basename(root); } catch { return basename(root); }
+  })()).replace(/[^\w.-]+/g, '-').slice(0, 40) || 'lane';
+  const id = `u${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
+  const jobName = `${lane}-${id}`;
+  const lockDir = process.env.OPENCITY_LOCK_ROOT ? join(process.env.OPENCITY_LOCK_ROOT, '.unity-slots') : join(slotsRoot, '.locks');
+  const sem = new SlotSemaphore({ lockDir, slots });
+  const record = { job: id, lane, root, command, kind: job.kind, method: job.method ?? null, platform: job.platform ?? null, freeGb: Math.round(free) };
+  const recordDir = join(root, 'test-results', 'unity-run');
+  const writeRecord = () => { mkdirSync(recordDir, { recursive: true }); writeFileSync(join(recordDir, `${id}.json`), JSON.stringify(record, null, 2)); };
+
+  let snap;
+  try { snap = snapshot(root, id); }
+  catch (error) { say(`snapshot failed: ${error.message.split('\n')[0]}`); return 3; }
+  Object.assign(record, { sha: snap.sha, head: snap.head, dirty: snap.dirty });
+  say(`job ${id}: ${job.kind === 'tests' ? `${job.platform} tests` : job.method} at ${snap.sha.slice(0, 10)}${snap.dirty ? ' (snapshot of uncommitted work)' : ''}`);
+
+  if (options['dry-run']) {
+    say(`dry run: would run ${exe} ${job.unity.join(' ')}${job.methodArgs.length ? ` -- ${job.methodArgs.join(' ')}` : ''} in a slot under ${slotsRoot}`);
+    git(root, ['update-ref', '-d', snap.ref]);
+    return 0;
+  }
+
+  const requested = Date.now();
+  const slot = await sem.acquire(id, { onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO)`) });
+  const slotDir = join(slotsRoot, `s${slot}`);
+  let child = null;
+  let code = 3;
+  const onSignal = signal => { say(`${signal}: stopping Unity pid ${child?.pid ?? '-'}`); killTree(child?.pid); };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
+  for (const signal of signals) process.on(signal, onSignal);
+  try {
+    record.slot = `s${slot}`;
+    record.waitedS = Math.round((Date.now() - requested) / 1000);
+    say(`slot s${slot} (${slotDir})`);
+    // 3. The slot checkout.
+    const prepStart = Date.now();
+    if (!existsSync(join(slotDir, '.git'))) {
+      mkdirSync(slotDir, { recursive: true });
+      git(slotsRoot, ['init', '--quiet', slotDir]);
+    }
+    git(slotDir, ['fetch', '--quiet', '--no-tags', root, `${snap.ref}`]);
+    const fetched = git(slotDir, ['rev-parse', 'FETCH_HEAD']);
+    if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);
+    git(slotDir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
+    git(slotDir, ['clean', '-ffdxq', ...KEEP.flatMap(path => ['-e', path])]);
+    record.warmLibrary = existsSync(join(slotDir, 'Library', 'ArtifactDB'));
+    record.prepS = Math.round((Date.now() - prepStart) / 100) / 10;
+    // 4. Unity.
+    const out = join(slotDir, 'test-results', 'unity-run', id);
+    mkdirSync(out, { recursive: true });
+    const logFile = join(out, 'editor.log');
+    const args = ['-batchmode', '-nographics', '-projectPath', slotDir, '-logFile', logFile, ...job.unity];
+    if (job.kind === 'tests') args.push('-testResults', join(out, 'results.xml'));
+    else args.push('-quit');
+    if (job.methodArgs.length) args.push('--', ...job.methodArgs);
+    await sem.stagger();
+    say(`${record.warmLibrary ? 'warm' : 'COLD'} Library; starting Unity`);
+    const started = Date.now();
+    child = spawn(exe, args, { cwd: slotDir, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
+    record.unityPid = child.pid;
+    writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
+    writeRecord();
+    const timeoutMs = Number(options['timeout-min'] ?? 60) * 60_000;
+    const timer = setTimeout(() => { say(`timeout after ${timeoutMs / 60_000} min; stopping Unity pid ${child.pid}`); record.timedOut = true; killTree(child.pid); }, timeoutMs);
+    // Readiness: the first "[ci] start" (a Ci method began) or test-run line in the editor log.
+    let readyAt = null;
+    const watch = setInterval(() => {
+      if (readyAt) return;
+      try {
+        const text = readFileSync(logFile, 'utf8');
+        if (/\[ci\] start|Test run started|Executing IPrebuildSetup|RunStarted|Running tests/i.test(text)) readyAt = Date.now();
+      } catch { /* not yet */ }
+    }, 1000);
+    code = await new Promise(done => {
+      child.on('error', error => { say(`cannot start Unity: ${error.message}`); done(127); });
+      child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
+    });
+    clearTimeout(timer);
+    clearInterval(watch);
+    record.exitCode = code;
+    record.editorS = Math.round((Date.now() - started) / 100) / 10;
+    record.readyS = readyAt ? Math.round((readyAt - started) / 100) / 10 : null;
+    record.requestToReadyS = readyAt ? Math.round((readyAt - requested) / 100) / 10 : null;
+    try {
+      const text = readFileSync(logFile, 'utf8');
+      const refresh = /Asset Pipeline Refresh \(id=[^)]*\): Total: ([\d.]+) seconds/.exec(text);
+      if (refresh) record.firstRefreshS = Number(refresh[1]);
+      const tail = text.split(/\r?\n/).filter(line => /\[ci\]|error CS|Build (Succeeded|Failed)|Test run|Exception/.test(line)).slice(-25);
+      if (tail.length) console.error(tail.map(line => `  | ${line}`).join('\n'));
+    } catch { /* no log */ }
+    if (options['measure-library']) record.libraryBytes = dirBytes(join(slotDir, 'Library'));
+    // 5. Results home.
+    const slotResults = join(slotDir, 'test-results');
+    if (existsSync(slotResults)) cpSync(slotResults, join(root, 'test-results'), { recursive: true });
+    const outArg = job.methodArgs.indexOf('--out');
+    const buildRel = outArg >= 0 ? job.methodArgs[outArg + 1] : job.methodArgs.find(a => a.startsWith('--out='))?.slice(6);
+    if (code === 0 && buildRel && /^Builds\//.test(buildRel) && existsSync(join(slotDir, buildRel))) {
+      const zipDir = join(root, 'Builds');
+      mkdirSync(zipDir, { recursive: true });
+      const zip = join(zipDir, `${basename(buildRel)}-${snap.sha.slice(0, 10)}.zip`);
+      rmSync(zip, { force: true });
+      const tar = spawnSync('tar', ['-a', '-c', '-f', zip, '-C', join(slotDir, buildRel), '.'], { stdio: 'inherit', windowsHide: true });
+      if (tar.status === 0) {
+        record.build = { dir: buildRel, folderBytes: dirBytes(join(slotDir, buildRel)), zip, zipBytes: statSync(zip).size };
+        say(`build ${buildRel}: ${(record.build.folderBytes / 1048576).toFixed(1)} MB, zipped to ${zip} (${(record.build.zipBytes / 1048576).toFixed(1)} MB)`);
+      } else say(`could not zip the build (tar exit ${tar.status})`);
+    }
+  } catch (error) {
+    say(`failed: ${error.message.split('\n')[0]}`);
+    record.error = error.message;
+    code = code || 3;
+  } finally {
+    for (const signal of signals) process.off(signal, onSignal);
+    sem.release(slot);
+    try { git(root, ['update-ref', '-d', snap.ref]); } catch { /* gone */ }
+    record.totalS = Math.round((Date.now() - requested) / 100) / 10;
+    writeRecord();
+  }
+  say(`job ${id} exit ${code}: editor ${record.editorS ?? '-'} s (ready after ${record.readyS ?? '-'} s), ${record.warmLibrary ? 'warm' : 'cold'} slot s${slot}; record test-results/unity-run/${id}.json`);
+  return code;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { options, command } = parseArgs(process.argv.slice(2));
+  if (!command.length) {
+    console.error('usage: node tools/unity-run.mjs [--lane=x] [--slots=2] [--min-free-gb=50] [--dry-run] -- -runTests -testPlatform EditMode | -executeMethod OpenCity.EditorTools.Ci.<Name> [-- args]');
+    process.exitCode = 2;
+  } else {
+    let root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+    try { root = resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()); } catch { /* not in git */ }
+    process.exitCode = await unityRun(command, { root, options });
+  }
+}

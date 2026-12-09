@@ -1,0 +1,4 @@
+#!/bin/sh
+# OpenCityUnity pre-commit: no Unity Asset Store content or references, no file over 5 MB (ASSET_STORE.md).
+# Enable once per clone: git config core.hooksPath tools/hooks
+exec node "$(git rev-parse --show-toplevel)/tools/check-asset-store.mjs"

@@ -1,0 +1,55 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.pidb
+*.booproj
+*.suo
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.snap
+.vs/
+.vscode/
+.idea/
+.consulo/
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
+sysinfo.txt
+
+# Owner's Unity Asset Store packages: local only, never committed (see ASSET_STORE.md)
+/Assets/AssetStore/
+/Assets/AssetStore.meta
+asset-store.local.json
+
+# Fetched / generated content (only .meta files are committed; see docs/SLICE_PLAN.md 4.2)
+/Assets/OpenCity/Imported/**
+!/Assets/OpenCity/Imported/**/
+!/Assets/OpenCity/Imported/**/*.meta
+/Assets/StreamingAssets/Generated/
+
+# Tool output
+/test-results/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Engine-free dotnet test projects (hand-written .csproj files there ARE committed)
+!/tools/dotnet/**/*.csproj
+/tools/dotnet/**/bin/
+/tools/dotnet/**/obj/

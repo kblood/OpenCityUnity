@@ -23,7 +23,7 @@ tools/
   unity-run.mjs       run an editor job (tests, build, Ci.*) headless in a warm slot (C:/UnitySlots/s1..s2)
   check-asset-store.mjs  pre-commit + CI: no Asset Store content or references, no file over 5 MB
   hooks/pre-commit
-  tests/              node --test tools/tests/
+  tests/              node --test tools/tests/*.test.mjs
 docs/SLICE_PLAN.md    the vertical-slice plan
 ```
 

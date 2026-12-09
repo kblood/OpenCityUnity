@@ -281,6 +281,22 @@ function dirBytes(dir) {
   return total;
 }
 
+/**
+ * Zips the shippable player in `buildDir` (IL2CPP's *_BackUpThisFolder_ButDontShipItWithYourGame, about 1 GB of
+ * generated C++, and *_DoNotShip stay out). Uses Windows' own bsdtar: Git Bash puts GNU tar first on PATH, and GNU tar
+ * neither writes zips nor takes `C:` paths. Returns spawnSync's result plus `playerBytes`.
+ */
+export function zipPlayer(buildDir, zip) {
+  const tarExe = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  const shipped = readdirSync(buildDir).filter(name => !/_DoNotShip$|_ButDontShipItWithYourGame$/.test(name));
+  const playerBytes = shipped.reduce((sum, name) => {
+    const path = join(buildDir, name);
+    return sum + (statSync(path).isDirectory() ? dirBytes(path) : statSync(path).size);
+  }, 0);
+  const result = spawnSync(tarExe, ['-a', '-c', '-f', zip, '-C', buildDir, ...shipped], { stdio: 'inherit', windowsHide: true });
+  return { ...result, playerBytes };
+}
+
 /** Stops the pid we started and its children, nothing else. */
 function killTree(pid) {
   if (!pid) return;
@@ -406,10 +422,11 @@ export async function unityRun(command, { root, options = {} }) {
       mkdirSync(zipDir, { recursive: true });
       const zip = join(zipDir, `${basename(buildRel)}-${snap.sha.slice(0, 10)}.zip`);
       rmSync(zip, { force: true });
-      const tar = spawnSync('tar', ['-a', '-c', '-f', zip, '-C', join(slotDir, buildRel), '.'], { stdio: 'inherit', windowsHide: true });
+      const tar = zipPlayer(join(slotDir, buildRel), zip);
       if (tar.status === 0) {
-        record.build = { dir: buildRel, folderBytes: dirBytes(join(slotDir, buildRel)), zip, zipBytes: statSync(zip).size };
-        say(`build ${buildRel}: ${(record.build.folderBytes / 1048576).toFixed(1)} MB, zipped to ${zip} (${(record.build.zipBytes / 1048576).toFixed(1)} MB)`);
+        record.build = { dir: buildRel, folderBytes: dirBytes(join(slotDir, buildRel)), playerBytes: tar.playerBytes, zip, zipBytes: statSync(zip).size };
+        say(`build ${buildRel}: player ${(tar.playerBytes / 1048576).toFixed(1)} MB (folder with the IL2CPP backup `
+          + `${(record.build.folderBytes / 1048576).toFixed(1)} MB), zipped to ${zip} (${(record.build.zipBytes / 1048576).toFixed(1)} MB)`);
       } else say(`could not zip the build (tar exit ${tar.status})`);
     }
   } catch (error) {

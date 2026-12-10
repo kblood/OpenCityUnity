@@ -1,0 +1,50 @@
+{
+ "schema": "opencity-unity-minimap-compare/1",
+ "ppm": 4,
+ "limitM": 0.5,
+ "searchM": 3,
+ "chroma": 30,
+ "unityRoadColour": [
+  101,
+  100,
+  103
+ ],
+ "unityPavementColour": [
+  255,
+  236,
+  217
+ ],
+ "unityGroundColour": [
+  159,
+  153,
+  132
+ ],
+ "edges": 44723,
+ "matched": 44683,
+ "missing": 40,
+ "withinLimit": 42988,
+ "withinLimitFraction": 0.961205643628558,
+ "errorM": {
+  "mean": 0.10652261486471365,
+  "p50": 0,
+  "p95": 0.25,
+  "p99": 1.75,
+  "max": 2.25
+ },
+ "signedOffsetM": {
+  "x": 0,
+  "z": 0
+ },
+ "runs": 111,
+ "runsWithinLimit": 111,
+ "runLengthWithinLimitFraction": 1,
+ "worstRunMedianM": 0.5,
+ "outlierRuns": [],
+ "pass": true,
+ "rect": [
+  -48,
+  -48,
+  720,
+  528
+ ]
+}

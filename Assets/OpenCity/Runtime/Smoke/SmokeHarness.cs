@@ -7,6 +7,7 @@ using System.Text;
 using OpenCity.Tiers;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace OpenCity.Smoke
@@ -14,14 +15,26 @@ namespace OpenCity.Smoke
     /// <summary>
     /// Player smoke harness (docs/SLICE_PLAN.md 4.3). Off unless the command line has --smoke:
     ///   OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -logFile out/player.log
-    ///     -- --smoke --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
+    ///     -- --smoke --offscreen --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
     /// It switches to the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) and ProfilerRecorder
     /// counters for N frames, writes out/results.json and out/NAME.png, then quits: 0 = pass, 2 = bad arguments,
     /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time,
     /// 8 = city route check failed (rebase jump), 9 = city or player missing from the build, 10 = player route check failed
     /// (foot drift, course), 1 = exception. Routes: test-scene (default), the city routes of OpenCity.City.CityRoute (city-street,
     /// city-topdown [--ppm N], city-rebase) and the player route of OpenCity.Player.PlayerRoute (player-walk).
-    /// Never run with -batchmode: nothing renders there.
+    /// Two display modes, named in results.json ("display.mode"):
+    ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
+    ///             that; SmokeWindowGuard also stops the show the player does after its first frame, and refuses
+    ///             activation): no window shows and the desktop's focus never moves. The D3D12 device is real; every camera
+    ///             renders into an off-screen screen of -screen-width x -screen-height (SmokeDisplay), which shots and
+    ///             pixel checks read back. A hidden player's own render loop draws nothing, so SmokeDisplay renders the
+    ///             cameras itself each frame. gpu-run starts smokes this way on its own PC unless a step says --windowed.
+    ///   windowed  a normal, shown window (--windowed, or no mode flag outside gpu-run): the back buffer is presented, so
+    ///             frame pacing and present cost are real. Perf benches use it. Started hidden, it draws nothing (exit 6).
+    /// Never -batchmode, -nographics or -headless/--headless (Unity reads that one even after "--"): a Unity 6 player in
+    /// batch mode forces the Null graphics device (exit 2).
+    /// Input: the harness keeps Input System devices live without focus (backgroundBehavior IgnoreFocus), so the device
+    /// events a route queues are processed in both modes, whatever window has the focus.
     /// </summary>
     public sealed class SmokeHarness : MonoBehaviour
     {
@@ -36,6 +49,10 @@ namespace OpenCity.Smoke
             if (instance != null) return;
             var args = SmokeArgs.Parse(Environment.GetCommandLineArgs());
             if (!args.Enabled) return;
+            // A smoke never has the focus when headless, and may lose it when windowed (another job, the desktop's user). By
+            // default the Input System then disables the keyboard and drops the events a route queues; keep devices live.
+            Application.runInBackground = true;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var go = new GameObject("[SmokeHarness]");
             DontDestroyOnLoad(go);
             instance = go.AddComponent<SmokeHarness>();
@@ -55,7 +72,8 @@ namespace OpenCity.Smoke
         readonly FrameTiming[] timing = new FrameTiming[1];
         ulong lastTimingStamp;
         float startedAt;
-        bool finished;
+        bool finished, headless;
+        int unfocusedFrames, windowVisibleSamples, windowSamples;
         string routeJson;
         SmokeRouteContext route;
 
@@ -84,6 +102,12 @@ namespace OpenCity.Smoke
             try { Directory.CreateDirectory(outDir); }
             catch (Exception e) { Finish(2, $"cannot create --out {outDir}: {e.Message}"); yield break; }
             if (args.Problems.Count > 0) { Finish(2, string.Join("; ", args.Problems)); yield break; }
+            // Measured 2026-12-10: a -batchmode player logs "Forcing GfxDevice: Null", so it would draw nothing at all.
+            if (Application.isBatchMode) { Finish(2, $"batch mode (-batchmode, -nographics or -headless/--headless) gives the Null graphics device ({SystemInfo.graphicsDeviceType}): nothing renders; use --offscreen"); yield break; }
+            headless = args.Offscreen;
+            if (headless) SmokeDisplay.Create(gameObject, args.Width, args.Height);
+            if (args.CaptureFps > 0) Time.captureFramerate = args.CaptureFps;
+            Log($"display: {(headless ? $"headless, off-screen {args.Width}x{args.Height}" : $"windowed {Screen.width}x{Screen.height}")}");
             if (args.Tier != null && !QualityTiers.Apply(args.Tier))
             {
                 Finish(2, $"no quality level named {args.Tier} (have {string.Join(", ", QualitySettings.names)})");
@@ -132,7 +156,7 @@ namespace OpenCity.Smoke
             StartCounters();
             city?.BeginMeasure();
             player?.BeginMeasure();
-            Log($"measuring {args.Frames} frames at {Screen.width}x{Screen.height} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
+            Log($"measuring {args.Frames} frames at {ViewWidth}x{ViewHeight} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
             lastTimingStamp = 0;
             int measured = 0;
             while (measured < args.Frames)
@@ -140,6 +164,7 @@ namespace OpenCity.Smoke
                 yield return null;
                 if (finished) yield break;
                 measured++;
+                if (!Application.isFocused) unfocusedFrames++;
                 delta.Add(Time.unscaledDeltaTime * 1000.0);
                 FrameTimingManager.CaptureFrameTimings();
                 if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].frameStartTimestamp != lastTimingStamp)
@@ -151,7 +176,12 @@ namespace OpenCity.Smoke
                     gpu.Add(timing[0].gpuFrameTime);
                 }
                 foreach (var counter in counters.Values) if (counter.Recorder.Valid) counter.Values.Add(counter.Recorder.LastValue);
-                if (measured % 30 == 1 || measured == args.Frames) SampleGpuMemory();
+                if (measured % 30 == 1 || measured == args.Frames)
+                {
+                    SampleGpuMemory();
+                    var shown = SmokeDisplay.OwnWindowVisible(); // the player's own view of its window (window-watch samples it from outside)
+                    if (shown != null) { windowSamples++; if (shown.Value) windowVisibleSamples++; }
+                }
             }
 
             // The player route runs its input script to the end (it takes longer than the frame count at high frame rates).
@@ -179,7 +209,7 @@ namespace OpenCity.Smoke
             else if (delta.Count < Math.Min(args.Frames, 1000)) { code = 4; problem = $"only {delta.Count} frames measured"; }
             // A player whose window is hidden or minimized keeps its loop running but draws nothing; its timings are void.
             else if (NothingDrawn()) { code = 6; problem = "nothing was drawn while measuring (0 draw calls): the player window is hidden or minimized, so the timings are void"; }
-            else if (gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
+            else if (!headless && gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
             if (city != null)
             {
                 yield return city.Finish(args.Shot);
@@ -247,13 +277,10 @@ namespace OpenCity.Smoke
 
         struct ShotInfo { public int Width, Height; public double MeanLuma, NonBlackFraction; public string Method, Tried; }
 
-        /// <summary>
-        /// The frame as a texture, call after WaitForEndOfFrame. Tries the back buffer first (what the player saw), then a
-        /// copy of the back buffer into a render texture, then the main camera rendered into a screen-sized render texture.
-        /// ScreenCapture.CaptureScreenshotAsTexture returns null on some machines ("called before the end of frame", seen
-        /// on the RTX 5090 runner with D3D12 on 2026-12-10), so the smoke never depends on it alone. `method` names the one
-        /// that worked; `tried` lists the ones that failed and why.
-        /// </summary>
+        /// <summary>The size of what the cameras draw: the headless screen, else the window.</summary>
+        static int ViewWidth => SmokeDisplay.Active != null ? SmokeDisplay.Active.Width : Screen.width;
+        static int ViewHeight => SmokeDisplay.Active != null ? SmokeDisplay.Active.Height : Screen.height;
+
         /// <summary>The current frame (call after WaitForEndOfFrame), for routes that take shots mid-run.</summary>
         internal static Texture2D CaptureFrame(out string method)
         {
@@ -262,8 +289,24 @@ namespace OpenCity.Smoke
             return tex;
         }
 
+        /// <summary>
+        /// The frame as a texture, call after WaitForEndOfFrame. Tries the back buffer first (what the player saw), then a
+        /// copy of the back buffer into a render texture, then the main camera rendered into a screen-sized render texture.
+        /// ScreenCapture.CaptureScreenshotAsTexture returns null on some machines ("called before the end of frame", seen
+        /// on the RTX 5090 runner with D3D12 on 2026-12-10), so the smoke never depends on it alone. `method` names the one
+        /// that worked; `tried` lists the ones that failed and why. A headless smoke has no back buffer: it reads its
+        /// off-screen screen ("headless-rt").
+        /// </summary>
         static Texture2D Capture(out string method, out string tried)
         {
+            var display = SmokeDisplay.Active;
+            if (display != null)
+            {
+                method = "headless-rt";
+                tried = "";
+                display.EnsureRendered();
+                return ReadBack(display.Target, display.Width, display.Height, false);
+            }
             var failed = new List<string>();
             int w = Screen.width, h = Screen.height;
             method = "backbuffer";
@@ -367,6 +410,7 @@ namespace OpenCity.Smoke
             j.Prop("vsync", args.VSync);
             j.Prop("frameTimingStats", FrameTimingManager.IsFeatureEnabled());
             j.Key("screen"); j.Begin(); j.Prop("width", Screen.width); j.Prop("height", Screen.height); j.Prop("fullScreenMode", Screen.fullScreenMode.ToString()); j.End();
+            WriteDisplay(j);
             j.Key("device"); j.Begin();
             j.Prop("gpu", SystemInfo.graphicsDeviceName);
             j.Prop("api", SystemInfo.graphicsDeviceType.ToString());
@@ -460,6 +504,49 @@ namespace OpenCity.Smoke
             File.WriteAllText(Path.Combine(outDir, "results.json"), j.ToString());
         }
 
+        /// <summary>
+        /// Which display ran (headless or windowed) and how: a headless run's off-screen size, whether the render loop drew the
+        /// off-screen cameras on its own, and the input focus. In headless mode "ms.gpu" may be empty (nothing is presented):
+        /// measure GPU time and frame pacing with --windowed.
+        /// </summary>
+        void WriteDisplay(Json j)
+        {
+            var d = SmokeDisplay.Active;
+            j.Key("display"); j.Begin();
+            j.Prop("mode", headless ? "headless" : "windowed");
+            var visible = SmokeDisplay.OwnWindowVisible();
+            j.RawProp("windowVisibleAtEnd", visible == null ? "null" : visible.Value ? "true" : "false");
+            j.Prop("windowVisibleSamples", windowVisibleSamples);
+            j.Prop("windowSamples", windowSamples);
+            j.Prop("width", ViewWidth);
+            j.Prop("height", ViewHeight);
+            j.Prop("captureFps", args.CaptureFps);
+            if (d != null)
+            {
+                j.Prop("renderedBy", d.ManualRender ? "manual" : "render-loop");
+                j.Prop("loopFrames", d.LoopFrames);
+                j.Prop("manualFrames", d.ManualFrames);
+                j.Prop("camerasRedirected", d.CamerasRedirected);
+                j.Prop("overlayCanvasesMoved", d.CanvasesMoved);
+            }
+            if (SmokeWindowGuard.Used)
+            {
+                // What it took to keep the window hidden and unfocused (SmokeWindowGuard).
+                j.Key("guard"); j.Begin();
+                j.Prop("hookedWindows", SmokeWindowGuard.HookedWindows);
+                j.Prop("blockedShows", SmokeWindowGuard.BlockedShows);
+                j.Prop("blockedActivations", SmokeWindowGuard.BlockedActivations);
+                j.Prop("hiddenAfterShow", SmokeWindowGuard.HiddenAfterShow);
+                j.End();
+            }
+            j.End();
+            j.Key("input"); j.Begin();
+            j.Prop("backgroundBehavior", InputSystem.settings.backgroundBehavior.ToString());
+            j.Prop("focusedAtEnd", Application.isFocused);
+            j.Prop("unfocusedFrames", unfocusedFrames);
+            j.End();
+        }
+
         /// <summary>A byte counter's maximum in MB, or -1 when its recorder never gave a value.</summary>
         double MaxMb(string name) =>
             counters.TryGetValue(name, out var c) && c.Recorder.Valid && c.Values.Count > 0 ? Math.Round(FrameStats.Summarize(c.Values).Max / 1048576.0, 1) : -1;
@@ -490,10 +577,11 @@ namespace OpenCity.Smoke
             finished = true;
             if (code != 0 && outDir != null && !File.Exists(Path.Combine(outDir, "results.json")))
             {
-                try { File.WriteAllText(Path.Combine(outDir, "results.json"), $"{{\"schema\":\"opencity-unity-smoke/1\",\"ok\":false,\"exitCode\":{code},\"problem\":{Json.Quote(problem)},\"frames\":{delta.Count}}}"); }
+                try { File.WriteAllText(Path.Combine(outDir, "results.json"), $"{{\"schema\":\"opencity-unity-smoke/1\",\"ok\":false,\"exitCode\":{code},\"problem\":{Json.Quote(problem)},\"frames\":{delta.Count},\"display\":{{\"mode\":\"{(headless ? "headless" : "windowed")}\"}}}}"); }
                 catch { /* the log still says why */ }
             }
             Log(code == 0 ? $"pass: {delta.Count} frames, results in {outDir}" : $"FAIL ({code}): {problem}");
+            SmokeWindowGuard.Release(); // before the managed runtime goes: the window's teardown must not call into it
             Application.Quit(code);
         }
 

@@ -35,6 +35,41 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void WindowGuardRunsOnlyForOffscreenSmokes()
+        {
+            Assert.IsTrue(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "-screen-width", "800", "--", "--smoke", "--offscreen" }));
+            Assert.IsFalse(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--", "--smoke", "--windowed" }));
+            Assert.IsFalse(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--offscreen", "--", "--smoke" }), "player options before -- are not smoke args");
+            Assert.IsTrue(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--smoke", "--offscreen" }), "no -- : the whole command line");
+        }
+
+        [Test]
+        public void ReadsDisplayModeAndScreenSize()
+        {
+            var a = SmokeArgs.Parse(new[] { "OpenCity.exe", "-batchmode", "-screen-width", "2560", "-screen-height", "1440", "--", "--smoke",
+                "city-street", "--offscreen", "--capture-fps", "60" });
+            Assert.IsTrue(a.Offscreen);
+            Assert.IsFalse(a.Windowed);
+            Assert.AreEqual(2560, a.Width);
+            Assert.AreEqual(1440, a.Height);
+            Assert.AreEqual(60, a.CaptureFps);
+            Assert.AreEqual("city-street", a.Route);
+            CollectionAssert.IsEmpty(a.Problems);
+
+            // Without -screen-*: the project's default window size; old command lines (no mode flag) still parse clean.
+            var b = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--tier=LOW", "--windowed" });
+            Assert.IsTrue(b.Windowed);
+            Assert.AreEqual(1920, b.Width);
+            Assert.AreEqual(1080, b.Height);
+            CollectionAssert.IsEmpty(b.Problems);
+
+            // A -screen-width after "--" is a route's business, not the screen's; both modes at once are refused.
+            var c = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--offscreen", "--windowed", "-screen-width", "800" });
+            Assert.AreEqual(1920, c.Width);
+            Assert.AreEqual(1, c.Problems.Count);
+        }
+
+        [Test]
         public void PercentilesAndHitches()
         {
             var s = FrameStats.Summarize(new double[] { 10, 10, 10, 10, 10, 10, 10, 10, 40, 120 });

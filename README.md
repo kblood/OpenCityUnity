@@ -111,16 +111,44 @@ through the GPU lock or farm (OpenCity's `scripts/gpu-run.mjs`, job kind `unity-
 
 ```sh
 cd <this checkout>
-node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
-  OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 \
-  -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --warmup 300 --frames 1200 \
-  --out test-results/smoke/high --shot high
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip --   OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12   -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --warmup 300 --frames 1200   --out test-results/smoke/high --shot high
 ```
 
 It sets the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) p50/p95/p99/max and hitches,
 ProfilerRecorder memory (System Used, GC Reserved, Gfx Used) and render counters (draw calls, batches, SetPass,
 triangles; development builds give the full set), writes `results.json` and a PNG, and quits: 0 pass, 2 bad arguments,
-3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time, 8 a city-rebase check failed, 9 the city is missing from the build. Never pass `-batchmode` to a smoke, and never start the player with a hidden window (SW_HIDE): nothing renders there.
+3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time, 8 a city-rebase check failed, 9 the city is missing from the build.
+
+### Headless and windowed smokes
+
+A smoke runs in one of two display modes; `results.json` names it under `display.mode`.
+
+- **Headless (the default through gpu-run on this PC).** gpu-run adds `--offscreen` to every player step and starts the
+  player with its window hidden (SW_HIDE, spawned without a shell: cmd.exe does not pass SW_HIDE on). No window shows,
+  nothing appears on the taskbar and the desktop's focus never moves, so a smoke does not get in the way of whoever uses
+  the PC. The player would still show its window itself once its first frame is drawn, so `SmokeWindowGuard` stops that
+  before the first frame: it subclasses the window and drops the show from every `WM_WINDOWPOSCHANGING`, refuses
+  activation with a thread CBT hook, and reports what it did under `display.guard`. It works without SW_HIDE as well
+  (a farm runner on older code). The player keeps its real D3D12 device: the harness
+  (`SmokeDisplay`) points every camera at an off-screen render texture of `-screen-width` x `-screen-height`, renders it
+  through the tier's URP asset with post-processing, and reads it back for shots and pixel checks. Screen Space Overlay
+  canvases are moved onto the top camera (Screen Space Camera), so a HUD is in the shot. `ms.gpu` may read 0 here:
+  nothing is presented.
+- **Windowed (`--windowed` after `--`).** A normal, shown window; shots come from the back buffer. Use it for perf
+  benches that measure present, frame pacing or GPU time. It takes the focus when it opens. Headless and windowed steps
+  go in separate gpu-run jobs.
+
+Input works the same in both: the harness sets the Input System's background behaviour to `IgnoreFocus`, so the device
+events a route queues (the rebase walker's W key) are processed although the player never has the focus.
+
+Never pass `-batchmode`, `-nographics` or `-headless`/`--headless` to a smoke (the player reads the last one even
+after `--`): a Unity 6 player in batch mode logs `Forcing GfxDevice: Null` and
+draws nothing (the harness exits 2, the farm refuses it). Never start a windowed smoke hidden: a hidden window's render
+loop draws nothing (exit 6).
+
+`node tools/window-watch.mjs --match=<build sha256> --out=<file.jsonl>` samples, every 100 ms, the player's top-level
+windows (EnumWindows, IsWindowVisible) and the foreground window while a job runs, and fails when a player window was
+visible or took the foreground. Start it before the gpu-run job.
 
 ## Unity Asset Store content
 

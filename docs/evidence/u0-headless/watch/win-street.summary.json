@@ -1,0 +1,41 @@
+{
+ "job": "win-street",
+ "samples": 575,
+ "sampledS": 71.2,
+ "phases": {
+  "before": 372,
+  "during": 173,
+  "after": 30
+ },
+ "players": [
+  {
+   "samples": 42,
+   "maxWindows": 3,
+   "visibleSamples": 27
+  },
+  {
+   "samples": 38,
+   "maxWindows": 3,
+   "visibleSamples": 24
+  },
+  {
+   "samples": 44,
+   "maxWindows": 3,
+   "visibleSamples": 29
+  },
+  {
+   "samples": 46,
+   "maxWindows": 3,
+   "visibleSamples": 32
+  }
+ ],
+ "foregroundSwitchesWhilePlayerRan": [],
+ "verdict": {
+  "playersSeen": 4,
+  "visiblePlayerWindowSamples": 112,
+  "playerTookForeground": false,
+  "foregroundUnchanged": false,
+  "foregroundChangesWhilePlayerRan": 0,
+  "ok": false
+ }
+}

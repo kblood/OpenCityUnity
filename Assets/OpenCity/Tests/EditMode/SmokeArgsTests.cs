@@ -35,6 +35,32 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void ReadsDisplayModeAndScreenSize()
+        {
+            var a = SmokeArgs.Parse(new[] { "OpenCity.exe", "-batchmode", "-screen-width", "2560", "-screen-height", "1440", "--", "--smoke",
+                "city-street", "--headless", "--capture-fps", "60" });
+            Assert.IsTrue(a.Headless);
+            Assert.IsFalse(a.Windowed);
+            Assert.AreEqual(2560, a.Width);
+            Assert.AreEqual(1440, a.Height);
+            Assert.AreEqual(60, a.CaptureFps);
+            Assert.AreEqual("city-street", a.Route);
+            CollectionAssert.IsEmpty(a.Problems);
+
+            // Without -screen-*: the project's default window size; old command lines (no mode flag) still parse clean.
+            var b = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--tier=LOW", "--windowed" });
+            Assert.IsTrue(b.Windowed);
+            Assert.AreEqual(1920, b.Width);
+            Assert.AreEqual(1080, b.Height);
+            CollectionAssert.IsEmpty(b.Problems);
+
+            // A -screen-width after "--" is a route's business, not the screen's; both modes at once are refused.
+            var c = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--headless", "--windowed", "-screen-width", "800" });
+            Assert.AreEqual(1920, c.Width);
+            Assert.AreEqual(1, c.Problems.Count);
+        }
+
+        [Test]
         public void PercentilesAndHitches()
         {
             var s = FrameStats.Summarize(new double[] { 10, 10, 10, 10, 10, 10, 10, 10, 40, 120 });

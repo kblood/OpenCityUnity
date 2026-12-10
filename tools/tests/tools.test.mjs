@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SlotSemaphore, argProblem, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { SlotSemaphore, argProblem, clearTree, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
 test('unity-run allow-list: tests and Ci methods only', () => {
@@ -188,4 +188,20 @@ test('pre-commit hook refuses a tracked dummy file under Assets/AssetStore/', ()
     assert.match(refused.stderr + refused.stdout, /Asset Store content is tracked: Assets\/AssetStore\/Dummy\/dummy\.txt/);
     assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1', 'no commit was made');
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('unity-run: clearTree empties a slot test-results dir but keeps (and names) a file another process holds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unity-run-clear-'));
+  try {
+    mkdirSync(join(dir, 'unity-run', 'old'), { recursive: true });
+    writeFileSync(join(dir, 'unity-run', 'old', 'editor.log'), 'held');
+    writeFileSync(join(dir, 'unity-run', 'old.json'), '{}');
+    const heldFile = join(dir, 'unity-run', 'old', 'editor.log');
+    // Like Windows: neither the held file nor a folder above it can go.
+    const rm = (path, options) => { if (heldFile.startsWith(path)) throw new Error('EBUSY'); rmSync(path, options); };
+    assert.deepEqual(clearTree(dir, { rm }), [join('unity-run', 'old', 'editor.log')]);
+    assert.equal(existsSync(join(dir, 'unity-run', 'old.json')), false);
+    assert.equal(existsSync(join(dir, 'unity-run', 'old', 'editor.log')), true);
+    assert.deepEqual(clearTree(join(dir, 'missing')), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

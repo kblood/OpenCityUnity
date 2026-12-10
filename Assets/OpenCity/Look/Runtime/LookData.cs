@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -88,6 +89,57 @@ namespace OpenCity.Look
         {
             var asset = Resources.Load<TextAsset>(ResourcePath);
             return asset == null ? null : FromGzip(asset.bytes);
+        }
+
+        /// <summary>
+        /// The street layer of one rectangle [x0, x1) x [z0, z1) (browser frame), for dressing an imported tile: road strips
+        /// are cut at its edges; slabs (by their centre), markings, trees, props, lamps, poles and structures belong to the
+        /// one rectangle their position falls in, so neighbouring tiles never draw an item twice. No sites (the tile's
+        /// BuildingSite markers place those) and no anchors; everything else is shared with this stub.
+        /// </summary>
+        public LookStub Clip(float x0, float z0, float x1, float z1)
+        {
+            var f = fields;
+            bool In(float x, float z) => x >= x0 && x < x1 && z >= z0 && z < z1;
+            var clip = (LookStub)MemberwiseClone();
+            clip.area = new[] { x0, z0, x1, z1 };
+            clip.sites = Array.Empty<Site>();
+            clip.anchors = Array.Empty<Anchor>();
+            clip.roads = Keep(roads, f.roads, (r, i, row) =>
+            {
+                int a = r.Field("x0");
+                row[a] = Mathf.Max(row[a], x0); row[a + 1] = Mathf.Max(row[a + 1], z0);
+                row[a + 2] = Mathf.Min(row[a + 2], x1); row[a + 3] = Mathf.Min(row[a + 3], z1);
+                return row[a + 2] - row[a] > 0.001f && row[a + 3] - row[a + 1] > 0.001f;
+            });
+            clip.slabs = Keep(slabs, f.slabs, (r, i, row) => { int a = r.Field("x0"); return In((row[a] + row[a + 2]) / 2, (row[a + 1] + row[a + 3]) / 2); });
+            clip.flats = Keep(flats, f.flats, Point(x => In(x.x, x.z), "x", "z"));
+            clip.trees = Keep(trees, f.trees, Point(x => In(x.x, x.z), "x", "z"));
+            clip.props = Keep(props, f.props, Point(x => In(x.x, x.z), "x", "z"));
+            clip.lamps = Keep(lamps, f.lamps, Point(x => In(x.x, x.z), "x", "z"));
+            clip.poles = Keep(poles, f.poles, Point(x => In(x.x, x.z), "x", "z"));
+            clip.structures = Keep(structures, f.structures, Point(x => In(x.x, x.z), "x", "z"));
+            return clip;
+        }
+
+        delegate bool RowFilter(Rows rows, int index, float[] row);
+
+        static RowFilter Point(Func<(float x, float z), bool> inside, string xField, string zField) =>
+            (r, i, row) => inside((row[r.Field(xField)], row[r.Field(zField)]));
+
+        /// <summary>The rows <paramref name="keep"/> accepts (it may edit the row copy it is handed).</summary>
+        static float[] Keep(float[] data, string[] layout, RowFilter keep)
+        {
+            if (data == null || layout == null || layout.Length == 0) return data;
+            var rows = new Rows(data, layout);
+            var output = new List<float>();
+            var row = new float[layout.Length];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Array.Copy(data, i * layout.Length, row, 0, layout.Length);
+                if (keep(rows, i, row)) output.AddRange(row);
+            }
+            return output.ToArray();
         }
     }
 

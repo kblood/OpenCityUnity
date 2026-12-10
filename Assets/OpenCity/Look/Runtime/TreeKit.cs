@@ -75,17 +75,24 @@ namespace OpenCity.Look
             }
         }
 
-        /// <summary>Loads a species model from Resources; null (and <paramref name="problem"/>) when it is missing or damaged.</summary>
+        // Parsed once per player run: a city builds its trees tile by tile, and every tile shares the two models' meshes.
+        static readonly Model[] loaded = new Model[Species.Length];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() => Array.Clear(loaded, 0, loaded.Length);
+
+        /// <summary>Loads a species model from Resources (once); null (and <paramref name="problem"/>) when it is missing or damaged.</summary>
         public static Model Load(int species, out string problem)
         {
             problem = null;
+            if (loaded[species] != null) return loaded[species];
             var asset = Resources.Load<TextAsset>(Dir + Species[species]);
             if (asset == null) { problem = $"tree model {Species[species]} missing from Resources ({Dir})"; return null; }
             try
             {
                 var model = Parse(asset.bytes, Species[species]);
                 model.Height = ModelHeight[species];
-                return model;
+                return loaded[species] = model;
             }
             catch (Exception e)
             {

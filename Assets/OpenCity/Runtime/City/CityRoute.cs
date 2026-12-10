@@ -57,6 +57,8 @@ namespace OpenCity.City
 
             manifest = CityManifest.Load();
             if (manifest == null) { Fail(9, "no CityManifest in the build (run Ci.ImportCity before the build)"); yield break; }
+            // These routes measure the importer's own tiles (the minimap overlay, rebase steps): no look dressing.
+            CityDressing.Suppressed = true;
             var load = SceneManager.LoadSceneAsync(BootScene, LoadSceneMode.Single);
             if (load == null) { Fail(9, $"scene {BootScene} is not in the build"); yield break; }
             while (!load.isDone) yield return null;

@@ -402,6 +402,26 @@ Evidence: [`docs/evidence/u1/`](evidence/u1/README.md). The export is OpenCity `
 - One 201 ms frame on `rebase-low`, where the streamer loads and unloads in `Update`. It is handed to streaming (0.4).
 - The tile scenes live in the gitignored `Assets/OpenCity/Generated` folder. A slot whose copy was pruned by another lane's older `unity-run` re-imports on its next job (about 16 s), because the stamp no longer matches.
 
+### 6.3 U8-core acceptance record (2026-12-10)
+
+The export is OpenCity `tools/mission-export.mjs` at `9e43a27b`: seed 1704, schema `opencity.missions-export.v1`, 4 missions, 22 anchors, and `exportSha256` `b1ae2709…a4df`. The runner is GameSystems `com.gamesystems.missions/v0.1.0` at `df2b100`. It is engine-free C# with `noEngineReferences`, built in the same layout as core, weather and vehicles. Its goldens come from the committed `unity/dotnet/GameSystems.Missions.Tests/Goldens/generate.mjs`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Export hash stable across 2 runs | **PASS** | Two separate processes give the same `exportSha256`, and `--check` accepts the tree. There are 5 tests in `tests/mission-export.test.js`, covering Corner Courier, every `data.js` field, and the anchor rules against `index.js` and `runner.js` |
+| 2 | Runner goldens match the JS: objective order, triggers, fail and success, timers, rewards | **PASS, exact** | 58 dotnet tests with tolerance 0 and a worst error of 0. They cover 11 engine scenarios, 1,506 objective cases, 480 failure cases, 32 payouts, and 31 runner runs with 4,904 frames. `check-opencity.mjs` replays the goldens through OpenCity's own runner with 0 differences. Two mutations, `<=` changed to `<` and the 1e-9 hold epsilon dropped, are both caught |
+| 3 | No UnityEngine reference | **PASS** | `PackageTests`: the asmdef has `noEngineReferences`, a purity regex runs over Runtime, and the `.meta` GUIDs are md5-stable |
+| 4 | Package layout and per-package tag | **PASS** | `com.gamesystems.missions/v0.1.0` is pushed |
+
+**Left for U8:**
+
+- Re-map the anchors onto the imported city. Each export anchor carries its legacy-world position and its nearest named city anchor; for Corner Courier the start and pickup are 0.075 m from `downtown-street`.
+- The HUD timer and objective text, and the minimap.
+- Pin the kit in `kits.lock.json` with `tools/fetch-kits.mjs --update com.gamesystems.missions/v0.1.0`.
+- Copy the export in through the OpenCity tool.
+
+**§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
 ---
 
 ## 7. Slice acceptance vs the browser build (parity first)

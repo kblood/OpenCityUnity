@@ -63,7 +63,9 @@ try {
     await delay(2500);
     await page.click('#capture');
     await wait(() => document.pointerLockElement, 10_000);
-    await page.mouse.move(width / 2, height / 2);
+    // No mouse move after the lock: puppeteer's pointer starts at (0, 0), so a move to the centre would arrive as a look
+    // delta and pitch the camera to its upper clamp. Start from the game's own neutral view instead (player.js: pitch 0.17).
+    await page.evaluate(yaw => window.__opencity.player.setView(yaw, 0.17), spot.yaw);
     const start = Date.now();
     const snap = async name => {
       const state = await page.evaluate(() => ({ pose: window.__opencity.player.getPose(), fps: window.__opencity.getState().fps ?? null }));

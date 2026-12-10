@@ -153,6 +153,20 @@ namespace OpenCity.Tests
         [UnityTest]
         public IEnumerator RampsAndStairs([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(60, 30)] int fps)
         {
+            yield return Course(quality, fps, 0, 0f);
+        }
+
+        /// <summary>The course with a long frame about every 0.38 s (a screenshot's PNG encode is 0.17 to 0.21 s in the player
+        /// smokes, which run uncapped at 200 to 350 fps; the stairs-up shot once let a straight-leg step start short of its pin).
+        /// The interval does not divide the stride, so the long frames land on every phase of it.</summary>
+        [UnityTest]
+        public IEnumerator LongFramesOverTheCourse([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(60, 240)] int fps, [Values(0.19f, 1f / 3f)] float hitch)
+        {
+            yield return Course(quality, fps, (int)(fps * 0.38f) + 1, hitch);
+        }
+
+        IEnumerator Course(FootIK.Quality quality, int fps, int hitchEvery, float hitch)
+        {
             Time.captureFramerate = fps;
             feet.quality = quality;
             feet.ReachTrace = new System.Collections.Generic.List<string>();
@@ -167,7 +181,10 @@ namespace OpenCity.Tests
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
                 if (seg != feet.Segment) { feet.FlushStances(); feet.Segment = seg; }
                 maxY = Mathf.Max(maxY, motor.transform.position.y);
+                bool longFrame = hitchEvery > 0 && i > 0 && i % hitchEvery == 0;
+                if (longFrame) Time.captureDeltaTime = hitch;
                 yield return null;
+                if (longFrame) Time.captureFramerate = fps;
                 pelvis.TryGetValue(seg, out var p);
                 pelvis[seg] = (p.sum + feet.PelvisOffset, Mathf.Min(p.min, feet.PelvisOffset), p.n + 1);
             }

@@ -212,6 +212,11 @@ namespace OpenCity.Player
                         f.StepFrame = Time.frameCount; // this frame's output is still the pin: the drift measure counts it
                         Releases++;
                         ReachReleases++;
+                        // This frame the foot is still on its pin, so the hips still reach it (from the next frame the step
+                        // lifts it and the pelvis eases back up). At a steady frame rate the drop is the one it already had;
+                        // after a long frame (a screenshot's PNG encode on the stairs) it is what keeps the foot from being
+                        // dragged off the pin before it lifts.
+                        reach = Mathf.Min(reach, need);
                         continue;
                     }
                     reach = Mathf.Min(reach, need);

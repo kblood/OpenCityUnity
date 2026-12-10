@@ -237,7 +237,7 @@ namespace OpenCity.Player
             var marks = new (float z, string name)[]
             {
                 (LocomotionStub.SlopeUpStart + 4.5f, "slope-up"), (LocomotionStub.PlateauEnd + 2.3f, "slope-down"),
-                (LocomotionStub.StairsStart + 1.3f, "stairs-up"), (LocomotionStub.StairsDownStart + 1.0f, "stairs-down"),
+                (LocomotionStub.StairsStart + 1.3f, "stairs-up"), (LocomotionStub.StairsDownStart + 0.4f, "stairs-down"),
             };
             int next = 0;
             float giveUp = Time.time + 40f;

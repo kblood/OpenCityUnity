@@ -80,8 +80,10 @@ namespace OpenCity.Player
         public float stairDownCeiling = 0.02f;
         [Tooltip("Going down, a heel that landed raised lowers at this rate (degrees per second): the weight acceptance.")]
         public float stairDownHeelRate = 120f;
-        [Tooltip("Going down, the hips climb at most this fast (m/s): level while the body passes over the stance foot, never a bob up.")]
+        [Tooltip("Going down, the hips climb at most this fast (m/s): level while the body passes over the stance foot, never a bob up. Out of a crouch they climb at stairDownRecoverRate.")]
         public float stairDownRiseRate = 0.03f;
+        [Tooltip("Going down, the hips climb at stairDownRecoverRate (m/s) while the leading planted leg is shorter than this (out of a crouch: the first step off a landing, step-to).")]
+        public float stairDownCrouch = 0.9f, stairDownRecoverRate = 0.35f;
 
         [Header("Lean")]
         [Tooltip("Forward pitch of the body (degrees) walking down a flight, up a flight, and up a ramp of uphillLeanGrade (scaled by the grade).")]
@@ -836,12 +838,13 @@ namespace OpenCity.Player
         /// </summary>
         void StairDownPelvis(float line, float rootY, float lineTarget, float dt)
         {
-            float des = float.PositiveInfinity, cap = float.PositiveInfinity, top = float.NegativeInfinity;
+            float des = float.PositiveInfinity, cap = float.PositiveInfinity, top = float.NegativeInfinity, floor = float.PositiveInfinity;
             foreach (var f in new[] { left, right })
             {
                 if (f.Locked && !f.Stepping)
                 {
                     des = Mathf.Min(des, OffsetFor(f, f.OutPos, stairDownStand));
+                    floor = Mathf.Min(floor, OffsetFor(f, f.OutPos, stairDownCrouch));
                     cap = Mathf.Min(cap, OffsetFor(f, f.OutPos, stairDownReach));
                     top = Mathf.Max(top, f.LockBall.y - f.BallAbove);
                 }
@@ -851,9 +854,11 @@ namespace OpenCity.Player
             float want = Mathf.Min(Mathf.Min(des, cap), ceiling);
             want = Mathf.Lerp(lineTarget, want, descend);
             cap = Mathf.Max(cap, -pelvisMaxDrop);
-            float goal = bodyPos.y + want, climb = descend >= 1f ? hipWorldY + stairDownRiseRate * dt : float.PositiveInfinity;
+            // Out of a crouch (the leading leg shorter than stairDownCrouch) the hips climb at stairDownRecoverRate.
+            float rate = floor < float.PositiveInfinity && hipWorldY < bodyPos.y + floor ? stairDownRecoverRate : stairDownRiseRate;
+            float goal = bodyPos.y + want, climb = descend >= 1f ? hipWorldY + rate * dt : float.PositiveInfinity;
             float y = Mathf.SmoothDamp(hipWorldY, Mathf.Min(goal, climb), ref hipWorldVel, pelvisSmoothTime, Mathf.Infinity, dt);
-            if (y > climb) { y = climb; hipWorldVel = Mathf.Min(hipWorldVel, stairDownRiseRate); }
+            if (y > climb) { y = climb; hipWorldVel = Mathf.Min(hipWorldVel, rate); }
             PelvisOffset = Mathf.Clamp(y - bodyPos.y, -pelvisMaxDrop, pelvisMaxDrop);
             PelvisOffset = Mathf.Min(PelvisOffset, cap);
             lastReach = cap; lastDrop = want;

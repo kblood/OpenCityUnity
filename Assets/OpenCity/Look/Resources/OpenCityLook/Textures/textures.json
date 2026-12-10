@@ -1,0 +1,465 @@
+{
+ "schema": "opencity-unity.look-textures.v1",
+ "size": 1024,
+ "facade": [
+  {
+   "id": "stucco",
+   "metres": [
+    2.4,
+    2.4
+   ],
+   "tint": 1.0,
+   "normal": 0.9,
+   "metal": 0.0,
+   "mean": [
+    0.68698,
+    0.66288,
+    0.64068
+   ],
+   "source": "Plaster003",
+   "slice": 0
+  },
+  {
+   "id": "concrete",
+   "metres": [
+    3.0,
+    3.0
+   ],
+   "tint": 1.0,
+   "normal": 0.55,
+   "metal": 0.0,
+   "mean": [
+    0.48194,
+    0.48194,
+    0.48194
+   ],
+   "source": "Concrete034",
+   "slice": 1
+  },
+  {
+   "id": "brick",
+   "metres": [
+    1.1,
+    1.1
+   ],
+   "tint": 0.35,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.25924,
+    0.16295,
+    0.1179
+   ],
+   "source": "Bricks085",
+   "slice": 2
+  },
+  {
+   "id": "block",
+   "metres": [
+    1.8,
+    1.8
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.20329,
+    0.20326,
+    0.20227
+   ],
+   "source": "Bricks066",
+   "slice": 3
+  },
+  {
+   "id": "metal-rib",
+   "metres": [
+    1.8,
+    1.8
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.35,
+   "mean": [
+    0.19267,
+    0.36978,
+    0.43519
+   ],
+   "source": "CorrugatedSteel007A",
+   "slice": 4
+  },
+  {
+   "id": "siding",
+   "metres": [
+    1.2,
+    1.2
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.5737,
+    0.52082,
+    0.34278
+   ],
+   "source": "WoodSiding009",
+   "slice": 5
+  },
+  {
+   "id": "membrane",
+   "metres": [
+    4.0,
+    4.0
+   ],
+   "tint": 0.85,
+   "normal": 0.6,
+   "metal": 0.0,
+   "mean": [
+    0.31777,
+    0.2982,
+    0.25021
+   ],
+   "source": "Concrete036",
+   "slice": 6
+  },
+  {
+   "id": "roof-tile",
+   "metres": [
+    2.0,
+    2.0
+   ],
+   "tint": 0.3,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.11227,
+    0.03906,
+    0.01865
+   ],
+   "source": "RoofingTiles006",
+   "slice": 7
+  }
+ ],
+ "ground": [
+  {
+   "id": "asphalt",
+   "metres": [
+    5.0,
+    5.0
+   ],
+   "tint": 0.0,
+   "normal": 0.8,
+   "metal": 0.0,
+   "mean": [
+    0.02854,
+    0.02802,
+    0.02469
+   ],
+   "source": "Asphalt026C",
+   "slice": 0
+  },
+  {
+   "id": "sidewalk",
+   "metres": [
+    6.0,
+    6.0
+   ],
+   "tint": 0.0,
+   "normal": 0.7,
+   "metal": 0.0,
+   "mean": [
+    0.11122,
+    0.10444,
+    0.09405
+   ],
+   "source": "Concrete031",
+   "slice": 1
+  },
+  {
+   "id": "grass",
+   "metres": [
+    2.5,
+    2.5
+   ],
+   "tint": 0.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.101,
+    0.12756,
+    0.02799
+   ],
+   "source": "Grass004",
+   "slice": 2
+  },
+  {
+   "id": "soil",
+   "metres": [
+    2.0,
+    2.0
+   ],
+   "tint": 0.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.32053,
+    0.29767,
+    0.10781
+   ],
+   "source": "Ground037",
+   "slice": 3
+  }
+ ],
+ "rooms": [
+  {
+   "index": 0,
+   "id": "apartment-living",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.524
+  },
+  {
+   "index": 1,
+   "id": "apartment-bedroom",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.649
+  },
+  {
+   "index": 2,
+   "id": "apartment-dining",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.536
+  },
+  {
+   "index": 3,
+   "id": "office-open",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.409
+  },
+  {
+   "index": 4,
+   "id": "office-meeting",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.614
+  },
+  {
+   "index": 5,
+   "id": "hotel",
+   "kind": "hotel",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 5.0,
+   "exposure": 0.804
+  },
+  {
+   "index": 6,
+   "id": "shop-grocery",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.4
+  },
+  {
+   "index": 7,
+   "id": "shop-clothing",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.572
+  },
+  {
+   "index": 8,
+   "id": "shop-cafe",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.568
+  },
+  {
+   "index": 9,
+   "id": "storage",
+   "kind": "storage",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 8.0,
+   "exposure": 1.587
+  },
+  {
+   "index": 10,
+   "id": "lobby",
+   "kind": "lobby",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 7.0,
+   "exposure": 0.675
+  },
+  {
+   "index": 11,
+   "id": "garage",
+   "kind": "garage",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.322
+  },
+  {
+   "index": 12,
+   "id": "dark",
+   "kind": "dark",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 1.158
+  }
+ ],
+ "roomCount": 13,
+ "files": {
+  "facade_albedo.jpg": {
+   "bytes": 2195337,
+   "sha256": "58ba6565872102878088ebf31c113566174435e533f539a3b17582334090701d"
+  },
+  "facade_nrm.jpg": {
+   "bytes": 3163292,
+   "sha256": "b421a638d2272db51a0a5ce5144054bcbb180a91bf90db332d35ef510c849539"
+  },
+  "ground_albedo.jpg": {
+   "bytes": 2009845,
+   "sha256": "ae060b28ced3d78deb001ca434319eac267cdc39ba9c7be3c6341de0e543a5f8"
+  },
+  "ground_nrm.jpg": {
+   "bytes": 3457421,
+   "sha256": "e7186347eac815df3a5119dfa67b5e83cb751c26976789ce89cbb169163d7642"
+  },
+  "rooms.jpg": {
+   "bytes": 426290,
+   "sha256": "94a1cedb8088e8b643667463b04c715bd5e0a4d344b698dce6838ae200b3acdb"
+  }
+ },
+ "sources": [
+  {
+   "id": "stucco",
+   "source": "https://ambientcg.com/view?id=Plaster003",
+   "download": "https://ambientcg.com/get?file=Plaster003_1K-JPG.zip",
+   "downloadSha256": "3a47249643273c82c53d8d31c9caef43aec940a4c926cf0c74858a8e96631bf1",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.5) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "concrete",
+   "source": "https://ambientcg.com/view?id=Concrete034",
+   "download": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+   "downloadSha256": "5839d284d94ffb8d2a56df742ec522b13dd311c52dbd42b8fd33f0409ceedb81",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.5) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "brick",
+   "source": "https://ambientcg.com/view?id=Bricks085",
+   "download": "https://ambientcg.com/get?file=Bricks085_1K-JPG.zip",
+   "downloadSha256": "93202c41a65e6932e77c7c42519ee5433b90150427ae726042c616c188e570a0",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.8) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "block",
+   "source": "https://ambientcg.com/view?id=Bricks066",
+   "download": "https://ambientcg.com/get?file=Bricks066_1K-JPG.zip",
+   "downloadSha256": "88d35b7a9cd0e2085918e68a31e79a0a71420749bf1bde07a7ede001f6572cdb",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.8) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "metal-rib",
+   "source": "https://ambientcg.com/view?id=CorrugatedSteel007A",
+   "download": "https://ambientcg.com/get?file=CorrugatedSteel007A_1K-JPG.zip",
+   "downloadSha256": "c70ff5a3a182ab14a010105bcfbdf26617877ca6985f95ef5c6677d0c3175899",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.6) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "siding",
+   "source": "https://ambientcg.com/view?id=WoodSiding009",
+   "download": "https://ambientcg.com/get?file=WoodSiding009_1K-JPG.zip",
+   "downloadSha256": "58512fc4df9b7ff0d9adb49bb562e8e7f65b510de6231afadf124505b6274de4",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.7) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "membrane",
+   "source": "https://ambientcg.com/view?id=Concrete036",
+   "download": "https://ambientcg.com/get?file=Concrete036_1K-JPG.zip",
+   "downloadSha256": "fc46d520135bb9c8aec364ea2694a4794facd58bee1c124b3f64f119a9b74603",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.4) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "roof-tile",
+   "source": "https://ambientcg.com/view?id=RoofingTiles006",
+   "download": "https://ambientcg.com/get?file=RoofingTiles006_1K-JPG.zip",
+   "downloadSha256": "949e0dad9218f2c765c3578ca2b9810fecabed6be1b4d3607f3e9a6afe8884a9",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.9) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "asphalt",
+   "source": "https://ambientcg.com/view?id=Asphalt026C",
+   "download": "https://ambientcg.com/get?file=Asphalt026C_1K-JPG.zip",
+   "downloadSha256": "4f437fd9134fdb810e6e92c16c52aa80eaaefee8d6fe917d8b5a178cb8a1d5fa",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.6) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "sidewalk",
+   "source": "https://ambientcg.com/view?id=Concrete031",
+   "download": "https://ambientcg.com/get?file=Concrete031_1K-JPG.zip",
+   "downloadSha256": "3068e551435d3cdae3942017799d8871b940c88ebfaf5c2b87376972ae448fd6",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.5) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "grass",
+   "source": "https://ambientcg.com/view?id=Grass004",
+   "download": "https://ambientcg.com/get?file=Grass004_1K-JPG.zip",
+   "downloadSha256": "4b63495f459db8481f4d5144e4e9069345c81cf898cc71f2216f5dd3bb344469",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.6) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  },
+  {
+   "id": "soil",
+   "source": "https://ambientcg.com/view?id=Ground037",
+   "download": "https://ambientcg.com/get?file=Ground037_1K-JPG.zip",
+   "downloadSha256": "4e69db2b7251b1736fa70fe6fe4ab80d64bd220117dd5dd4c7caaead51c2574e",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "processing": "1K JPG: Color x AO (strength 0.6) to albedo; NormalGL x,y and Roughness packed into one RGB map"
+  }
+ ],
+ "generator": "tools/look/build_textures.py"
+}

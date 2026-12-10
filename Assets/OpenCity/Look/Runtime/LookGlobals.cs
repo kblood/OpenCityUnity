@@ -1,0 +1,111 @@
+using System;
+using UnityEngine;
+
+namespace OpenCity.Look
+{
+    /// <summary>
+    /// The global shader inputs of the look (see OpenCityLook.hlsl): the texture arrays, the layer tables from textures.json,
+    /// the per-tier switches and the light and wet state. One material per kind serves every tier: a tier switch changes
+    /// globals only.
+    /// </summary>
+    public static class LookGlobals
+    {
+        public const string TextureDir = "OpenCityLook/Textures/";
+        public const string TreeDir = "OpenCityLook/Trees/";
+
+        [Serializable] sealed class Table { public Layer[] facade; public Layer[] ground; public Room[] rooms; public int roomCount; }
+        [Serializable] sealed class Layer { public string id; public float[] metres; public float tint, normal, metal; public float[] mean; }
+        [Serializable] sealed class Room { public int index; public string id, kind; }
+
+        /// <summary>Per tier (MINIMAL, LOW, MEDIUM, HIGH): parallax rooms, normal-map strength, weathering.</summary>
+        public static readonly Vector4[] TierValues =
+        {
+            new Vector4(0f, 0f, 0.8f, 0f),
+            new Vector4(0f, 1f, 1f, 0f),
+            new Vector4(1f, 1f, 1f, 0f),
+            new Vector4(1f, 1f, 1f, 0f),
+        };
+
+        static readonly int FacadeAlbedo = Shader.PropertyToID("_OC_FacadeAlbedo"), FacadeNormal = Shader.PropertyToID("_OC_FacadeNormal");
+        static readonly int GroundAlbedo = Shader.PropertyToID("_OC_GroundAlbedo"), GroundNormal = Shader.PropertyToID("_OC_GroundNormal");
+        static readonly int Rooms = Shader.PropertyToID("_OC_Rooms");
+        static readonly int TreeAlbedo = Shader.PropertyToID("_OC_TreeAlbedo"), TreeNormal = Shader.PropertyToID("_OC_TreeNormal");
+        static readonly int SignAtlas = Shader.PropertyToID("_OC_SignAtlas");
+        public const string SignDir = "OpenCityLook/Signs/";
+        static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
+        static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
+        static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
+        static readonly int WetId = Shader.PropertyToID("_OC_Wet");
+        static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
+
+        public static string Problem { get; private set; }
+
+        /// <summary>Loads the arrays and the layer tables. False (and <see cref="Problem"/>) when an asset is missing.</summary>
+        public static bool Load(string[] roomKinds)
+        {
+            Problem = null;
+            var table = Resources.Load<TextAsset>(TextureDir + "textures");
+            if (table == null) { Problem = "textures.json missing"; return false; }
+            var t = JsonUtility.FromJson<Table>(table.text);
+            foreach (var (id, name) in new[] { (FacadeAlbedo, TextureDir + "facade_albedo"), (FacadeNormal, TextureDir + "facade_nrm"), (GroundAlbedo, TextureDir + "ground_albedo"),
+                         (GroundNormal, TextureDir + "ground_nrm"), (Rooms, TextureDir + "rooms"), (TreeAlbedo, TreeDir + "trees_albedo"), (TreeNormal, TreeDir + "trees_nrm") })
+            {
+                var tex = Resources.Load<Texture2DArray>(name);
+                if (tex == null) { Problem = $"{name} is not a Texture2DArray in Resources"; return false; }
+                Shader.SetGlobalTexture(id, tex);
+            }
+            var signs = Resources.Load<Texture2D>(SignDir + "signs");
+            if (signs == null) { Problem = SignDir + "signs is not a Texture2D in Resources"; return false; }
+            Shader.SetGlobalTexture(SignAtlas, signs);
+            var layers = new Vector4[8];
+            var means = new Vector4[8];
+            for (int i = 0; i < t.facade.Length && i < 8; i++)
+            {
+                var l = t.facade[i];
+                layers[i] = new Vector4(1f / l.metres[0], l.tint, l.normal, l.metal);
+                means[i] = new Vector4(l.mean[0], l.mean[1], l.mean[2], 0f);
+            }
+            var groundLayers = new Vector4[4];
+            var groundMeans = new Vector4[4];
+            for (int i = 0; i < t.ground.Length && i < 4; i++)
+            {
+                var l = t.ground[i];
+                groundLayers[i] = new Vector4(1f / l.metres[0], l.normal, 0f, 0f);
+                groundMeans[i] = new Vector4(l.mean[0], l.mean[1], l.mean[2], 0f);
+            }
+            // Room kind k (ROOM_KINDS order): its first card in the array and how many cards it has.
+            var kinds = new Vector4[8];
+            for (int k = 0; k < roomKinds.Length && k < 8; k++)
+            {
+                int first = -1, count = 0;
+                foreach (var r in t.rooms) if (r.kind == roomKinds[k]) { if (first < 0) first = r.index; count++; }
+                kinds[k] = new Vector4(Mathf.Max(first, 0), Mathf.Max(count, 1), 0f, 0f);
+            }
+            Shader.SetGlobalVectorArray(LayerId, layers);
+            Shader.SetGlobalVectorArray(MeanId, means);
+            Shader.SetGlobalVectorArray(GroundLayerId, groundLayers);
+            Shader.SetGlobalVectorArray(GroundMeanId, groundMeans);
+            Shader.SetGlobalVectorArray(KindId, kinds);
+            SetLight(0f);
+            SetWet(0f, 0f);
+            SetSky(new Color(0.18f, 0.32f, 0.62f), new Color(0.62f, 0.68f, 0.74f), new Color(0.16f, 0.15f, 0.14f));
+            return true;
+        }
+
+        /// <summary>Tier switches by tier index (QualityTiers.Names order).</summary>
+        public static void SetTier(int tier) => Shader.SetGlobalVector(TierId, TierValues[Mathf.Clamp(tier, 0, TierValues.Length - 1)]);
+
+        /// <summary>Day (0) to night (1): the rooms' daylight level, lamp level and reflection share follow the browser's defaults.</summary>
+        public static void SetLight(float night) => Shader.SetGlobalVector(LightId, new Vector4(night, 0.22f, 1.4f, 1f));
+
+        /// <summary>Wet layer: wetness 0..1 (darker, glossier) and puddle share 0..1 (standing water on flat ground).</summary>
+        public static void SetWet(float wetness, float puddles) => Shader.SetGlobalVector(WetId, new Vector4(wetness, puddles, 0f, 0f));
+
+        public static void SetSky(Color zenith, Color horizon, Color ground)
+        {
+            Shader.SetGlobalVector(SkyZenith, zenith);
+            Shader.SetGlobalVector(SkyHorizon, horizon);
+            Shader.SetGlobalVector(SkyGround, ground);
+        }
+    }
+}

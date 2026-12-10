@@ -20,9 +20,10 @@ namespace OpenCity.EditorTools
     ///   -executeMethod OpenCity.EditorTools.Ci.BuildPlayerAssets   (player materials, Animator controller, prefab; copies
     ///                 Assets/OpenCity/Characters/ to test-results/player-assets/ for the lane to commit)
     ///   (BuildWindows imports the city first when the generated scenes are stale and adds them after the Build Settings scenes)
-    /// Every method exits the editor itself: 0 on success, 1 on failure.
+    /// Every method exits the editor itself: 0 on success, 1 on failure. Feature lanes add their methods in partial files
+    /// (CiLook.cs).
     /// </summary>
-    public static class Ci
+    public static partial class Ci
     {
         public const string ExeName = "OpenCity.exe";
 
@@ -96,7 +97,8 @@ namespace OpenCity.EditorTools
             Exit(code);
         }
 
-        static int DoBuildWindows()
+        /// <summary>Builds the Windows player from the enabled Build Settings scenes, or from <paramref name="scenesOverride"/>.</summary>
+        static int DoBuildWindows(string[] scenesOverride = null)
         {
             var args = Args();
             string outDir = Abs(args.TryGetValue("out", out var o) ? o : "Builds/win64");
@@ -117,11 +119,12 @@ namespace OpenCity.EditorTools
             PlayerSettings.SetScriptingBackend(standalone, backend);
             WriteBuildInfo(dev, backend);
 
-            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            var scenes = scenesOverride ?? EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) { Debug.LogError("[ci] no enabled scenes in Build Settings"); return 1; }
             // The imported city (Generated/, gitignored) goes in by path after the Build Settings scenes, so Build Settings
             // itself never lists generated content (SLICE_PLAN 3, Streaming: Build Settings scenes, chosen by measurement).
-            if (!args.ContainsKey("no-city"))
+            // A build with its own scene list (BuildLook) takes no city.
+            if (scenesOverride == null && !args.ContainsKey("no-city"))
             {
                 var city = CityImport.CityImporter.EnsureImported();
                 Debug.Log($"[ci] {city}");

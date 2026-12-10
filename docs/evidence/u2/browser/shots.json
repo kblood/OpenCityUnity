@@ -1,0 +1,553 @@
+{
+  "hour": 12,
+  "pitch": 0.17,
+  "width": 1920,
+  "height": 1080,
+  "world": "real",
+  "seed": 1704,
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "shots": [
+    {
+      "tier": "HIGH",
+      "anchor": "downtown-street",
+      "position": [
+        295.598,
+        0.16,
+        277.679
+      ],
+      "yaw": 0,
+      "file": "high-downtown-street.png",
+      "eye": [
+        294.782,
+        2.601,
+        273.12
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 272,
+      "triangles": 1306389,
+      "pending": 0,
+      "pose": [
+        295.598,
+        0.16,
+        277.679
+      ]
+    },
+    {
+      "tier": "HIGH",
+      "anchor": "plaza-centre",
+      "position": [
+        72.97,
+        0.16,
+        90.791
+      ],
+      "yaw": 0,
+      "file": "high-plaza-centre.png",
+      "eye": [
+        72.154,
+        2.601,
+        86.232
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 227,
+      "triangles": 1353653,
+      "pending": 0,
+      "pose": [
+        72.97,
+        0.16,
+        90.791
+      ]
+    },
+    {
+      "tier": "HIGH",
+      "anchor": "fixture-yard",
+      "position": [
+        227.719,
+        0.16,
+        260.279
+      ],
+      "yaw": 0,
+      "file": "high-fixture-yard.png",
+      "eye": [
+        226.903,
+        2.601,
+        255.72
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 145,
+      "triangles": 876115,
+      "pending": 0,
+      "pose": [
+        227.719,
+        0.16,
+        260.279
+      ]
+    },
+    {
+      "tier": "HIGH",
+      "anchor": "garage-ledger",
+      "position": [
+        245.685,
+        0.16,
+        437.599
+      ],
+      "yaw": 1.571,
+      "file": "high-garage-ledger.png",
+      "eye": [
+        241.126,
+        2.601,
+        438.416
+      ],
+      "forward": [
+        0.977,
+        -0.203,
+        -0.065
+      ],
+      "fov": 59,
+      "calls": 255,
+      "triangles": 837403,
+      "pending": 0,
+      "pose": [
+        245.685,
+        0.16,
+        437.599
+      ]
+    },
+    {
+      "tier": "HIGH",
+      "anchor": "bus-stop-2",
+      "position": [
+        227.95,
+        0.16,
+        371.98
+      ],
+      "yaw": -1.571,
+      "file": "high-bus-stop-2.png",
+      "eye": [
+        232.509,
+        2.601,
+        371.165
+      ],
+      "forward": [
+        -0.977,
+        -0.203,
+        0.065
+      ],
+      "fov": 59,
+      "calls": 214,
+      "triangles": 1131169,
+      "pending": 0,
+      "pose": [
+        227.95,
+        0.16,
+        371.98
+      ]
+    },
+    {
+      "tier": "HIGH",
+      "anchor": "police-station",
+      "position": [
+        234.719,
+        0.16,
+        119.391
+      ],
+      "yaw": 0,
+      "file": "high-police-station.png",
+      "eye": [
+        233.903,
+        2.601,
+        114.832
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 379,
+      "triangles": 1694147,
+      "pending": 0,
+      "pose": [
+        234.719,
+        0.16,
+        119.391
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "downtown-street",
+      "position": [
+        295.598,
+        0.16,
+        277.679
+      ],
+      "yaw": 0,
+      "file": "medium-downtown-street.png",
+      "eye": [
+        294.782,
+        2.601,
+        273.12
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 248,
+      "triangles": 853840,
+      "pending": 0,
+      "pose": [
+        295.598,
+        0.16,
+        277.679
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "plaza-centre",
+      "position": [
+        72.97,
+        0.16,
+        90.791
+      ],
+      "yaw": 0,
+      "file": "medium-plaza-centre.png",
+      "eye": [
+        72.154,
+        2.601,
+        86.232
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 188,
+      "triangles": 1071393,
+      "pending": 0,
+      "pose": [
+        72.97,
+        0.16,
+        90.791
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "fixture-yard",
+      "position": [
+        227.719,
+        0.16,
+        260.279
+      ],
+      "yaw": 0,
+      "file": "medium-fixture-yard.png",
+      "eye": [
+        226.903,
+        2.601,
+        255.72
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 90,
+      "triangles": 789484,
+      "pending": 0,
+      "pose": [
+        227.719,
+        0.16,
+        260.279
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "garage-ledger",
+      "position": [
+        245.685,
+        0.16,
+        437.599
+      ],
+      "yaw": 1.571,
+      "file": "medium-garage-ledger.png",
+      "eye": [
+        241.126,
+        2.601,
+        438.416
+      ],
+      "forward": [
+        0.977,
+        -0.203,
+        -0.065
+      ],
+      "fov": 59,
+      "calls": 264,
+      "triangles": 687883,
+      "pending": 0,
+      "pose": [
+        245.685,
+        0.16,
+        437.599
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "bus-stop-2",
+      "position": [
+        227.95,
+        0.16,
+        371.98
+      ],
+      "yaw": -1.571,
+      "file": "medium-bus-stop-2.png",
+      "eye": [
+        232.509,
+        2.601,
+        371.165
+      ],
+      "forward": [
+        -0.977,
+        -0.203,
+        0.065
+      ],
+      "fov": 59,
+      "calls": 239,
+      "triangles": 1071712,
+      "pending": 0,
+      "pose": [
+        227.95,
+        0.16,
+        371.98
+      ]
+    },
+    {
+      "tier": "MEDIUM",
+      "anchor": "police-station",
+      "position": [
+        234.719,
+        0.16,
+        119.391
+      ],
+      "yaw": 0,
+      "file": "medium-police-station.png",
+      "eye": [
+        233.903,
+        2.601,
+        114.832
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 314,
+      "triangles": 1234655,
+      "pending": 0,
+      "pose": [
+        234.719,
+        0.16,
+        119.391
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "downtown-street",
+      "position": [
+        295.598,
+        0.16,
+        277.679
+      ],
+      "yaw": 0,
+      "file": "low-downtown-street.png",
+      "eye": [
+        294.782,
+        2.601,
+        273.12
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 171,
+      "triangles": 701350,
+      "pending": 0,
+      "pose": [
+        295.598,
+        0.16,
+        277.679
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "plaza-centre",
+      "position": [
+        72.97,
+        0.16,
+        90.791
+      ],
+      "yaw": 0,
+      "file": "low-plaza-centre.png",
+      "eye": [
+        72.154,
+        2.601,
+        86.232
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 148,
+      "triangles": 619935,
+      "pending": 0,
+      "pose": [
+        72.97,
+        0.16,
+        90.791
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "fixture-yard",
+      "position": [
+        227.719,
+        0.16,
+        260.279
+      ],
+      "yaw": 0,
+      "file": "low-fixture-yard.png",
+      "eye": [
+        226.903,
+        2.601,
+        255.72
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 79,
+      "triangles": 509894,
+      "pending": 0,
+      "pose": [
+        227.719,
+        0.16,
+        260.279
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "garage-ledger",
+      "position": [
+        245.685,
+        0.16,
+        437.599
+      ],
+      "yaw": 1.571,
+      "file": "low-garage-ledger.png",
+      "eye": [
+        241.126,
+        2.602,
+        438.416
+      ],
+      "forward": [
+        0.977,
+        -0.203,
+        -0.065
+      ],
+      "fov": 59,
+      "calls": 265,
+      "triangles": 489897,
+      "pending": 0,
+      "pose": [
+        245.685,
+        0.162,
+        437.599
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "bus-stop-2",
+      "position": [
+        227.95,
+        0.16,
+        371.98
+      ],
+      "yaw": -1.571,
+      "file": "low-bus-stop-2.png",
+      "eye": [
+        232.509,
+        2.601,
+        371.165
+      ],
+      "forward": [
+        -0.977,
+        -0.203,
+        0.065
+      ],
+      "fov": 59,
+      "calls": 133,
+      "triangles": 782747,
+      "pending": 0,
+      "pose": [
+        227.95,
+        0.16,
+        371.98
+      ]
+    },
+    {
+      "tier": "LOW",
+      "anchor": "police-station",
+      "position": [
+        234.719,
+        0.16,
+        119.391
+      ],
+      "yaw": 0,
+      "file": "low-police-station.png",
+      "eye": [
+        233.903,
+        2.601,
+        114.832
+      ],
+      "forward": [
+        0.065,
+        -0.203,
+        0.977
+      ],
+      "fov": 59,
+      "calls": 275,
+      "triangles": 912715,
+      "pending": 0,
+      "pose": [
+        234.719,
+        0.16,
+        119.391
+      ]
+    }
+  ],
+  "errors": [],
+  "seconds": 932
+}

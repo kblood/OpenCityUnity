@@ -1,4 +1,11 @@
 #!/bin/sh
-# OpenCityUnity pre-commit: no Unity Asset Store content or references, no file over 5 MB (ASSET_STORE.md).
+# OpenCityUnity pre-commit: no Unity Asset Store content or references, no file over 5 MB (ASSET_STORE.md); every material
+# is a Shader Graph (URP) or URP Lit and every asset has an asset-ledger.json entry; the generated look assets are current.
 # Enable once per clone: git config core.hooksPath tools/hooks
-exec node "$(git rev-parse --show-toplevel)/tools/check-asset-store.mjs"
+root="$(git rev-parse --show-toplevel)"
+node "$root/tools/check-asset-store.mjs" || exit 1
+for check in check-materials.mjs check-asset-ledger.mjs; do
+  if [ -f "$root/tools/$check" ]; then node "$root/tools/$check" || exit 1; fi
+done
+if [ -f "$root/tools/look/make-assets.mjs" ]; then node "$root/tools/look/make-assets.mjs" --check || exit 1; fi
+exit 0

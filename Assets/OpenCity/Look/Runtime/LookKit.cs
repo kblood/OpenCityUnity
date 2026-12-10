@@ -1,0 +1,392 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace OpenCity.Look
+{
+    /// <summary>The look kit's materials (Resources/OpenCityLook/Materials, every one a look Shader Graph).</summary>
+    public sealed class KitMaterials
+    {
+        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves;
+        public string Problem;
+
+        public static KitMaterials Load()
+        {
+            var m = new KitMaterials();
+            Material Get(string name)
+            {
+                var mat = Resources.Load<Material>("OpenCityLook/Materials/" + name);
+                if (mat == null) m.Problem = (m.Problem == null ? "" : m.Problem + "; ") + $"material {name} missing";
+                return mat;
+            }
+            m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted"); m.Sign = Get("Sign");
+            m.MarkingWhite = Get("MarkingWhite"); m.MarkingYellow = Get("MarkingYellow");
+            m.TreeBark = Get("TreeBark"); m.TreeLeaves = Get("TreeLeaves");
+            return m;
+        }
+    }
+
+    /// <summary>What the kit built: per archetype, per mesh kind, and the totals the coverage test and the smoke report.</summary>
+    public sealed class KitReport
+    {
+        public readonly Dictionary<string, int> SitesByArchetype = new Dictionary<string, int>();
+        public readonly Dictionary<string, int> VerticesByKind = new Dictionary<string, int>();
+        public int Renderers, Decals, Vertices;
+
+        public void Add(string kind, int vertices)
+        {
+            VerticesByKind.TryGetValue(kind, out int v);
+            VerticesByKind[kind] = v + vertices;
+            Vertices += vertices;
+        }
+    }
+
+    /// <summary>
+    /// The building kit: real-size site meshes from the browser's descriptors (boxes with their facade spec, glass panes with
+    /// their room spec, details, lit panels, sign panels and doors), one mesh per site and material. Every archetype is built
+    /// by the same descriptor path, so a new archetype needs no new kit pieces, only descriptors.
+    /// </summary>
+    public static class BuildingKit
+    {
+        // Face kinds for SG_FacadeWall's Info.x.
+        const float Side = 0f, Top = 1f, Bottom = 2f;
+
+        public static Color Linear(float hex)
+        {
+            int c = (int)hex;
+            return new Color(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, 1f).linear;
+        }
+
+        /// <summary>Facade boxes (sites' boxes and the free-standing structures share the row layout) into a wall mesh.</summary>
+        public static void Boxes(KitMesh wall, Rows rows)
+        {
+            int x = rows.Field("x"), w = rows.Field("width"), yaw = rows.Field("yaw"), pitch = rows.Field("pitch"), colour = rows.Field("colour");
+            int flags = rows.Field("flags"), layer = rows.Field("layer"), roof = rows.Field("roof"), seed = rows.Field("seed"), wear = rows.Field("wear");
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (((int)rows[i, flags] & 2) != 0) continue; // hidden: a collider only
+                var centre = new Vector3(rows[i, x], rows[i, x + 1], rows[i, x + 2]);
+                var size = new Vector3(rows[i, w], rows[i, w + 1], rows[i, w + 2]);
+                var uv1 = new Vector4(rows[i, layer] + 1f, rows[i, roof] + 1f, rows[i, seed], rows[i, wear]);
+                wall.Box(centre, size, rows[i, yaw], rows[i, pitch], uv1, Vector4.zero, Linear(rows[i, colour]),
+                    (ref KitMesh.Face f) => f.Uv2.x = f.Top ? Top : f.Bottom ? Bottom : Side);
+            }
+        }
+
+        public static void Site(LookStub stub, LookStub.Site site, KitMaterials mats, Transform parent, KitReport report)
+        {
+            var f = stub.fields;
+            var wall = new KitMesh();
+            Boxes(wall, new Rows(site.boxes, f.boxes));
+
+            var glass = new KitMesh();
+            var clear = new KitMesh();
+            var g = new Rows(site.glass, f.glass);
+            int gx = g.Field("x"), gw = g.Field("width"), gyaw = g.Field("yaw"), gcol = g.Field("colour"), kind = g.Field("kind"), roomW = g.Field("roomWidth");
+            int roomH = g.Field("roomHeight"), sill = g.Field("sill"), depth = g.Field("depthRoom"), lit = g.Field("lit"), gseed = g.Field("seed"), gflags = g.Field("flags"), level = g.Field("level");
+            for (int i = 0; i < g.Count; i++)
+            {
+                var centre = new Vector3(g[i, gx], g[i, gx + 1], g[i, gx + 2]);
+                var size = new Vector3(g[i, gw], g[i, gw + 1], g[i, gw + 2]);
+                if (g[i, kind] < 0f)
+                {
+                    var tint = Linear(g[i, gcol]);
+                    tint.a = g[i, level];
+                    clear.Box(centre, size, g[i, gyaw], 0f, Vector4.zero, Vector4.zero, tint, null, true);
+                    continue;
+                }
+                // The face across the pane's thinnest side is glass, the edges are frame (SG_FacadeGlass reads colour.a).
+                int thin = size.x < size.y && size.x < size.z ? 0 : size.y < size.z ? 1 : 2;
+                var pane = new Vector4(g[i, kind] + 1f, g[i, gseed], g[i, gflags], g[i, lit]);
+                var room = new Vector4(Mathf.Max(g[i, roomW], 0.5f), Mathf.Max(g[i, roomH], 0.5f), g[i, sill], Mathf.Max(g[i, depth], 1f));
+                glass.Box(centre, size, g[i, gyaw], 0f, pane, room, new Color(0f, 0f, 0f, 0f),
+                    (ref KitMesh.Face face) => face.Color.a = face.Index / 2 == thin ? 1f : 0f, true);
+            }
+
+            var painted = new KitMesh();
+            var d = new Rows(site.details, f.details);
+            int dx = d.Field("x"), dw = d.Field("width"), dyaw = d.Field("yaw"), dpitch = d.Field("pitch"), dcol = d.Field("colour");
+            for (int i = 0; i < d.Count; i++)
+                painted.Box(new Vector3(d[i, dx], d[i, dx + 1], d[i, dx + 2]), new Vector3(d[i, dw], d[i, dw + 1], d[i, dw + 2]), d[i, dyaw], d[i, dpitch],
+                    new Vector4(0.7f, 0f, 0f, 0f), Vector4.zero, Linear(d[i, dcol]));
+            var l = new Rows(site.lit, f.lit);
+            int lx = l.Field("x"), lw = l.Field("width"), lyaw = l.Field("yaw"), lcol = l.Field("colour"), llevel = l.Field("level");
+            for (int i = 0; i < l.Count; i++)
+                painted.Box(new Vector3(l[i, lx], l[i, lx + 1], l[i, lx + 2]), new Vector3(l[i, lw], l[i, lw + 1], l[i, lw + 2]), l[i, lyaw], 0f,
+                    new Vector4(0.6f, 0f, l[i, llevel], 2.4f), Vector4.zero, Linear(l[i, lcol]));
+            // Signs: the panel body (painted in its background colour; it does not glow) and, as the browser draws it, a face on
+            // the street side 6 mm proud of the panel carrying the sign's lettering from the sign atlas (SG_Sign).
+            var signFaces = new KitMesh();
+            var s = new Rows(site.signs, f.signs);
+            int sx = s.Field("x"), sw = s.Field("width"), syaw = s.Field("yaw"), sbg = s.Field("background"), slit = s.Field("lit"), su = s.Field("u0");
+            for (int i = 0; i < s.Count; i++)
+            {
+                var centre = new Vector3(s[i, sx], s[i, sx + 1], s[i, sx + 2]);
+                var size = new Vector3(s[i, sw], s[i, sw + 1], s[i, sw + 2]);
+                float yaw = s[i, syaw];
+                painted.Box(centre, size, yaw, 0f, new Vector4(0.45f, 0f, 0f, 0f), Vector4.zero, Linear(s[i, sbg]));
+                var rect = new Vector4(s[i, su], s[i, su + 1], s[i, su + 2], s[i, su + 3]);
+                if (rect.z <= rect.x) continue;
+                float out_ = size.z * 0.5f + 0.006f;
+                var face = centre + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * out_;
+                signFaces.Box(face, new Vector3(size.x, size.y, 0f), yaw, 0f, rect, new Vector4(s[i, slit], 1.7f, 0f, 0f), Color.white,
+                    (ref KitMesh.Face fc) => fc.Skip = fc.Index != 4);
+            }
+            var o = new Rows(site.doors, f.doors);
+            int ox = o.Field("x"), ow = o.Field("width"), oyaw = o.Field("yaw"), okind = o.Field("kind"), ocol = o.Field("colour"), oglass = o.Field("glass");
+            for (int i = 0; i < o.Count; i++)
+            {
+                var c = new Vector3(o[i, ox], o[i, ox + 1], o[i, ox + 2]);
+                var sz = new Vector3(o[i, ow], o[i, ow + 1], o[i, ow + 2]);
+                if (o[i, oglass] > 0.5f) { var t = Linear(0x8fa3ad); t.a = 0.3f; clear.Box(c, sz, o[i, oyaw], 0f, Vector4.zero, Vector4.zero, t); }
+                else painted.Box(c, sz, o[i, oyaw], 0f, new Vector4(o[i, okind] > 1.5f ? 0.55f : 0.5f, o[i, okind] > 1.5f ? 0.6f : 0.2f, 0f, 0f), Vector4.zero, Linear(o[i, ocol]));
+            }
+
+            var root = new GameObject($"site {site.id} ({site.archetype})").transform;
+            root.SetParent(parent, false);
+            Renderer details = Add(root, "walls", wall, mats.Wall, ShadowCastingMode.On, report, "wall");
+            Add(root, "glass", glass, mats.Glass, ShadowCastingMode.On, report, "glass");
+            Add(root, "clear glass", clear, mats.ClearGlass, ShadowCastingMode.Off, report, "clear");
+            var detailRenderer = Add(root, "details", painted, mats.Painted, ShadowCastingMode.On, report, "painted");
+            Add(root, "signs", signFaces, mats.Sign, ShadowCastingMode.Off, report, "signs");
+            // Details drop out only far away (a site's fittings under 0.6 % of the screen height).
+            if (detailRenderer != null)
+            {
+                var lod = root.gameObject.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(0.006f, new[] { detailRenderer }) });
+                lod.RecalculateBounds();
+            }
+            report.SitesByArchetype.TryGetValue(site.archetype, out int n);
+            report.SitesByArchetype[site.archetype] = n + (wall.VertexCount > 0 ? 1 : 0);
+        }
+
+        public static Renderer Add(Transform parent, string name, KitMesh kit, Material material, ShadowCastingMode shadows, KitReport report, string kind)
+        {
+            var mesh = kit.Build(name);
+            if (mesh == null) return null;
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = shadows;
+            r.receiveShadows = true;
+            r.lightProbeUsage = LightProbeUsage.BlendProbes;
+            r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+            go.isStatic = true;
+            report.Renderers++;
+            report.Add(kind, kit.VertexCount);
+            return r;
+        }
+    }
+
+    /// <summary>
+    /// The street kit: road and sidewalk surfaces, kerbs, verges and tree pits, road markings (URP decals on tiers with a
+    /// decal renderer feature, a painted mesh on MINIMAL), trees, street lamps, signal poles and furniture.
+    /// </summary>
+    public static class StreetKit
+    {
+        // Ground layers (textures.json ground order) for SG_Ground's Mat.x.
+        const float Asphalt = 0f, Sidewalk = 1f, Grass = 2f, Soil = 3f;
+        // How far the ground follows the browser's flat colours (SG_Ground's Mat.y): the browser's asphalt (view.js ASPHALT)
+        // and the district pavement; the rest is the texture's own colour variation.
+        const float AsphaltShare = 0.75f, PavementShare = 0.85f;
+        static readonly Color AsphaltColour = new Color(0x36 / 255f, 0x3e / 255f, 0x44 / 255f).linear;
+
+        public sealed class Markings
+        {
+            public GameObject Decals, Mesh;
+            public void Use(bool decals)
+            {
+                if (Decals != null) Decals.SetActive(decals);
+                if (Mesh != null) Mesh.SetActive(!decals || Decals == null);
+            }
+        }
+
+        /// <param name="kitTrees">The kit trees (trees.kit = 1) are drawn by <see cref="TreeKit"/>: leave them out here.</param>
+        public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, bool kitTrees = false)
+        {
+            var f = stub.fields;
+            var root = new GameObject("streets").transform;
+            root.SetParent(parent, false);
+            float curb = stub.curb;
+            float x0 = stub.area[0], z0 = stub.area[1], x1 = stub.area[2], z1 = stub.area[3];
+
+            var ground = new KitMesh();
+            // The surroundings out to the horizon (the stub covers the downtown area only), then the area's base asphalt.
+            ground.Flat(new Vector3((x0 + x1) / 2, -0.06f, (z0 + z1) / 2), 6000f, 6000f, new Vector4(Soil, 0.55f, 3.1f, 1f), Vector4.zero, new Color(0.09f, 0.1f, 0.07f));
+            ground.Flat(new Vector3((x0 + x1) / 2, -0.02f, (z0 + z1) / 2), x1 - x0, z1 - z0, new Vector4(Asphalt, AsphaltShare, 0.7f, 1f), Vector4.zero, AsphaltColour);
+            var roads = new Rows(stub.roads, f.roads);
+            int rx0 = roads.Field("x0"), rcls = roads.Field("class");
+            for (int i = 0; i < roads.Count; i++)
+            {
+                float a = roads[i, rx0], b = roads[i, rx0 + 1], c = roads[i, rx0 + 2], d = roads[i, rx0 + 3];
+                bool alley = roads[i, rcls] > 3.5f;
+                ground.Flat(new Vector3((a + c) / 2, 0f, (b + d) / 2), c - a, d - b, new Vector4(Asphalt, alley ? 0.35f : AsphaltShare, i * 0.37f, 1f), Vector4.zero,
+                    alley ? new Color(0.05f, 0.05f, 0.048f) : AsphaltColour);
+            }
+            var slabs = new Rows(stub.slabs, f.slabs);
+            int sx0 = slabs.Field("x0"), scol = slabs.Has("colour") ? slabs.Field("colour") : -1;
+            for (int i = 0; i < slabs.Count; i++)
+            {
+                float a = slabs[i, sx0], b = slabs[i, sx0 + 1], c = slabs[i, sx0 + 2], d = slabs[i, sx0 + 3];
+                // The block's pavement colour (tile-build.js draws every island piece in it), most of the way: the paving
+                // texture keeps its joints and wear, the colour follows the browser's district.
+                var pave = scol >= 0 ? BuildingKit.Linear(slabs[i, scol]) : Color.white;
+                ground.Box(new Vector3((a + c) / 2, curb / 2, (b + d) / 2), new Vector3(c - a, curb, d - b), 0f, 0f, new Vector4(Sidewalk, scol >= 0 ? PavementShare : 0f, i * 0.53f, 1f), Vector4.zero, pave,
+                    (ref KitMesh.Face face) => { if (face.Vertical) { face.Uv1.w = 0f; face.Uv1.y = 0.6f; face.Color = new Color(0.42f, 0.42f, 0.4f); } });
+            }
+
+            var markings = new Markings();
+            var paint = new KitMesh();
+            var decals = new GameObject("markings (decals)");
+            decals.transform.SetParent(root, false);
+            var flats = new Rows(stub.flats, f.flats);
+            int fx = flats.Field("x"), fw = flats.Field("width"), fd = flats.Field("depth"), fcol = flats.Field("colour"), fkind = flats.Field("kind");
+            for (int i = 0; i < flats.Count; i++)
+            {
+                var centre = new Vector3(flats[i, fx], flats[i, fx + 1], flats[i, fx + 2]);
+                float w = flats[i, fw], dep = flats[i, fd];
+                int colour = (int)flats[i, fcol];
+                var tint = BuildingKit.Linear(colour);
+                switch ((int)flats[i, fkind])
+                {
+                    case 0:
+                    {
+                        paint.Flat(centre + Vector3.up * 0.006f, w, dep, new Vector4(0.55f, 0f, 0f, 0f), Vector4.zero, tint * 0.9f);
+                        var go = new GameObject("marking");
+                        go.transform.SetParent(decals.transform, false);
+                        go.transform.SetPositionAndRotation(KitMesh.Mirror(centre), Quaternion.Euler(90f, 0f, 0f));
+                        var projector = go.AddComponent<DecalProjector>();
+                        bool yellow = ((colour >> 16) & 255) - (colour & 255) > 40;
+                        projector.material = yellow ? mats.MarkingYellow : mats.MarkingWhite;
+                        projector.size = new Vector3(w, dep, 0.3f);
+                        projector.pivot = Vector3.zero;
+                        projector.drawDistance = 400f;
+                        projector.fadeScale = 0.9f;
+                        report.Decals++;
+                        break;
+                    }
+                    case 1:
+                    {
+                        bool green = ((colour >> 8) & 255) > ((colour >> 16) & 255) + 10;
+                        ground.Flat(centre + Vector3.up * 0.004f, w, dep, new Vector4(green ? Grass : Soil, green ? 0.5f : 0.7f, i * 0.29f, 1f), Vector4.zero, tint);
+                        break;
+                    }
+                    default:
+                        ground.Flat(centre + Vector3.up * 0.003f, w, dep, new Vector4(Sidewalk, 0.45f, i * 0.31f, 1f), Vector4.zero, tint);
+                        break;
+                }
+            }
+            BuildingKit.Add(root, "ground", ground, mats.Ground, ShadowCastingMode.Off, report, "ground");
+            var paintRenderer = BuildingKit.Add(root, "markings (mesh)", paint, mats.Painted, ShadowCastingMode.Off, report, "markings");
+            markings.Decals = decals;
+            markings.Mesh = paintRenderer != null ? paintRenderer.gameObject : null;
+
+            Furniture(stub, mats, root, report, kitTrees);
+            return markings;
+        }
+
+        static void Furniture(LookStub stub, KitMaterials mats, Transform root, KitReport report, bool kitTrees)
+        {
+            var f = stub.fields;
+            float curb = stub.curb;
+            var bark = new KitMesh();
+            var crowns = new KitMesh();
+            var metal = new KitMesh();
+            var trees = new Rows(stub.trees, f.trees);
+            int tx = trees.Field("x"), tz = trees.Field("z"), ts = trees.Field("scale"), tsp = trees.Field("species"), tcr = trees.Field("crown");
+            int twide = trees.Field("wide"), ttrunk = trees.Field("trunk"), tth = trees.Field("trunkHeight");
+            int tkit = trees.Has("kit") ? trees.Field("kit") : -1;
+            var barkUv = new Vector4(0.9f, 0f, 0f, 0f);
+            var leafUv = new Vector4(0.85f, 0f, 0f, 0f);
+            for (int i = 0; i < trees.Count; i++)
+            {
+                if (kitTrees && tkit >= 0 && trees[i, tkit] > 0.5f) continue;
+                var foot = new Vector3(trees[i, tx], curb, trees[i, tz]);
+                float s = trees[i, ts], trunkH = trees[i, tth], trunkR = trees[i, ttrunk] * 0.5f, wide = trees[i, twide];
+                var crown = BuildingKit.Linear(trees[i, tcr]);
+                bark.Cylinder(foot, trunkR, trunkR * 0.7f, trunkH + s * 1.2f, 7, barkUv, Vector4.zero, new Color(0.075f, 0.06f, 0.048f));
+                var rng = new System.Random(i * 7919 + 17);
+                if (trees[i, tsp] > 0.5f)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float r = s * (1.5f - k * 0.3f);
+                        crowns.Blob(foot + Vector3.up * (trunkH * 0.6f + k * s * 1.1f + r * 0.6f), new Vector3(r, r * 0.8f, r), 0.18f, rng.Next(), leafUv, Vector4.zero, crown * (0.9f + 0.1f * k));
+                    }
+                }
+                else
+                {
+                    float r = s * 1.55f * wide;
+                    var top = foot + Vector3.up * (trunkH + r * 0.75f);
+                    crowns.Blob(top, new Vector3(r, r * 0.85f, r), 0.22f, rng.Next(), leafUv, Vector4.zero, crown);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a = (float)rng.NextDouble() * Mathf.PI * 2f, rr = r * (0.45f + 0.2f * (float)rng.NextDouble());
+                        var off = new Vector3(Mathf.Sin(a) * r * 0.55f, (float)(rng.NextDouble() - 0.3) * r * 0.5f, Mathf.Cos(a) * r * 0.55f);
+                        crowns.Blob(top + off, Vector3.one * rr, 0.25f, rng.Next(), leafUv, Vector4.zero, crown * (0.8f + 0.35f * (float)rng.NextDouble()));
+                    }
+                }
+            }
+
+            var steel = new Vector4(0.45f, 0.8f, 0f, 0f);
+            var steelCol = new Color(0.16f, 0.17f, 0.18f);
+            var lamps = new Rows(stub.lamps, f.lamps);
+            int lx = lamps.Field("x"), lz = lamps.Field("z"), lb = lamps.Field("bulbX");
+            for (int i = 0; i < lamps.Count; i++)
+            {
+                var foot = new Vector3(lamps[i, lx], curb, lamps[i, lz]);
+                var bulb = new Vector3(lamps[i, lb], lamps[i, lb + 1], lamps[i, lb + 2]);
+                metal.Cylinder(foot, 0.09f, 0.06f, bulb.y - curb + 0.15f, 8, steel, Vector4.zero, steelCol);
+                var arm = new Vector3(bulb.x - foot.x, 0f, bulb.z - foot.z);
+                float yaw = Mathf.Atan2(arm.x, arm.z);
+                metal.Box(new Vector3((foot.x + bulb.x) / 2, bulb.y + 0.12f, (foot.z + bulb.z) / 2), new Vector3(0.07f, 0.07f, arm.magnitude), yaw, 0f, steel, Vector4.zero, steelCol);
+                metal.Box(bulb + Vector3.up * 0.05f, new Vector3(0.3f, 0.12f, 0.6f), yaw, 0f, steel, Vector4.zero, steelCol);
+                metal.Box(bulb - Vector3.up * 0.02f, new Vector3(0.24f, 0.02f, 0.5f), yaw, 0f, new Vector4(0.3f, 0f, 1f, 6f), Vector4.zero, new Color(1f, 0.82f, 0.6f));
+            }
+            var poles = new Rows(stub.poles, f.poles);
+            int px = poles.Field("x"), pz = poles.Field("z"), pdx = poles.Field("dx"), pdz = poles.Field("dz");
+            for (int i = 0; i < poles.Count; i++)
+            {
+                var foot = new Vector3(poles[i, px], curb, poles[i, pz]);
+                var dir = new Vector3(poles[i, pdx], 0f, poles[i, pdz]).normalized;
+                metal.Cylinder(foot, 0.13f, 0.1f, 6.2f, 8, steel, Vector4.zero, steelCol);
+                float yaw = Mathf.Atan2(dir.x, dir.z);
+                metal.Box(foot + dir * 3.2f + Vector3.up * 5.9f, new Vector3(0.12f, 0.14f, 6.4f), yaw, 0f, steel, Vector4.zero, steelCol);
+                var housing = new Color(0.02f, 0.02f, 0.02f);
+                metal.Box(foot + dir * 5.6f + Vector3.up * 5.35f, new Vector3(0.36f, 1.05f, 0.3f), yaw, 0f, new Vector4(0.5f, 0.2f, 0f, 0f), Vector4.zero, housing);
+                metal.Box(foot + Vector3.up * 2.9f + dir * 0.18f, new Vector3(0.36f, 1.05f, 0.3f), yaw, 0f, new Vector4(0.5f, 0.2f, 0f, 0f), Vector4.zero, housing);
+            }
+            var props = new Rows(stub.props, f.props);
+            int pk = props.Field("kind"), ppx = props.Field("x"), ppz = props.Field("z"), pyaw = props.Field("yaw");
+            var paint = new Vector4(0.6f, 0f, 0f, 0f);
+            for (int i = 0; i < props.Count; i++)
+            {
+                var foot = new Vector3(props[i, ppx], curb, props[i, ppz]);
+                float yaw = props[i, pyaw];
+                switch ((int)props[i, pk])
+                {
+                    case 1: // hydrant
+                        metal.Cylinder(foot, 0.14f, 0.12f, 0.62f, 8, paint, Vector4.zero, new Color(0.45f, 0.03f, 0.02f));
+                        metal.Box(foot + Vector3.up * 0.42f, new Vector3(0.42f, 0.1f, 0.1f), yaw, 0f, paint, Vector4.zero, new Color(0.45f, 0.03f, 0.02f));
+                        break;
+                    case 2: // bin
+                        metal.Box(foot + Vector3.up * 0.48f, new Vector3(0.55f, 0.96f, 0.55f), yaw, 0f, paint, Vector4.zero, new Color(0.03f, 0.06f, 0.04f));
+                        break;
+                    case 3: // bench
+                        metal.Box(foot + Vector3.up * 0.44f, new Vector3(1.8f, 0.06f, 0.46f), yaw, 0f, paint, Vector4.zero, new Color(0.2f, 0.11f, 0.05f));
+                        metal.Box(foot + KitMesh.Rotate(new Vector3(0f, 0.7f, -0.22f), yaw, 0f), new Vector3(1.8f, 0.4f, 0.05f), yaw, 0f, paint, Vector4.zero, new Color(0.2f, 0.11f, 0.05f));
+                        metal.Box(foot + KitMesh.Rotate(new Vector3(-0.8f, 0.21f, 0f), yaw, 0f), new Vector3(0.06f, 0.42f, 0.44f), yaw, 0f, steel, Vector4.zero, steelCol);
+                        metal.Box(foot + KitMesh.Rotate(new Vector3(0.8f, 0.21f, 0f), yaw, 0f), new Vector3(0.06f, 0.42f, 0.44f), yaw, 0f, steel, Vector4.zero, steelCol);
+                        break;
+                    default: break; // lamps come from the lamp rows (with their bulbs)
+                }
+            }
+            BuildingKit.Add(root, "tree trunks", bark, mats.Painted, ShadowCastingMode.On, report, "trees");
+            BuildingKit.Add(root, "tree crowns", crowns, mats.Painted, ShadowCastingMode.On, report, "trees");
+            BuildingKit.Add(root, "street furniture", metal, mats.Painted, ShadowCastingMode.On, report, "furniture");
+        }
+    }
+}

@@ -1,11 +1,14 @@
 // node --test tools/tests   (no Unity, no GPU): lane U2's lints and generators.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BUILTIN_SKYBOX, URP_LIT, checkMaterials } from '../check-materials.mjs';
-import { checkLedger } from '../check-asset-ledger.mjs';
+import { check as checkLedgerRepo, checkLedger } from '../check-asset-ledger.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const mat = shader => `%YAML 1.1\n--- !u!21 &2100000\nMaterial:\n  m_Shader: ${shader}\n`;
@@ -53,6 +56,29 @@ test('check-asset-ledger: entries, licences, hashes and stale paths', () => {
   assert.match(problems, /CC-BY-NC-4\.0 is not one of/);
   assert.match(problems, /Assets\/Gone\/ matches no tracked file/);
   assert.match(problems, /a\.jpg changed/);
+});
+
+test('check-asset-ledger: a pinned text file passes in a CRLF checkout (the pin is on the staged blob)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  try {
+    const git = (...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+    git('init', '--quiet');
+    git('config', 'core.autocrlf', 'false');
+    const text = ['MIT licence', 'line two', ''].join(String.fromCharCode(10));
+    writeFileSync(join(dir, 'a.txt'), text);
+    git('add', 'a.txt');
+    const blob = git('rev-parse', ':a.txt').trim();
+    git('rm', '--cached', '--quiet', 'a.txt');
+    git('update-index', '--add', '--cacheinfo', `100644,${blob},Assets/Look/LICENSE.txt`);
+    // The checkout a clone with core.autocrlf=true writes: CRLF on disk, LF in the blob.
+    const sha = createHash('sha256').update(text).digest('hex');
+    writeFileSync(join(dir, 'asset-ledger.json'), JSON.stringify({ entries: [
+      { paths: ['Assets/Look/'], licence: 'MIT', author: 'a', source: 's', sha256: { 'Assets/Look/LICENSE.txt': sha } },
+    ] }));
+    mkdirSync(join(dir, 'Assets', 'Look'), { recursive: true });
+    writeFileSync(join(dir, 'Assets', 'Look', 'LICENSE.txt'), text.split(String.fromCharCode(10)).join(String.fromCharCode(13, 10)));
+    assert.deepEqual(checkLedgerRepo({ root: dir }).problems, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the repository passes its material and ledger lints, and the look assets are generated', () => {

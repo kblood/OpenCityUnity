@@ -32,6 +32,8 @@
 *.cs        text diff=csharp
 *.mjs       text eol=lf
 *.json      text eol=lf
+# Text files the asset ledger pins by sha256 (licence texts next to assets): LF in every clone
+Assets/**/*.txt text eol=lf
 
 # Binaries
 *.png  binary

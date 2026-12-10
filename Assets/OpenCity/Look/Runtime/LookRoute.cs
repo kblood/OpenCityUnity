@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using OpenCity.City;
 using OpenCity.Smoke;
 using OpenCity.Tiers;
@@ -20,8 +22,18 @@ namespace OpenCity.Look
     ///   --static NAME     where the camera stays for the measurement (default downtown-street)
     ///   --settle N        frames before each shot, for the temporal upscaler's history (default 45)
     ///   --night F --wet F --puddles F   light and wet state, 0..1
+    ///   --hour H          clock hour for the shops' business hours (default 0 when --night is 0.5 or more, else 12)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
     ///                     buildings stand on U1's site markers; fails (8) when a marker has no building or an archetype none
+    ///   --anchors none    (with --city) no anchor shots
+    ///   --no-ring         (with --city) leave the context ring as imported (the flat mesh), as before the ring had a street layer
+    ///   --dress-budget MS (with --city) CityLook.dressBudgetMs (default 6; a large value dresses a whole tile in one frame)
+    ///   --wide            (with --city) after the anchors, one wide shot of the core next to the context ring (SHOT tier-wide):
+    ///                     the camera at --wide-from X,Y,Z looking at --wide-at X,Y,Z (browser frame)
+    ///   --walk            (with --city) instead of loading every tile: the camera walks from --walk-from X,Z to --walk-to X,Z
+    ///                     (browser frame, eye height) at --walk-speed M/S (default 20) while the city streams and dresses
+    ///                     around it, after the first tiles have settled; notes the frame-time stats (walk.*) and writes
+    ///                     walk-frames.csv (each frame's time, its dressing time and tile loads)
     /// </summary>
     public static class LookRoute
     {
@@ -47,6 +59,7 @@ namespace OpenCity.Look
             city.Night = Float(ctx, "night", 0f);
             city.Wetness = Float(ctx, "wet", 0f);
             city.Puddles = Float(ctx, "puddles", city.Wetness > 0f ? 0.6f : 0f);
+            city.ClockHour = Float(ctx, "hour", city.Night >= 0.5f ? 0f : 12f);
             if (!city.Build()) { ctx.Fail(1, "look build failed: " + city.Problem); yield break; }
             // The scene's LookCity may have built at the tier the player started with (Unity keeps the last quality level);
             // the harness has switched tiers since, so push the current tier before the notes read it.
@@ -61,8 +74,10 @@ namespace OpenCity.Look
             ctx.Note("decals", report.Decals.ToString(CultureInfo.InvariantCulture));
             ctx.Note("decalsOn", city.DecalsOn ? "true" : "false");
             ctx.Note("night", city.Night.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("hour", city.ClockHour.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("wet", city.Wetness.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("lamps", (city.Lights?.LampCount ?? 0).ToString(CultureInfo.InvariantCulture));
+            ctx.Note("lightGroups", (city.Groups?.Count ?? 0).ToString(CultureInfo.InvariantCulture));
             foreach (var kind in report.VerticesByKind) ctx.Note("vertices." + kind.Key, kind.Value.ToString(CultureInfo.InvariantCulture));
             var missing = city.Stub.archetypes.Where(a => !report.SitesByArchetype.TryGetValue(a, out int n) || n == 0).ToArray();
             foreach (var a in city.Stub.archetypes)
@@ -109,7 +124,16 @@ namespace OpenCity.Look
             look.Night = Float(ctx, "night", 0f);
             look.Wetness = Float(ctx, "wet", 0f);
             look.Puddles = Float(ctx, "puddles", look.Wetness > 0f ? 0.6f : 0f);
+            look.ClockHour = Float(ctx, "hour", look.Night >= 0.5f ? 0f : 12f);
+            look.dressContext = !ctx.Flag("no-ring");
+            look.dressBudgetMs = Float(ctx, "dress-budget", look.dressBudgetMs);
             if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
+            if (ctx.Flag("walk"))
+            {
+                var walk = Walk(ctx, streamer, origin, look, cam);
+                while (walk.MoveNext()) yield return walk.Current;
+                yield break;
+            }
             streamer.streamInUpdate = false;
             double started = Time.realtimeSinceStartupAsDouble;
             var loading = streamer.LoadAll();
@@ -135,8 +159,14 @@ namespace OpenCity.Look
             ctx.Note("decals", report.Decals.ToString(CultureInfo.InvariantCulture));
             ctx.Note("decalsOn", look.DecalsOn ? "true" : "false");
             ctx.Note("night", look.Night.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("hour", look.ClockHour.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("wet", look.Wetness.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("lamps", (look.Lights?.LampCount ?? 0).ToString(CultureInfo.InvariantCulture));
+            ctx.Note("lightGroups", (look.Groups?.Count ?? 0).ToString(CultureInfo.InvariantCulture));
+            ctx.Note("contextTilesDressed", streamer.States.Values.Count(s => s.Root != null && s.Root.context && s.Root.TryGetComponent(out LookTile t) && t.dressed).ToString(CultureInfo.InvariantCulture));
+            ctx.Note("worstDressStepMs", look.WorstStepMs.ToString("F1", CultureInfo.InvariantCulture));
+            ctx.Note("worstDressStep", look.WorstStep ?? "");
+            ctx.Note("slowDressSteps", SlowSteps(look));
             foreach (var kind in report.VerticesByKind) ctx.Note("vertices." + kind.Key, kind.Value.ToString(CultureInfo.InvariantCulture));
             foreach (var a in stub.archetypes)
                 ctx.Note("archetype." + a, (report.SitesByArchetype.TryGetValue(a, out int n) ? n : 0).ToString(CultureInfo.InvariantCulture));
@@ -149,7 +179,7 @@ namespace OpenCity.Look
             var solids = Solids(stub);
             int settle = (int)Float(ctx, "settle", 45f);
             string list = ctx.Option("anchors");
-            var names = string.IsNullOrEmpty(list) ? DefaultAnchors : list.Split(',');
+            var names = string.IsNullOrEmpty(list) ? DefaultAnchors : list == "none" ? Array.Empty<string>() : list.Split(',');
             string tier = QualityTiers.Current.ToLowerInvariant();
             // World (origin 0) to engine: the floating origin may rebase as the camera jumps between anchors.
             Vector3 Shift() => new Vector3((float)-origin.OriginX, 0f, (float)-origin.OriginZ);
@@ -167,6 +197,30 @@ namespace OpenCity.Look
                 if (shot.Problem != null) { ctx.Fail(1, $"shot {name}: {shot.Problem}"); yield break; }
                 if (shot.NonBlackFraction < 0.05) { ctx.Fail(3, $"shot {name} is black"); yield break; }
             }
+            if (ctx.Flag("wide"))
+            {
+                // The core next to the context ring: from above the ring's corner tile, over the core's two ring-side edges.
+                var from = Vec(ctx, "wide-from", new Vector3(-190f, 70f, -190f));
+                var to = Vec(ctx, "wide-at", new Vector3(140f, 0f, 140f));
+                float far = cam.farClipPlane, fov = cam.fieldOfView;
+                void Wide()
+                {
+                    var eyeU = KitMesh.Mirror(from);
+                    cam.transform.SetPositionAndRotation(eyeU + Shift(), Quaternion.LookRotation(KitMesh.Mirror(to) - eyeU, Vector3.up));
+                    cam.farClipPlane = Mathf.Max(far, 2500f);
+                    cam.fieldOfView = Fov;
+                }
+                Wide();
+                for (int i = 0; i < settle; i++) yield return null;
+                Wide();
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ctx.Shot($"{tier}-wide");
+                if (shot.Problem != null) { ctx.Fail(1, $"shot wide: {shot.Problem}"); yield break; }
+                if (shot.NonBlackFraction < 0.05) { ctx.Fail(3, "shot wide is black"); yield break; }
+                cam.farClipPlane = far;
+                cam.fieldOfView = fov;
+            }
             string still = ctx.Option("static") ?? "downtown-street";
             var at = stub.anchors.FirstOrDefault(a => a.name == still);
             if (at == null) { ctx.Fail(2, $"no anchor named {still}"); yield break; }
@@ -177,10 +231,139 @@ namespace OpenCity.Look
             ctx.Note("texturesReloaded", look.TexturesReloaded.ToString(CultureInfo.InvariantCulture));
         }
 
+        /// <summary>
+        /// The streaming walk (--walk): the camera at eye height moves along a line at a steady speed while CityStreamer loads
+        /// and unloads tiles round it and <see cref="CityLook"/> dresses them a few milliseconds a frame. Each frame's time
+        /// (the next frame's unscaled delta) is paired with the dressing done in it and the tile loads that landed.
+        /// </summary>
+        /// <summary>The slowest dressing steps by kind, "label ms; ..." (the six worst).</summary>
+        static string SlowSteps(CityLook look) =>
+            string.Join("; ", look.SlowestSteps(6).Select(kv => $"{kv.Key} {kv.Value.ToString("F1", CultureInfo.InvariantCulture)}"));
+
+        static IEnumerator Walk(SmokeRouteContext ctx, CityStreamer streamer, FloatingOrigin origin, CityLook look, Camera cam)
+        {
+            var from3 = Vec(ctx, "walk-from", new Vector3(-230f, 0f, 0f), true);
+            var to3 = Vec(ctx, "walk-to", new Vector3(600f, 0f, 0f), true);
+            Vector2 from = new Vector2(from3.x, from3.z), to = new Vector2(to3.x, to3.z);
+            float speed = Mathf.Max(0.5f, Float(ctx, "walk-speed", 20f));
+            float length = (to - from).magnitude;
+            var dir = length > 0f ? (to - from) / length : Vector2.right;
+            const float Eye = 1.7f;
+            Vector3 Shift() => new Vector3((float)-origin.OriginX, 0f, (float)-origin.OriginZ);
+            void Place(float s)
+            {
+                var p = from + dir * s;
+                var eye = KitMesh.Mirror(new Vector3(p.x, Eye, p.y));
+                var ahead = KitMesh.Mirror(new Vector3(p.x + dir.x * 20f, Eye - 0.6f, p.y + dir.y * 20f));
+                cam.transform.SetPositionAndRotation(eye + Shift(), Quaternion.LookRotation(ahead - eye, Vector3.up));
+            }
+            cam.fieldOfView = Fov;
+            cam.nearClipPlane = 0.11f;
+            streamer.streamInUpdate = true;
+            Place(0f);
+
+            // The first burst (every tile in reach of the start) loads and dresses before the walk starts.
+            double started = Time.realtimeSinceStartupAsDouble;
+            int quiet = 0;
+            while (quiet < 30 && Time.realtimeSinceStartupAsDouble - started < 120)
+            {
+                yield return null;
+                Place(0f);
+                bool busy = look.TilesPending > 0 || streamer.States.Values.Any(s => !s.Loaded);
+                quiet = busy ? 0 : quiet + 1;
+            }
+            double settleSeconds = Time.realtimeSinceStartupAsDouble - started;
+            look.ResetStepStats();
+            int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, shiftsAtStart = origin.ShiftCount;
+            double dressAtStart = look.DressMs;
+
+            var frameMs = new List<double>();
+            var csv = new StringBuilder("frame,x,z,frame_ms,dress_ms,tile_loads\n");
+            int over33FromDress = 0, over33WithDress = 0, over33WithLoad = 0, dressFrames = 0;
+            double dressFrameMax = 0;
+            float travelled = 0f;
+            yield return null;
+            double lastDress = look.LastFrameDressMs;
+            int lastLoads = streamer.LoadTimes.Count;
+            var at = from;
+            while (travelled < length)
+            {
+                travelled = Mathf.Min(length, travelled + speed * Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+                Place(travelled);
+                at = from + dir * travelled;
+                yield return null;
+                // This frame's delta is the last frame's time; tile loads seen now landed in the last frame.
+                double ms = Time.unscaledDeltaTime * 1000.0;
+                int loads = streamer.LoadTimes.Count - lastLoads;
+                frameMs.Add(ms);
+                if (lastDress > 0) dressFrames++;
+                dressFrameMax = Math.Max(dressFrameMax, lastDress);
+                if (ms > 33.3)
+                {
+                    if (lastDress > 0) over33WithDress++;
+                    if (lastDress > 0 && ms - lastDress <= 33.3) over33FromDress++;
+                    if (loads > 0) over33WithLoad++;
+                }
+                csv.Append(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.00},{4:0.00},{5}\n", frameMs.Count, at.x, at.y, ms, lastDress, loads));
+                lastDress = look.LastFrameDressMs;
+                lastLoads = streamer.LoadTimes.Count;
+            }
+            // Let the last tiles finish (not measured), so the shot and the static measurement see a dressed city.
+            started = Time.realtimeSinceStartupAsDouble;
+            while (look.TilesPending > 0 && Time.realtimeSinceStartupAsDouble - started < 30) yield return null;
+
+            var stats = FrameStats.Summarize(frameMs);
+            string F(double v) => v.ToString("F2", CultureInfo.InvariantCulture);
+            string I(int v) => v.ToString(CultureInfo.InvariantCulture);
+            ctx.Note("mode", "city-walk");
+            ctx.Note("hour", look.ClockHour.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("walk.from", $"{F(from.x)},{F(from.y)}");
+            ctx.Note("walk.to", $"{F(to.x)},{F(to.y)}");
+            ctx.Note("walk.speed", F(speed));
+            ctx.Note("walk.settleSeconds", F(settleSeconds));
+            ctx.Note("walk.dressBudgetMs", F(look.dressBudgetMs));
+            ctx.Note("walk.frames", I(stats.Count));
+            ctx.Note("walk.frameMsP50", F(stats.P50));
+            ctx.Note("walk.frameMsP95", F(stats.P95));
+            ctx.Note("walk.frameMsP99", F(stats.P99));
+            ctx.Note("walk.frameMsMax", F(stats.Max));
+            ctx.Note("walk.over33", I(stats.Over33Ms));
+            ctx.Note("walk.over50", I(stats.Over50Ms));
+            ctx.Note("walk.over33WithDress", I(over33WithDress));
+            ctx.Note("walk.over33FromDress", I(over33FromDress));
+            ctx.Note("walk.over33WithTileLoad", I(over33WithLoad));
+            ctx.Note("walk.dressFrames", I(dressFrames));
+            ctx.Note("walk.dressMsMaxFrame", F(dressFrameMax));
+            ctx.Note("walk.worstDressStepMs", F(look.WorstStepMs));
+            ctx.Note("walk.worstDressStep", look.WorstStep ?? "");
+            ctx.Note("walk.slowDressSteps", SlowSteps(look));
+            ctx.Note("walk.tilesLoaded", I(streamer.LoadTimes.Count - loadsAtStart));
+            ctx.Note("walk.tilesDressed", I(look.TilesDressed - dressedAtStart));
+            ctx.Note("walk.dressMsTotal", F(look.DressMs - dressAtStart));
+            ctx.Note("walk.originShifts", I(origin.ShiftCount - shiftsAtStart));
+            try { File.WriteAllText(Path.Combine(ctx.OutDir, "walk-frames.csv"), csv.ToString()); }
+            catch (Exception e) { ctx.Note("walk.csvProblem", e.Message); }
+            if (stats.Count == 0) ctx.Fail(8, "the walk recorded no frames");
+            else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
+        }
+
         static float Float(SmokeRouteContext ctx, string name, float fallback)
         {
             string text = ctx.Option(name);
             return text != null && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : fallback;
+        }
+
+        /// <summary>An "X,Y,Z" option (or "X,Z" when <paramref name="flat"/>: y 0).</summary>
+        static Vector3 Vec(SmokeRouteContext ctx, string name, Vector3 fallback, bool flat = false)
+        {
+            string text = ctx.Option(name);
+            if (string.IsNullOrEmpty(text)) return fallback;
+            var parts = text.Split(',');
+            var v = new float[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+                if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i])) return fallback;
+            if (flat && v.Length == 2) return new Vector3(v[0], 0f, v[1]);
+            return v.Length == 3 ? new Vector3(v[0], v[1], v[2]) : fallback;
         }
 
         /// <summary>A collision box in the browser frame (what the browser's camera sweep tests).</summary>

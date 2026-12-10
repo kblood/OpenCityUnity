@@ -422,6 +422,20 @@ namespace OpenCity.Player
             sb.Append("}}");
         }
 
+        /// <summary>
+        /// "letGoLead": for the contact windows whose pin let go, how long before the clip's own lift the pin let go (s), per
+        /// segment. Tens of milliseconds is an early toe-off the swing takes over; a lead near the stance length is a re-step.
+        /// </summary>
+        void AppendLetGoLead(StringBuilder sb)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            sb.Append(string.Format(inv, ",\"letGoLead\":{{\"metric\":\"per contact window whose pin let go: seconds from the let-go to the clip's own lift (contact curve under 0.5), capped at {0:0.0} s\",\"bySegment\":{{", FootIK.LetGoLeadCap));
+            sb.Append(string.Join(",", segmentOrder.Select(n => (n, list: feet.LetGoLead.Where(x => x.Key == n).Select(x => x.Value).OrderBy(v => v).ToList()))
+                .Where(x => x.list.Count > 0)
+                .Select(x => string.Format(inv, "\"{0}\":{{\"n\":{1},\"min\":{2:0.000},\"p50\":{3:0.000},\"max\":{4:0.000}}}", x.n, x.list.Count, x.list[0], x.list[x.list.Count / 2], x.list[x.list.Count - 1]))));
+            sb.Append("}}");
+        }
+
         static readonly string[] StairSegments = { "stairs-up", "landing", "stairs-down" };
 
         /// <summary>
@@ -481,6 +495,7 @@ namespace OpenCity.Player
                 AppendDrift(sb, "contactDrift", feet.ContactDrift.Stances, "per contact window (the clip's contact curve says planted, or the foot is pinned while standing), pinned or not: largest horizontal move of the ball-of-foot bone from where the window began, world space");
                 AppendDrift(sb, "drift", feet.Drift.Stances, "per pinned stance (pin to let-go): largest horizontal move of the ball-of-foot bone from where it planted, world space");
                 sb.Append(string.Format(inv, ",\"releases\":{0},\"straightLegReleases\":{1},\"steps\":{2}", feet.Releases, feet.ReachReleases, feet.Steps));
+                AppendLetGoLead(sb);
                 AppendStairs(sb);
                 foreach (var (label, list) in new[] { ("contact window", feet.ContactDrift.Stances), ("pinned stance", feet.Drift.Stances) })
                 {

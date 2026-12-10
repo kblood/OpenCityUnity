@@ -87,6 +87,13 @@ namespace OpenCity.Player
         /// pinned anew (a new plant). <see cref="DriftLog.Stance.LetGo"/> marks windows in which the pin let go.
         /// </summary>
         public readonly DriftLog ContactDrift = new DriftLog();
+        /// <summary>
+        /// For each contact window whose pin let go: how long before the clip's own lift (its contact curve falling under 0.5)
+        /// the pin let go (s), filed by the segment the window started in. Just before the lift is an early toe-off that the
+        /// swing takes over; a long lead is a re-step inside the stance. Capped at <see cref="LetGoLeadCap"/> (standing).
+        /// </summary>
+        public readonly List<KeyValuePair<string, float>> LetGoLead = new List<KeyValuePair<string, float>>();
+        public const float LetGoLeadCap = 1.5f;
         public int Releases { get; private set; }
         /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
         public List<string> ReachTrace;
@@ -157,7 +164,8 @@ namespace OpenCity.Player
             public int Frames;
             // drift over the contact window (the clip's own stance, pinned or not)
             public bool InContact, ContactLetGo;
-            public string ContactSegment;
+            public float ContactLetGoTime, LetGoTime = -1f; // when the window's pin let go; a let-go waiting for the clip's lift
+            public string ContactSegment, LetGoSegment;
             public int ContactLockId;
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
@@ -190,6 +198,7 @@ namespace OpenCity.Player
             {
                 f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = false;
                 f.ReleaseWeight = f.HeelRise = f.FlatRise = 0f;
+                f.LetGoTime = -1f;
             }
             PelvisOffset = pelvisVel = 0f;
             StairMode = false;
@@ -955,6 +964,11 @@ namespace OpenCity.Player
                 }
 
                 if (measureClearance && grounded) MeasureClearance(f);
+                if (f.LetGoTime >= 0f && (f.Contact <= 0.5f || Time.time - f.LetGoTime >= LetGoLeadCap))
+                {
+                    LetGoLead.Add(new KeyValuePair<string, float>(f.LetGoSegment ?? "", Mathf.Min(Time.time - f.LetGoTime, LetGoLeadCap)));
+                    f.LetGoTime = -1f;
+                }
                 // A straight-leg step that began after this frame's output still counts this frame's pose (not lifted yet). A
                 // planned step (stairs) is a step: the foot is in the air from the clip's lift to its landing.
                 bool contact = ik && lockFeet && grounded && !f.Swinging && (f.Stepping ? f.InContact && f.StepFrame == Time.frameCount : f.Contact > 0.5f || f.Locked);
@@ -972,6 +986,7 @@ namespace OpenCity.Player
                 }
                 if (contact)
                 {
+                    if (!f.ContactLetGo && !f.Locked) f.ContactLetGoTime = Time.time;
                     f.ContactLetGo |= !f.Locked;
                     f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
@@ -1025,8 +1040,7 @@ namespace OpenCity.Player
 
         void CloseContact(Foot f)
         {
-
-
+            if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
             ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo);
         }

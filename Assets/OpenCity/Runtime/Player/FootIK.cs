@@ -8,7 +8,9 @@ namespace OpenCity.Player
     /// Humanoid foot IK for the player (Mecanim's built-in IK pass, OnAnimatorIK):
     ///  - ground: a ray under each animated ankle puts the foot on the real ground (slopes, stairs), turned to its normal; on
     ///    MEDIUM and HIGH a second ray under the ball of the foot lifts the ankle when the toes would go into a riser;
-    ///  - pelvis: the hips drop by the lowest foot's correction so a leg can reach a lower step or the downhill side;
+    ///  - pelvis: the hips drop by the lowest planted foot's ground correction so a leg can reach a lower step or the downhill
+    ///    side (on stairs this is mostly the capsule riding on the step nosings above the tread under the body), and at once
+    ///    by whatever more a pinned foot needs to stay within reach; a pin that would need more than reachMaxDrop lets go;
     ///  - foot locking: while a foot's contact curve (FootL / FootR, the clip generator's own stance windows, see
     ///    Editor/Characters/PlayerImport.cs) says planted, the ball of the foot is pinned where it landed; the heel still
     ///    rolls with the animation (the ankle is placed from the pinned ball and the animated foot rotation);
@@ -33,12 +35,21 @@ namespace OpenCity.Player
         public float releaseTime = 0.12f;
         public float stepTrigger = 0.11f, stepYawTrigger = 35f, stepDuration = 0.28f, stepHeight = 0.07f;
         public float pelvisSmoothTime = 0.07f, pelvisMaxDrop = 0.4f, swingYRate = 25f;
+        [Tooltip("The pelvis drops at once when a foot goal is farther from its hip than this fraction of the leg length, so a pinned foot is never pulled off its pin by a straight leg.")]
+        public float reachFraction = 0.97f;
+        [Tooltip("How much lower than the ground correction the hips may go to keep a pinned foot in reach before it lets go (m).")]
+        public float reachMaxDrop = 0.08f;
 
         /// <summary>Route segment the drift samples are filed under (walk, jog, stairs...).</summary>
         public string Segment = "";
         public readonly DriftLog Drift = new DriftLog();
         public int Releases { get; private set; }
+        /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
+        public List<string> ReachTrace;
+        float lastReach, lastDrop;
         public int Steps { get; private set; }
+        /// <summary>Pins let go because the leg was straight (part of <see cref="Releases"/>).</summary>
+        public int ReachReleases { get; private set; }
         public float PelvisOffset { get; private set; }
         public bool Calibrated => calibrated >= CalibrationFrames;
 
@@ -51,12 +62,16 @@ namespace OpenCity.Player
         Foot left, right;
         int calibrated;
         float pelvisVel, idleBlend;
+        Vector3 bodyPos;
+        Quaternion bodyRot = Quaternion.identity;
 
         sealed class Foot
         {
             public string Name;
             public AvatarIKGoal Goal;
-            public Transform Toes;
+            public Transform Toes, UpperLeg, LowerLeg, FootBone;
+            public Vector3 HipLocal, HipSum;
+            public float LegLength;
             public int ContactId;
             public Vector3 BallLocal, BallSum;
             // this frame
@@ -72,7 +87,7 @@ namespace OpenCity.Player
             // drift
             public bool InStance;
             public Vector3 StartFinal, StartRaw;
-            public float MaxFinal, MaxRaw;
+            public float MaxFinal, MaxRaw, MaxStretch;
             public int Frames;
         }
 
@@ -81,8 +96,18 @@ namespace OpenCity.Player
             anim = GetComponent<Animator>();
             motor = GetComponentInParent<PlayerMotor>();
             root = motor != null ? motor.transform : transform;
-            left = new Foot { Name = "left", Goal = AvatarIKGoal.LeftFoot, Toes = anim.GetBoneTransform(HumanBodyBones.LeftToes), ContactId = FootLId };
-            right = new Foot { Name = "right", Goal = AvatarIKGoal.RightFoot, Toes = anim.GetBoneTransform(HumanBodyBones.RightToes), ContactId = FootRId };
+            left = new Foot
+            {
+                Name = "left", Goal = AvatarIKGoal.LeftFoot, ContactId = FootLId, Toes = anim.GetBoneTransform(HumanBodyBones.LeftToes),
+                UpperLeg = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg),
+                FootBone = anim.GetBoneTransform(HumanBodyBones.LeftFoot),
+            };
+            right = new Foot
+            {
+                Name = "right", Goal = AvatarIKGoal.RightFoot, ContactId = FootRId, Toes = anim.GetBoneTransform(HumanBodyBones.RightToes),
+                UpperLeg = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg),
+                FootBone = anim.GetBoneTransform(HumanBodyBones.RightFoot),
+            };
         }
 
         /// <summary>Forgets pins and steps (after a teleport).</summary>
@@ -110,9 +135,11 @@ namespace OpenCity.Player
         void OnAnimatorIK(int layer)
         {
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            bodyPos = anim.bodyPosition;
+            bodyRot = anim.bodyRotation;
             left.AnimPos = anim.GetIKPosition(left.Goal); left.AnimRot = anim.GetIKRotation(left.Goal);
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
-            if (!Calibrated || !ik || left.Toes == null || right.Toes == null)
+            if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
                 foreach (var f in new[] { left, right }) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
                 return;
@@ -146,11 +173,31 @@ namespace OpenCity.Player
 
             foreach (var f in new[] { left, right }) Output(f, dt, grounded);
 
-            // Pelvis: drop by the lowest foot's correction so both legs reach.
-            float drop = Mathf.Min(0f, Mathf.Min(left.OutPos.y - left.AnimPos.y, right.OutPos.y - right.AnimPos.y));
-            if (!grounded) drop = 0f;
-            drop = Mathf.Max(drop, -pelvisMaxDrop);
-            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, drop, ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            // Pelvis: drop by the lowest ground correction under the animated planted feet (smoothed, weighted by the contact
+            // curve), so a stance leg reaches the downhill side or a lower step; a swinging foot just stays higher. A pinned foot
+            // that would need the hips more than reachMaxDrop lower still lets go (the leg is straight: the foot lifts, as on a
+            // stair where the stride spans several treads); the others get the drop they need at once, so a straight leg never
+            // pulls a planted foot along.
+            float drop = grounded ? Mathf.Max(Mathf.Min(PlantedCorrection(left), PlantedCorrection(right)), -pelvisMaxDrop) : 0f;
+            float reach = 0f;
+            if (grounded)
+                foreach (var f in new[] { left, right })
+                {
+                    if (!f.Locked && !f.Stepping && f.ReleaseWeight > 0f) continue; // just let go: it lifts
+                    float need = ReachDrop(f);
+                    if (f.Locked && idleBlend < 0.5f && need < drop - reachMaxDrop)
+                    {
+                        Release(f, f.OutPos);
+                        Releases++;
+                        ReachReleases++;
+                        continue;
+                    }
+                    reach = Mathf.Min(reach, need);
+                }
+            reach = Mathf.Max(reach, -pelvisMaxDrop);
+            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(drop, reach), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            PelvisOffset = Mathf.Min(PelvisOffset, reach);
+            lastReach = reach; lastDrop = drop;
             anim.bodyPosition += Vector3.up * PelvisOffset;
 
             float w = grounded ? 1f : 0f;
@@ -161,6 +208,23 @@ namespace OpenCity.Player
                 anim.SetIKPosition(f.Goal, f.OutPos);
                 anim.SetIKRotation(f.Goal, f.OutRot);
             }
+        }
+
+        /// <summary>The ground correction under the animated foot (negative: lower), as far as the foot is planted.</summary>
+        float PlantedCorrection(Foot f)
+        {
+            float planted = f.Stepping ? 1f : Mathf.Clamp01(Mathf.Max(f.Contact, idleBlend));
+            return Mathf.Min(0f, f.TargetPos.y - f.AnimPos.y) * planted;
+        }
+
+        /// <summary>How far the pelvis must drop (negative) so this foot's goal is within reachFraction of the leg length.</summary>
+        float ReachDrop(Foot f)
+        {
+            Vector3 hip = bodyPos + bodyRot * f.HipLocal;
+            float r = f.LegLength * reachFraction;
+            float h = Horizontal(f.OutPos - hip), v = hip.y - f.OutPos.y;
+            if (h >= r) return -pelvisMaxDrop;
+            return Mathf.Min(0f, Mathf.Sqrt(r * r - h * h) - v);
         }
 
         /// <summary>Where the animated foot goes on the real ground (no pin): TargetPos, TargetRot.</summary>
@@ -300,11 +364,22 @@ namespace OpenCity.Player
             if (left.Toes == null || right.Toes == null) return;
             if (!Calibrated)
             {
-                // The ball of the foot in the IK goal frame, from frames with the IK off (the goal is the animated foot).
+                // The ball of the foot in the IK goal frame and the hip joint in the body frame, from frames with the IK off (the
+                // goal is the animated foot); the leg length from the bones.
+                if (left.UpperLeg == null || right.UpperLeg == null) return;
                 foreach (var f in new[] { left, right })
+                {
                     f.BallSum += Quaternion.Inverse(f.AnimRot) * (f.Toes.position - f.AnimPos);
+                    f.HipSum += Quaternion.Inverse(bodyRot) * (f.UpperLeg.position - bodyPos);
+                }
                 calibrated++;
-                if (Calibrated) foreach (var f in new[] { left, right }) f.BallLocal = f.BallSum / CalibrationFrames;
+                if (Calibrated)
+                    foreach (var f in new[] { left, right })
+                    {
+                        f.BallLocal = f.BallSum / CalibrationFrames;
+                        f.HipLocal = f.HipSum / CalibrationFrames;
+                        f.LegLength = Vector3.Distance(f.UpperLeg.position, f.LowerLeg.position) + Vector3.Distance(f.LowerLeg.position, f.FootBone.position);
+                    }
                 return;
             }
             bool grounded = motor == null || motor.Grounded;
@@ -318,19 +393,27 @@ namespace OpenCity.Player
                     f.InStance = true;
                     f.StartFinal = fin;
                     f.StartRaw = raw;
-                    f.MaxFinal = f.MaxRaw = 0f;
+                    f.MaxFinal = f.MaxRaw = f.MaxStretch = 0f;
                     f.Frames = 0;
                 }
                 if (stance)
                 {
                     f.MaxFinal = Mathf.Max(f.MaxFinal, Horizontal(fin - f.StartFinal));
                     f.MaxRaw = Mathf.Max(f.MaxRaw, Horizontal(raw - f.StartRaw));
+                    float stretch = Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
+                    f.MaxStretch = Mathf.Max(f.MaxStretch, stretch);
+                    if (ReachTrace != null && (stretch > 1f || Horizontal(fin - f.StartFinal) > 0.02f) && ReachTrace.Count < 200)
+                    {
+                        Vector3 hipEst = bodyPos + bodyRot * f.HipLocal + Vector3.up * PelvisOffset;
+                        ReachTrace.Add($"{Time.frameCount} {f.Name} stretch {stretch:0.000} hipErr {(f.UpperLeg.position - hipEst).magnitude:0.000} goalErr {(f.FootBone.position - f.OutPos).magnitude:0.000} " +
+                            $"goal-hip {Vector3.Distance(f.OutPos, hipEst) / f.LegLength:0.000} reach {lastReach:0.000} drop {lastDrop:0.000} pelvis {PelvisOffset:0.000} rootY {root.position.y:0.000} lockY {f.LockBall.y:0.000} final {Horizontal(fin - f.StartFinal):0.000}");
+                    }
                     f.Frames++;
                 }
                 else if (f.InStance)
                 {
                     f.InStance = false;
-                    Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames);
+                    Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch);
                 }
             }
         }
@@ -339,7 +422,7 @@ namespace OpenCity.Player
         public void FlushStances()
         {
             foreach (var f in new[] { left, right })
-                if (f.InStance) { f.InStance = false; Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames); }
+                if (f.InStance) { f.InStance = false; Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch); }
         }
 
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
@@ -348,14 +431,16 @@ namespace OpenCity.Player
     /// <summary>Planted-foot drift per stance, filed by route segment.</summary>
     public sealed class DriftLog
     {
-        public struct Stance { public string Segment, Foot; public float FinalM, RawM; public int Frames; }
+        /// <summary>One stance: worst final and animation-only drift (m), frames, and the straightest the leg got (hip to ankle
+        /// over the leg length; 1 is a straight leg).</summary>
+        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; }
 
         public readonly List<Stance> Stances = new List<Stance>();
 
-        public void Add(string segment, string foot, float finalM, float rawM, int frames)
+        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f)
         {
             if (frames < 2) return; // a one-frame touch is not a stance
-            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames });
+            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch });
         }
 
         public struct Summary { public int Count; public float P50, P95, Max; }

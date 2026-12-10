@@ -289,8 +289,8 @@ namespace OpenCity.Player
                 var all = feet.Drift.Stances;
                 var final = DriftLog.Summarize(all.Select(x => x.FinalM));
                 var raw = DriftLog.Summarize(all.Select(x => x.RawM));
-                sb.Append(string.Format(inv, ",\"drift\":{{\"limitM\":{0},\"metric\":\"per stance: largest horizontal move of the ball-of-foot bone from where it planted, world space\",\"stances\":{1},\"finalM\":{{\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"max\":{4:0.0000}}},\"animationOnlyM\":{{\"p50\":{5:0.0000},\"p95\":{6:0.0000},\"max\":{7:0.0000}}},\"releases\":{8},\"steps\":{9},\"bySegment\":{{",
-                    DriftLimit, final.Count, final.P50, final.P95, final.Max, raw.P50, raw.P95, raw.Max, feet.Releases, feet.Steps));
+                sb.Append(string.Format(inv, ",\"drift\":{{\"limitM\":{0},\"metric\":\"per stance: largest horizontal move of the ball-of-foot bone from where it planted, world space\",\"stances\":{1},\"finalM\":{{\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"max\":{4:0.0000}}},\"animationOnlyM\":{{\"p50\":{5:0.0000},\"p95\":{6:0.0000},\"max\":{7:0.0000}}},\"releases\":{8},\"straightLegReleases\":{9},\"steps\":{10},\"bySegment\":{{",
+                    DriftLimit, final.Count, final.P50, final.P95, final.Max, raw.P50, raw.P95, raw.Max, feet.Releases, feet.ReachReleases, feet.Steps));
                 bool first = true;
                 foreach (var name in segmentOrder)
                 {
@@ -300,8 +300,8 @@ namespace OpenCity.Player
                     var r = DriftLog.Summarize(list.Select(x => x.RawM));
                     if (!first) sb.Append(',');
                     first = false;
-                    sb.Append(string.Format(inv, "\"{0}\":{{\"stances\":{1},\"finalP50\":{2:0.0000},\"finalP95\":{3:0.0000},\"finalMax\":{4:0.0000},\"animP95\":{5:0.0000},\"animMax\":{6:0.0000}}}",
-                        name, f.Count, f.P50, f.P95, f.Max, r.P95, r.Max));
+                    sb.Append(string.Format(inv, "\"{0}\":{{\"stances\":{1},\"finalP50\":{2:0.0000},\"finalP95\":{3:0.0000},\"finalMax\":{4:0.0000},\"animP95\":{5:0.0000},\"animMax\":{6:0.0000},\"straightestLeg\":{7:0.000}}}",
+                        name, f.Count, f.P50, f.P95, f.Max, r.P95, r.Max, list.Max(x => x.Stretch)));
                 }
                 sb.Append("}}");
                 if (final.Count == 0) Fail(FailCode, "no planted-foot stance was measured");

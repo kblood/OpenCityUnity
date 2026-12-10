@@ -44,6 +44,17 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void OnlyGpuRunsPrivateDesktopCountsAsPrivate()
+        {
+            Assert.IsTrue(SmokeDesktop.IsPrivateName("OpenCitySmoke-4242"));
+            Assert.IsFalse(SmokeDesktop.IsPrivateName("Default"), "the user's desktop");
+            Assert.IsFalse(SmokeDesktop.IsPrivateName("Sysinternals Desktop 1"), "another desktop the user can switch to");
+            Assert.IsFalse(SmokeDesktop.IsPrivateName("OpenCitySmoke-"));
+            Assert.IsFalse(SmokeDesktop.IsPrivateName(null), "not Windows");
+            Assert.IsFalse(SmokeDesktop.Private, "the editor is on no private desktop");
+        }
+
+        [Test]
         public void ReadsDisplayModeAndScreenSize()
         {
             var a = SmokeArgs.Parse(new[] { "OpenCity.exe", "-batchmode", "-screen-width", "2560", "-screen-height", "1440", "--", "--smoke",

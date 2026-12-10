@@ -1,0 +1,22 @@
+{
+  "sha256": "fab64ad7ea41cb8978c35f96461137963ecd6146f25ced5f6096b73c49f102a0",
+  "name": "win64-35dbedbbdd.zip",
+  "platform": "win64",
+  "bytes": 38883810,
+  "uploaded": true,
+  "error": null,
+  "playerBytes": 109681356,
+  "report": {
+    "result": "Succeeded",
+    "backend": "IL2CPP",
+    "outputPath": "C:/UnitySlots/s1/Builds/win64/OpenCity.exe",
+    "unity": "6000.3.27f1",
+    "commit": "35dbedbbdd63ab8805036c7cecf3efd0f7bcaf9e",
+    "development": false,
+    "reportTotalSizeBytes": 1128668496,
+    "folderBytes": 1128836778,
+    "seconds": 118.7,
+    "errors": 0,
+    "warnings": 0
+  }
+}

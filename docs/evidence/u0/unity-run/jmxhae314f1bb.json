@@ -1,0 +1,53 @@
+{
+  "job": "jmxhae314f1bb",
+  "lane": "u0close",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u0close",
+  "command": [
+    "-executeMethod",
+    "OpenCity.EditorTools.Ci.BuildWindows",
+    "-buildTarget",
+    "StandaloneWindows64",
+    "--",
+    "--out",
+    "Builds/win64"
+  ],
+  "kind": "method",
+  "method": "OpenCity.EditorTools.Ci.BuildWindows",
+  "platform": null,
+  "freeGb": 419,
+  "sha": "35dbedbbdd63ab8805036c7cecf3efd0f7bcaf9e",
+  "head": "35dbedbbdd63ab8805036c7cecf3efd0f7bcaf9e",
+  "dirty": false,
+  "slot": "s1",
+  "waitedS": 0,
+  "warmLibrary": true,
+  "prepS": 0.4,
+  "unityPid": 24188,
+  "exitCode": 0,
+  "editorS": 134,
+  "readyS": 14.3,
+  "requestToReadyS": 14.7,
+  "firstRefreshS": 9.849,
+  "build": {
+    "dir": "Builds/win64",
+    "folderBytes": 1128837137,
+    "playerBytes": 109681356,
+    "zip": "C:\\Devstuff\\GameDev\\temp\\ocu-u0close\\Builds\\win64-35dbedbbdd.zip",
+    "zipBytes": 38883810,
+    "name": "win64-35dbedbbdd.zip",
+    "report": {
+      "result": "Succeeded",
+      "backend": "IL2CPP",
+      "outputPath": "C:/UnitySlots/s1/Builds/win64/OpenCity.exe",
+      "unity": "6000.3.27f1",
+      "commit": "35dbedbbdd63ab8805036c7cecf3efd0f7bcaf9e",
+      "development": false,
+      "reportTotalSizeBytes": 1128668496,
+      "folderBytes": 1128836778,
+      "seconds": 118.7,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "totalS": 139
+}

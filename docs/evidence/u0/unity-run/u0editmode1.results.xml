@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="5" result="Passed" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0,0661418">
+  <test-suite type="TestSuite" id="1000" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.066142" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1007" name="OpenCity.Tests.EditMode.dll" fullname="C:/UnitySlots/s1/Library/ScriptAssemblies/OpenCity.Tests.EditMode.dll" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.056007" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="30660" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1008" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.055077" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1009" name="Tests" fullname="OpenCity.Tests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.054551" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="SmokeArgsTests" fullname="OpenCity.Tests.SmokeArgsTests" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.052937" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1002" name="OffWithoutSmokeFlag" fullname="OpenCity.Tests.SmokeArgsTests.OffWithoutSmokeFlag" methodname="OffWithoutSmokeFlag" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="730445931" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.013366" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1005" name="PercentilesAndHitches" fullname="OpenCity.Tests.SmokeArgsTests.PercentilesAndHitches" methodname="PercentilesAndHitches" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="2080040064" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.008584" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="ProjectHasTheFourTiersWithUrpAssets" fullname="OpenCity.Tests.SmokeArgsTests.ProjectHasTheFourTiersWithUrpAssets" methodname="ProjectHasTheFourTiersWithUrpAssets" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="2013641019" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.008327" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1003" name="ReadsBothFormsAfterTheSeparator" fullname="OpenCity.Tests.SmokeArgsTests.ReadsBothFormsAfterTheSeparator" methodname="ReadsBothFormsAfterTheSeparator" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="272411540" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.001986" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="RejectsBadNumbersAndShotNames" fullname="OpenCity.Tests.SmokeArgsTests.RejectsBadNumbersAndShotNames" methodname="RejectsBadNumbersAndShotNames" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="485807224" result="Passed" start-time="2026-12-10 08:17:01Z" end-time="2026-12-10 08:17:01Z" duration="0.000438" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: ~/AppData/LocalLow/OpenCity/OpenCity\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

@@ -1,0 +1,182 @@
+{
+  "schema": "opencity-unity-smoke/1",
+  "ok": true,
+  "exitCode": 0,
+  "problem": null,
+  "route": "test-scene",
+  "tier": "MEDIUM",
+  "renderPipeline": "MEDIUM_URP",
+  "warmupFrames": 300,
+  "frames": 1200,
+  "timedFrames": 1200,
+  "vsync": false,
+  "frameTimingStats": true,
+  "screen": {
+    "width": 2560,
+    "height": 1440,
+    "fullScreenMode": "Windowed"
+  },
+  "device": {
+    "gpu": "NVIDIA GeForce RTX 5090",
+    "api": "Direct3D12",
+    "apiVersion": "Direct3D 12 [level 12.2]",
+    "vramMb": 32186,
+    "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor ",
+    "cpuCores": 32,
+    "ramMb": 95556,
+    "os": "Windows 11  (10.0.26300)"
+  },
+  "build": {
+    "unity": "6000.3.27f1",
+    "development": false,
+    "scriptingBackend": "IL2CPP",
+    "info": {
+      "commit": "fe99e59c5637debcc2e7095a46233787cd8f42f8",
+      "built": "2026-12-10T08:41:02.7937617Z",
+      "backend": "IL2CPP",
+      "unity": "6000.3.27f1",
+      "development": false
+    }
+  },
+  "ms": {
+    "frame": {
+      "count": 1200,
+      "p50": 1.0000992333516479,
+      "p95": 1.1917020892724395,
+      "p99": 3.8460034411400557,
+      "max": 4.291496705263853,
+      "mean": 1.0904385012205846,
+      "over33ms": 0,
+      "over50ms": 0,
+      "over100ms": 0
+    },
+    "cpuFrame": {
+      "count": 1200,
+      "p50": 1,
+      "p95": 1.192,
+      "p99": 3.8482,
+      "max": 4.2939,
+      "mean": 1.0904392499999995,
+      "over33ms": 0,
+      "over50ms": 0,
+      "over100ms": 0
+    },
+    "cpuMain": {
+      "count": 1200,
+      "p50": 0.4546,
+      "p95": 0.6393,
+      "p99": 1.1895,
+      "max": 1.7884,
+      "mean": 0.4910239999999995,
+      "over33ms": 0,
+      "over50ms": 0,
+      "over100ms": 0
+    },
+    "cpuRender": {
+      "count": 1200,
+      "p50": 0.296,
+      "p95": 0.4567,
+      "p99": 3.0668,
+      "max": 3.7209,
+      "mean": 0.35869333333333303,
+      "over33ms": 0,
+      "over50ms": 0,
+      "over100ms": 0
+    },
+    "gpu": {
+      "count": 1200,
+      "p50": 0.278272,
+      "p95": 0.282368,
+      "p99": 0.284672,
+      "max": 0.288,
+      "mean": 0.25667263999999984,
+      "over33ms": 0,
+      "over50ms": 0,
+      "over100ms": 0
+    }
+  },
+  "memory": {
+    "systemUsedMaxMb": 583.6,
+    "gfxUsedMaxMb": 1023.4,
+    "gfxSource": "dxgi-process-local",
+    "gfxDxgiLocalMaxMb": 1023.4,
+    "gfxDxgiNonLocalMaxMb": 248.1,
+    "gfxDxgiBudgetMb": 77698.8,
+    "gfxDxgiSamples": 41
+  },
+  "counters": {
+    "System Used Memory": {
+      "valid": true,
+      "unit": "bytes",
+      "last": 611971072,
+      "p50": 609550336,
+      "max": 611971072,
+      "maxMb": 583.6
+    },
+    "Total Used Memory": {
+      "valid": true,
+      "unit": "bytes",
+      "last": 128828178,
+      "p50": 129258706,
+      "max": 129550786,
+      "maxMb": 123.5
+    },
+    "GC Reserved Memory": {
+      "valid": true,
+      "unit": "bytes",
+      "last": 4104192,
+      "p50": 4104192,
+      "max": 4104192,
+      "maxMb": 3.9
+    },
+    "Gfx Used Memory": {
+      "valid": false,
+      "unit": "bytes"
+    },
+    "Draw Calls Count": {
+      "valid": true,
+      "unit": "count",
+      "last": 50,
+      "p50": 50,
+      "max": 100
+    },
+    "Batches Count": {
+      "valid": true,
+      "unit": "count",
+      "last": 50,
+      "p50": 50,
+      "max": 100
+    },
+    "SetPass Calls Count": {
+      "valid": true,
+      "unit": "count",
+      "last": 32,
+      "p50": 32,
+      "max": 64
+    },
+    "Triangles Count": {
+      "valid": true,
+      "unit": "count",
+      "last": 3918,
+      "p50": 3918,
+      "max": 7836
+    },
+    "Vertices Count": {
+      "valid": true,
+      "unit": "count",
+      "last": 8147,
+      "p50": 8147,
+      "max": 16294
+    }
+  },
+  "screenshot": {
+    "file": "n09-medium.png",
+    "width": 2560,
+    "height": 1440,
+    "meanLuma": 113.35,
+    "nonBlackFraction": 1,
+    "method": "backbuffer",
+    "failedMethods": null
+  },
+  "durationS": 2.4
+}

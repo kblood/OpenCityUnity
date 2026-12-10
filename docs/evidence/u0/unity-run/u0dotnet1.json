@@ -1,0 +1,25 @@
+{
+  "job": "u0dotnet1",
+  "lane": "u0close",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u0close",
+  "command": [
+    "dotnet",
+    "test",
+    "tools/dotnet/OpenCity.Smoke.Tests/OpenCity.Smoke.Tests.csproj"
+  ],
+  "kind": "dotnet",
+  "method": null,
+  "platform": null,
+  "freeGb": 419,
+  "sha": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "head": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "dirty": false,
+  "dotnet": "dotnet test tools/dotnet/OpenCity.Smoke.Tests/OpenCity.Smoke.Tests.csproj --nologo --logger trx;LogFileName=results.trx --results-directory <checkout>\\test-results\\unity-run\\u0dotnet1",
+  "dotnetPid": 39584,
+  "exitCode": 0,
+  "dotnetS": 4.5,
+  "summary": [
+    "Passed!  - Failed:     0, Passed:     8, Skipped:     0, Total:     8, Duration: 26 ms"
+  ],
+  "totalS": 5
+}

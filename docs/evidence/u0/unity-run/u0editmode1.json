@@ -1,0 +1,29 @@
+{
+  "job": "u0editmode1",
+  "lane": "u0close",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u0close",
+  "command": [
+    "-runTests",
+    "-testPlatform",
+    "EditMode"
+  ],
+  "kind": "tests",
+  "method": null,
+  "platform": "EditMode",
+  "freeGb": 421,
+  "sha": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "head": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "dirty": false,
+  "slot": "s1",
+  "waitedS": 0,
+  "warmLibrary": true,
+  "prepS": 0.5,
+  "unityPid": 30660,
+  "exitCode": 0,
+  "editorS": 69.1,
+  "readyS": 54.5,
+  "requestToReadyS": 55,
+  "firstRefreshS": 34.493,
+  "libraryBytes": 4547489064,
+  "totalS": 72.3
+}

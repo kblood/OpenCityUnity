@@ -1,0 +1,31 @@
+{
+  "job": "u0cold2info",
+  "lane": "u0close",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u0close",
+  "command": [
+    "-executeMethod",
+    "OpenCity.EditorTools.Ci.Info",
+    "--",
+    "--out",
+    "test-results/editor-info.json"
+  ],
+  "kind": "method",
+  "method": "OpenCity.EditorTools.Ci.Info",
+  "platform": null,
+  "freeGb": 422,
+  "sha": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "head": "8468fea5855b6174e1c3de6fe496008e8fdeb2df",
+  "dirty": false,
+  "slot": "s2",
+  "waitedS": 0,
+  "warmLibrary": false,
+  "prepS": 0.5,
+  "unityPid": 24188,
+  "exitCode": 0,
+  "editorS": 91.4,
+  "readyS": 90.5,
+  "requestToReadyS": 102.9,
+  "firstRefreshS": 86.523,
+  "libraryBytes": 1633121960,
+  "totalS": 104.7
+}

@@ -1,0 +1,3 @@
+$ node tools/unity-run.mjs --lane=u0close --simulate-free-gb=10 -- -runTests -testPlatform EditMode
+[unity-run] refused: 10.0 GB free at C:\UnitySlots, under the 50 GB guard (simulated)
+exit 2

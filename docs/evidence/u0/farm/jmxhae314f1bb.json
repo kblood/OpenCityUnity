@@ -1,0 +1,48 @@
+{
+  "job": "jmxhae314f1bb",
+  "machine": "DESKTOP-4CE4B1R",
+  "gpu": "NVIDIA GeForce RTX 3080 Ti",
+  "driver": "581.80",
+  "where": "local",
+  "command": [
+    "Unity.exe",
+    "-executeMethod",
+    "OpenCity.EditorTools.Ci.BuildWindows",
+    "-buildTarget",
+    "StandaloneWindows64",
+    "--",
+    "--out",
+    "Builds/win64"
+  ],
+  "exitCode": 0,
+  "durationMs": 139637,
+  "vendor": null,
+  "class": "gpu",
+  "world": "legacy",
+  "costKey": "unknown|legacy|ANY|win32",
+  "peaks": null,
+  "kind": "unity-editor",
+  "unity": [
+    {
+      "job": "jmxhae314f1bb",
+      "exitCode": 0,
+      "record": "test-results/unity-run/jmxhae314f1bb.json",
+      "slot": "s1",
+      "warmLibrary": true,
+      "editorS": 134,
+      "readyS": 14.3,
+      "requestToReadyS": 14.7,
+      "build": {
+        "sha256": "fab64ad7ea41cb8978c35f96461137963ecd6146f25ced5f6096b73c49f102a0",
+        "name": "win64-35dbedbbdd.zip",
+        "platform": "win64",
+        "zipBytes": 38883810,
+        "playerBytes": 109681356,
+        "uploaded": true,
+        "backend": "IL2CPP",
+        "result": "Succeeded"
+      }
+    }
+  ],
+  "finished": "2026-12-10T08:22:25.101Z"
+}

@@ -291,6 +291,29 @@ function parseArgs(argv) {
   return { options, command: split < 0 ? [] : argv.slice(split + 1) };
 }
 
+/**
+ * Deletes everything under `dir` that can be deleted; returns the paths (relative to `dir`) that could not be, such as
+ * files another process holds open. Never throws.
+ */
+export function clearTree(dir, { rm = rmSync } = {}) {
+  const held = [];
+  const walk = rel => {
+    let entries;
+    try { entries = readdirSync(join(dir, rel), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const child = rel ? join(rel, entry.name) : entry.name;
+      if (entry.isDirectory()) {
+        walk(child);
+        try { rm(join(dir, child), { recursive: true, force: true }); } catch { /* holds a held file */ }
+      } else {
+        try { rm(join(dir, child), { force: true }); } catch { held.push(child); }
+      }
+    }
+  };
+  walk('');
+  return held;
+}
+
 const git = (cwd, args, options = {}) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim();
 
 /** Commits the lane's working tree to refs/unity-run/<job> without touching HEAD, the index or a branch. */
@@ -540,7 +563,12 @@ export async function unityRun(command, { root, options = {} }) {
     const fetched = git(slotDir, ['rev-parse', 'FETCH_HEAD']);
     if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);
     git(slotDir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
-    git(slotDir, ['clean', '-ffdxq', ...KEEP.flatMap(path => ['-e', path])]);
+    // test-results/ is cleared apart from git clean: a process an earlier editor started (Unity.Licensing.Client, which
+    // every editor on this PC shares and which outlives the editor) can hold that job's editor.log open, and one held file
+    // made git clean fail the whole slot (u0hlbuild2, 2026-12-10). Held files stay and are never copied back.
+    git(slotDir, ['clean', '-ffdxq', '-e', 'test-results', ...KEEP.flatMap(path => ['-e', path])]);
+    const held = clearTree(join(slotDir, 'test-results'));
+    if (held.length) say(`test-results: ${held.length} file(s) held open by another process stay in the slot (${held.slice(0, 3).join(', ')})`);
     // Locked content (kits.lock.json, opencity.lock.json) is gitignored, so the snapshot lacks it: copy the lane's verified files.
     record.locked = syncLocked(root, slotDir);
     if (record.locked.copied || record.locked.pruned) say(`locked content: ${record.locked.copied} copied, ${record.locked.pruned} stale removed, ${record.locked.kept} kept`);
@@ -592,7 +620,8 @@ export async function unityRun(command, { root, options = {} }) {
     if (options['measure-library']) record.libraryBytes = dirBytes(join(slotDir, 'Library'));
     // 5. Results home.
     const slotResults = join(slotDir, 'test-results');
-    if (existsSync(slotResults)) cpSync(slotResults, join(root, 'test-results'), { recursive: true });
+    const stale = new Set(held.map(rel => join(slotDir, 'test-results', rel)));
+    if (existsSync(slotResults)) cpSync(slotResults, join(root, 'test-results'), { recursive: true, filter: src => !stale.has(src) });
     const outArg = job.methodArgs.indexOf('--out');
     const buildRel = outArg >= 0 ? job.methodArgs[outArg + 1] : job.methodArgs.find(a => a.startsWith('--out='))?.slice(6);
     if (code === 0 && buildRel && /^Builds\//.test(buildRel) && existsSync(join(slotDir, buildRel))) {

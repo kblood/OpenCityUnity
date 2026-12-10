@@ -151,8 +151,9 @@ namespace OpenCity.Tests
         }
 
         [UnityTest]
-        public IEnumerator RampsAndStairs([ValueSource(nameof(Qualities))] FootIK.Quality quality)
+        public IEnumerator RampsAndStairs([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(60, 30)] int fps)
         {
+            Time.captureFramerate = fps;
             feet.quality = quality;
             feet.ReachTrace = new System.Collections.Generic.List<string>();
             motor.Teleport(new Vector3(0f, 0.02f, LocomotionStub.SlopeUpStart - 3f), 0f);
@@ -161,7 +162,7 @@ namespace OpenCity.Tests
             motor.Intent = new PlayerIntent { Move = Vector2.up, Speed = PlayerInputReader.WalkSpeed };
             float maxY = 0f;
             var pelvis = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
-            for (int i = 0; i < 60 * 24 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
+            for (int i = 0; i < fps * 24 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
                 if (seg != feet.Segment) { feet.FlushStances(); feet.Segment = seg; }

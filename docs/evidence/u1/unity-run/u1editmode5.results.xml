@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="9" result="Passed" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21,1538009">
+  <test-suite type="TestSuite" id="1000" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21.153801" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1012" name="OpenCity.Tests.EditMode.dll" fullname="C:/UnitySlots/s1/Library/ScriptAssemblies/OpenCity.Tests.EditMode.dll" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21.141860" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="27688" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1013" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21.140976" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1014" name="Tests" fullname="OpenCity.Tests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21.140484" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="CityImportTests" fullname="OpenCity.Tests.CityImportTests" classname="OpenCity.Tests.CityImportTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-10 09:38:11Z" end-time="2026-12-10 09:38:32Z" duration="21.121731" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <output><![CDATA[[city-import] city import: 12 tiles + 11 context tiles, 53279 boxes, 1296488 vertices, 648244 triangles in 16,4 s (export 347183d5fa80988d)
+[u1] city import: 12 tiles + 11 context tiles, 53279 boxes, 1296488 vertices, 648244 triangles in 16,4 s (export 347183d5fa80988d)
+]]></output>
+            <test-case id="1003" name="AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree" fullname="OpenCity.Tests.CityImportTests.AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree" methodname="AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree" classname="OpenCity.Tests.CityImportTests" runstate="Runnable" seed="916270714" result="Passed" start-time="2026-12-10 09:38:27Z" end-time="2026-12-10 09:38:28Z" duration="0.942596" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[u1] 57 anchors in scenes: worst position 0,0181 mm, worst yaw 0,000000 deg
+]]></output>
+            </test-case>
+            <test-case id="1004" name="RoadWidthsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" fullname="OpenCity.Tests.CityImportTests.RoadWidthsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" methodname="RoadWidthsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" classname="OpenCity.Tests.CityImportTests" runstate="Runnable" seed="1266272817" result="Passed" start-time="2026-12-10 09:38:28Z" end-time="2026-12-10 09:38:29Z" duration="0.365263" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[u1] road widths arterial: 101 samples, 21,299..21,300 m vs 21,3 m, worst 0,006%
+[u1] road widths downtown: 497 samples, 11,494..11,500 m vs 11,5 m, worst 0,054%
+[u1] road widths local: 10 samples, 8,196..8,200 m vs 8,2 m, worst 0,048%
+]]></output>
+            </test-case>
+            <test-case id="1005" name="StoreyAndRoofHeightsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" fullname="OpenCity.Tests.CityImportTests.StoreyAndRoofHeightsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" methodname="StoreyAndRoofHeightsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent" classname="OpenCity.Tests.CityImportTests" runstate="Runnable" seed="473294470" result="Passed" start-time="2026-12-10 09:38:29Z" end-time="2026-12-10 09:38:32Z" duration="3.327793" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[u1] downtown:b1_2.0 Bayline Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b1_2.1 Seagrape Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_0.0 Sawgrass Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.0 Ibis Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.1 Mangrove Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_2.0 Egret Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.0 Sunfish Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.1 Wren Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+]]></output>
+            </test-case>
+            <test-case id="1002" name="TheImportIsKeyedByTheExportAndSkipsWhenUpToDate" fullname="OpenCity.Tests.CityImportTests.TheImportIsKeyedByTheExportAndSkipsWhenUpToDate" methodname="TheImportIsKeyedByTheExportAndSkipsWhenUpToDate" classname="OpenCity.Tests.CityImportTests" runstate="Runnable" seed="2132543485" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.010005" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1006" name="SmokeArgsTests" fullname="OpenCity.Tests.SmokeArgsTests" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.016914" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1007" name="OffWithoutSmokeFlag" fullname="OpenCity.Tests.SmokeArgsTests.OffWithoutSmokeFlag" methodname="OffWithoutSmokeFlag" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="1444104164" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.001586" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1010" name="PercentilesAndHitches" fullname="OpenCity.Tests.SmokeArgsTests.PercentilesAndHitches" methodname="PercentilesAndHitches" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="932265674" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.003628" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1011" name="ProjectHasTheFourTiersWithUrpAssets" fullname="OpenCity.Tests.SmokeArgsTests.ProjectHasTheFourTiersWithUrpAssets" methodname="ProjectHasTheFourTiersWithUrpAssets" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="1547660510" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.006118" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="ReadsBothFormsAfterTheSeparator" fullname="OpenCity.Tests.SmokeArgsTests.ReadsBothFormsAfterTheSeparator" methodname="ReadsBothFormsAfterTheSeparator" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="52361095" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.001337" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="RejectsBadNumbersAndShotNames" fullname="OpenCity.Tests.SmokeArgsTests.RejectsBadNumbersAndShotNames" methodname="RejectsBadNumbersAndShotNames" classname="OpenCity.Tests.SmokeArgsTests" runstate="Runnable" seed="493558948" result="Passed" start-time="2026-12-10 09:38:32Z" end-time="2026-12-10 09:38:32Z" duration="0.000310" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: %USERPROFILE%/AppData/LocalLow/OpenCity/OpenCity\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

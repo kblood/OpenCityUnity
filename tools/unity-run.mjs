@@ -15,8 +15,10 @@
 //      <slots root>/.locks, whatever OPENCITY_LOCK_ROOT a lane has set: the slots belong to the machine, so every caller
 //      (a lane, gpu-run, a farm runner) shares one semaphore. Refuses to start with less than 50 GB free there.
 //   3. In the slot: git fetch the ref from the lane, checkout --force, git clean -ffdx keeping Library/, Logs/ and the
-//      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), so a warm
-//      Library survives.
+//      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), the city import
+//      output (Assets/OpenCity/Generated) and the fetched kits (Packages/com.gamesystems.*), so a warm Library survives.
+//      Then the locked content (tools/locked-content.mjs: kits.lock.json, opencity.lock.json) is copied from the lane and
+//      verified by sha256; a lane without it is refused (run tools/fetch-kits.mjs and tools/fetch-opencity.mjs first).
 //   4. Runs Unity -batchmode -nographics -projectPath <slot> -logFile <...> plus the allow-listed argv. Only the pid it
 //      started is ever stopped (Ctrl+C, the timeout).
 //   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
@@ -52,10 +54,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { syncLocked } from './locked-content.mjs';
 
 const UNITY_VERSION_FALLBACK = '6000.3.27f1';
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
-const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated'];
+// Kept by `git clean` in a slot: the warm Library, local-only content, locked content (re-verified by syncLocked) and the city
+// import output (Assets/OpenCity/Generated, which the importer rebuilds when its stamp does not match the export).
+const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated',
+  'Assets/OpenCity/Generated', 'Assets/OpenCity/Generated.meta', 'Packages/com.gamesystems.*'];
 const say = message => console.error(`[unity-run] ${message}`);
 
 /** Why `arg` is refused, or null: no parent dirs, no absolute paths, no shell syntax (same rule as the GPU farm). */
@@ -372,6 +378,7 @@ async function dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, 
     git(dir, ['fetch', '--quiet', '--no-tags', root, snap.ref]);
     if (git(dir, ['rev-parse', 'FETCH_HEAD']) !== snap.sha) throw new Error('fetched the wrong commit');
     git(dir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
+    record.locked = syncLocked(root, dir);
     const out = join(dir, 'test-results', 'unity-run', id);
     mkdirSync(out, { recursive: true });
     const args = [...job.dotnet, '--nologo', '--logger', 'trx;LogFileName=results.trx', '--results-directory', out];
@@ -534,6 +541,9 @@ export async function unityRun(command, { root, options = {} }) {
     if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);
     git(slotDir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
     git(slotDir, ['clean', '-ffdxq', ...KEEP.flatMap(path => ['-e', path])]);
+    // Locked content (kits.lock.json, opencity.lock.json) is gitignored, so the snapshot lacks it: copy the lane's verified files.
+    record.locked = syncLocked(root, slotDir);
+    if (record.locked.copied || record.locked.pruned) say(`locked content: ${record.locked.copied} copied, ${record.locked.pruned} stale removed, ${record.locked.kept} kept`);
     record.warmLibrary = existsSync(join(slotDir, 'Library', 'ArtifactDB'));
     record.prepS = Math.round((Date.now() - prepStart) / 100) / 10;
     // 4. Unity.

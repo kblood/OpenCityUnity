@@ -79,7 +79,7 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 | Local lights | Emissive window, lamp and car-light materials (night-factor driven, bloom does the glow), plus a **capped pool** of realtime point/spot lights nearest the camera (per-tier cap, shadows from the additional-light shadow atlas on HIGH only) | Hundreds of streetlights cannot all be realtime lights; the pool reassigns lights by distance each frame |
 | Post | URP Volumes: Tonemapping (ACES or Neutral, chosen in U2), Bloom (Gaussian on HIGH, Dual/Kawase filter on lower tiers, new in 6.3), Color Adjustments, Vignette off by default, Motion Blur off | All URP Volume overrides; one Volume profile per tier plus time-of-day and weather volumes blended on top |
 | Decals | URP Decal Renderer Feature (DBuffer technique on MEDIUM/HIGH, Screen Space on LOW; off on MINIMAL) with Decal Projectors for road markings, wear and puddles | Exact road paint without extra geometry |
-| Streaming | Additive scenes per 192 m tile, grouped into 768 m cells. Addressables load meshes, materials and prefabs referenced from those scenes | No APV data, so the earlier "Build Settings scenes only" constraint (APV disk streaming vs bundles) no longer forces the choice; U1 picks Build Settings scenes or Addressable scenes by measurement |
+| Streaming | Additive scenes per 192 m tile, grouped into 768 m cells. Addressables load meshes, materials and prefabs referenced from those scenes | No APV data, so the earlier "Build Settings scenes only" constraint (APV disk streaming vs bundles) no longer forces the choice; U1 picks Build Settings scenes or Addressable scenes by measurement. **U1 measured and chose Build Settings scenes (§6.2)** |
 | Precision | A 768 m floating-origin rebase in one frame (transforms, Rigidbodies with `Physics.SyncTransforms`, particles, graph offsets). Absolute positions are stored as doubles | URP has no camera-relative rendering; physics and animation are single precision. Without the rebase they jitter beyond 4 to 8 km from the origin |
 | Draw cost | **GPU Resident Drawer** = Instanced Drawing (URP asset; BatchRendererGroup Variants = Keep All, static batching off, Forward+ required), Small-Mesh Screen-Percentage culling per tier. GPU Occlusion Culling only after an A/B bench shows a gain. 6.3's Renderer Shader User Value (`SetShaderUserValue`) for per-car paint and per-window variation on one material | GRD suits a modular city. GPU occlusion can cost more than it saves in open scenes |
 | LOD | Mesh LOD for props. Authored LOD Groups for buildings, LOD Cross Fade (Blue Noise on HIGH, Bayer below). Our own HLOD (merged block proxies plus octahedral impostors baked in Blender) out to 8 to 12 km | Unity 6.3 has no built-in HLOD |
@@ -374,6 +374,32 @@ Two findings changed the harness:
 
 - The 5090 runner started players with a hidden window, which gave 0 draw calls and void timings. Runners now show `unity-player` windows, and the smoke exits 6 or 7 on such runs.
 - Release players have no `Gfx Used Memory` counter, so Gfx memory comes from DXGI.
+
+
+### 6.2 U1 acceptance record (2026-12-10)
+
+Evidence: [`docs/evidence/u1/`](evidence/u1/README.md). The export is OpenCity `tools/city-export.mjs` at `6a3255b9`, seed 1704, `exportSha256` `347183d5…2de`, pinned in `opencity.lock.json`. The kits are GameSystems `com.gamesystems.core/v0.2.0`, pinned in `kits.lock.json`. The player is IL2CPP, built from lane `lane/u1-city-import` (`u1build3`), and all 12 smokes ran on the 3080 Ti.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Export hash stable across 2 runs | **PASS** | Two `--out` runs produced byte-identical trees (112 files) with the same `exportSha256`. `--hash`, the lock and every smoke's `city.json` agree |
+| 2 | Anchor round-trip golden, ≤ 1 mm and yaw ≤ 0.01° | **PASS** | 57 anchors in the imported scenes: 0.018 mm worst, 0.000000° worst. The dotnet reader alone, over 72 anchors, gives 0.0036 mm |
+| 3 | Top-down screenshot overlays the browser minimap within 0.5 m | **PASS, 4 tiers** | `tools/minimap-compare.mjs` against OpenCity `tools/city-minimap.mjs` at 4 px/m: 111 of 111 kerb-edge runs within 0.5 m, median offset 0.000 m on x and z. Per pixel, 95.3–96.2% are within 0.5 m; the rest is road paint the minimap does not draw |
+| 4 | Road widths and storey heights within 2% of the export | **PASS** | Raycasts on the imported colliders. Roads: 608 samples, worst 0.054%. Storeys: 3.900 m on all 8 towers, worst 0.000%. Roofs: 0.28% |
+| 5 | Crossing a 768 m rebase: no jump > 1 mm on the player or on Rigidbodies | **PASS, 4 tiers** | PlayMode: body 0.012 mm, player 0.015 mm, resting 0. Player smoke `city-rebase`, a walker driven by real keyboard events: worst 0.111 mm (LOW), resting drift 0, interpolated transform inside its lag window |
+
+**Streaming decision (§3): Build Settings scenes.**
+
+- **Measured:** all 23 tile scenes load in 0.38–0.79 s, 16–34 ms per tile, with no frame over 33 ms in the static routes except one 48 ms frame.
+- **Not measured:** Addressable scenes. They would need `com.unity.addressables` in the manifest, a §4.4 change, and they offer no gain at this size.
+- **Revisit** at about 100 tiles or a 1 GB player, for content shipped apart from the player, or when APV streaming is turned on (§9).
+
+**§4.4 changes:** the asmdefs of Runtime, Editor and both test assemblies now reference `OpenCity.CityData` and `GameSystems.Core`. The PlayMode tests also reference `Unity.InputSystem`. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
+**Open, not acceptance items:**
+
+- One 201 ms frame on `rebase-low`, where the streamer loads and unloads in `Update`. It is handed to streaming (0.4).
+- The tile scenes live in the gitignored `Assets/OpenCity/Generated` folder. A slot whose copy was pruned by another lane's older `unity-run` re-imports on its next job (about 16 s), because the stamp no longer matches.
 
 ---
 

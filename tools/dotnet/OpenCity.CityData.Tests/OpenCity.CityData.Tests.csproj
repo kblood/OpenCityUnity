@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-free tests of the city export reader, the JS-to-Unity placement (the anchor round-trip golden), the tile mesh
+       builder and the measurements, with `dotnet test` and no Unity editor. The sources are the game's own files under
+       Assets/OpenCity/Runtime/CityData plus the fetched GameSystems.Core kit (kits.lock.json); the data is the pinned city
+       export (opencity.lock.json), which unity-run copies into its throwaway checkout. Run it with:
+       node tools/unity-run.mjs [double dash] dotnet test tools/dotnet/OpenCity.CityData.Tests/OpenCity.CityData.Tests.csproj -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RollForward>Major</RollForward>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/OpenCity/Runtime/CityData/*.cs" LinkBase="Game/CityData" />
+    <Compile Include="../../../Packages/com.gamesystems.core/Runtime/Core/*.cs" LinkBase="Kits/Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

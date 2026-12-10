@@ -1,0 +1,25 @@
+{
+ "schema": "opencity.minimap-base.v1",
+ "source": "src/game/navigation/real-map.js drawRealBase",
+ "rect": [
+  -48,
+  -48,
+  720,
+  528
+ ],
+ "ppm": 4,
+ "width": 3072,
+ "height": 2304,
+ "axes": {
+  "right": "+x",
+  "down": "+z"
+ },
+ "roadColours": {
+  "arterial": "#6f8791",
+  "downtown": "#5f7882",
+  "collector": "#566f79",
+  "local": "#4b636c"
+ },
+ "alleyColour": "#4b636c",
+ "background": "#1b2a30"
+}

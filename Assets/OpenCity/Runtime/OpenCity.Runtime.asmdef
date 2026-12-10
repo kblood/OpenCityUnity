@@ -4,7 +4,9 @@
     "references": [
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "OpenCity.CityData",
+        "GameSystems.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

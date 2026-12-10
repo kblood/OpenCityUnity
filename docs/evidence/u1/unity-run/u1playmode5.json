@@ -1,0 +1,34 @@
+{
+  "job": "u1playmode5",
+  "lane": "u1",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u1",
+  "command": [
+    "-runTests",
+    "-testPlatform",
+    "PlayMode"
+  ],
+  "kind": "tests",
+  "method": null,
+  "platform": "PlayMode",
+  "freeGb": 406,
+  "sha": "1372e209afd333ff782e704505a5677702e0d6bb",
+  "head": "b612fcf2358eabbd1a5778ad266bd95994c119aa",
+  "dirty": true,
+  "slot": "s1",
+  "waitedS": 0,
+  "locked": {
+    "copied": 0,
+    "kept": 127,
+    "pruned": 0,
+    "files": 127
+  },
+  "warmLibrary": true,
+  "prepS": 0.6,
+  "unityPid": 3424,
+  "exitCode": 0,
+  "editorS": 27.3,
+  "readyS": 14.1,
+  "requestToReadyS": 14.8,
+  "firstRefreshS": 10.707,
+  "totalS": 28
+}

@@ -166,6 +166,7 @@ namespace OpenCity.Look
             ctx.Note("contextTilesDressed", streamer.States.Values.Count(s => s.Root != null && s.Root.context && s.Root.TryGetComponent(out LookTile t) && t.dressed).ToString(CultureInfo.InvariantCulture));
             ctx.Note("worstDressStepMs", look.WorstStepMs.ToString("F1", CultureInfo.InvariantCulture));
             ctx.Note("worstDressStep", look.WorstStep ?? "");
+            ctx.Note("slowDressSteps", SlowSteps(look));
             foreach (var kind in report.VerticesByKind) ctx.Note("vertices." + kind.Key, kind.Value.ToString(CultureInfo.InvariantCulture));
             foreach (var a in stub.archetypes)
                 ctx.Note("archetype." + a, (report.SitesByArchetype.TryGetValue(a, out int n) ? n : 0).ToString(CultureInfo.InvariantCulture));
@@ -235,6 +236,10 @@ namespace OpenCity.Look
         /// and unloads tiles round it and <see cref="CityLook"/> dresses them a few milliseconds a frame. Each frame's time
         /// (the next frame's unscaled delta) is paired with the dressing done in it and the tile loads that landed.
         /// </summary>
+        /// <summary>The slowest dressing steps by kind, "label ms; ..." (the six worst).</summary>
+        static string SlowSteps(CityLook look) =>
+            string.Join("; ", look.SlowestSteps(6).Select(kv => $"{kv.Key} {kv.Value.ToString("F1", CultureInfo.InvariantCulture)}"));
+
         static IEnumerator Walk(SmokeRouteContext ctx, CityStreamer streamer, FloatingOrigin origin, CityLook look, Camera cam)
         {
             var from3 = Vec(ctx, "walk-from", new Vector3(-230f, 0f, 0f), true);
@@ -268,6 +273,7 @@ namespace OpenCity.Look
                 quiet = busy ? 0 : quiet + 1;
             }
             double settleSeconds = Time.realtimeSinceStartupAsDouble - started;
+            look.ResetStepStats();
             int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, shiftsAtStart = origin.ShiftCount;
             double dressAtStart = look.DressMs;
 
@@ -330,6 +336,7 @@ namespace OpenCity.Look
             ctx.Note("walk.dressMsMaxFrame", F(dressFrameMax));
             ctx.Note("walk.worstDressStepMs", F(look.WorstStepMs));
             ctx.Note("walk.worstDressStep", look.WorstStep ?? "");
+            ctx.Note("walk.slowDressSteps", SlowSteps(look));
             ctx.Note("walk.tilesLoaded", I(streamer.LoadTimes.Count - loadsAtStart));
             ctx.Note("walk.tilesDressed", I(look.TilesDressed - dressedAtStart));
             ctx.Note("walk.dressMsTotal", F(look.DressMs - dressAtStart));

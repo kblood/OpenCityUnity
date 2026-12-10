@@ -263,6 +263,43 @@ namespace OpenCity.Tests
             Assert.That(Vector3.Distance(tilted, new Vector3(0f, -Mathf.Sin(0.3f), Mathf.Cos(0.3f))), Is.LessThan(1e-5f));
         }
 
+        [Test]
+        public void SiteStepsBuildWhatSiteBuildsInShortSteps()
+        {
+            var mats = KitMaterials.Load();
+            var site = Stub.sites.Where(s => s.archetype == "tower-real").OrderByDescending(s => s.glass.Length).First();
+            var whole = new GameObject("whole (test)");
+            var steps = new GameObject("steps (test)");
+            try
+            {
+                var a = new KitReport();
+                BuildingKit.Site(Stub, site, mats, whole.transform, a);
+                var b = new KitReport();
+                int n = BuildingKit.SiteSteps(Stub, site, mats, steps.transform, b).Count();
+                int rows = new Rows(site.boxes, Stub.fields.boxes).Count + new Rows(site.glass, Stub.fields.glass).Count;
+                Assert.That(n, Is.GreaterThanOrEqualTo(rows / BuildingKit.StepRows), "a step per StepRows boxes or panes");
+                Assert.That(b.Renderers, Is.EqualTo(a.Renderers));
+                Assert.That(b.VerticesByKind, Is.EquivalentTo(a.VerticesByKind));
+                var names = whole.GetComponentsInChildren<MeshRenderer>().Select(r => r.name).ToArray();
+                Assert.That(steps.GetComponentsInChildren<MeshRenderer>().Select(r => r.name), Is.EqualTo(names), "the same renderers in the same order");
+                // The streets in steps match the street kit in one go too.
+                var sub = Stub.Clip(site.lot.x - 96f, site.lot.z - 96f, site.lot.x + 96f, site.lot.z + 96f);
+                var c = new KitReport();
+                StreetKit.Build(sub, mats, whole.transform, c, horizon: false);
+                var d = new KitReport();
+                var marks = new StreetKit.Markings();
+                Assert.That(StreetKit.BuildSteps(sub, mats, steps.transform, d, marks, horizon: false).Count(), Is.GreaterThanOrEqualTo(4));
+                Assert.That(d.VerticesByKind, Is.EquivalentTo(c.VerticesByKind));
+                Assert.That(d.Decals, Is.EqualTo(c.Decals));
+                Assert.That(marks.Decals, Is.Not.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(whole);
+                Object.DestroyImmediate(steps);
+            }
+        }
+
         static KitMesh Shapes()
         {
             var kit = new KitMesh();

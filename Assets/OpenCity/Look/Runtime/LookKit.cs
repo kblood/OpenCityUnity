@@ -58,6 +58,14 @@ namespace OpenCity.Look
         // The indoor fill a detail in a lit room takes after dark (view.js indoorMaterial fill) and the lit panels' gain.
         public const float IndoorFill = 0.42f, PanelGain = 2.4f, SignGain = 1.7f;
 
+        // A pane's glass is the face pair across its thinnest side (0 x, 1 y, 2 z); the other faces are frame.
+        static readonly KitMesh.FaceHook[] PaneHooks =
+        {
+            (ref KitMesh.Face face) => face.Color.a = face.Index / 2 == 0 ? 1f : 0f,
+            (ref KitMesh.Face face) => face.Color.a = face.Index / 2 == 1 ? 1f : 0f,
+            (ref KitMesh.Face face) => face.Color.a = face.Index / 2 == 2 ? 1f : 0f,
+        };
+
         public static Color Linear(float hex)
         {
             int c = (int)hex;
@@ -65,11 +73,14 @@ namespace OpenCity.Look
         }
 
         /// <summary>Facade boxes (sites' boxes and the free-standing structures share the row layout) into a wall mesh.</summary>
-        public static void Boxes(KitMesh wall, Rows rows)
+        public static void Boxes(KitMesh wall, Rows rows) => Boxes(wall, rows, 0, rows.Count);
+
+        /// <summary>Rows <paramref name="from"/> to <paramref name="to"/> (exclusive) of <see cref="Boxes(KitMesh, Rows)"/>.</summary>
+        public static void Boxes(KitMesh wall, Rows rows, int from, int to)
         {
             int x = rows.Field("x"), w = rows.Field("width"), yaw = rows.Field("yaw"), pitch = rows.Field("pitch"), colour = rows.Field("colour");
             int flags = rows.Field("flags"), layer = rows.Field("layer"), roof = rows.Field("roof"), seed = rows.Field("seed"), wear = rows.Field("wear");
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = from; i < Mathf.Min(to, rows.Count); i++)
             {
                 if (((int)rows[i, flags] & 2) != 0) continue; // hidden: a collider only
                 var centre = new Vector3(rows[i, x], rows[i, x + 1], rows[i, x + 2]);
@@ -80,11 +91,35 @@ namespace OpenCity.Look
             }
         }
 
+        /// <summary>Rows of a site's boxes and panes built in one dressing step (a city tile dresses over frames).</summary>
+        public const int StepRows = 320;
+
         public static void Site(LookStub stub, LookStub.Site site, KitMaterials mats, Transform parent, KitReport report)
         {
+            foreach (var _ in SiteSteps(stub, site, mats, parent, report)) { }
+        }
+
+        /// <summary>
+        /// <see cref="Site"/> in steps short enough to run between frames: it yields (the part done) after every
+        /// <see cref="StepRows"/> boxes or panes, every <see cref="KitMesh.StepVertices"/> vertices of a mesh it packs, and
+        /// each mesh it adds. The site's object exists from the first step and gains its renderers as they are built, so the
+        /// caller keeps <paramref name="parent"/> inactive until the last.
+        /// </summary>
+        public static IEnumerable<string> SiteSteps(LookStub stub, LookStub.Site site, KitMaterials mats, Transform parent, KitReport report)
+        {
             var f = stub.fields;
+            var root = new GameObject($"site {site.id} ({site.archetype})").transform;
+            root.SetParent(parent, false);
+
             var wall = new KitMesh();
-            Boxes(wall, new Rows(site.boxes, f.boxes));
+            var boxes = new Rows(site.boxes, f.boxes);
+            for (int from = 0; from < boxes.Count; from += StepRows)
+            {
+                Boxes(wall, boxes, from, from + StepRows);
+                yield return "walls";
+            }
+            foreach (var _ in AddSteps(root, "walls", wall, mats.Wall, ShadowCastingMode.On, report, "wall", new KitMesh.Built())) yield return "walls mesh";
+            yield return "walls mesh";
 
             var glass = new KitMesh();
             var clear = new KitMesh();
@@ -94,6 +129,7 @@ namespace OpenCity.Look
             int glight = g.Field("light");
             for (int i = 0; i < g.Count; i++)
             {
+                if (i > 0 && i % StepRows == 0) yield return "glass";
                 var centre = new Vector3(g[i, gx], g[i, gx + 1], g[i, gx + 2]);
                 var size = new Vector3(g[i, gw], g[i, gw + 1], g[i, gw + 2]);
                 if (g[i, kind] < 0f)
@@ -108,16 +144,21 @@ namespace OpenCity.Look
                 int thin = size.x < size.y && size.x < size.z ? 0 : size.y < size.z ? 1 : 2;
                 var pane = new Vector4(g[i, kind] + 1f, g[i, gseed], g[i, gflags], g[i, lit]);
                 var room = new Vector4(Mathf.Max(g[i, roomW], 0.5f), Mathf.Max(g[i, roomH], 0.5f), g[i, sill], Mathf.Max(g[i, depth], 1f));
-                glass.Box(centre, size, g[i, gyaw], 0f, pane, room, new Color(0f, 0f, 0f, 0f),
-                    (ref KitMesh.Face face) => face.Color.a = face.Index / 2 == thin ? 1f : 0f, true);
+                glass.Box(centre, size, g[i, gyaw], 0f, pane, room, new Color(0f, 0f, 0f, 0f), PaneHooks[thin], true);
             }
+            if (g.Count > 0) yield return "glass";
+            foreach (var _ in AddSteps(root, "glass", glass, mats.Glass, ShadowCastingMode.On, report, "glass", new KitMesh.Built())) yield return "glass mesh";
+            if (glass.VertexCount > 0) yield return "glass mesh";
 
             var painted = new KitMesh();
             var d = new Rows(site.details, f.details);
             int dx = d.Field("x"), dw = d.Field("width"), dyaw = d.Field("yaw"), dpitch = d.Field("pitch"), dcol = d.Field("colour"), dlight = d.Field("light");
             for (int i = 0; i < d.Count; i++)
+            {
+                if (i > 0 && i % StepRows == 0) yield return "details";
                 painted.Box(new Vector3(d[i, dx], d[i, dx + 1], d[i, dx + 2]), new Vector3(d[i, dw], d[i, dw + 1], d[i, dw + 2]), d[i, dyaw], d[i, dpitch],
                     new Vector4(0.7f, 0f, 0f, 0f), new Vector4(d[i, dlight], d[i, dlight] > 0.5f ? IndoorFill : 0f, 0f, 0f), Linear(d[i, dcol]));
+            }
             var l = new Rows(site.lit, f.lit);
             int lx = l.Field("x"), lw = l.Field("width"), lyaw = l.Field("yaw"), lcol = l.Field("colour"), llevel = l.Field("level"), llight = l.Field("light");
             // A lit panel glows by its group (level x share x 2.4); one with no group never lights, as in the browser.
@@ -160,12 +201,13 @@ namespace OpenCity.Look
             var pools = new KitMesh();
             Pools(pools, new Rows(site.pools, f.pools));
 
-            var root = new GameObject($"site {site.id} ({site.archetype})").transform;
-            root.SetParent(parent, false);
-            Add(root, "walls", wall, mats.Wall, ShadowCastingMode.On, report, "wall");
-            Add(root, "glass", glass, mats.Glass, ShadowCastingMode.On, report, "glass");
-            Add(root, "clear glass", clear, mats.ClearGlass, ShadowCastingMode.Off, report, "clear");
-            var detailRenderer = Add(root, "details", painted, mats.Painted, ShadowCastingMode.On, report, "painted");
+            yield return "details";
+            foreach (var _ in AddSteps(root, "clear glass", clear, mats.ClearGlass, ShadowCastingMode.Off, report, "clear", new KitMesh.Built())) yield return "clear glass mesh";
+            if (clear.VertexCount > 0) yield return "clear glass mesh";
+            var details = new KitMesh.Built();
+            foreach (var _ in AddSteps(root, "details", painted, mats.Painted, ShadowCastingMode.On, report, "painted", details)) yield return "details mesh";
+            var detailRenderer = details.Renderer;
+            if (detailRenderer != null) yield return "details mesh";
             Add(root, "signs", signFaces, mats.Sign, ShadowCastingMode.Off, report, "signs");
             Add(root, "light pools", pools, mats.Pool, ShadowCastingMode.Off, report, "pools");
             // Details drop out only far away (a site's fittings under 0.6 % of the screen height). The group's bounds come
@@ -216,8 +258,21 @@ namespace OpenCity.Look
 
         public static Renderer Add(Transform parent, string name, KitMesh kit, Material material, ShadowCastingMode shadows, KitReport report, string kind)
         {
-            var mesh = kit.Build(name);
-            if (mesh == null) return null;
+            var built = new KitMesh.Built();
+            foreach (var _ in AddSteps(parent, name, kit, material, shadows, report, kind, built)) { }
+            return built.Renderer;
+        }
+
+        /// <summary>
+        /// <see cref="Add"/> in steps (<see cref="KitMesh.BuildSteps"/>); the renderer is in <paramref name="built"/> after the
+        /// last (null when the mesh is empty).
+        /// </summary>
+        public static IEnumerable<int> AddSteps(Transform parent, string name, KitMesh kit, Material material, ShadowCastingMode shadows, KitReport report, string kind,
+            KitMesh.Built built)
+        {
+            foreach (int step in kit.BuildSteps(name, built)) yield return step;
+            var mesh = built.Mesh;
+            if (mesh == null) yield break;
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -230,7 +285,7 @@ namespace OpenCity.Look
             go.isStatic = true;
             report.Renderers++;
             report.Add(kind, kit.VertexCount);
-            return r;
+            built.Renderer = r;
         }
     }
 
@@ -260,6 +315,21 @@ namespace OpenCity.Look
         /// <param name="kitTrees">The kit trees (trees.kit = 1) are drawn by <see cref="TreeKit"/>: leave them out here.</param>
         /// <param name="horizon">Also lay the soil out to the horizon (once per scene: off for a city tile).</param>
         public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, bool kitTrees = false, bool horizon = true)
+        {
+            var markings = new Markings();
+            foreach (var _ in BuildSteps(stub, mats, parent, report, markings, kitTrees, horizon)) { }
+            return markings;
+        }
+
+        /// <summary>Ground markings laid in one dressing step (each lane marking is a decal projector).</summary>
+        public const int StepFlats = 64;
+
+        /// <summary>
+        /// <see cref="Build"/> in steps (a city tile dresses over frames): the ground, the markings, the furniture, the
+        /// panes; <paramref name="markings"/> is filled in on the way.
+        /// </summary>
+        public static IEnumerable<string> BuildSteps(LookStub stub, KitMaterials mats, Transform parent, KitReport report, Markings markings,
+            bool kitTrees = false, bool horizon = true)
         {
             var f = stub.fields;
             var root = new GameObject("streets").transform;
@@ -291,8 +361,8 @@ namespace OpenCity.Look
                 ground.Box(new Vector3((a + c) / 2, curb / 2, (b + d) / 2), new Vector3(c - a, curb, d - b), 0f, 0f, new Vector4(Sidewalk, scol >= 0 ? PavementShare : 0f, i * 0.53f, 1f), Vector4.zero, pave,
                     (ref KitMesh.Face face) => { if (face.Vertical) { face.Uv1.w = 0f; face.Uv1.y = 0.6f; face.Color = new Color(0.42f, 0.42f, 0.4f); } });
             }
+            yield return "ground";
 
-            var markings = new Markings();
             var paint = new KitMesh();
             var decals = new GameObject("markings (decals)");
             decals.transform.SetParent(root, false);
@@ -300,6 +370,7 @@ namespace OpenCity.Look
             int fx = flats.Field("x"), fw = flats.Field("width"), fd = flats.Field("depth"), fcol = flats.Field("colour"), fkind = flats.Field("kind");
             for (int i = 0; i < flats.Count; i++)
             {
+                if (i > 0 && i % StepFlats == 0) yield return "markings";
                 var centre = new Vector3(flats[i, fx], flats[i, fx + 1], flats[i, fx + 2]);
                 float w = flats[i, fw], dep = flats[i, fd];
                 int colour = (int)flats[i, fcol];
@@ -333,14 +404,17 @@ namespace OpenCity.Look
                         break;
                 }
             }
+            yield return "markings";
             BuildingKit.Add(root, "ground", ground, mats.Ground, ShadowCastingMode.Off, report, "ground");
             var paintRenderer = BuildingKit.Add(root, "markings (mesh)", paint, mats.Painted, ShadowCastingMode.Off, report, "markings");
             markings.Decals = decals;
             markings.Mesh = paintRenderer != null ? paintRenderer.gameObject : null;
+            yield return "street meshes";
 
             Furniture(stub, mats, root, report, kitTrees);
+            yield return "furniture";
             Panes(stub, mats, root, report);
-            return markings;
+            yield return "panes";
         }
 
         /// <summary>

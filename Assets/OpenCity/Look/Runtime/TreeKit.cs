@@ -50,6 +50,8 @@ namespace OpenCity.Look
             public readonly List<float> Sizes = new List<float>();
             public readonly List<Renderer> Renderers = new List<Renderer>();
             public int Tier = -1;
+            // The two species' models (Begin), shared with every forest.
+            internal Model[] Models;
 
             /// <summary>LOD distances and shadows for a tier (index in QualityTiers.Names order).</summary>
             public void SetTier(int tier, float fov = VerticalFov)
@@ -156,6 +158,21 @@ namespace OpenCity.Look
         /// </summary>
         public static Forest Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, out string problem)
         {
+            var forest = Begin(stub, out problem);
+            if (forest == null) return null;
+            foreach (var _ in Plant(forest, stub, mats, parent, report)) { }
+            return forest;
+        }
+
+        /// <summary>Trees placed in one dressing step (a city tile dresses over frames).</summary>
+        public const int StepTrees = 16;
+
+        /// <summary>
+        /// The models loaded and the stub checked for a forest that <see cref="Plant"/> then fills; null (and
+        /// <paramref name="problem"/>) when the models are missing or the stub's trees carry no kit fields.
+        /// </summary>
+        public static Forest Begin(LookStub stub, out string problem)
+        {
             problem = null;
             var models = new Model[Species.Length];
             for (int s = 0; s < Species.Length; s++)
@@ -163,14 +180,28 @@ namespace OpenCity.Look
                 models[s] = Load(s, out problem);
                 if (models[s] == null) return null;
             }
+            var fields = stub.fields.trees;
+            if (fields == null || System.Array.IndexOf(fields, "kit") < 0 || System.Array.IndexOf(fields, "tint") < 0)
+            {
+                problem = "look stub trees carry no kit/tint fields (regenerate it)";
+                return null;
+            }
+            return new Forest { Models = models };
+        }
+
+        /// <summary>
+        /// Places the stub's kit trees into <paramref name="forest"/> (from <see cref="Begin"/>) under
+        /// <paramref name="parent"/>, yielding after every <see cref="StepTrees"/> trees.
+        /// </summary>
+        public static IEnumerable<string> Plant(Forest forest, LookStub stub, KitMaterials mats, Transform parent, KitReport report)
+        {
+            var models = forest.Models;
             var trees = new Rows(stub.trees, stub.fields.trees);
-            if (!trees.Has("kit") || !trees.Has("tint")) { problem = "look stub trees carry no kit/tint fields (regenerate it)"; return null; }
             int tx = trees.Field("x"), tz = trees.Field("z"), ts = trees.Field("scale"), tyaw = trees.Field("yaw"), tsp = trees.Field("species");
             int twide = trees.Field("wide"), ttint = trees.Field("tint"), tkit = trees.Field("kit");
 
             var root = new GameObject("street trees").transform;
             root.SetParent(parent, false);
-            var forest = new Forest();
             var leafMats = new Dictionary<int, Material>();
             Material Leaves(int tint)
             {
@@ -181,9 +212,12 @@ namespace OpenCity.Look
                 return mat;
             }
 
+            int planted = 0;
             for (int i = 0; i < trees.Count; i++)
             {
                 if (trees[i, tkit] < 0.5f) continue;
+                if (planted > 0 && planted % StepTrees == 0) yield return "trees";
+                planted++;
                 int species = trees[i, tsp] > 0.5f ? 1 : 0;
                 var model = models[species];
                 float scale = trees[i, ts] * 4.5f / model.Height, wide = scale * trees[i, twide];
@@ -216,7 +250,7 @@ namespace OpenCity.Look
                 forest.Groups.Add(group);
                 forest.Sizes.Add(model.Height * Mathf.Max(scale, wide));
             }
-            return forest;
+            yield return "trees";
         }
 
         static Renderer AddPart(Transform parent, Part part, Material material)

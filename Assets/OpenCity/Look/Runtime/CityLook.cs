@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using OpenCity.City;
 using OpenCity.Tiers;
 using UnityEngine;
@@ -77,6 +78,8 @@ namespace OpenCity.Look
         readonly List<GameObject> rootBuffer = new List<GameObject>();
         IEnumerator<string> current;
         readonly Stopwatch stepClock = new Stopwatch();
+        readonly Dictionary<string, double> stepMax = new Dictionary<string, double>();
+        double lastStepMs;
         Dictionary<string, LookStub.Site> sitesById;
         KitMaterials mats;
         CityManifest manifest;
@@ -118,6 +121,8 @@ namespace OpenCity.Look
                 sitesById = new Dictionary<string, LookStub.Site>();
                 foreach (var site in Stub.sites) sitesById[site.id] = site;
                 Report = new KitReport();
+                // The tree models parse here, with the load, rather than in the first tile's dressing (about 50 ms).
+                for (int species = 0; species < TreeKit.Species.Length; species++) TreeKit.Load(species, out _);
 
                 origin = FloatingOrigin.Active != null ? FloatingOrigin.Active : FindAnyObjectByType<FloatingOrigin>();
                 if (origin != null) origin.Shifted += OnShifted;
@@ -176,17 +181,35 @@ namespace OpenCity.Look
             return done;
         }
 
-        /// <summary>Runs dressing steps for up to <paramref name="budgetMs"/> (always at least one when work is queued); returns the time spent.</summary>
+        /// <summary>
+        /// Runs dressing steps for up to <paramref name="budgetMs"/>: always one when work is queued, then another only while
+        /// the last step's time still fits the budget left. Returns the time spent (0 when nothing was queued).
+        /// </summary>
         public double DressFor(double budgetMs)
         {
             var clock = Stopwatch.StartNew();
-            do
+            bool ran = false;
+            while (current != null || Next())
             {
-                if (current == null && !Next()) break;
                 Step();
-            } while (clock.Elapsed.TotalMilliseconds < budgetMs);
-            return clock.Elapsed.TotalMilliseconds;
+                ran = true;
+                double spent = clock.Elapsed.TotalMilliseconds;
+                if (spent + lastStepMs > budgetMs) break;
+            }
+            return ran ? clock.Elapsed.TotalMilliseconds : 0.0;
         }
+
+        /// <summary>Forgets the step times so far (the walk measures from its start, after the first tiles settled).</summary>
+        public void ResetStepStats()
+        {
+            stepMax.Clear();
+            WorstStepMs = 0;
+            WorstStep = null;
+        }
+
+        /// <summary>The slowest steps by kind (the step's label: "trees", "streets ground", "site tower-real glass", ...).</summary>
+        public IEnumerable<KeyValuePair<string, double>> SlowestSteps(int count) =>
+            stepMax.OrderByDescending(kv => kv.Value).Take(count);
 
         /// <summary>Starts the next queued tile; false when none is left.</summary>
         bool Next()
@@ -211,7 +234,10 @@ namespace OpenCity.Look
             catch (Exception e) { Debug.LogException(e); more = false; }
             double ms = stepClock.Elapsed.TotalMilliseconds;
             DressMs += ms;
-            if (ms > WorstStepMs) { WorstStepMs = ms; WorstStep = more ? current.Current : "finish"; }
+            lastStepMs = ms;
+            string label = more ? current.Current : "finish";
+            if (ms > WorstStepMs) { WorstStepMs = ms; WorstStep = label; }
+            if (!stepMax.TryGetValue(label, out double max) || ms > max) stepMax[label] = ms;
             if (!more) current = null;
             return more;
         }
@@ -240,13 +266,24 @@ namespace OpenCity.Look
             yield return "clip";
             if (root == null) yield break;
 
-            tile.Trees = TreeKit.Build(sub, mats, holder, Report, out string treeProblem);
-            if (tile.Trees == null) Debug.LogWarning($"[look] tile {root.key}: street trees fall back to simple crowns: {treeProblem}");
-            yield return "trees";
+            var forest = TreeKit.Begin(sub, out string treeProblem);
+            if (forest == null) Debug.LogWarning($"[look] tile {root.key}: street trees fall back to simple crowns: {treeProblem}");
+            else
+            {
+                foreach (var part in TreeKit.Plant(forest, sub, mats, holder, Report))
+                {
+                    yield return part;
+                    if (root == null) yield break;
+                }
+                tile.Trees = forest;
+            }
             if (root == null) yield break;
-            tile.Markings = StreetKit.Build(sub, mats, holder, Report, kitTrees: tile.Trees != null, horizon: false);
-            yield return "streets";
-            if (root == null) yield break;
+            tile.Markings = new StreetKit.Markings();
+            foreach (var part in StreetKit.BuildSteps(sub, mats, holder, Report, tile.Markings, kitTrees: forest != null, horizon: false))
+            {
+                yield return "streets " + part;
+                if (root == null) yield break;
+            }
             if (sub.structures != null && sub.structures.Length > 0)
             {
                 var wall = new KitMesh();
@@ -272,14 +309,18 @@ namespace OpenCity.Look
                 looks.Add(look);
                 look.transform.SetParent(marker.transform, false);
                 look.transform.SetLocalPositionAndRotation(-(inverse * lotAt), inverse);
-                BuildingKit.Site(Stub, site, mats, look.transform, Report);
+                foreach (var part in BuildingKit.SiteSteps(Stub, site, mats, look.transform, Report))
+                {
+                    yield return $"site {site.archetype} {part}";
+                    if (root == null) yield break;
+                }
                 var expected = lotAt - new Vector3((float)root.worldX, 0f, (float)root.worldZ);
                 var actual = root.transform.InverseTransformPoint(marker.transform.position);
                 PlacementWorstMm = Mathf.Max(PlacementWorstMm, (actual - expected).magnitude * 1000f);
                 float yaw = (Quaternion.Inverse(root.transform.rotation) * marker.transform.rotation).eulerAngles.y;
                 PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, Mathf.Abs(Mathf.DeltaAngle(yaw, lotRotation.eulerAngles.y)));
                 SitesPlaced++;
-                yield return "site " + site.archetype;
+                yield return $"site {site.archetype} meshes";
             }
             if (root == null) yield break;
 

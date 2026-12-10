@@ -37,6 +37,8 @@ namespace OpenCity.Look
         [Range(0f, 1f)] public float Puddles;
         [Tooltip("Milliseconds of tile dressing per frame while the city streams in (a whole tile takes about 0.1-0.2 s).")]
         public float dressBudgetMs = 6f;
+        [Tooltip("Dress the context ring round the core (its street layer); off leaves the importer's flat mesh there.")]
+        public bool dressContext = true;
 
         public LookStub Stub { get; private set; }
         public KitReport Report { get; private set; }
@@ -218,6 +220,7 @@ namespace OpenCity.Look
         {
             var tag = root.gameObject.AddComponent<LookTile>();
             tag.context = root.context;
+            if (root.context && !dressContext) yield break;
 
             // The tile's rectangle in the browser frame: the manifest's bounds, else the root (x mirrored) and the tile size.
             var entry = manifest != null ? manifest.Find(root.key) : null;

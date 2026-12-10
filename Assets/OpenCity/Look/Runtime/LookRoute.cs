@@ -26,6 +26,8 @@ namespace OpenCity.Look
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
     ///                     buildings stand on U1's site markers; fails (8) when a marker has no building or an archetype none
     ///   --anchors none    (with --city) no anchor shots
+    ///   --no-ring         (with --city) leave the context ring as imported (the flat mesh), as before the ring had a street layer
+    ///   --dress-budget MS (with --city) CityLook.dressBudgetMs (default 6; a large value dresses a whole tile in one frame)
     ///   --wide            (with --city) after the anchors, one wide shot of the core next to the context ring (SHOT tier-wide):
     ///                     the camera at --wide-from X,Y,Z looking at --wide-at X,Y,Z (browser frame)
     ///   --walk            (with --city) instead of loading every tile: the camera walks from --walk-from X,Z to --walk-to X,Z
@@ -123,6 +125,8 @@ namespace OpenCity.Look
             look.Wetness = Float(ctx, "wet", 0f);
             look.Puddles = Float(ctx, "puddles", look.Wetness > 0f ? 0.6f : 0f);
             look.ClockHour = Float(ctx, "hour", look.Night >= 0.5f ? 0f : 12f);
+            look.dressContext = !ctx.Flag("no-ring");
+            look.dressBudgetMs = Float(ctx, "dress-budget", look.dressBudgetMs);
             if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
             if (ctx.Flag("walk"))
             {

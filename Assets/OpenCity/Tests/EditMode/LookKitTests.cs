@@ -385,7 +385,9 @@ namespace OpenCity.Tests
                 city.BuildOnStart = false;
                 Assert.That(city.Build(), Is.True, city.Problem);
                 Assert.That(city.Trees, Is.Not.Null, "TreeKit fell back to simple crowns");
-                var rows = new Rows(Stub.trees, Stub.fields.trees);
+                // LookCity dresses the core area's streets (the stub's street layer also covers the context ring).
+                var a = Stub.area;
+                var rows = new Rows(Stub.Clip(a[0], a[1], a[2] + 0.01f, a[3] + 0.01f).trees, Stub.fields.trees);
                 int kit = rows.Field("kit"), expected = 0;
                 for (int i = 0; i < rows.Count; i++) if (rows[i, kit] > 0.5f) expected++;
                 Assert.That(city.Trees.Groups.Count, Is.EqualTo(expected));

@@ -8,20 +8,24 @@ using UnityEngine;
 namespace OpenCity.Look
 {
     /// <summary>
-    /// The street-scene stub the look kit builds from until U1's importer lands (tools/look/look-stub.mjs writes it from the
-    /// browser build's own generator, schema opencity-unity.look-stub.v1). Rows are flat float arrays, one number per field in
-    /// <see cref="Fields"/> order, in the browser's right-handed frame (the kit mirrors x). Kept JsonUtility-shaped: no nested
-    /// arrays, no dictionaries.
+    /// The street-scene stub the look kit builds from (tools/look/look-stub.mjs writes it from the browser build's own
+    /// generator, schema opencity-unity.look-stub.v2). Rows are flat float arrays, one number per field in <see cref="Fields"/>
+    /// order, in the browser's right-handed frame (the kit mirrors x). Kept JsonUtility-shaped: no nested arrays, no
+    /// dictionaries. Sites, structures and bus stop panes cover <see cref="area"/> (U1's core tiles); the street layer also
+    /// covers <see cref="streetArea"/> (the context ring round them). v2 adds the light groups (each lit part names its group;
+    /// <see cref="LightGroups"/> turns kind, business hours, darkness and the clock into levels), the light pools and the
+    /// bus stop panes with their drawings (<see cref="paneAtlas"/>).
     /// </summary>
     [Serializable]
     public sealed class LookStub
     {
-        public const string Schema = "opencity-unity.look-stub.v1";
+        public const string Schema = "opencity-unity.look-stub.v2";
         public const string ResourcePath = "OpenCityLook/Stub/ledger-heights.stub";
 
         public Source source;
         public string schema;
         public float[] area;
+        public float[] streetArea;
         public float curb;
         public string[] archetypes;
         public string[] layers;
@@ -29,18 +33,29 @@ namespace OpenCity.Look
         public string[] propKinds;
         public string[] roadClasses;
         public string[] texts;
+        public string[] paneKinds;
+        public string[] poolSurfaces;
+        public string[] groupIds;
+        public LightKind[] lightKinds;
+        public PaneAtlas paneAtlas;
         public Fields fields;
         public Anchor[] anchors;
         public Site[] sites;
-        public float[] roads, slabs, flats, trees, props, lamps, poles, structures;
+        public float[] roads, slabs, flats, trees, props, lamps, poles, structures, groups, panes;
 
         [Serializable] public sealed class Source { public string repo, commit, tool; public bool dirty; }
 
         [Serializable]
         public sealed class Fields
         {
-            public string[] boxes, glass, details, lit, signs, doors, roads, slabs, flats, trees, props, lamps, poles, structures;
+            public string[] boxes, glass, details, lit, signs, doors, pools, groups, panes, roads, slabs, flats, trees, props, lamps, poles, structures;
         }
+
+        /// <summary>A light group kind (buildings/catalog.js LIGHT_KINDS and the look's shelter kinds): level by day, by night, and the cap when shut.</summary>
+        [Serializable] public sealed class LightKind { public string name; public float day, night, closed; }
+
+        /// <summary>The bus stop pane drawings (transit/shelter-view.js): columns x rows cells of cellWidth x cellHeight px.</summary>
+        [Serializable] public sealed class PaneAtlas { public int columns, cellWidth, cellHeight, rows; }
 
         [Serializable] public sealed class Anchor { public string name, kind; public float[] position; public float yaw; }
         [Serializable] public sealed class Lot { public float x, y, z, yaw; }
@@ -58,7 +73,7 @@ namespace OpenCity.Look
             public Storey[] storeys;
             public Wall wall;
             public int roof = -1;
-            public float[] boxes, glass, details, lit, signs, doors;
+            public float[] boxes, glass, details, lit, signs, doors, pools;
         }
 
         /// <summary>Field index lookup for a row layout; throws when the stub lacks a field the kit needs.</summary>
@@ -94,8 +109,9 @@ namespace OpenCity.Look
         /// <summary>
         /// The street layer of one rectangle [x0, x1) x [z0, z1) (browser frame), for dressing an imported tile: road strips
         /// are cut at its edges; slabs (by their centre), markings, trees, props, lamps, poles and structures belong to the
-        /// one rectangle their position falls in, so neighbouring tiles never draw an item twice. No sites (the tile's
-        /// BuildingSite markers place those) and no anchors; everything else is shared with this stub.
+        /// one rectangle their position falls in, so neighbouring tiles never draw an item twice; the bus stop panes go with
+        /// their shelters' structures. No sites (the tile's BuildingSite markers place those) and no anchors; everything else
+        /// (the light groups among it) is shared with this stub.
         /// </summary>
         public LookStub Clip(float x0, float z0, float x1, float z1)
         {
@@ -119,6 +135,7 @@ namespace OpenCity.Look
             clip.lamps = Keep(lamps, f.lamps, Point(x => In(x.x, x.z), "x", "z"));
             clip.poles = Keep(poles, f.poles, Point(x => In(x.x, x.z), "x", "z"));
             clip.structures = Keep(structures, f.structures, Point(x => In(x.x, x.z), "x", "z"));
+            clip.panes = Keep(panes, f.panes, Point(x => In(x.x, x.z), "x", "z"));
             return clip;
         }
 

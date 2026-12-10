@@ -1,5 +1,5 @@
 // OpenCity look: the Custom Function bodies of the look Shader Graphs (SG_FacadeWall, SG_FacadeGlass, SG_ClearGlass,
-// SG_Ground, SG_Painted, SG_RoadMarking). A port of the browser facades shader (GameSystems extensions/facades, the
+// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves). A port of the browser facades shader (GameSystems extensions/facades, the
 // scheme 0 walls, the membrane roofs and the scheme 5 panes with their room cards) plus the street surfaces and the wet layer.
 //
 // Frames: the kit writes its meshes in Unity space, which is the browser's right-handed frame with x negated. Every function
@@ -13,6 +13,9 @@
 //   _OC_Rooms                              Texture2DArray, the 13 room cards
 //   _OC_TreeAlbedo / _OC_TreeNormal       Texture2DArray, bark, oak leaves, conifer leaves (tools/look/build_trees.py)
 //   _OC_SignAtlas  Texture2D, the sign faces' lettering (tools/look/build_signs.py); alpha = glow mask
+//   _OC_PaneAtlas  Texture2D, the bus stop panes' drawings (maps, adverts, flags, timetables; tools/look/build_signs.py)
+//   _OC_Groups     Texture2D (R, point), the light groups' levels (OpenCity.Look.LightGroups): group i at (i & 255, i >> 8);
+//                  a part names its group as index + 1 in a vertex channel, 0 for none
 //   _OC_Layer[i]   1 / metres per tile, tint share, normal strength, metalness       (facade layers)
 //   _OC_Mean[i]    mean linear albedo of the layer (tinting divides by it)
 //   _OC_GroundLayer[i]  1 / metres per tile, normal strength
@@ -33,6 +36,8 @@ TEXTURE2D_ARRAY(_OC_Rooms); SAMPLER(sampler_OC_Rooms);
 TEXTURE2D_ARRAY(_OC_TreeAlbedo); SAMPLER(sampler_OC_TreeAlbedo);
 TEXTURE2D_ARRAY(_OC_TreeNormal); SAMPLER(sampler_OC_TreeNormal);
 TEXTURE2D(_OC_SignAtlas); SAMPLER(sampler_OC_SignAtlas);
+TEXTURE2D(_OC_PaneAtlas); SAMPLER(sampler_OC_PaneAtlas);
+TEXTURE2D(_OC_Groups);
 float4 _OC_Layer[8];
 float4 _OC_Mean[8];
 float4 _OC_GroundLayer[4];
@@ -53,6 +58,15 @@ float4 _OC_SkyGround;
 // An engine-space position (the Shader Graph's absolute world position) in the browser's world frame: plus the floating
 // origin, x mirrored. Every hash and pattern starts from it, so nothing slides across a rebase.
 #define OC_WORLD(p) (((p) + _OC_Origin.xyz) * OC_MIRROR)
+
+// The level of light group g (index + 1, as the kit writes it; 0 = none, level 0): the browser's runtime level for the group's
+// kind, darkness and trading state (buildings/runtime.js lightLevel), which a part scales by its own share.
+float OCGroup(float g)
+{
+    int i = (int)(g + 0.5) - 1;
+    if (i < 0) return 0.0;
+    return LOAD_TEXTURE2D(_OC_Groups, int2(i & 255, i >> 8)).r;
+}
 
 float OCHash(float3 p)
 {
@@ -426,16 +440,57 @@ void OCGlass_float(float4 Face, float4 Room, float4 Pane, float4 Tint, float3 Po
     Emission = glassEmit * (1.0 - frame);
 }
 
-// ---- see-through glass (shop windows, doors, shelters) ------------------------------------------------------------------
-//   Tint: linear glass colour, a = light level (the browser's per-instance level; it glows warm after dark)
-void OCClearGlass_float(float4 Tint, out float3 BaseColor, out float Metallic, out float Smoothness, out float Alpha, out float3 Emission)
+// ---- see-through glass (shop windows, doors, bus shelters) ----------------------------------------------------------------
+//   Face:  KitMesh face coordinates (u L, v H, L, H)
+//   Light: light group + 1 (0 none), the pane's share of it, metalness, shelter (1: the bus shelter's toughened glass)
+//   Tint:  linear glass colour, a = opacity
+// As the browser's (game/buildings/view.js): the site glass is roughness 0.08, metalness 0.35, opacity 0.42 (doors 0.3 and
+// 0.38) and glows in one warm interior colour (#ffd9a8) by its group's level x share x 1.7; doors and unlit panes never
+// glow. The browser blends the whole lit colour by the opacity, so the glow is scaled by it here too (URP keeps emission
+// and the reflection out of the alpha blend). The shelter glass (transit/shelter-view.js) is a pale blue-grey at 0.22 with a
+// band of white frit dots (3.5 cm pitch) at 1.16-1.4 m, averaging out with distance instead of shimmering.
+void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseColor, out float Metallic, out float Smoothness, out float Alpha,
+    out float3 Emission)
 {
-    // Shop-window and door glass: mostly see-through (the interior behind it is real geometry), a dielectric reflection.
+    if (Light.w > 0.5)
+    {
+        float2 m = Face.xy;
+        float band = step(1.16, m.y) * step(m.y, 1.4);
+        float dots = step(length(frac(m / 0.035) - 0.5), 0.32);
+        float fade = saturate(fwidth(m.x) / 0.035);
+        float frit = band * lerp(dots, 0.32, fade);
+        BaseColor = lerp(float3(0.6, 0.7, 0.72), 0.93, frit);
+        Metallic = 0.0;
+        Smoothness = 0.88;
+        Alpha = lerp(0.22, 0.88, frit);
+        Emission = 0.0;
+        return;
+    }
     BaseColor = Tint.rgb;
-    Metallic = 0.0;
+    Metallic = Light.z;
     Smoothness = 0.92;
-    Alpha = 0.22;
-    Emission = float3(1.0, 0.85, 0.66) * Tint.a * 1.7 * _OC_Light.x * 0.25;
+    Alpha = Tint.a;
+    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * Alpha;
+}
+
+// ---- light pools (game/buildings/view.js poolMaterial) -----------------------------------------------------------------
+//   Face:  KitMesh face coordinates (u L, v H, L, H)
+//   Light: light group + 1, the pool's share of it, unused, unused
+//   Tint:  linear light colour
+// The soft disc a downlight throws on a floor, ceiling or wall: additive, unlit, a wide radial falloff (the browser's
+// gradient stops) times the colour, the group's level, the share and 0.9.
+void OCPool_float(float4 Face, float4 Light, float4 Tint, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha,
+    out float3 Emission)
+{
+    float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
+    // stops at r = 0, 0.2, 0.4, 0.6, 0.8, 1: 1, 0.86, 0.6, 0.32, 0.11, 0
+    float a = r < 1.0 ? lerp(1.0, 0.86, r) : r < 2.0 ? lerp(0.86, 0.6, r - 1.0) : r < 3.0 ? lerp(0.6, 0.32, r - 2.0)
+        : r < 4.0 ? lerp(0.32, 0.11, r - 3.0) : lerp(0.11, 0.0, r - 4.0);
+    BaseColor = 0.0;
+    Smoothness = 0.0;
+    Specular = 0.0;
+    Alpha = 1.0;
+    Emission = Tint.rgb * a * OCGroup(Light.x) * Light.y * 0.9;
 }
 
 // ---- street surfaces -------------------------------------------------------------------------------------------------------
@@ -467,9 +522,13 @@ void OCGround_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS, floa
 }
 
 // ---- painted and plain parts: details, lit panels, doors, sign panels, street furniture --------------------------------
-//   Mat:  roughness, metalness, glow level, glow gain (the glow shows after dark only)
-//   Tint: linear colour
-void OCPainted_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS,
+//   Mat:   roughness, metalness, glow share, glow gain
+//   Light: light group + 1 (0 none), indoor fill (the share of the albedo a lit room's group adds after dark), unused, unused
+//   Tint:  linear colour
+// A part with a group glows by its group's level x share x gain (the browser's lit panels: 2.4); one without glows after
+// dark only (lamp lenses, signal lamps). A detail inside a lit room takes the browser's indoor fill: albedo x the room's
+// level x darkness x 0.42 (view.js indoorMaterial), so a lit shop seen through its glass shows its stock.
+void OCPainted_float(float4 Mat, float4 Light, float4 Tint, float3 PosWS, float3 NormalWS,
     out float3 BaseColor, out float Metallic, out float Smoothness, out float3 Emission)
 {
     float3 P = OC_WORLD(PosWS);
@@ -483,21 +542,27 @@ void OCPainted_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS,
     BaseColor = saturate(alb);
     Metallic = Mat.y;
     Smoothness = 1.0 - rough;
-    Emission = Tint.rgb * Mat.z * Mat.w * _OC_Light.x;
+    float level = OCGroup(Light.x);
+    float glow = Light.x > 0.5 ? level : _OC_Light.x;
+    Emission = Tint.rgb * Mat.z * Mat.w * glow + Tint.rgb * level * _OC_Light.x * Light.y;
 }
 
 // ---- sign faces (the browser's sign atlas, buildings/signs.js; painted by tools/look/build_signs.py) --------------------
 //   Face: KitMesh face coordinates (u L, v H, L, H)
 //   Rect: the face's atlas rectangle u0, v0, u1, v1 (v up)
-//   Glow: lit (1: the sign lights after dark), glow gain
-// As the browser's sign material (view.js levelMaterial fromMap): roughness 0.55; after dark a lit sign glows in the map's
-// colour, fully in the lettering (alpha 1) and at 0.45 in the panel (alpha 0.5).
+//   Glow: light group + 1 (0: never glows), glow gain, atlas (0 the sign atlas, 1 the bus stop pane atlas), unused
+// As the browser's sign material (view.js levelMaterial fromMap): roughness 0.55; a sign glows by its group's level in the
+// map's colour, fully in the lettering (alpha 1) and at 0.45 in the panel (alpha 0.5), scaled by the colour's brightness
+// (smoothstep 0.04-0.35 of its largest channel) so dark lettering stays dark. A bus stop pane (shelter-view.js) is its
+// drawing at 0.92, lit by its group (the map and adverts back-lit, the timetable by the pole's lamp; flags never).
 void OCSign_float(float4 Face, float4 Rect, float4 Glow, float3 PosWS, float3 NormalWS,
     out float3 BaseColor, out float Metallic, out float Smoothness, out float3 Emission)
 {
     float2 f = saturate(Face.xy / max(Face.zw, 1e-4));
-    float4 a = SAMPLE_TEXTURE2D(_OC_SignAtlas, sampler_OC_SignAtlas, lerp(Rect.xy, Rect.zw, f));
-    float3 alb = a.rgb;
+    float2 uv = lerp(Rect.xy, Rect.zw, f);
+    bool pane = Glow.z > 0.5;
+    float4 a = pane ? float4(SAMPLE_TEXTURE2D(_OC_PaneAtlas, sampler_OC_PaneAtlas, uv).rgb, 1.0) : SAMPLE_TEXTURE2D(_OC_SignAtlas, sampler_OC_SignAtlas, uv);
+    float3 alb = pane ? a.rgb * 0.92 : a.rgb;
     float rough = 0.55;
     float3 nT = float3(0.0, 0.0, 1.0);
     float ao = 1.0;
@@ -506,7 +571,8 @@ void OCSign_float(float4 Face, float4 Rect, float4 Glow, float3 PosWS, float3 No
     BaseColor = saturate(alb);
     Metallic = 0.0;
     Smoothness = 1.0 - rough;
-    Emission = a.rgb * lerp(0.45, 1.0, saturate(a.a * 2.0 - 1.0)) * Glow.x * Glow.y * _OC_Light.x;
+    float3 glow = pane ? a.rgb : a.rgb * lerp(0.45, 1.0, saturate(a.a * 2.0 - 1.0)) * smoothstep(0.04, 0.35, max(max(a.r, a.g), a.b));
+    Emission = glow * OCGroup(Glow.x) * Glow.y;
 }
 
 // ---- street trees (the browser's EZ-Tree oak and conifer, street-trees.js) -------------------------------------------------

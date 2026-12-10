@@ -92,10 +92,10 @@
       ],
       "licence": "MIT",
       "author": "OpenCity contributors",
-      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@f40eb8d62ab9c4d439ce79c942339924ba4b0f1f, written by tools/look/look-stub.mjs",
-      "notes": "Look street-scene stub of the slice (U1's 12 core tiles, 61 sites, every slice archetype); the look kit builds from it until U1's export carries the kit rows (glass, details, signs, doors, tree kit).",
+      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@6a3255b9be069a52565b476b44c54199cdb33b6c, written by tools/look/look-stub.mjs",
+      "notes": "Look street-scene stub of the slice (U1's 12 core tiles, 61 sites, every slice archetype; the street layer also over the 11 context tiles round them; v2 adds the light groups with their kinds and business hours, light pools and the bus stop panes); the look kit builds from it until U1's export carries the kit rows (glass, details, signs, doors, tree kit).",
       "sha256": {
-        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "03e5e021dc864cc39320e1efbe1b2c3b18f4b9f49ef096de744888bb1bcaba14"
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "0a20a9ebfd2ff16dadea37eb2155bb0117631734487c6bffe5997e2cfc6ed677"
       }
     },
     {
@@ -108,6 +108,18 @@
       "notes": "Painted output only: the font files are fetched at build time into .cache/fonts and never committed (the OFL does not cover text rendered with the font).",
       "sha256": {
         "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/signs.png": "bd06678ee302db6be211c2cf4be0db611f7f36b6ca10bb35ed15eefb91edde7d"
+      }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/panes.png"
+      ],
+      "licence": "MIT",
+      "author": "OpenCity contributors",
+      "source": "Bus shelter pane art (route map, adverts, line flag, timetable) ported from the OpenCity (MIT) shelter view, src/game/transit/shelter-view.js SHELTER_ART, https://github.com/kblood/OpenCity.git@6a3255b9be069a52565b476b44c54199cdb33b6c; painted by tools/look/build_signs.py with Fira Sans (SIL OFL-1.1, The Mozilla Foundation and Telefonica S.A.), https://github.com/google/fonts@413dae4776d9fd4fdda7651041994200d1d87a76 ofl/firasans",
+      "notes": "Painted output only (8 x 3 cells of 128 x 176 px): the font files are fetched at build time into .cache/fonts and never committed. Advert copy is the browser's own invented brands.",
+      "sha256": {
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/panes.png": "8c75ddb2eaf1907a2fdcf3b4289aa119cf956e063b5a7ef704666a17c74e5ee2"
       }
     }
   ]

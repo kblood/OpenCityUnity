@@ -18,26 +18,50 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-export const SCHEMA = 'opencity-unity.look-stub.v1';
+export const SCHEMA = 'opencity-unity.look-stub.v2';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const DEFAULT_OUT = 'Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes';
 /**
  * The slice: U1's 12 core tiles of Ledger Heights (tiles 0..3 x 0..2 of 192 m, -48..720 x -48..528; docs/evidence/u1),
  * which hold the downtown district, the arterials round it and the first suburb row south of it. Every site whose lot
- * stands in it is in the stub, so the stub's archetypes are the slice's.
+ * stands in it is in the stub, so the stub's archetypes are the slice's. Structures (the non-site boxes) and the bus stop
+ * panes are the core's too.
  */
 const AREA = [-48, -48, 720, 528];
+/**
+ * The street layer (roads, slabs, flats, trees, props, lamps, poles) also covers U1's context ring: the 11 tiles round the
+ * core that the importer keeps streets-only (ContextRing 1; the ring's bounding rectangle -240..720 x -240..720).
+ */
+const STREET_AREA = [-240, -240, 720, 720];
+
+/**
+ * Light kinds the look adds to the browser's LIGHT_KINDS (buildings/catalog.js), for the bus stop panes, whose levels
+ * transit/shelter-view.js computes itself: the map and adverts are back-lit (0.18 + night x 1.1), the timetable shares the
+ * pole's lamp (night x 0.35). Each is one always-open group.
+ */
+const LOOK_LIGHT_KINDS = Object.freeze({ 'shelter-backlit': { day: 0.18, night: 1.28, closed: 1 }, 'shelter-timetable': { day: 0, night: 0.35, closed: 1 } });
 
 /** Row layouts (one number per field). */
 export const FIELDS = Object.freeze({
   boxes: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'flags', 'layer', 'roof', 'seed', 'wear', 'scheme'],
-  glass: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'kind', 'roomWidth', 'roomHeight', 'sill', 'depthRoom', 'lit', 'seed', 'flags', 'level'],
-  details: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'cover'],
-  lit: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'level'],
+  // light (glass, details, lit, signs, pools): the item's light group + 1 (0: none, never lit); level: its share of the group.
+  glass: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'kind', 'roomWidth', 'roomHeight', 'sill', 'depthRoom', 'lit', 'seed', 'flags', 'level', 'light'],
+  details: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'cover', 'light'],
+  lit: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'level', 'light'],
   // u0, v0, u1, v1: the sign face's rectangle in the sign atlas (signAtlas; v up, as the browser's flipY texture).
-  signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit', 'u0', 'v0', 'u1', 'v1'],
+  signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit', 'u0', 'v0', 'u1', 'v1', 'light'],
   doors: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'kind', 'colour', 'glass'],
+  // A downlight's soft disc (view.js pools): width across, depth along; surface 0 floor (faces up), 1 ceiling (faces down),
+  // 2 wall (upright, facing yaw, depth running up the wall).
+  pools: ['x', 'y', 'z', 'width', 'depth', 'yaw', 'surface', 'colour', 'light', 'level'],
+  // Light groups (one row each, indexed from 0; an item's `light` is index + 1): kind (lightKinds index), the business hours
+  // (open, close; 0-24, close below open crosses midnight) and mode: 0 always trading, 1 trading by the hours, 2 an owned
+  // property's light (on only for its owner: the look has none, so it counts as shut).
+  groups: ['kind', 'open', 'close', 'mode'],
+  // Bus stop panes (transit/shelter.js): a quad facing yaw, y its centre. kind: 0 glass, 1 map, 2 advert, 3 flag, 4 timetable;
+  // cell: its drawing in paneAtlas (-1 for glass); light: its light group + 1 (0 none).
+  panes: ['x', 'y', 'z', 'width', 'height', 'yaw', 'kind', 'cell', 'light'],
   roads: ['x0', 'z0', 'x1', 'z1', 'class'],
   slabs: ['x0', 'z0', 'x1', 'z1', 'kind', 'colour'],
   flats: ['x', 'y', 'z', 'width', 'depth', 'colour', 'kind'],
@@ -60,11 +84,15 @@ export const ROAD_CLASSES = Object.freeze(['arterial', 'downtown', 'collector', 
 const colour = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1);
 const r3 = v => Math.round(v * 1000) / 1000;
 const r4 = v => Math.round(v * 10000) / 10000;
-const inArea = (x, z) => x >= AREA[0] && x <= AREA[2] && z >= AREA[1] && z <= AREA[3];
+const inArea = (x, z, a = AREA) => x >= a[0] && x <= a[2] && z >= a[1] && z <= a[3];
+// The street layer is cut into tiles half-open ([x0, x1) like LookStub.Clip), so an item on the far edge belongs to no tile.
+const inStreets = (x, z) => x >= STREET_AREA[0] && x < STREET_AREA[2] && z >= STREET_AREA[1] && z < STREET_AREA[3];
 const clip = ([x0, z0, x1, z1]) => {
-  const r = [Math.max(x0, AREA[0]), Math.max(z0, AREA[1]), Math.min(x1, AREA[2]), Math.min(z1, AREA[3])];
+  const r = [Math.max(x0, STREET_AREA[0]), Math.max(z0, STREET_AREA[1]), Math.min(x1, STREET_AREA[2]), Math.min(z1, STREET_AREA[3])];
   return r[2] - r[0] > 1e-6 && r[3] - r[1] > 1e-6 ? r : null;
 };
+export const PANE_KINDS = Object.freeze(['glass', 'map', 'advert', 'flag', 'timetable']);
+export const POOL_SURFACES = Object.freeze(['floor', 'ceiling', 'wall']);
 const flat = (rows, fields) => rows.flatMap(row => { if (row.length !== fields.length) throw new Error(`row of ${row.length}, want ${fields.length}`); return row; });
 
 function commitOf(dir) {
@@ -86,6 +114,8 @@ export async function buildStub(opencity) {
   const { structureFacade } = await load('src/game/city/facades.js');
   const { DISTRICTS } = await load('src/game/city/districts.js');
   const { layoutAtlas, signKey } = await load('src/vendor/extensions/buildings/signs.js');
+  const { LIGHT_KINDS } = await load('src/vendor/extensions/buildings/catalog.js');
+  const { stopPanes } = await load('src/game/transit/structures.js');
   const CONCRETE = '#b7b1a2';   // tile-build.js: a block outside any district
   /** real-city.js structureOf: a kit box as the city structure the tile batch draws. */
   const structureOf = (b, solid, hidden, facade) => ({ x: b.at[0], y: b.at[1], z: b.at[2], width: b.size[0], height: b.size[1], depth: b.size[2], color: b.color,
@@ -105,8 +135,34 @@ export async function buildStub(opencity) {
   const r6 = v => Math.round(v * 1e6) / 1e6;
   const signAtlas = { width: atlas.width, height: atlas.height, pixelsPerMetre: atlas.pixelsPerMetre, panelAlpha: 0.5,
     entries: [...atlas.entries.values()].map(({ x, y, w, h, sign }) => ({ x, y, w, h, style: sign.style, background: sign.background, color: sign.color, text: sign.text })) };
+  // Light groups: every light def of the stub's sites (game/buildings runtime: kind, its business's hours or its property), then
+  // the look's two shelter groups. An item's `light` column is its group's index + 1.
+  const lightKinds = [...Object.entries(LIGHT_KINDS), ...Object.entries(LOOK_LIGHT_KINDS)].map(([name, r]) => ({ name, day: r.day, night: r.night, closed: r.closed }));
+  const kindOf = name => { const i = lightKinds.findIndex(k => k.name === name); if (i < 0) throw new Error(`light kind ${name}?`); return i; };
+  const groups = [], groupIds = [], groupIndex = new Map();
+  const addGroup = (id, row) => { if (groupIndex.has(id)) throw new Error(`duplicate light group ${id}`); groupIndex.set(id, groups.length); groupIds.push(id); groups.push(row); };
+  for (const site of areaSites) for (const def of site.lights ?? []) {
+    const business = def.business ? (site.businesses ?? []).find(b => b.id === def.business) : null;
+    const hours = business?.hours;
+    const row = def.property ? [kindOf(def.kind ?? 'interior'), 0, 0, 2]
+      : hours && !hours.always ? [kindOf(def.kind ?? 'interior'), r3(hours.open), r3(hours.close), 1] : [kindOf(def.kind ?? 'interior'), 0, 0, 0];
+    addGroup(def.id, row);
+  }
+  addGroup('look:shelter-backlit', [kindOf('shelter-backlit'), 0, 0, 0]);
+  addGroup('look:shelter-timetable', [kindOf('shelter-timetable'), 0, 0, 0]);
+  // half-precision vertex channels carry the group: exact integers up to 2048
+  if (groups.length >= 2047) throw new Error(`${groups.length} light groups: the kit packs a group in a half (2048 max)`);
+  const lightOf = id => { if (!id) return 0; const i = groupIndex.get(id); if (i === undefined) throw new Error(`light ${id} has no group`); return i + 1; };
+  // game/buildings/view.js cellLight: the light group of the lit cell a point stands in (cells carry the lot's yaw), for the details' night fill.
+  const cellLight = (cells, [x, y, z]) => cells.find(cell => {
+    const c = Math.cos(cell.yaw ?? 0), s = Math.sin(cell.yaw ?? 0), dx = x - cell.center[0], dz = z - cell.center[2];
+    return Math.abs(dx * c - dz * s) <= cell.size[0] / 2 + 0.05 && Math.abs(dx * s + dz * c) <= cell.size[2] / 2 + 0.05
+      && Math.abs(y - cell.center[1]) <= cell.size[1] / 2 + 0.05;
+  })?.light ?? null;
+
   const sites = areaSites.map(site => {
     const kit = kitSite(site);
+    const litCells = (site.cells ?? []).filter(cell => cell.light);
     const wall = kit.boxes.find(Boolean) ?? null;
     const facades = site.facade ? kit.boxes : null;
     const boxes = site.boxes.map((b, i) => {
@@ -120,14 +176,17 @@ export async function buildStub(opencity) {
       const s = kit.panes[i];
       const kind = s ? ROOM_KINDS.indexOf(s.room) : -1;
       return [...p.at.map(r3), ...p.size.map(r3), r4(p.yaw ?? 0), colour(p.color), kind,
-        r3(s?.bay ?? 0), r3(s?.storey ?? 0), r3(s?.ground ?? 0), r3(s?.parapet ?? 0), r3(s?.lit ?? 0), r4(s?.seed ?? 0), s?.flags ?? 0, r3(p.level ?? 1)];
+        r3(s?.bay ?? 0), r3(s?.storey ?? 0), r3(s?.ground ?? 0), r3(s?.parapet ?? 0), r3(s?.lit ?? 0), r4(s?.seed ?? 0), s?.flags ?? 0, r3(p.level ?? 1), lightOf(p.light)];
     });
     const details = site.details.map(d => { if (d.solid) siteKeys.add(key(...d.at, ...d.size));
-      return [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), r4(d.pitch ?? 0), colour(d.color), d.cover ? 1 : 0]; });
-    const lit = (site.lit ?? []).map(l => [...l.at.map(r3), ...l.size.map(r3), r4(l.yaw ?? 0), colour(l.color), r3(l.level ?? 1)]);
+      return [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), r4(d.pitch ?? 0), colour(d.color), d.cover ? 1 : 0, litCells.length ? lightOf(cellLight(litCells, d.at)) : 0]; });
+    const lit = (site.lit ?? []).map(l => [...l.at.map(r3), ...l.size.map(r3), r4(l.yaw ?? 0), colour(l.color), r3(l.level ?? 1), lightOf(l.light)]);
     const signs = site.signs.map(s => [...s.at.map(r3), ...s.size.map(r3), r4(s.yaw ?? 0), colour(s.color), colour(s.background), textId(s.text ?? ''), s.light ? 1 : 0,
-      ...(atlas.entries.get(signKey(s))?.uv ?? [0, 0, 0, 0]).map(r6)]);
+      ...(atlas.entries.get(signKey(s))?.uv ?? [0, 0, 0, 0]).map(r6), lightOf(s.light)]);
     const doors = site.doors.map(d => [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), d.kind === 'slide' ? 1 : d.kind === 'roller' ? 2 : 0, colour(d.color ?? '#7d878c'), d.glass ? 1 : 0]);
+    const pools = (site.pools ?? []).map(p => [...p.at.map(r3), r3(p.size[0]), r3(p.size[2]), r4(p.yaw ?? 0), POOL_SURFACES.indexOf(p.surface ?? 'floor'), colour(p.color ?? '#ffffff'),
+      lightOf(p.light), r3(p.level ?? 1)]);
+    if (pools.some(p => p[6] < 0)) throw new Error(`${site.id}: pool surface?`);
     const spec = site.facade ?? null;
     return {
       id: site.id, archetype: site.archetype, name: site.name, block: site.site.block, role: site.site.role ?? null,
@@ -138,9 +197,9 @@ export async function buildStub(opencity) {
       wall: wall ? { layer: LAYERS.indexOf(wall.layer), seed: r4(wall.seed), wear: r3(wall.wear) } : null,
       roof: wall?.roof ? LAYERS.indexOf(wall.roof) : -1,
       enterable: site.enterable ?? null,
-      counts: { boxes: boxes.length, glass: glass.length, details: details.length, lit: lit.length, signs: signs.length, doors: doors.length },
+      counts: { boxes: boxes.length, glass: glass.length, details: details.length, lit: lit.length, signs: signs.length, doors: doors.length, pools: pools.length },
       boxes: flat(boxes, FIELDS.boxes), glass: flat(glass, FIELDS.glass), details: flat(details, FIELDS.details), lit: flat(lit, FIELDS.lit),
-      signs: flat(signs, FIELDS.signs), doors: flat(doors, FIELDS.doors),
+      signs: flat(signs, FIELDS.signs), doors: flat(doors, FIELDS.doors), pools: flat(pools, FIELDS.pools),
     };
   });
 
@@ -151,36 +210,56 @@ export async function buildStub(opencity) {
   const slabs = [], flats = [], trees = [];
   for (const block of city.blocks.concat(city.tiles.flatMap(t => t.blocks)).filter((b, i, all) => all.indexOf(b) === i)) {
     const kind = block.face ? 0 : block.id.startsWith('median.') ? 2 : block.id.startsWith('edge.') ? 1 : -1;
-    if (kind >= 0) for (const p of block.islandPieces ?? []) { const c = clip(p); if (c && inArea((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)) slabs.push([...p.map(r3), kind, colour(DISTRICTS[block.district]?.pavement ?? CONCRETE)]); }
+    if (kind >= 0) for (const p of block.islandPieces ?? []) { const c = clip(p); if (c && inStreets((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)) slabs.push([...p.map(r3), kind, colour(DISTRICTS[block.district]?.pavement ?? CONCRETE)]); }
     for (const p of block.props ?? []) {
-      if (!(p.height <= 0.08) || !inArea(p.x, p.z)) continue;
+      if (!(p.height <= 0.08) || !inStreets(p.x, p.z)) continue;
       flats.push([r3(p.x), r3(p.y), r3(p.z), r3(p.width), r3(p.depth), colour(p.color), block.id.startsWith('paint.') ? 0 : block.id.startsWith('street.') ? 1 : 2]);
     }
-    for (const t of block.trees ?? []) if (inArea(t.x, t.z)) trees.push([r3(t.x), r3(t.z), r3(t.s), r4(t.yaw ?? 0), t.species === 'conifer' ? 1 : 0, colour(t.crown), r3(t.wide ?? 1), r3(t.trunk ?? 0.3), r3(t.trunkH ?? 3),
+    for (const t of block.trees ?? []) if (inStreets(t.x, t.z)) trees.push([r3(t.x), r3(t.z), r3(t.s), r4(t.yaw ?? 0), t.species === 'conifer' ? 1 : 0, colour(t.crown), r3(t.wide ?? 1), r3(t.trunk ?? 0.3), r3(t.trunkH ?? 3),
       colour(t.tint ?? '#ffffff'), t.kit ? 1 : 0]);
   }
   const { props: allProps, lamps: allLamps } = realStreetProps(city);
-  const props = allProps.filter(p => inArea(p.x, p.z)).map(p => [PROP_KINDS.indexOf(p.kind), r3(p.x), r3(p.y ?? 0), r3(p.z), r4(p.yaw ?? 0)]);
-  const lamps = allLamps.filter(l => inArea(l.x, l.z)).map(l => [r3(l.x), r3(l.z), r4(l.yaw), ...l.bulb.map(r3)]);
-  const poles = realSignalPoles(city).filter(p => inArea(p.x, p.z)).map(p => [r3(p.x), r3(p.z), r4(p.yaw), p.dx, p.dz]);
+  const props = allProps.filter(p => inStreets(p.x, p.z)).map(p => [PROP_KINDS.indexOf(p.kind), r3(p.x), r3(p.y ?? 0), r3(p.z), r4(p.yaw ?? 0)]);
+  const lamps = allLamps.filter(l => inStreets(l.x, l.z)).map(l => [r3(l.x), r3(l.z), r4(l.yaw), ...l.bulb.map(r3)]);
+  const poles = realSignalPoles(city).filter(p => inStreets(p.x, p.z)).map(p => [r3(p.x), r3(p.z), r4(p.yaw), p.dx, p.dz]);
   // Everything else that stands in the area and is not part of a site: the stations, bus shelters, bollards.
   const structures = city.tiles.flatMap(t => t.structures).filter(s => inArea(s.x, s.z) && !siteKeys.has(key(s.x, s.y, s.z, s.width, s.height, s.depth)))
     .map(s => [r3(s.x), r3(s.y), r3(s.z), r3(s.width), r3(s.height), r3(s.depth), r4(s.yaw ?? 0), r4(s.pitch ?? 0), colour(s.color), (s.solid ? 1 : 0) | (s.hidden ? 2 : 0),
       ...facadeRow(s.hidden ? null : structureFacade(s))]);
+  // Bus stop panes (transit/structures.js stopPanes over the whole city, as the browser feeds transit/shelter-view.js): the view
+  // hands out maps and adverts by a serial over every pane (n % 2 maps, n % 6 adverts), so the serial runs over the full list.
+  const paneCells = [], paneCellIndex = new Map();
+  const cellOf = (key, cell) => { if (!paneCellIndex.has(key)) { paneCellIndex.set(key, paneCells.length); paneCells.push(cell); } return paneCellIndex.get(key); };
+  const panes = [];
+  stopPanes(city.transitData, { curb: CURB }).forEach((pane, n) => {
+    if (!inStreets(pane.x, pane.z)) return;
+    const kind = PANE_KINDS.indexOf(pane.kind);
+    if (kind < 0) throw new Error(`pane kind ${pane.kind}?`);
+    const lines = (pane.row?.lines ?? []).map(line => ({ id: line.id, color: line.color }));
+    const cell = pane.kind === 'map' ? cellOf(`map:${n % 2}`, { kind: 'map', seed: n % 2 })
+      : pane.kind === 'advert' ? cellOf(`advert:${n % 6}`, { kind: 'advert', seed: n % 6 })
+        : pane.kind === 'flag' ? cellOf(`flag:${pane.row?.stop}:${lines.map(l => l.id).join(',')}`, { kind: 'flag', stop: pane.row?.stop ?? '', lines })
+          : pane.kind === 'timetable' ? cellOf('timetable', { kind: 'timetable' }) : -1;
+    const light = pane.kind === 'map' || pane.kind === 'advert' ? lightOf('look:shelter-backlit') : pane.kind === 'timetable' ? lightOf('look:shelter-timetable') : 0;
+    panes.push([r3(pane.x), r3(pane.y), r3(pane.z), r3(pane.width), r3(pane.height), r4(pane.yaw), kind, cell, light]);
+  });
+  // transit/shelter-view.js: 8 columns of 128 x 176 px cells, painted by tools/look/build_signs.py (panes.png).
+  const paneAtlas = { columns: 8, cellWidth: 128, cellHeight: 176, rows: Math.max(1, Math.ceil(paneCells.length / 8)), cells: paneCells };
   const anchors = Object.values(city.anchors).filter(a => inArea(a.position[0], a.position[2]))
     .map(a => ({ name: a.name, kind: a.kind, position: a.position.map(r3), yaw: r4(a.yaw ?? 0) }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   const archetypes = [...new Set(sites.map(s => s.archetype))].sort();
   const stub = {
-    schema: SCHEMA, area: AREA, curb: CURB, seed: REAL_SEED,
+    schema: SCHEMA, area: AREA, streetArea: STREET_AREA, curb: CURB, seed: REAL_SEED,
     frame: { handedness: 'right', up: 'y', units: 'metres', yaw: 'atan2(x, z); 0 faces +z', unity: 'negate x, yaw -> -yaw' },
     fields: FIELDS, propKinds: PROP_KINDS, roadClasses: ROAD_CLASSES, layers: LAYERS, roomKinds: ROOM_KINDS, flags: FLAGS, schemes: SCHEMES,
     styles: Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.layer])),
-    archetypes, texts, signAtlas,
+    paneKinds: PANE_KINDS, poolSurfaces: POOL_SURFACES,
+    archetypes, texts, signAtlas, paneAtlas, lightKinds, groupIds,
     counts: { sites: sites.length, roads: roads.length, slabs: slabs.length, flats: flats.length, trees: trees.length, props: props.length,
-      lamps: lamps.length, poles: poles.length, structures: structures.length, anchors: anchors.length },
-    anchors, sites,
+      lamps: lamps.length, poles: poles.length, structures: structures.length, anchors: anchors.length, groups: groups.length, panes: panes.length },
+    anchors, sites, groups: flat(groups, FIELDS.groups), panes: flat(panes, FIELDS.panes),
     roads: flat(roads, FIELDS.roads), slabs: flat(slabs, FIELDS.slabs), flats: flat(flats, FIELDS.flats), trees: flat(trees, FIELDS.trees),
     props: flat(props, FIELDS.props), lamps: flat(lamps, FIELDS.lamps), poles: flat(poles, FIELDS.poles), structures: flat(structures, FIELDS.structures),
   };

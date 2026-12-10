@@ -13,10 +13,15 @@ namespace OpenCity.Look
     /// <summary>
     /// The look kit on U1's imported city (CityBoot). Each core tile is dressed when it loads: its BuildingSite markers get the
     /// site's building from the look stub (by site id, placed by the marker: U1's lot and yaw), and the tile gets its share of
-    /// the street layer (ground, roads, slabs, markings, furniture, trees, lamps, structures; <see cref="LookStub.Clip"/>).
-    /// The importer's flat-colour mesh is hidden on a dressed tile and its colliders stay. Context tiles (streets only, outside
-    /// the stub's area) keep the importer's mesh. The look follows the floating origin: tiles move with their roots, and the
-    /// shaders get the origin (<see cref="LookGlobals.SetOrigin"/>) so their patterns stay put across a rebase.
+    /// the street layer (ground, roads, slabs, markings, furniture, trees, lamps, structures, bus stop panes;
+    /// <see cref="LookStub.Clip"/>). A context tile (the ring round the core, streets only) gets its street layer the same way.
+    /// The importer's flat-colour mesh is hidden on a dressed tile and its colliders stay. The look follows the floating
+    /// origin: tiles move with their roots, and the shaders get the origin (<see cref="LookGlobals.SetOrigin"/>) so their
+    /// patterns stay put across a rebase. Light groups follow <see cref="Night"/> and <see cref="ClockHour"/>.
+    ///
+    /// Dressing is spread over frames: a tile is built in steps (its trees, its streets, its structures and lamps, then one
+    /// site at a time) under an inactive holder, at most <see cref="dressBudgetMs"/> of steps a frame, and switched on in one
+    /// go when its last step is done (the importer's mesh shows until then). <see cref="DressPending"/> dresses at once.
     /// Off with <see cref="CityDressing"/> (U1's city-* routes, --no-look).
     /// </summary>
     public sealed class CityLook : MonoBehaviour
@@ -26,10 +31,12 @@ namespace OpenCity.Look
         [Tooltip("Hour of the browser's sun for the day light.")]
         public float hour = 12f;
         [Range(0f, 1f)] public float Night;
+        [Tooltip("Clock hour (0-24) for the light groups' business hours: shops light by their trading hours.")]
+        [Range(0f, 24f)] public float ClockHour = 12f;
         [Range(0f, 1f)] public float Wetness;
         [Range(0f, 1f)] public float Puddles;
-        [Tooltip("Tiles dressed per frame while the city streams in (one takes about 0.1-0.2 s).")]
-        public int tilesPerFrame = 1;
+        [Tooltip("Milliseconds of tile dressing per frame while the city streams in (a whole tile takes about 0.1-0.2 s).")]
+        public float dressBudgetMs = 6f;
 
         public LookStub Stub { get; private set; }
         public KitReport Report { get; private set; }
@@ -40,6 +47,14 @@ namespace OpenCity.Look
         public int TilesDressed { get; private set; }
         public int SitesPlaced { get; private set; }
         public double DressMs { get; private set; }
+        /// <summary>Dressing time in the last frame (ms) and the longest single step so far (a site, a tile's streets).</summary>
+        public double LastFrameDressMs { get; private set; }
+        public double WorstStepMs { get; private set; }
+        public string WorstStep { get; private set; }
+        /// <summary>The light groups' levels (null until <see cref="Init"/>).</summary>
+        public LightGroups Groups { get; private set; }
+        /// <summary>Tiles queued or being dressed.</summary>
+        public int TilesPending => pending.Count + (current != null ? 1 : 0);
         /// <summary>Site markers with no building in the stub.</summary>
         public readonly List<string> SitesMissing = new List<string>();
         /// <summary>Worst distance (mm) and yaw difference (degrees) between a marker and the stub's lot for its site.</summary>
@@ -58,6 +73,8 @@ namespace OpenCity.Look
         readonly List<Tile> tiles = new List<Tile>();
         readonly Queue<TileRoot> pending = new Queue<TileRoot>();
         readonly List<GameObject> rootBuffer = new List<GameObject>();
+        IEnumerator<string> current;
+        readonly Stopwatch stepClock = new Stopwatch();
         Dictionary<string, LookStub.Site> sitesById;
         KitMaterials mats;
         CityManifest manifest;
@@ -94,6 +111,8 @@ namespace OpenCity.Look
                 mats = KitMaterials.Load();
                 if (mats.Problem != null) return Fail(mats.Problem);
                 manifest = CityManifest.Load();
+                Groups = new LightGroups(Stub);
+                LookGlobals.SetGroups(Groups);
                 sitesById = new Dictionary<string, LookStub.Site>();
                 foreach (var site in Stub.sites) sitesById[site.id] = site;
                 Report = new KitReport();
@@ -146,26 +165,59 @@ namespace OpenCity.Look
                 if (go.TryGetComponent(out TileRoot root) && !go.TryGetComponent(out LookTile _)) pending.Enqueue(root);
         }
 
-        /// <summary>Dresses up to <paramref name="max"/> queued tiles now; returns how many it dressed.</summary>
+        /// <summary>Dresses the tile in progress and up to <paramref name="max"/> queued tiles now; returns how many it dressed.</summary>
         public int DressPending(int max = int.MaxValue)
         {
             int done = 0;
-            while (done < max && pending.Count > 0)
-            {
-                var root = pending.Dequeue();
-                if (root == null || root.TryGetComponent(out LookTile _)) continue;
-                Dress(root);
-                done++;
-            }
+            if (current != null) { while (Step()) { } done++; }
+            while (done < max && Next()) { while (Step()) { } done++; }
             return done;
         }
 
-        void Dress(TileRoot root)
+        /// <summary>Runs dressing steps for up to <paramref name="budgetMs"/> (always at least one when work is queued); returns the time spent.</summary>
+        public double DressFor(double budgetMs)
         {
             var clock = Stopwatch.StartNew();
+            do
+            {
+                if (current == null && !Next()) break;
+                Step();
+            } while (clock.Elapsed.TotalMilliseconds < budgetMs);
+            return clock.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>Starts the next queued tile; false when none is left.</summary>
+        bool Next()
+        {
+            while (pending.Count > 0)
+            {
+                var root = pending.Dequeue();
+                if (root == null || root.TryGetComponent(out LookTile _)) continue;
+                current = Dress(root);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>One step of the tile in progress; false when the tile is done (or failed, or was unloaded).</summary>
+        bool Step()
+        {
+            if (current == null) return false;
+            stepClock.Restart();
+            bool more;
+            try { more = current.MoveNext(); }
+            catch (Exception e) { Debug.LogException(e); more = false; }
+            double ms = stepClock.Elapsed.TotalMilliseconds;
+            DressMs += ms;
+            if (ms > WorstStepMs) { WorstStepMs = ms; WorstStep = more ? current.Current : "finish"; }
+            if (!more) current = null;
+            return more;
+        }
+
+        IEnumerator<string> Dress(TileRoot root)
+        {
             var tag = root.gameObject.AddComponent<LookTile>();
             tag.context = root.context;
-            if (root.context) return;
 
             // The tile's rectangle in the browser frame: the manifest's bounds, else the root (x mirrored) and the tile size.
             var entry = manifest != null ? manifest.Find(root.key) : null;
@@ -174,14 +226,24 @@ namespace OpenCity.Look
             float x1 = (float)(entry?.maxX ?? -root.worldX + half), z1 = (float)(entry?.maxZ ?? root.worldZ + half);
             var sub = Stub.Clip(x0, z0, x1, z1);
 
-            // The kit builds in the Unity world frame; this holder puts that frame at the root's world origin.
+            // The kit builds in the Unity world frame; this holder puts that frame at the root's world origin. It stays off
+            // (and so does each site's look) until the tile is complete.
             var holder = new GameObject("Look").transform;
+            holder.gameObject.SetActive(false);
             holder.SetParent(root.transform, false);
             holder.localPosition = new Vector3((float)-root.worldX, 0f, (float)-root.worldZ);
             var tile = new Tile { Root = root };
+            var looks = new List<GameObject>();
+            yield return "clip";
+            if (root == null) yield break;
+
             tile.Trees = TreeKit.Build(sub, mats, holder, Report, out string treeProblem);
             if (tile.Trees == null) Debug.LogWarning($"[look] tile {root.key}: street trees fall back to simple crowns: {treeProblem}");
+            yield return "trees";
+            if (root == null) yield break;
             tile.Markings = StreetKit.Build(sub, mats, holder, Report, kitTrees: tile.Trees != null, horizon: false);
+            yield return "streets";
+            if (root == null) yield break;
             if (sub.structures != null && sub.structures.Length > 0)
             {
                 var wall = new KitMesh();
@@ -189,34 +251,44 @@ namespace OpenCity.Look
                 BuildingKit.Add(holder, "structures", wall, mats.Wall, ShadowCastingMode.On, Report, "wall");
             }
             Lights.AddLamps(sub, holder);
+            yield return "structures";
 
             // Buildings where U1 placed them: each site's look hangs under its marker, the stub's lot frame mapped onto the
-            // marker's (identity when they agree; the worst difference is reported).
-            foreach (var marker in root.GetComponentsInChildren<BuildingSite>(true))
+            // marker's (identity when they agree; the worst difference is reported). A context tile has no markers.
+            var markers = root == null ? Array.Empty<BuildingSite>() : root.GetComponentsInChildren<BuildingSite>(true);
+            foreach (var marker in markers)
             {
+                if (root == null) yield break;
+                if (marker == null) continue;
                 if (!sitesById.TryGetValue(marker.siteId ?? "", out var site) || site.lot == null) { SitesMissing.Add(marker.siteId); continue; }
                 var lotAt = KitMesh.Mirror(new Vector3(site.lot.x, site.lot.y, site.lot.z));
                 var lotRotation = Quaternion.Euler(0f, -site.lot.yaw * Mathf.Rad2Deg, 0f);
                 var inverse = Quaternion.Inverse(lotRotation);
-                var look = new GameObject("look").transform;
-                look.SetParent(marker.transform, false);
-                look.SetLocalPositionAndRotation(-(inverse * lotAt), inverse);
-                BuildingKit.Site(Stub, site, mats, look, Report);
+                var look = new GameObject("look");
+                look.SetActive(false);
+                looks.Add(look);
+                look.transform.SetParent(marker.transform, false);
+                look.transform.SetLocalPositionAndRotation(-(inverse * lotAt), inverse);
+                BuildingKit.Site(Stub, site, mats, look.transform, Report);
                 var expected = lotAt - new Vector3((float)root.worldX, 0f, (float)root.worldZ);
                 var actual = root.transform.InverseTransformPoint(marker.transform.position);
                 PlacementWorstMm = Mathf.Max(PlacementWorstMm, (actual - expected).magnitude * 1000f);
                 float yaw = (Quaternion.Inverse(root.transform.rotation) * marker.transform.rotation).eulerAngles.y;
                 PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, Mathf.Abs(Mathf.DeltaAngle(yaw, lotRotation.eulerAngles.y)));
                 SitesPlaced++;
+                yield return "site " + site.archetype;
             }
+            if (root == null) yield break;
 
+            // Complete: the look on, the importer's flat mesh off, in the same frame.
+            holder.gameObject.SetActive(true);
+            foreach (var look in looks) if (look != null) look.SetActive(true);
             var visual = root.transform.Find("Visual");
             if (visual != null && visual.TryGetComponent(out MeshRenderer flat)) flat.enabled = false;
             tag.dressed = true;
             tiles.Add(tile);
             TilesDressed++;
             appliedLevel = -1; // the new tile's trees and markings take the current tier
-            DressMs += clock.Elapsed.TotalMilliseconds;
         }
 
         void SkyProbe()
@@ -262,7 +334,7 @@ namespace OpenCity.Look
                 SetOrigin();
                 Lights?.Reapply(RefreshSky);
             }
-            DressPending(Mathf.Max(1, tilesPerFrame));
+            LastFrameDressMs = DressFor(dressBudgetMs);
             tiles.RemoveAll(t => t.Root == null);
             Apply();
             var cam = Camera.main;
@@ -296,6 +368,7 @@ namespace OpenCity.Look
                 LookGlobals.SetLight(Night);
                 Lights?.SetNight(Night, RefreshSky);
             }
+            Groups?.Update(Night, ClockHour);
             if (!Mathf.Approximately(Wetness, appliedWet) || !Mathf.Approximately(Puddles, appliedPuddles))
             {
                 appliedWet = Wetness;

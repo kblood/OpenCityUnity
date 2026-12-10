@@ -31,7 +31,8 @@ namespace OpenCity.Look
         static readonly int GroundAlbedo = Shader.PropertyToID("_OC_GroundAlbedo"), GroundNormal = Shader.PropertyToID("_OC_GroundNormal");
         static readonly int Rooms = Shader.PropertyToID("_OC_Rooms");
         static readonly int TreeAlbedo = Shader.PropertyToID("_OC_TreeAlbedo"), TreeNormal = Shader.PropertyToID("_OC_TreeNormal");
-        static readonly int SignAtlas = Shader.PropertyToID("_OC_SignAtlas");
+        static readonly int SignAtlas = Shader.PropertyToID("_OC_SignAtlas"), PaneAtlas = Shader.PropertyToID("_OC_PaneAtlas");
+        static readonly int GroupsId = Shader.PropertyToID("_OC_Groups");
         public const string SignDir = "OpenCityLook/Signs/";
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
@@ -70,6 +71,13 @@ namespace OpenCity.Look
             if (signs == null) { Problem = SignDir + "signs is not a Texture2D in Resources"; return false; }
             held.Add(signs);
             Shader.SetGlobalTexture(SignAtlas, signs);
+            var panes = Resources.Load<Texture2D>(SignDir + "panes");
+            if (panes == null) { Problem = SignDir + "panes is not a Texture2D in Resources"; return false; }
+            held.Add(panes);
+            Shader.SetGlobalTexture(PaneAtlas, panes);
+            // No light groups until a scene sets its own: every group reads level 0 (nothing glows by group).
+            if (groups == null) Shader.SetGlobalTexture(GroupsId, Texture2D.blackTexture);
+            else Shader.SetGlobalTexture(GroupsId, groups.Texture);
             var layers = new Vector4[8];
             var means = new Vector4[8];
             for (int i = 0; i < t.facade.Length && i < 8; i++)
@@ -103,6 +111,18 @@ namespace OpenCity.Look
             SetWet(0f, 0f);
             SetSky(new Color(0.18f, 0.32f, 0.62f), new Color(0.62f, 0.68f, 0.74f), new Color(0.16f, 0.15f, 0.14f));
             return true;
+        }
+
+        static LightGroups groups;
+
+        /// <summary>The light groups the shaders read (<see cref="LightGroups"/>); held here like the textures.</summary>
+        public static LightGroups Groups => groups;
+
+        /// <summary>Points the shaders at a scene's light groups (null: none, every group dark).</summary>
+        public static void SetGroups(LightGroups value)
+        {
+            groups = value;
+            Shader.SetGlobalTexture(GroupsId, value != null ? value.Texture : Texture2D.blackTexture);
         }
 
         /// <summary>Tier switches by tier index (QualityTiers.Names order).</summary>

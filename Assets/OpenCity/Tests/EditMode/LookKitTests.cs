@@ -91,9 +91,11 @@ namespace OpenCity.Tests
         [Test]
         public void ClipSharesTheStreetLayerOutOnceAcrossTiles()
         {
-            // The stub's area split into U1's 192 m tiles: every point item lands in exactly one tile, and the road strips
-            // cut at the tile edges add up to the same area.
-            float x0 = Stub.area[0], z0 = Stub.area[1], x1 = Stub.area[2], z1 = Stub.area[3];
+            // The stub's street area (the core and the context ring) split into U1's 192 m tiles: every point item lands in
+            // exactly one tile, and the road strips cut at the tile edges add up to the same area.
+            var area = Stub.streetArea ?? Stub.area;
+            Assert.That(area[0], Is.LessThan(Stub.area[0]), "the street layer reaches past the core into the ring");
+            float x0 = area[0], z0 = area[1], x1 = area[2], z1 = area[3];
             var f = Stub.fields;
             int Count(float[] data, string[] layout) => new Rows(data, layout).Count;
             double RoadArea(LookStub s)
@@ -104,7 +106,7 @@ namespace OpenCity.Tests
                 for (int i = 0; i < r.Count; i++) sum += (r[i, a + 2] - r[i, a]) * (r[i, a + 3] - r[i, a + 1]);
                 return sum;
             }
-            int trees = 0, props = 0, lamps = 0, poles = 0, flats = 0, slabs = 0, structures = 0;
+            int trees = 0, props = 0, lamps = 0, poles = 0, flats = 0, slabs = 0, structures = 0, panes = 0;
             double roads = 0;
             for (float x = x0; x < x1 - 1f; x += 192f)
                 for (float z = z0; z < z1 - 1f; z += 192f)
@@ -113,7 +115,7 @@ namespace OpenCity.Tests
                     Assert.That(tile.sites, Is.Empty);
                     trees += Count(tile.trees, f.trees); props += Count(tile.props, f.props); lamps += Count(tile.lamps, f.lamps);
                     poles += Count(tile.poles, f.poles); flats += Count(tile.flats, f.flats); slabs += Count(tile.slabs, f.slabs);
-                    structures += Count(tile.structures, f.structures);
+                    structures += Count(tile.structures, f.structures); panes += Count(tile.panes, f.panes);
                     roads += RoadArea(tile);
                 }
             Assert.That(trees, Is.EqualTo(Count(Stub.trees, f.trees)), "trees");
@@ -123,7 +125,54 @@ namespace OpenCity.Tests
             Assert.That(flats, Is.EqualTo(Count(Stub.flats, f.flats)), "flats");
             Assert.That(slabs, Is.EqualTo(Count(Stub.slabs, f.slabs)), "slabs");
             Assert.That(structures, Is.EqualTo(Count(Stub.structures, f.structures)), "structures");
+            Assert.That(panes, Is.EqualTo(Count(Stub.panes, f.panes)), "panes");
+            Assert.That(Count(Stub.panes, f.panes), Is.GreaterThan(0), "bus stop panes");
             Assert.That(roads, Is.EqualTo(RoadArea(Stub)).Within(0.5), "road area (m2)");
+        }
+
+        [Test]
+        public void LightGroupsFollowTheBrowsersBusinessHours()
+        {
+            // OpenCity's openAt: open == close is always open; a span past midnight wraps.
+            Assert.That(LightGroups.OpenAt(9f, 17f, 12f), Is.True);
+            Assert.That(LightGroups.OpenAt(9f, 17f, 17f), Is.False);
+            Assert.That(LightGroups.OpenAt(9f, 17f, 0f), Is.False);
+            Assert.That(LightGroups.OpenAt(18f, 2f, 23f), Is.True);
+            Assert.That(LightGroups.OpenAt(18f, 2f, 1f), Is.True);
+            Assert.That(LightGroups.OpenAt(18f, 2f, 12f), Is.False);
+            Assert.That(LightGroups.OpenAt(0f, 0f, 3f), Is.True);
+            // lightLevel: day + (night - day) * dark; shut (closed < 1) caps it at closed * dark.
+            var shop = new LookStub.LightKind { name = "shop", day = 0.2f, night = 1f, closed = 0.25f };
+            Assert.That(LightGroups.Level(shop, 1f, true), Is.EqualTo(1f).Within(1e-5));
+            Assert.That(LightGroups.Level(shop, 0.5f, true), Is.EqualTo(0.6f).Within(1e-5));
+            Assert.That(LightGroups.Level(shop, 1f, false), Is.EqualTo(0.25f).Within(1e-5));
+            Assert.That(LightGroups.Level(shop, 0f, false), Is.EqualTo(0f).Within(1e-5));
+            var always = new LookStub.LightKind { name = "always", day = 0.3f, night = 0.9f, closed = 1f };
+            Assert.That(LightGroups.Level(always, 1f, false), Is.EqualTo(0.9f).Within(1e-5));
+
+            // The stub's groups: every lit part names one, the levels follow the clock, and a texel holds each level.
+            Assert.That(Stub.groups, Is.Not.Null);
+            var groups = new LightGroups(Stub);
+            try
+            {
+                Assert.That(groups.Count, Is.GreaterThan(1));
+                foreach (var site in Stub.sites)
+                {
+                    var lit = new Rows(site.lit, Stub.fields.lit);
+                    int light = lit.Field("light");
+                    for (int i = 0; i < lit.Count; i++) Assert.That((int)lit[i, light], Is.InRange(0, groups.Count), site.id);
+                }
+                groups.Update(1f, 0f, force: true);
+                int litAtMidnight = Enumerable.Range(0, groups.Count).Count(i => groups.LevelOf(i) > 0.5f);
+                groups.Update(1f, 20f, force: true);
+                int litAtEight = Enumerable.Range(0, groups.Count).Count(i => groups.LevelOf(i) > 0.5f);
+                Assert.That(litAtEight, Is.GreaterThan(litAtMidnight), "more shops trade at 20:00 than at midnight");
+                groups.Update(0f, 12f, force: true);
+                Assert.That(Enumerable.Range(0, groups.Count).Max(i => groups.LevelOf(i)), Is.LessThan(0.75f), "daylight levels");
+                Assert.That(groups.Texture, Is.Not.Null);
+                Assert.That(groups.Texture.width, Is.EqualTo(LightGroups.Width));
+            }
+            finally { Object.DestroyImmediate(groups.Texture); }
         }
 
         [Test]

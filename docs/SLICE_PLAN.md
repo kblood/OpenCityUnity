@@ -422,6 +422,28 @@ The export is OpenCity `tools/mission-export.mjs` at `9e43a27b`: seed 1704, sche
 
 **§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
 
+### 6.4 U2 acceptance record: U2a and U2b on the look stub (2026-12-10)
+
+Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, built from `lane/u2` at `a43bee7` (unity-run `u2build5`). All 8 smokes (day, and night 1 + wet 1, on 4 tiers) ran on the 3080 Ti through gpu-run at 2560x1440. The scene is the look stub: `tools/look/look-stub.mjs` dumps the browser's own generator at OpenCity `f40eb8d6` (whose `src/` equals the export pin `6a3255b9`) over U1's 12 core tiles. It holds 61 sites, 321 street lamps and 2159 marking decals.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Covers 100% of the slice's archetype ids | **PASS** | All 6 ids of the city export are built on every tier: house-real 21, apartment-real 18, parking-garage-real 10, tower-real 8, storefront-row 3, safehouse-garage 1. The route fails (exit 8) on a missing id, and EditMode `StubHasEverySliceArchetypeOfTheCityExport` checks the stub against the export |
+| 2 | Chase-cam shots at 6 anchors × 4 tiers | **PASS** | `sheets/day-grid.jpg`, and against the browser's shots of the same anchors and rig: `sheets/compare-<tier>.jpg` |
+| 3 | HIGH static-camera GPU p50 ≤ 6 ms on the 3080 Ti | **PASS, 2.46 ms** | p95 2.82 ms. MEDIUM 1.53, LOW 0.90, MINIMAL 0.49 ms. At night 1 + wet 1, HIGH is 2.78 ms |
+| 4 | Every material is Shader Graph or URP Lit (lint) | **PASS** | `tools/check-materials.mjs`: 16 materials. The sky is the one listed exception, `Skybox/Procedural`. `tools/look/make-assets.mjs --check` is up to date |
+| 5 | Every asset has a ledger entry, and nothing references `Assets/AssetStore/` | **PASS** | `tools/check-asset-ledger.mjs` (37 assets in 9 entries: ambientCG CC0 textures, CC0 generated materials and room renders, MIT Shader Graphs and HLSL, MIT OpenCity trees, stub and sign atlas) and `tools/check-asset-store.mjs` |
+| 6 | U2b: every U2a facade uses the facade graph, and items 3–5 still hold | **PASS** | Walls, windows, shop glass and ground use `SG_FacadeWall`, `SG_FacadeGlass`, `SG_ClearGlass` and `SG_Ground`, which carry the interior mapping, night factor (`_OC_Light`) and wet layer (`_OC_Wet`) |
+| 7 | U2b: shots at 6 anchors × 4 tiers at night factor 1 and wet factor 1 | **PASS** | `sheets/nightwet-grid.jpg`, and against the browser at hour 0 in rain: `sheets/compare-night-wet-high.jpg` |
+
+**§4.4 changes (in `e577a17`):** the tier Volume profiles get +0.8 EV post exposure (parity with three.js ACESFilmic at exposure 1.06) and a subtler bloom. The LOW, MEDIUM and HIGH renderers write DBuffer albedo only. `ProjectSettings` and `Packages/manifest.json` are unchanged.
+
+**Left (U2 keeps running on `lane/u2`):**
+
+- **U1 placement.** Dress U1's imported tile scenes from the stub by site id (an editor pass in the import), and add a runtime look component in `CityBoot` with a floating-origin offset (`_OC_Origin`) for the shader patterns. Then a `look-city` smoke at the same anchors.
+- **Night parity:** the browser's light groups by kind and business hours, the indoor fill of a trading shop's stock, forecourt light pools, and a too-bright stair door at garage-ledger.
+- **Ad panels** on bus shelters and pavement boards are blank. The browser draws a poster.
+
 ---
 
 ## 7. Slice acceptance vs the browser build (parity first)

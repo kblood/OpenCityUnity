@@ -82,7 +82,7 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 It sets the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) p50/p95/p99/max and hitches,
 ProfilerRecorder memory (System Used, GC Reserved, Gfx Used) and render counters (draw calls, batches, SetPass,
 triangles; development builds give the full set), writes `results.json` and a PNG, and quits: 0 pass, 2 bad arguments,
-3 black screenshot, 4 too few frames, 5 timeout. Never pass `-batchmode` to a smoke: nothing renders there.
+3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time. Never pass `-batchmode` to a smoke, and never start the player with a hidden window (SW_HIDE): nothing renders there.
 
 ## Unity Asset Store content
 

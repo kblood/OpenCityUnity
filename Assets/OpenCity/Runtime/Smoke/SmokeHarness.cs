@@ -17,7 +17,7 @@ namespace OpenCity.Smoke
     ///     -- --smoke --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
     /// It switches to the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) and ProfilerRecorder
     /// counters for N frames, writes out/results.json and out/NAME.png, then quits: 0 = pass, 2 = bad arguments,
-    /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 1 = exception.
+    /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time, 1 = exception.
     /// Never run with -batchmode: nothing renders there.
     /// </summary>
     public sealed class SmokeHarness : MonoBehaviour
@@ -46,6 +46,8 @@ namespace OpenCity.Smoke
         readonly List<double> cpuRender = new List<double>();
         readonly List<double> gpu = new List<double>();
         readonly List<double> delta = new List<double>();
+        readonly List<double> gfxLocal = new List<double>(), gfxNonLocal = new List<double>(); // DXGI, bytes
+        long gfxBudget = -1;
         readonly Dictionary<string, Counter> counters = new Dictionary<string, Counter>();
         readonly FrameTiming[] timing = new FrameTiming[1];
         ulong lastTimingStamp;
@@ -107,6 +109,7 @@ namespace OpenCity.Smoke
                     gpu.Add(timing[0].gpuFrameTime);
                 }
                 foreach (var counter in counters.Values) if (counter.Recorder.Valid) counter.Values.Add(counter.Recorder.LastValue);
+                if (measured % 30 == 1 || measured == args.Frames) SampleGpuMemory();
             }
 
             yield return new WaitForEndOfFrame();
@@ -128,9 +131,25 @@ namespace OpenCity.Smoke
             string problem = null;
             if (info.NonBlackFraction < 0.05) { code = 3; problem = $"screenshot is black ({info.NonBlackFraction:P1} of pixels lit)"; }
             else if (delta.Count < Math.Min(args.Frames, 1000)) { code = 4; problem = $"only {delta.Count} frames measured"; }
+            // A player whose window is hidden or minimized keeps its loop running but draws nothing; its timings are void.
+            else if (NothingDrawn()) { code = 6; problem = "nothing was drawn while measuring (0 draw calls): the player window is hidden or minimized, so the timings are void"; }
+            else if (gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
             WriteResults(info, code, problem);
             Finish(code, problem);
         }
+
+        void SampleGpuMemory()
+        {
+            var m = GpuMemory.Read();
+            if (m.LocalBytes < 0) return;
+            gfxLocal.Add(m.LocalBytes);
+            gfxNonLocal.Add(Math.Max(0, m.NonLocalBytes));
+            gfxBudget = m.BudgetBytes;
+        }
+
+        /// <summary>True when the draw-call counter ran and stayed at 0 for every measured frame.</summary>
+        bool NothingDrawn() =>
+            counters.TryGetValue("Draw Calls Count", out var draws) && draws.Values.Count > 0 && draws.Values.TrueForAll(v => v <= 0);
 
         void StartCounters()
         {
@@ -291,6 +310,19 @@ namespace OpenCity.Smoke
             Summary(j, "cpuRender", cpuRender);
             Summary(j, "gpu", gpu);
             j.End();
+            // The two memory figures the smoke must report. Gfx: Unity's counter where the player has it (development
+            // builds), else this process's dedicated video memory from DXGI (release players have no Gfx counter).
+            j.Key("memory"); j.Begin();
+            j.Prop("systemUsedMaxMb", MaxMb("System Used Memory"));
+            double unityGfx = MaxMb("Gfx Used Memory");
+            double dxgiGfx = gfxLocal.Count > 0 ? Math.Round(FrameStats.Summarize(gfxLocal).Max / 1048576.0, 1) : -1;
+            j.Prop("gfxUsedMaxMb", unityGfx >= 0 ? unityGfx : dxgiGfx);
+            j.Prop("gfxSource", unityGfx >= 0 ? "Gfx Used Memory" : dxgiGfx >= 0 ? "dxgi-process-local" : null);
+            j.Prop("gfxDxgiLocalMaxMb", dxgiGfx);
+            j.Prop("gfxDxgiNonLocalMaxMb", gfxNonLocal.Count > 0 ? Math.Round(FrameStats.Summarize(gfxNonLocal).Max / 1048576.0, 1) : -1);
+            j.Prop("gfxDxgiBudgetMb", gfxBudget >= 0 ? Math.Round(gfxBudget / 1048576.0, 1) : -1);
+            j.Prop("gfxDxgiSamples", gfxLocal.Count);
+            j.End();
             j.Key("counters"); j.Begin();
             foreach (var c in counters.Values)
             {
@@ -322,6 +354,10 @@ namespace OpenCity.Smoke
             j.End();
             File.WriteAllText(Path.Combine(outDir, "results.json"), j.ToString());
         }
+
+        /// <summary>A byte counter's maximum in MB, or -1 when its recorder never gave a value.</summary>
+        double MaxMb(string name) =>
+            counters.TryGetValue(name, out var c) && c.Recorder.Valid && c.Values.Count > 0 ? Math.Round(FrameStats.Summarize(c.Values).Max / 1048576.0, 1) : -1;
 
         static string BuildInfoJson()
         {

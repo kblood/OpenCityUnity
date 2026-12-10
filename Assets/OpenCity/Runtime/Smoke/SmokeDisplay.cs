@@ -140,8 +140,10 @@ namespace OpenCity.Smoke
             SmokeWindowGuard.Tick();
             Redirect();
             if (canvasScanDue || frames % 30 == 0) { canvasScanDue = false; MoveOverlayCanvases(); }
-            // Two frames with redirected cameras and no rendering by the loop: render them here from now on.
-            if (!ManualRender && frames > 3 && LoopFrames == 0 && CamerasRedirected > 0)
+            // Two frames with redirected cameras and no rendering by the loop: render them here from now on. The loop may
+            // have drawn an early frame before the window was hidden (seen once: loopFrames 1, then a black shot), so
+            // this looks at the last frames, not at whether the loop ever drew.
+            if (!ManualRender && frames > 3 && CamerasRedirected > 0 && Time.frameCount - loopFrameStamp > 2)
             {
                 ManualRender = true;
                 Debug.Log("[smoke] headless: the render loop does not draw the off-screen cameras; rendering them at the end of each frame");

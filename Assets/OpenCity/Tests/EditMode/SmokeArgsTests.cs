@@ -38,8 +38,8 @@ namespace OpenCity.Tests
         public void ReadsDisplayModeAndScreenSize()
         {
             var a = SmokeArgs.Parse(new[] { "OpenCity.exe", "-batchmode", "-screen-width", "2560", "-screen-height", "1440", "--", "--smoke",
-                "city-street", "--headless", "--capture-fps", "60" });
-            Assert.IsTrue(a.Headless);
+                "city-street", "--offscreen", "--capture-fps", "60" });
+            Assert.IsTrue(a.Offscreen);
             Assert.IsFalse(a.Windowed);
             Assert.AreEqual(2560, a.Width);
             Assert.AreEqual(1440, a.Height);
@@ -55,7 +55,7 @@ namespace OpenCity.Tests
             CollectionAssert.IsEmpty(b.Problems);
 
             // A -screen-width after "--" is a route's business, not the screen's; both modes at once are refused.
-            var c = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--headless", "--windowed", "-screen-width", "800" });
+            var c = SmokeArgs.Parse(new[] { "OpenCity.exe", "--", "--smoke", "--offscreen", "--windowed", "-screen-width", "800" });
             Assert.AreEqual(1920, c.Width);
             Assert.AreEqual(1, c.Problems.Count);
         }

@@ -123,7 +123,7 @@ triangles; development builds give the full set), writes `results.json` and a PN
 
 A smoke runs in one of two display modes; `results.json` names it under `display.mode`.
 
-- **Headless (the default through gpu-run on this PC).** gpu-run adds `--headless` to every player step and starts the
+- **Headless (the default through gpu-run on this PC).** gpu-run adds `--offscreen` to every player step and starts the
   player with its window hidden (SW_HIDE). No window shows, nothing appears on the taskbar and the desktop's focus never
   moves, so a smoke does not get in the way of whoever uses the PC. The player keeps its real D3D12 device: the harness
   (`SmokeDisplay`) points every camera at an off-screen render texture of `-screen-width` x `-screen-height`, renders it
@@ -137,7 +137,8 @@ A smoke runs in one of two display modes; `results.json` names it under `display
 Input works the same in both: the harness sets the Input System's background behaviour to `IgnoreFocus`, so the device
 events a route queues (the rebase walker's W key) are processed although the player never has the focus.
 
-Never pass `-batchmode` or `-nographics` to a smoke: a Unity 6 player in batch mode logs `Forcing GfxDevice: Null` and
+Never pass `-batchmode`, `-nographics` or `-headless`/`--headless` to a smoke (the player reads the last one even
+after `--`): a Unity 6 player in batch mode logs `Forcing GfxDevice: Null` and
 draws nothing (the harness exits 2, the farm refuses it). Never start a windowed smoke hidden: a hidden window's render
 loop draws nothing (exit 6).
 

@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace OpenCity.Smoke
 {
     /// <summary>
-    /// The off-screen "screen" of a headless smoke (--headless; the process is started with its window hidden, SW_HIDE).
+    /// The off-screen "screen" of a headless smoke (--offscreen; the process is started with its window hidden, SW_HIDE).
     /// The player has its real D3D12 device but nothing it presents is ever seen, and Unity's render loop skips the
     /// cameras of a hidden window. Every base camera that would draw to the display draws into <see cref="Target"/>
     /// instead, a render texture of the size the window would have had (-screen-width x -screen-height), through the

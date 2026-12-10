@@ -15,21 +15,22 @@ namespace OpenCity.Smoke
     /// <summary>
     /// Player smoke harness (docs/SLICE_PLAN.md 4.3). Off unless the command line has --smoke:
     ///   OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -logFile out/player.log
-    ///     -- --smoke --headless --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
+    ///     -- --smoke --offscreen --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
     /// It switches to the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) and ProfilerRecorder
     /// counters for N frames, writes out/results.json and out/NAME.png, then quits: 0 = pass, 2 = bad arguments,
     /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time,
     /// 8 = city route check failed (rebase jump), 9 = city missing from the build, 1 = exception. Routes: test-scene (default) and
     /// the city routes of OpenCity.City.CityRoute (city-street, city-topdown [--ppm N], city-rebase).
     /// Two display modes, named in results.json ("display.mode"):
-    ///   headless  --headless, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
+    ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
     ///             that): no window shows and the desktop's focus never moves. The D3D12 device is real; every camera
     ///             renders into an off-screen screen of -screen-width x -screen-height (SmokeDisplay), which shots and
     ///             pixel checks read back. A hidden player's own render loop draws nothing, so SmokeDisplay renders the
     ///             cameras itself each frame. gpu-run starts smokes this way on its own PC unless a step says --windowed.
     ///   windowed  a normal, shown window (--windowed, or no mode flag outside gpu-run): the back buffer is presented, so
     ///             frame pacing and present cost are real. Perf benches use it. Started hidden, it draws nothing (exit 6).
-    /// Never -batchmode or -nographics: a Unity 6 player in batch mode forces the Null graphics device (exit 2).
+    /// Never -batchmode, -nographics or -headless/--headless (Unity reads that one even after "--"): a Unity 6 player in
+    /// batch mode forces the Null graphics device (exit 2).
     /// Input: the harness keeps Input System devices live without focus (backgroundBehavior IgnoreFocus), so the device
     /// events a route queues are processed in both modes, whatever window has the focus.
     /// </summary>
@@ -99,8 +100,8 @@ namespace OpenCity.Smoke
             catch (Exception e) { Finish(2, $"cannot create --out {outDir}: {e.Message}"); yield break; }
             if (args.Problems.Count > 0) { Finish(2, string.Join("; ", args.Problems)); yield break; }
             // Measured 2026-12-10: a -batchmode player logs "Forcing GfxDevice: Null", so it would draw nothing at all.
-            if (Application.isBatchMode) { Finish(2, $"-batchmode gives the Null graphics device ({SystemInfo.graphicsDeviceType}): nothing renders; use --headless"); yield break; }
-            headless = args.Headless;
+            if (Application.isBatchMode) { Finish(2, $"batch mode (-batchmode, -nographics or -headless/--headless) gives the Null graphics device ({SystemInfo.graphicsDeviceType}): nothing renders; use --offscreen"); yield break; }
+            headless = args.Offscreen;
             if (headless) SmokeDisplay.Create(gameObject, args.Width, args.Height);
             if (args.CaptureFps > 0) Time.captureFramerate = args.CaptureFps;
             Log($"display: {(headless ? $"headless, off-screen {args.Width}x{args.Height}" : $"windowed {Screen.width}x{Screen.height}")}");

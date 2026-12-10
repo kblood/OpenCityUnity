@@ -156,6 +156,7 @@ namespace OpenCity.Tests
 
                 var look = lookGo.AddComponent<CityLook>();
                 Assert.That(look.Init(), Is.True, look.Problem);
+                Assert.That(LookGlobals.Loaded, Is.True, "LookGlobals holds the textures the globals point at");
                 lookRoot = GameObject.Find("City Look");
                 Assert.That(look.DressPending(), Is.EqualTo(1));
                 Assert.That(look.TilesDressed, Is.EqualTo(1));

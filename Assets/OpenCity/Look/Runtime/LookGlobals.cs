@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenCity.Look
@@ -40,10 +41,20 @@ namespace OpenCity.Look
 
         public static string Problem { get; private set; }
 
+        // The textures the globals point at. A global texture is no reference to Unity's asset GC: a single-mode scene load
+        // runs Resources.UnloadUnusedAssets, and a texture only the globals use would be unloaded under them (the imported
+        // city loads CityBoot that way, and its look then drew white ground, blank signs and untextured trees). A static
+        // field is a reference, so the textures stay loaded.
+        static readonly List<Texture> held = new List<Texture>();
+
+        /// <summary>True while every global texture is still loaded (false before <see cref="Load"/> or after an unload).</summary>
+        public static bool Loaded => held.Count > 0 && held.TrueForAll(t => t != null);
+
         /// <summary>Loads the arrays and the layer tables. False (and <see cref="Problem"/>) when an asset is missing.</summary>
         public static bool Load(string[] roomKinds)
         {
             Problem = null;
+            held.Clear();
             var table = Resources.Load<TextAsset>(TextureDir + "textures");
             if (table == null) { Problem = "textures.json missing"; return false; }
             var t = JsonUtility.FromJson<Table>(table.text);
@@ -52,10 +63,12 @@ namespace OpenCity.Look
             {
                 var tex = Resources.Load<Texture2DArray>(name);
                 if (tex == null) { Problem = $"{name} is not a Texture2DArray in Resources"; return false; }
+                held.Add(tex);
                 Shader.SetGlobalTexture(id, tex);
             }
             var signs = Resources.Load<Texture2D>(SignDir + "signs");
             if (signs == null) { Problem = SignDir + "signs is not a Texture2D in Resources"; return false; }
+            held.Add(signs);
             Shader.SetGlobalTexture(SignAtlas, signs);
             var layers = new Vector4[8];
             var means = new Vector4[8];

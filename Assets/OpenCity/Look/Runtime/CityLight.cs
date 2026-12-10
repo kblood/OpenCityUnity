@@ -116,6 +116,14 @@ namespace OpenCity.Look
             lastCamera = new Vector3(float.MaxValue, 0f, 0f);
         }
 
+        /// <summary>Sets the current night level again (after <see cref="LookGlobals.Load"/> reset the look's sky globals).</summary>
+        public void Reapply(System.Action refreshSky)
+        {
+            float k = Mathf.Max(night, 0f);
+            night = -1f;
+            SetNight(k, refreshSky);
+        }
+
         /// <summary>Sets the light for night 0 (the scene's day) .. 1; re-renders the sky probe through <paramref name="refreshSky"/>.</summary>
         public void SetNight(float k, System.Action refreshSky)
         {

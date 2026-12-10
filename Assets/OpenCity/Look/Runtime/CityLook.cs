@@ -45,6 +45,8 @@ namespace OpenCity.Look
         /// <summary>Worst distance (mm) and yaw difference (degrees) between a marker and the stub's lot for its site.</summary>
         public float PlacementWorstMm { get; private set; }
         public float PlacementWorstDeg { get; private set; }
+        /// <summary>How often the look's textures had to be loaded again (0 while <see cref="LookGlobals"/> holds them).</summary>
+        public int TexturesReloaded { get; private set; }
 
         sealed class Tile
         {
@@ -248,6 +250,18 @@ namespace OpenCity.Look
         void Update()
         {
             if (!Ready) return;
+            if (!LookGlobals.Loaded)
+            {
+                // Something unloaded the look's textures (LookGlobals holds them; this is the fallback): load them again and
+                // push the tier, light and wet state, which a load resets.
+                if (!LookGlobals.Load(Stub.roomKinds)) { Fail(LookGlobals.Problem); Ready = false; return; }
+                Debug.LogWarning("[look] city: the look's textures were unloaded; loaded them again");
+                TexturesReloaded++;
+                appliedLevel = -1;
+                appliedNight = appliedWet = appliedPuddles = -1f;
+                SetOrigin();
+                Lights?.Reapply(RefreshSky);
+            }
             DressPending(Mathf.Max(1, tilesPerFrame));
             tiles.RemoveAll(t => t.Root == null);
             Apply();

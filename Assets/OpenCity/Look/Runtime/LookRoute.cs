@@ -144,6 +144,7 @@ namespace OpenCity.Look
             var missing = stub.archetypes.Where(a => !report.SitesByArchetype.TryGetValue(a, out int n) || n == 0).ToArray();
             if (missing.Length > 0) { ctx.Fail(8, "archetypes with no placed site: " + string.Join(", ", missing)); yield break; }
             if (look.PlacementWorstMm > 1f) { ctx.Fail(8, $"a marker is {look.PlacementWorstMm:F1} mm off the stub's lot for its site"); yield break; }
+            if (!LookGlobals.Loaded) { ctx.Fail(8, "the look's global textures are not loaded"); yield break; }
 
             var solids = Solids(stub);
             int settle = (int)Float(ctx, "settle", 45f);
@@ -172,6 +173,8 @@ namespace OpenCity.Look
             Chase(cam, at, solids, Shift());
             ctx.Note("staticAnchor", still);
             ctx.Note("originShifts", origin.ShiftCount.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("texturesLoaded", LookGlobals.Loaded ? "true" : "false");
+            ctx.Note("texturesReloaded", look.TexturesReloaded.ToString(CultureInfo.InvariantCulture));
         }
 
         static float Float(SmokeRouteContext ctx, string name, float fallback)

@@ -126,7 +126,7 @@ namespace OpenCity.Player
             for (int k = 1; k <= 3; k++) { yield return Shot($"walk-{k}"); yield return Wait(0.13f); }
             yield return Until(() => JsZ() <= CityKerbNorth + 1.5, 15f, "reach the kerb");
             Segment("kerb-down");
-            yield return Sequence("kerb-down", 30);
+            yield return Sequence("kerb-down", 30, left: true);
             yield return Until(() => JsZ() <= CityKerbNorth - 1.0, 4f, "step off the kerb");
             yield return Shot("kerb-down");
             Segment("crossing");
@@ -134,7 +134,7 @@ namespace OpenCity.Player
             yield return Shot("crossing");
             yield return Until(() => JsZ() <= CityKerbSouth + 1.5, 6f, "reach the far kerb");
             Segment("kerb-up");
-            yield return Sequence("kerb-up", 30);
+            yield return Sequence("kerb-up", 30, left: true);
             yield return Until(() => JsZ() <= CityKerbSouth - 1.0, 4f, "step up the kerb");
             afterKerbUpY = motor.transform.position.y;
             yield return Shot("kerb-up");

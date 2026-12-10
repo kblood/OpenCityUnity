@@ -180,11 +180,12 @@ namespace OpenCity.Player
 
         /// <summary>
         /// A side view of the player for <paramref name="frames"/> consecutive frames at a fixed 1/30 s of game time each
-        /// (Time.captureDeltaTime), from a camera that stays where it was put at the start (3.4 m to the player's right, at
-        /// hip height, looking at where the hips will be halfway through), so a sliding or shuffling foot shows against the
-        /// ground. Each frame is rendered into its own texture and saved as SHOT-seq-NAME-NN.png.
+        /// (Time.captureDeltaTime), from a camera that stays where it was put at the start (3.4 m to the player's right, or
+        /// left with <paramref name="left"/>, at hip height, looking at where the hips will be halfway through), so a sliding
+        /// or shuffling foot shows against the ground. Each frame is rendered into its own texture and saved as
+        /// SHOT-seq-NAME-NN.png.
         /// </summary>
-        IEnumerator Sequence(string name, int frames = SequenceFrames)
+        IEnumerator Sequence(string name, int frames = SequenceFrames, bool left = false)
         {
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "SequenceView", antiAliasing = 1 };
             rt.Create();
@@ -203,7 +204,7 @@ namespace OpenCity.Player
             Transform t = motor.transform;
             Vector3 way = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z) * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = t.position + way + Vector3.up * 0.85f;
-            go.transform.position = focus + t.right * 3.4f + Vector3.up * 0.15f;
+            go.transform.position = focus + t.right * (left ? -3.4f : 3.4f) + Vector3.up * 0.15f;
             go.transform.LookAt(focus);
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             float before = Time.captureDeltaTime;
@@ -237,8 +238,8 @@ namespace OpenCity.Player
             }
             var end = t.position;
             sequences.Add(string.Format(CultureInfo.InvariantCulture,
-                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, 3.4 m to the right at hip height\"}}",
-                name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z));
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, 3.4 m to the {12} at hip height\"}}",
+                name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z, left ? "left" : "right"));
         }
 
         IEnumerator Wait(float seconds)
@@ -250,10 +251,16 @@ namespace OpenCity.Player
         IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
+            // Reading the frame back and the PNG encode take a few hundred ms. Without this the next frame would advance the
+            // game by all of it: the player 0.65 m on at a walk with a foot still pinned, which the IK can only reach by
+            // dropping the hips, so the next shot (0.13 s later, the first frame after) caught the player in a 40 cm crouch.
+            // The frame after a shot advances by a normal frame's time instead, as a sequence frame does.
+            float before = Time.captureDeltaTime;
+            if (before <= 0f) Time.captureDeltaTime = Mathf.Clamp(Time.smoothDeltaTime, 1f / 240f, 1f / 30f);
             try
             {
                 var tex = Smoke.SmokeHarness.CaptureFrame(out string method);
-                if (tex == null) { Debug.LogWarning($"[player] shot {name}: no capture ({method})"); yield break; }
+                if (tex == null) { Debug.LogWarning($"[player] shot {name}: no capture ({method})"); Time.captureDeltaTime = before; yield break; }
                 string file = $"{shotBase}-{name}.png";
                 File.WriteAllBytes(Path.Combine(outDir, file), tex.EncodeToPNG());
                 Destroy(tex);
@@ -262,6 +269,8 @@ namespace OpenCity.Player
                     name, file, Time.time - startTime, segment, p.x, p.y, p.z, motor.PlanarSpeed));
             }
             catch (Exception e) { Debug.LogWarning($"[player] shot {name} failed: {e.Message}"); }
+            yield return null;
+            Time.captureDeltaTime = before;
         }
 
         void Segment(string name)

@@ -147,6 +147,9 @@ namespace OpenCity.Player
                     if (off <= TurnInPlaceDone) TurningInPlace = false;
                 }
             }
+            // Let go mid-turn: finish the turn to the heading last asked for, as the browser's player does (a tap of S turns
+            // it round). Without this a short tap left the player facing sideways.
+            else if (Grounded && TurningInPlace) TurningInPlace = Mathf.Abs(Mathf.DeltaAngle(Yaw, turnTarget)) > 0.5f;
             else TurningInPlace = false;
             if (TurningInPlace) desired = Vector3.zero;
 

@@ -61,6 +61,8 @@ namespace OpenCity.Player
         [Tooltip("A stance leg on a stair is never longer than this fraction of the leg (hip to ankle).")]
         public float stairReach = 0.94f;
         public float maxHeelRise = 40f, heelRiseRate = 240f;
+        [Tooltip("Walking off the flights: how far (degrees) a pinned foot's heel may rise about the ball to keep the ankle in reach before the pin lets go (the rear foot up a ramp).")]
+        public float flatHeelRise = 25f;
         [Tooltip("Measure how deep heel and toe go below the ground under them (2 rays per foot per frame; smoke routes).")]
         public bool measureClearance;
 
@@ -111,6 +113,9 @@ namespace OpenCity.Player
         Foot left, right;
         int calibrated;
         float pelvisVel, idleBlend;
+        // The root's height and the ground's under it last frame (for RootStep).
+        float lastRootY, lastGroundY;
+        bool rootTracked;
         Vector3 bodyPos;
         Quaternion bodyRot = Quaternion.identity;
 
@@ -139,6 +144,8 @@ namespace OpenCity.Player
             public Vector3 PlanFrom, PlanTo;
             public Quaternion PlanFromRot, PlanToRot, LockFlat = Quaternion.identity;
             public float PlanToRise, PlanU, PlanSpan, PlanAcc, PlanLastPhase, PlanTime, HeelRise, LandPhase;
+            // flat mode: degrees the heel is raised about the ball on top of the pose (HeelUp)
+            public float FlatRise;
             // the idle pose (calibration): the foot flat on the ground, relative to the root
             public Quaternion FlatRel = Quaternion.identity;
             public float BallAbove, AnkleAbove, BallSide;
@@ -182,10 +189,11 @@ namespace OpenCity.Player
             foreach (var f in new[] { left, right })
             {
                 f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = false;
-                f.ReleaseWeight = f.HeelRise = 0f;
+                f.ReleaseWeight = f.HeelRise = f.FlatRise = 0f;
             }
             PelvisOffset = pelvisVel = 0f;
             StairMode = false;
+            rootTracked = false;
             motor?.Stairs.Clear();
         }
 
@@ -199,6 +207,7 @@ namespace OpenCity.Player
                 f.OutPos += delta; f.TargetPos += delta; f.AnimPos += delta;
             }
             bodyPos += delta;
+            rootTracked = false;
             motor?.Stairs.Clear();
         }
 
@@ -230,6 +239,7 @@ namespace OpenCity.Player
             bool standing = speed < PlayerMotor.IdleBelow || (motor != null && motor.TurningInPlace);
             idleBlend = Mathf.MoveTowards(idleBlend, standing ? 1f : 0f, dt / 0.18f);
             float rootY = root.position.y;
+            float rootStep = RootStep(rootY, grounded);
 
             foreach (var f in new[] { left, right })
             {
@@ -269,6 +279,7 @@ namespace OpenCity.Player
 
             if (StairMode)
             {
+                left.FlatRise = right.FlatRise = 0f;
                 StairPelvisAndFeet(rootY, dt);
                 return;
             }
@@ -280,6 +291,7 @@ namespace OpenCity.Player
             // stair where the stride spans several treads); the others get the drop they need at once, so a straight leg never
             // pulls a planted foot along.
             float drop = grounded ? Mathf.Max(Mathf.Min(PlantedCorrection(left), PlantedCorrection(right)), -pelvisMaxDrop) : 0f;
+            foreach (var f in new[] { left, right }) HeelUp(f, drop, dt, grounded);
             float reach = 0f;
             if (grounded)
                 foreach (var f in new[] { left, right })
@@ -290,7 +302,7 @@ namespace OpenCity.Player
                     {
                         // The leg would be straight: the foot is lifted to the pose in a short step (on a stair whose stride
                         // spans several treads, or a pin left behind), never slid along the ground.
-                        StartStep(f, f.LockBall, f.LockRot, catchUpDuration);
+                        StartStep(f, f.LockBall, f.OutRot, catchUpDuration);
                         f.StepFrame = Time.frameCount; // this frame's output is still the pin: the drift measure counts it
                         Releases++;
                         ReachReleases++;
@@ -304,6 +316,9 @@ namespace OpenCity.Player
                     reach = Mathf.Min(reach, need);
                 }
             reach = Mathf.Max(reach, -pelvisMaxDrop);
+            // The hips keep their height in the world while the capsule rides over a kerb edge (see RootStep), then ease
+            // to what the feet ask for from there.
+            PelvisOffset = Mathf.Clamp(PelvisOffset - rootStep, -pelvisMaxDrop, pelvisMaxDrop);
             PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(drop, reach), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
             PelvisOffset = Mathf.Min(PelvisOffset, reach);
             lastReach = reach; lastDrop = drop;
@@ -636,11 +651,68 @@ namespace OpenCity.Player
         }
 
 
+        /// <summary>
+        /// Walking, a pinned foot whose leg would go straight raises its heel about the ball, as a foot pushing off does, as
+        /// far as keeps the ankle within reach of the hips at the drop the feet ask for (5 degree steps, up to flatHeelRise);
+        /// once the foot is not pinned, or needs less, the rise eases off. Up a ramp the rear foot is planted lower than the clip's flat stride
+        /// expects, and without this its leg went straight before the clip lifted it: the pin let go in a catch-up step, a
+        /// quick re-step of the rear foot (4 of 11 stances on the 15 degree ramp), with the hips sinking for it first.
+        /// </summary>
+        void HeelUp(Foot f, float drop, float dt, bool grounded)
+        {
+            if (f.Stepping || f.Swinging) { f.FlatRise = 0f; return; }
+            float want = 0f;
+            if (f.Locked && grounded && idleBlend < 0.5f)
+            {
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * drop;
+                float r = f.LegLength * reachFraction;
+                for (want = 0f; want < flatHeelRise; want += 5f)
+                    if ((f.LockBall - RaiseHeel(f, f.OutRot, want) * f.BallLocal - hip).sqrMagnitude <= r * r) break;
+                want = Mathf.Min(want, flatHeelRise);
+            }
+            // Up at once (the leg straightens a little each frame, so this is smooth at a steady frame rate; a long frame
+            // would otherwise let the pin go), down at heelRiseRate.
+            f.FlatRise = Mathf.Max(want, Mathf.MoveTowards(f.FlatRise, want, heelRiseRate * dt));
+            if (f.FlatRise <= 0f) return;
+            f.OutRot = RaiseHeel(f, f.OutRot, f.FlatRise);
+            if (f.Locked) f.OutPos = f.LockBall - f.OutRot * f.BallLocal;
+        }
+
+        /// <summary><paramref name="rot"/> with the heel raised <paramref name="degrees"/> more (about the ball when the ball is held).</summary>
+        Quaternion RaiseHeel(Foot f, Quaternion rot, float degrees)
+        {
+            if (degrees <= 0f) return rot;
+            Vector3 axis = Vector3.Cross(Vector3.up, Flat(rot * f.BallLocal)).normalized;
+            return axis.sqrMagnitude < 0.5f ? rot : Quaternion.AngleAxis(degrees, axis) * rot;
+        }
+
         /// <summary>The ground correction under the animated foot (negative: lower), as far as the foot is planted.</summary>
         float PlantedCorrection(Foot f)
         {
             float planted = f.Stepping ? 1f : Mathf.Clamp01(Mathf.Max(f.Contact, idleBlend));
             return Mathf.Min(0f, f.TargetPos.y - f.AnimPos.y) * planted;
+        }
+
+        /// <summary>
+        /// How far the root rose (or sank) this frame while the ground under its centre stayed where it was: the capsule
+        /// riding up or rolling off a kerb or a riser on its round bottom (it starts up a 16 cm kerb before its centre is over
+        /// it and sinks off one after). The feet already ask the hips for that height (one foot up on the kerb, one below),
+        /// so the flat pelvis takes this off its offset to keep the hips where they were in the world; otherwise they went
+        /// down twice, the drop the feet need and then the root sinking under it while the smoothed drop eased off (8 cm under
+        /// standing height for a moment stepping off a kerb). On a ramp the ground moves with the root, so this is 0.
+        /// </summary>
+        float RootStep(float rootY, bool grounded)
+        {
+            bool hasGround = Ray(root.position, rootY, out var under);
+            float groundY = hasGround ? under.point.y : rootY, step = 0f;
+            if (rootTracked && grounded && hasGround)
+            {
+                float dRoot = rootY - lastRootY, dGround = groundY - lastGroundY;
+                if (Mathf.Abs(dRoot) < 0.3f && Mathf.Abs(dGround) < 0.25f * Mathf.Abs(dRoot)) step = dRoot;
+            }
+            lastRootY = rootY; lastGroundY = groundY;
+            rootTracked = true;
+            return step;
         }
 
         /// <summary>How far the pelvis must drop (negative) so this foot's goal is within reachFraction of the leg length.</summary>

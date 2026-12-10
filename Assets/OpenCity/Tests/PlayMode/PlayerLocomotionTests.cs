@@ -122,6 +122,26 @@ namespace OpenCity.Tests
             AssertDrift("turn", 1);
         }
 
+        /// <summary>
+        /// A 0.35 s tap of S from standing (the browser capture's turn): the turn in place goes on after the key is let go and
+        /// ends facing the way asked, with the feet stepping round, not sliding.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TapTurnsRound([ValueSource(nameof(Qualities))] FootIK.Quality quality)
+        {
+            feet.quality = quality;
+            feet.Segment = "tap";
+            motor.Intent = new PlayerIntent { Move = Vector2.down, Speed = PlayerInputReader.WalkSpeed };
+            for (int i = 0; i < 21; i++) yield return null;
+            Assert.IsTrue(motor.TurningInPlace, "turning in place during the tap");
+            motor.Intent = default;
+            for (int i = 0; i < 90; i++) yield return null;
+            Assert.IsFalse(motor.TurningInPlace, "the turn ended");
+            Assert.AreEqual(180f, Mathf.Abs(Mathf.DeltaAngle(0f, motor.Yaw)), 1f, "yaw after a tap of S");
+            Assert.Less(motor.PlanarSpeed, 0.01f, "stood still");
+            AssertDrift("tap", 1);
+        }
+
         /// <summary>A 1/3 s frame (a hitch, as in the LOW and MINIMAL smokes) just as the player walks out of a turn in place.</summary>
         [UnityTest]
         public IEnumerator LongFrameWalkingOutOfATurn([ValueSource(nameof(Qualities))] FootIK.Quality quality)

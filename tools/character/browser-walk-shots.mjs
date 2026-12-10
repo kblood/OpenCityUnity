@@ -49,8 +49,10 @@ const near = (id) => {
 const spawn = near('downtown');
 const spot = { position: spawn.position, yaw: Math.PI }; // facing south, down the sidewalk toward the crossing
 const report = { spot, plaza: PLAZA, marks: { kerbNorth: KERB_NORTH, kerbSouth: KERB_SOUTH, crossing: CROSSING, stopSpeed: STOP_SPEED }, runs: [] };
-// Everything but the canvas: the masthead, telemetry, player HUD, minimap, prompts, hint bar and any overlay added later.
-const HIDE_HUD = 'body *:not(canvas) { visibility: hidden !important; } canvas { visibility: visible !important; }';
+// Everything but the game's canvas: the masthead, telemetry, player HUD, minimap (a canvas of its own), prompts, hint bar
+// and any overlay added later.
+const HIDE_HUD = 'body *:not(canvas) { visibility: hidden !important; } canvas { visibility: visible !important; } ' +
+  '.minimap, .minimap * { display: none !important; }';
 let server, browser, failed = false;
 try {
   await mkdir(out, { recursive: true });
@@ -64,9 +66,10 @@ try {
     const run = { tier, shots: [], errors: [], problems: [] };
     page.on('pageerror', error => run.errors.push(error.stack ?? error.message));
     const url = new URL(server.resolvedUrls.local[0]);
-    // ambient=off (with debug=1): no traffic or crowd, like the Unity city, which has neither yet. Noon, clear sky.
+    // ambient=off (with debug=1) stops the traffic, social=off and animals=off take out the NPCs that walk up to the player:
+    // the Unity city has no traffic or crowd yet. Parked cars and some pedestrians stay. Noon, clear sky.
     url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', quality: tier, hour: '12', daySeconds: '1e15', tips: 'off',
-      ambient: 'off', weather: 'clear', animals: 'off' });
+      ambient: 'off', social: 'off', weather: 'clear', animals: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
     const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 'raf' }, ...args);
     await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 180_000);

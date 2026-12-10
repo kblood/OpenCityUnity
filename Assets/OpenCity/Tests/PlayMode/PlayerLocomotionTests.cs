@@ -60,7 +60,7 @@ namespace OpenCity.Tests
             var s = feet.Drift.Stances.Where(x => x.Segment == segment).ToList();
             Assert.GreaterOrEqual(s.Count, minStances, $"{segment}: stances");
             float worst = s.Max(x => x.FinalM);
-            TestContext.WriteLine($"[drift] {feet.quality} {segment}: {s.Count} stances, worst {worst * 100:0.00} cm (animation alone {s.Max(x => x.RawM) * 100:0.00} cm), straightest leg {s.Max(x => x.Stretch):0.000}, speed {motor.PlanarSpeed:0.000} m/s");
+            TestContext.WriteLine($"[drift] {feet.quality} {Time.captureFramerate} fps {segment}: {s.Count} stances, worst {worst * 100:0.00} cm (animation alone {s.Max(x => x.RawM) * 100:0.00} cm), straightest leg {s.Max(x => x.Stretch):0.000}, speed {motor.PlanarSpeed:0.000} m/s");
             foreach (var x in s.Where(x => x.FinalM > 0.02f))
                 TestContext.WriteLine($"[drift]   {x.Foot} {x.FinalM * 100:0.00} cm over {x.Frames} frames, leg {x.Stretch:0.000}");
             Assert.LessOrEqual(worst, PlayerRoute.DriftLimit, $"{segment}: worst planted-foot drift {worst * 100:0.0} cm");
@@ -86,29 +86,60 @@ namespace OpenCity.Tests
         static readonly FootIK.Quality[] Qualities = { FootIK.Quality.Minimal, FootIK.Quality.Low, FootIK.Quality.Medium, FootIK.Quality.High };
 
         [UnityTest]
-        public IEnumerator TurnInPlaceSteps([ValueSource(nameof(Qualities))] FootIK.Quality quality)
+        public IEnumerator TurnInPlaceSteps([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(60, 15, 3)] int fps)
         {
+            // 15 and 3 fps too: a loaded farm machine once ran the LOW and MINIMAL smokes at 3 fps for seconds (1/3 s frames).
+            Time.captureFramerate = fps;
+            int F(float seconds) => Mathf.RoundToInt(seconds * fps);
             feet.quality = quality;
             feet.Segment = "turn";
             feet.ReachTrace = new System.Collections.Generic.List<string>();
-            int before = feet.Steps;
+            int before = feet.Steps + feet.Releases;
             motor.Intent = new PlayerIntent { Move = Vector2.down, Speed = PlayerInputReader.WalkSpeed };
             bool turned = false;
-            for (int i = 0; i < 40; i++) { yield return null; turned |= motor.TurningInPlace; }
+            for (int i = 0; i < F(40 / 60f); i++) { yield return null; turned |= motor.TurningInPlace; }
             motor.Intent = default;
-            for (int i = 0; i < 90; i++) yield return null;
+            for (int i = 0; i < F(1.5f); i++) yield return null;
             Assert.IsTrue(turned, "turned in place");
-            Assert.Greater(feet.Steps, before, "the stepper moved a foot");
-            Assert.AreEqual(180f, Mathf.Abs(Mathf.DeltaAngle(0f, motor.Yaw)), 15f);
+            Assert.Greater(feet.Steps + feet.Releases, before, "the stepper moved a foot (or, at 3 fps, a pin let go)");
+            Assert.AreEqual(180f, Mathf.Abs(Mathf.DeltaAngle(0f, motor.Yaw)), 15f, "yaw after the first turn");
             // As the smoke route does: walk toward the camera, stop, back (W, another 180), stop, then 90 degrees right (D).
-            foreach (var (move, frames) in new[] { (Vector2.down, 57), (Vector2.zero, 60), (Vector2.up, 57), (Vector2.zero, 60), (Vector2.right, 36), (Vector2.zero, 60) })
+            foreach (var (move, seconds) in new[] { (Vector2.down, 0.95f), (Vector2.zero, 1f), (Vector2.up, 0.95f), (Vector2.zero, 1f), (Vector2.right, 0.6f), (Vector2.zero, 1f) })
             {
                 motor.Intent = new PlayerIntent { Move = move, Speed = move == Vector2.zero ? 0f : PlayerInputReader.WalkSpeed };
-                for (int i = 0; i < frames; i++) yield return null;
+                for (int i = 0; i < F(seconds); i++) yield return null;
             }
             Assert.AreEqual(90f, Mathf.DeltaAngle(0f, motor.Yaw), 15f);
             foreach (var line in feet.ReachTrace) TestContext.WriteLine("[reach] " + line);
             AssertDrift("turn", 1);
+        }
+
+        /// <summary>A 1/3 s frame (a hitch, as in the LOW and MINIMAL smokes) just as the player walks out of a turn in place.</summary>
+        [UnityTest]
+        public IEnumerator LongFrameWalkingOutOfATurn([ValueSource(nameof(Qualities))] FootIK.Quality quality)
+        {
+            feet.quality = quality;
+            feet.Segment = "hitch";
+            feet.ReachTrace = new System.Collections.Generic.List<string>();
+            motor.Intent = new PlayerIntent { Move = Vector2.down, Speed = PlayerInputReader.WalkSpeed };
+            bool turned = false, hitched = false;
+            for (int i = 0; i < 120; i++)
+            {
+                turned |= motor.TurningInPlace;
+                if (turned && !hitched && !motor.TurningInPlace && motor.PlanarSpeed > 0.9f)
+                {
+                    hitched = true;
+                    Time.captureDeltaTime = 1f / 3f;
+                    yield return null;
+                    Time.captureDeltaTime = 1f / 60f;
+                }
+                yield return null;
+            }
+            motor.Intent = default;
+            for (int i = 0; i < 90; i++) yield return null;
+            Assert.IsTrue(hitched, "walked out of the turn");
+            foreach (var line in feet.ReachTrace) TestContext.WriteLine("[reach] " + line);
+            AssertDrift("hitch", 1);
         }
 
         [UnityTest]

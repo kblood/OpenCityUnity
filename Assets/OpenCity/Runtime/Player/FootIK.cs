@@ -86,6 +86,7 @@ namespace OpenCity.Player
             public bool SwingYSet;
             // drift
             public bool InStance;
+            public int LockId, StanceLockId; // a new pin is a new stance, even when it comes within one frame (a 1-frame step)
             public Vector3 StartFinal, StartRaw;
             public float MaxFinal, MaxRaw, MaxStretch;
             public int Frames;
@@ -185,7 +186,7 @@ namespace OpenCity.Player
                 {
                     if (!f.Locked && !f.Stepping && f.ReleaseWeight > 0f) continue; // just let go: it lifts
                     float need = ReachDrop(f);
-                    if (f.Locked && idleBlend < 0.5f && need < drop - reachMaxDrop)
+                    if (f.Locked && need < drop - reachMaxDrop)
                     {
                         Release(f, f.OutPos);
                         Releases++;
@@ -262,13 +263,16 @@ namespace OpenCity.Player
             if (plantNow && !f.Planted && !f.Locked)
             {
                 f.Locked = true;
+                f.LockId++;
                 f.LockBall = TargetBall(f);
                 f.LockRot = f.TargetRot;
                 f.ReleaseWeight = 0f;
             }
             else if (!plantNow && f.Planted && f.Locked && idleBlend < 0.5f) Release(f, f.OutPos);
             f.Planted = plantNow;
-            if (f.Locked && idleBlend < 0.5f)
+            // Standing or not: a pin the pose has left far behind lets go (starting to walk out of a turn in place, the idle
+            // blend is still high for a few frames while the body already moves).
+            if (f.Locked)
             {
                 Vector3 d = TargetBall(f) - f.LockBall;
                 d.y = 0f;
@@ -320,6 +324,7 @@ namespace OpenCity.Player
             {
                 f.Stepping = false;
                 f.Locked = true;
+                f.LockId++;
                 f.LockBall = TargetBall(f);
                 f.LockRot = f.TargetRot;
             }
@@ -388,9 +393,16 @@ namespace OpenCity.Player
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
                 Vector3 fin = f.Toes.position;
                 Vector3 raw = f.AnimPos + f.AnimRot * f.BallLocal;
+                if (stance && f.InStance && f.LockId != f.StanceLockId)
+                {
+                    // Re-pinned since the last frame (a step that started and ended in one long frame): close that stance.
+                    f.InStance = false;
+                    Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch);
+                }
                 if (stance && !f.InStance)
                 {
                     f.InStance = true;
+                    f.StanceLockId = f.LockId;
                     f.StartFinal = fin;
                     f.StartRaw = raw;
                     f.MaxFinal = f.MaxRaw = f.MaxStretch = 0f;

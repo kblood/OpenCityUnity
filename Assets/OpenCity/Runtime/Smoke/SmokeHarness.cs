@@ -23,7 +23,8 @@ namespace OpenCity.Smoke
     /// the city routes of OpenCity.City.CityRoute (city-street, city-topdown [--ppm N], city-rebase).
     /// Two display modes, named in results.json ("display.mode"):
     ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
-    ///             that): no window shows and the desktop's focus never moves. The D3D12 device is real; every camera
+    ///             that; SmokeWindowGuard also stops the show the player does after its first frame, and refuses
+    ///             activation): no window shows and the desktop's focus never moves. The D3D12 device is real; every camera
     ///             renders into an off-screen screen of -screen-width x -screen-height (SmokeDisplay), which shots and
     ///             pixel checks read back. A hidden player's own render loop draws nothing, so SmokeDisplay renders the
     ///             cameras itself each frame. gpu-run starts smokes this way on its own PC unless a step says --windowed.

@@ -124,8 +124,12 @@ triangles; development builds give the full set), writes `results.json` and a PN
 A smoke runs in one of two display modes; `results.json` names it under `display.mode`.
 
 - **Headless (the default through gpu-run on this PC).** gpu-run adds `--offscreen` to every player step and starts the
-  player with its window hidden (SW_HIDE). No window shows, nothing appears on the taskbar and the desktop's focus never
-  moves, so a smoke does not get in the way of whoever uses the PC. The player keeps its real D3D12 device: the harness
+  player with its window hidden (SW_HIDE, spawned without a shell: cmd.exe does not pass SW_HIDE on). No window shows,
+  nothing appears on the taskbar and the desktop's focus never moves, so a smoke does not get in the way of whoever uses
+  the PC. The player would still show its window itself once its first frame is drawn, so `SmokeWindowGuard` stops that
+  before the first frame: it subclasses the window and drops the show from every `WM_WINDOWPOSCHANGING`, refuses
+  activation with a thread CBT hook, and reports what it did under `display.guard`. It works without SW_HIDE as well
+  (a farm runner on older code). The player keeps its real D3D12 device: the harness
   (`SmokeDisplay`) points every camera at an off-screen render texture of `-screen-width` x `-screen-height`, renders it
   through the tier's URP asset with post-processing, and reads it back for shots and pixel checks. Screen Space Overlay
   canvases are moved onto the top camera (Screen Space Camera), so a HUD is in the shot. `ms.gpu` may read 0 here:

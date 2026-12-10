@@ -39,6 +39,9 @@ namespace OpenCity.Look
             city.Puddles = Float(ctx, "puddles", city.Wetness > 0f ? 0.6f : 0f);
             if (!city.Build()) { ctx.Fail(1, "look build failed: " + city.Problem); yield break; }
             if (city.Night > 0f) DimForNight(city);
+            // The scene's LookCity may have built at the tier the player started with (Unity keeps the last quality level);
+            // the harness has switched tiers since, so push the current tier before the notes read it.
+            city.Apply();
 
             var report = city.Report;
             ctx.Note("stub", $"{city.Stub.source?.repo}@{city.Stub.source?.commit}");

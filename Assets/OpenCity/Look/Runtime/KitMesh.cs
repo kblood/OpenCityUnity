@@ -48,11 +48,18 @@ namespace OpenCity.Look
         };
 
         /// <summary>The browser's rotation R = Ry(yaw) * Rx(pitch) applied to a local vector (browser frame).</summary>
-        public static Vector3 Rotate(Vector3 v, float yaw, float pitch)
+        public static Vector3 Rotate(Vector3 v, float yaw, float pitch) => new Turn(yaw, pitch).Apply(v);
+
+        /// <summary>A box's rotation with its sines and cosines worked out once (a box rotates 30 vectors).</summary>
+        readonly struct Turn
         {
-            float cp = Mathf.Cos(pitch), sp = Mathf.Sin(pitch), cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
-            float y1 = v.y * cp - v.z * sp, z1 = v.y * sp + v.z * cp;
-            return new Vector3(v.x * cy + z1 * sy, y1, -v.x * sy + z1 * cy);
+            readonly float cp, sp, cy, sy;
+            public Turn(float yaw, float pitch) { cp = Mathf.Cos(pitch); sp = Mathf.Sin(pitch); cy = Mathf.Cos(yaw); sy = Mathf.Sin(yaw); }
+            public Vector3 Apply(Vector3 v)
+            {
+                float y1 = v.y * cp - v.z * sp, z1 = v.y * sp + v.z * cp;
+                return new Vector3(v.x * cy + z1 * sy, y1, -v.x * sy + z1 * cy);
+            }
         }
 
         public static Vector3 Mirror(Vector3 v) => new Vector3(-v.x, v.y, v.z);
@@ -63,6 +70,7 @@ namespace OpenCity.Look
         /// </summary>
         public void Box(Vector3 centre, Vector3 size, float yaw, float pitch, Vector4 uv1, Vector4 uv2, Color color, FaceHook hook = null, bool bottom = false)
         {
+            var turn = new Turn(yaw, pitch);
             for (int fi = 0; fi < 6; fi++)
             {
                 if (fi == 3 && !bottom) continue;
@@ -75,8 +83,8 @@ namespace OpenCity.Look
                 hook?.Invoke(ref face);
                 if (face.Skip) continue;
                 Vector3 offset = Vector3.Scale(n, size) * 0.5f;
-                Vector3 nw = Rotate(n, yaw, pitch), rw = Rotate(r, yaw, pitch);
-                Quad(centre, yaw, pitch, offset, r, b, L, H, nw, rw, face.Uv1, face.Uv2, face.Color);
+                Vector3 nw = turn.Apply(n), rw = turn.Apply(r);
+                Quad(centre, turn, offset, r, b, L, H, nw, rw, face.Uv1, face.Uv2, face.Color);
             }
         }
 
@@ -86,7 +94,7 @@ namespace OpenCity.Look
             Box(centre, new Vector3(width, 0f, depth), 0f, 0f, uv1, uv2, color, (ref Face f) => f.Skip = !f.Top);
         }
 
-        void Quad(Vector3 centre, float yaw, float pitch, Vector3 offset, Vector3 r, Vector3 b, float L, float H, Vector3 nw, Vector3 rw,
+        void Quad(Vector3 centre, in Turn turn, Vector3 offset, Vector3 r, Vector3 b, float L, float H, Vector3 nw, Vector3 rw,
             Vector4 uv1, Vector4 uv2, Color color)
         {
             int start = Positions.Count;
@@ -96,7 +104,7 @@ namespace OpenCity.Look
             {
                 float u = corner == 1 || corner == 2 ? 1f : 0f, v = corner >= 2 ? 1f : 0f;
                 Vector3 local = offset + r * ((u - 0.5f) * L) + b * ((v - 0.5f) * H);
-                Positions.Add(Mirror(centre + Rotate(local, yaw, pitch)));
+                Positions.Add(Mirror(centre + turn.Apply(local)));
                 Normals.Add(normal);
                 Tangents.Add(tangent);
                 Colors.Add(color);
@@ -238,18 +246,40 @@ namespace OpenCity.Look
 
         static ushort H(float v) => Mathf.FloatToHalf(v);
 
+        /// <summary>Vertices packed in one step of <see cref="BuildSteps"/> (about 5 ms; a tower's glass is 33,000).</summary>
+        public const int StepVertices = 8192;
+
+        /// <summary>What <see cref="BuildSteps"/> (and <see cref="BuildingKit.AddSteps"/>) made: null while running, or when empty.</summary>
+        public sealed class Built
+        {
+            public Mesh Mesh;
+            public Renderer Renderer;
+        }
+
         /// <summary>
         /// The mesh (null when empty): one interleaved stream, half precision for the normal, tangent, colour and per-box
         /// values; positions and face coordinates stay 32-bit (68 bytes a vertex).
         /// </summary>
         public Mesh Build(string name)
         {
+            var built = new Built();
+            foreach (var _ in BuildSteps(name, built)) { }
+            return built.Mesh;
+        }
+
+        /// <summary>
+        /// <see cref="Build"/> in steps (a city tile dresses over frames): it yields after every <see cref="StepVertices"/>
+        /// vertices packed; the mesh is in <paramref name="built"/> after the last. The streams must not change meanwhile.
+        /// </summary>
+        public IEnumerable<int> BuildSteps(string name, Built built)
+        {
             int count = Positions.Count;
-            if (count == 0) return null;
+            if (count == 0) yield break;
             var data = new Vertex[count];
             Vector3 min = Positions[0], max = Positions[0];
             for (int i = 0; i < count; i++)
             {
+                if (i > 0 && i % StepVertices == 0) yield return i;
                 Vector3 p = Positions[i], n = Normals[i];
                 Vector4 t = Tangents[i], a = Uv1[i], b = Uv2[i];
                 Color c = Colors[i];
@@ -288,7 +318,7 @@ namespace OpenCity.Look
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tris.Length) { bounds = bounds, vertexCount = count }, quiet);
             mesh.bounds = bounds;
             mesh.UploadMeshData(true);
-            return mesh;
+            built.Mesh = mesh;
         }
     }
 }

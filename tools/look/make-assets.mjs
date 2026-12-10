@@ -274,7 +274,7 @@ function shaderGraph(name, spec) {
   const transparent = spec.surface === 'transparent';
   const target = { m_SGVersion: 1, m_Type: 'UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget', m_ObjectId: targetId, m_Datas: [],
     m_ActiveSubTarget: { m_Id: subId }, m_AllowMaterialOverride: false, m_SurfaceType: transparent ? 1 : 0, m_ZTestMode: 4, m_ZWriteControl: 0,
-    m_AlphaMode: 0, m_RenderFace: spec.faces === 'both' ? 0 : 2, m_AlphaClip: Boolean(spec.clip), m_CastShadows: !transparent, m_ReceiveShadows: true, m_DisableTint: false,
+    m_AlphaMode: spec.blend === 'additive' ? 2 : 0, m_RenderFace: spec.faces === 'both' ? 0 : 2, m_AlphaClip: Boolean(spec.clip), m_CastShadows: !transparent, m_ReceiveShadows: true, m_DisableTint: false,
     m_AdditionalMotionVectorMode: 0, m_AlembicMotionVectors: false, m_SupportsLODCrossFade: false, m_CustomEditorGUI: '', m_SupportVFX: false };
   const sub = spec.decal
     ? { m_SGVersion: 0, m_Type: 'UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget', m_ObjectId: subId,
@@ -305,13 +305,17 @@ export const GRAPHS = {
   SG_FacadeGlass: { fn: 'OCGlass', specular: true, inputs: [['Face', 'uv0'], ['Room', 'uv2'], ['Pane', 'uv1'], ['Tint', 'color'], ...WORLD, ['ViewWS', 'view']],
     outputs: [['BaseColor', 3], ['NormalTS', 3], ['Specular', 3], ['Smoothness', 1], ['Occlusion', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion'] },
-  SG_ClearGlass: { fn: 'OCClearGlass', surface: 'transparent', inputs: [['Tint', 'color']],
+  SG_ClearGlass: { fn: 'OCClearGlass', surface: 'transparent', inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Alpha', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
+  // Light pools (the browser's additive floor decals): unlit, so the specular workflow with no specular and a black base.
+  SG_Pool: { fn: 'OCPool', surface: 'transparent', blend: 'additive', specular: true, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
   SG_Ground: { fn: 'OCGround', inputs: [['Mat', 'uv1'], ['Tint', 'color'], ...WORLD],
     outputs: [['BaseColor', 3], ['NormalTS', 3], ['Smoothness', 1], ['Occlusion', 1]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
-  SG_Painted: { fn: 'OCPainted', inputs: [['Mat', 'uv1'], ['Tint', 'color'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
+  SG_Painted: { fn: 'OCPainted', inputs: [['Mat', 'uv1'], ['Light', 'uv2'], ['Tint', 'color'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   // Street trees (tools/look/build_trees.py): bark opaque; leaves alpha-clipped cards drawn from both sides.
@@ -373,7 +377,7 @@ const lin = c => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.
 const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice(i, i + 2), 16)).toFixed(4)), a];
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
-  Sign: ['SG_Sign'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
+  Sign: ['SG_Sign'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
 };
@@ -423,6 +427,8 @@ emit(`${RES}/Trees/trees_albedo.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_
 emit(`${RES}/Trees/trees_nrm.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_nrm.png`, { rows: 3, srgb: false }));
 // The sign atlas (tools/look/build_signs.py): one 2D sRGB texture, clamped, sharp at grazing angles.
 emit(`${RES}/Signs/signs.png.meta`, arrayTextureMeta(`${RES}/Signs/signs.png`, { rows: 1, srgb: true, wrap: 1, shape: 1, aniso: 8 }));
+// The bus stop pane atlas (tools/look/build_signs.py, transit/shelter-view.js's drawings): the same 2D sRGB import.
+emit(`${RES}/Signs/panes.png.meta`, arrayTextureMeta(`${RES}/Signs/panes.png`, { rows: 1, srgb: true, wrap: 1, shape: 1, aniso: 8 }));
 
 // Every other file and folder of the look (and the few files the lane adds elsewhere) gets a stable meta.
 // (The look scene, Assets/OpenCity/Scenes/LookStub.unity, is written by Unity, which keeps its own meta.)

@@ -1,0 +1,15 @@
+{
+  "command": "node tools/unity-run.mjs --seed-slot=3 --from=2",
+  "target": "s3",
+  "freeGbBefore": 404.1,
+  "candidates": [
+    "s2"
+  ],
+  "donor": "s2",
+  "donorSha": "35dbedbbdd",
+  "bytes": 1633877560,
+  "copyS": 7.2,
+  "robocopyExit": 1,
+  "warm": true,
+  "freeGbAfter": 402.6
+}

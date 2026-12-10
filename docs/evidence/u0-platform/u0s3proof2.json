@@ -1,0 +1,28 @@
+{
+  "job": "u0s3proof2",
+  "lane": "u0-platform",
+  "root": "C:\\Devstuff\\GameDev\\temp\\ocu-u0p",
+  "command": [
+    "-runTests",
+    "-testPlatform",
+    "EditMode"
+  ],
+  "kind": "tests",
+  "method": null,
+  "platform": "EditMode",
+  "freeGb": 403,
+  "sha": "da9867e98ba09013c6e32937620ba6b7fed62636",
+  "head": "da9867e98ba09013c6e32937620ba6b7fed62636",
+  "dirty": false,
+  "slot": "s3",
+  "waitedS": 0,
+  "warmLibrary": true,
+  "prepS": 0.3,
+  "unityPid": 41900,
+  "exitCode": 0,
+  "editorS": 22.8,
+  "readyS": 13.1,
+  "requestToReadyS": 13.4,
+  "firstRefreshS": 9.364,
+  "totalS": 23.1
+}

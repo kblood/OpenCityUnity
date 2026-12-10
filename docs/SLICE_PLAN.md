@@ -1,6 +1,6 @@
 # OpenCity Unity vertical slice plan
 
-Date: 2026-12-09. **Revised 2026-12-09 to the owner's choices** (URP, browser parity first, public `kblood/OpenCityUnity`, slots on C:, kits in GameSystems `unity/`, Mote/Vireo/Halden cars). Status: U0 closed on 2026-12-10 (§6.1); U1 and U2 are running. **Revised 2026-12-10 for the owner's all-in decision** (§1, §4.4, §6).
+Date: 2026-12-09. **Revised 2026-12-09 to the owner's choices** (URP, browser parity first, public `kblood/OpenCityUnity`, slots on C:, kits in GameSystems `unity/`, Mote/Vireo/Halden cars). Status: U0 and U1 closed on 2026-12-10 (§6.1, §6.2); U2 is running. **Revised 2026-12-10 for the owner's all-in decision** (§1, §4.4, §6).
 Effort is given in parallel AI-agent lane wall-clock (lane-days), not human engineer time.
 
 Sources: three scout reports (tech, port, workflow), the owner decisions of 2026-12-09, and Unity 6.3 docs (URP asset reference, "New in Unity 6.3"). The scouts did not open the Unity editor, run GPU jobs or edit any repo.
@@ -329,23 +329,24 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 - **Waits for answers:** the player controller's entry and exit rules and bindings (Q1 the Q key, Q2 tap or hold, Q3 auto-crouch) and the HUD prompts (Q14), which all belong to CV-U; whether cars stop police bullets on every tier (Q4, final values); the new box props (Q5, an asset lane; CV's sources already take generic prop boxes); wanted, arrest, armed-criminal and gang behaviour and their profiles (Q6, Q9, Q10); dash, vault and wrap on every tier (Q8).
 - **Overtaken by the 2026-12-10 decision, for the owner to close:** the OpenCity branch (Q12; nothing lands in OpenCity) and when the Unity port starts (Q13; the core starts now).
 
-Total: about 90 lane-days for the slice, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). U0 (5) is done, and U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`).
+Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`).
 
-**Critical path, counted from 2026-12-10 (day 0):** U1 (12, running) → U5 (8, U4 is in) → U5e (3, U7a is done by day 5) → U8 drive-leg tail (~2) → U9 (~4) ≈ **29 lane-days**, plus up to 3 review rounds: about **5 to 6 weeks** of wall-clock from 2026-12-10 (34 lane-days counting U0, as before). The splits do not shorten this path; they take the other chains off it:
-- Look: U2a's first subset → U3 (7, from day 12 when U1 lands) → done about day 19, with U2b in by about day 14.
-- Crowd: U7b (7) from day 12 (U1, U2a, U7a in) → about day 19.
-- Traffic: U6-core (3) now → U6 (5) from day 12 → about day 17.
-- Missions: U8-core (2) now → U8 (4) from day 12 → about day 16, plus its drive-leg tail after U5e.
-- Cover: CV (4) now; CV-U (about 6) after U7b → about day 25, off the slice's path.
+**Critical path, counted from 2026-12-10 (day 0, U1 done):** with U1 closed early, the path moves to the look and crowd chain: U2a (~8, inside the running U2) → U7b (7) → U9 acceptance (~4) ≈ **19 lane-days**, plus up to 3 review rounds: about **4 weeks** of wall-clock from 2026-12-10. The other chains:
+- Drive: U5 (8, from now) → U5e (3; U7a is done by day 5) → U8 drive-leg tail (~2) → U9 ≈ 17 lane-days, close behind.
+- Look: U3 (7) starts on U2a's first archetype subset and finishes with U2b's emissive and wet inputs: about day 15 if the running U2 lane does U2a then U2b (14).
+- Traffic: U6-core (3) now → U6 (5) → about day 8.
+- Missions: U8-core (2) now → U8 (4) → about day 6, plus its drive-leg tail after U5e.
+- Cover: CV (4) now; CV-U (about 6) after U7b → about day 21, off the slice's path.
+- The U2 split is what keeps this short: U7b and U3 start on U2a and do not wait for all of U2b. If U2a slips, the whole path slips day for day; if U2b slips, only U3's hookup does.
 
 Order:
-- U0 first (done 2026-12-10). U3w and U4 have landed.
-- Now: U1 and U2 (running), U7a on a stub scene, and the dotnet-only cores U6-core, U8-core and CV.
-- From U1 (about day 12): U3 (on U2a's first subset), U5, U6, U7b and U8; a U2b follow-up lane if U2 closes without it; U5e once U5 and U7a land.
+- Done (2026-12-10): U0 and U1. U3w and U4 have landed.
+- Now: U2 (running), U5, U7a (stub scene first, then the city), and the dotnet-only cores U6-core, U8-core and CV.
+- Next: U3 (on U2a's first subset), U6 and U8 when their cores land, U7b when U2a lands, a U2b follow-up lane if U2 closes without it, and U5e once U5 and U7a land.
 - CV-U after U7a and U7b (its NPC part after the AI/police wave), once the owner has answered the questions it needs.
 - U9 sets up its harness early (including the browser side of the route) and runs acceptance last.
 
-Editor slots (3 since 2026-12-10; see §4.4) are the shared bottleneck. The heavy slot users are U1, U2 (U2a/U2b) and U7a/U7b (imports, look-dev shots), and three slots let all three run at once; U3 is lighter than in the HDRP draft. Lanes U3w, U4, U6-core, U8-core and CV work only through `dotnet test` and take no slot; U6 and U8 need little slot time.
+Editor slots (3 since 2026-12-10; see §4.4) are the shared bottleneck. The heavy slot users are U2 (U2a/U2b), U5 and U7a/U7b (imports, look-dev shots, drive smokes), and three slots let all three run at once; U3 is lighter than in the HDRP draft. Lanes U3w, U4, U6-core, U8-core and CV work only through `dotnet test` and take no slot; U6 and U8 need little slot time.
 
 ### 6.1 U0 acceptance record (close-out, 2026-12-10)
 
@@ -509,7 +510,7 @@ Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`
 4. §6: U7 split into U7a (player locomotion and foot IK, starts now on a stub scene) and U7b (crowd, after U1 and U2a).
 5. §6: early dotnet-only cores U6-core (IDM, MOBIL, junctions, SIG-1's actuated signals) and U8-core (mission runner and JSON export goldens); U6 and U8 keep their Unity acceptance.
 6. §6: cover lanes CV (`com.gamesystems.cover`, K1 core now) and CV-U (Unity integration after U7a and U7b), with the list of parts that wait for COVER_PLAN's open questions.
-7. §6: critical path re-counted from 2026-12-10: about 29 lane-days (34 with U0), about 5 to 6 weeks. The slice total stays about 90 lane-days; cover adds about 10.
+7. §6: critical path re-counted from 2026-12-10 with U0 and U1 done: U2a → U7b → U9, about 19 lane-days, about 4 weeks with review rounds. The slice total stays about 90 lane-days as estimated; cover adds about 10.
 
 ### Revision 2026-12-09 (owner's choices)
 

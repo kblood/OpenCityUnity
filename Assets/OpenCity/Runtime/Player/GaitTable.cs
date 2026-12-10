@@ -47,6 +47,20 @@ namespace OpenCity.Player
             return last.stride / last.duration;
         }
 
+        /// <summary>Cycle length (s, rate 1) of the blended locomotion animation at blend parameter <paramref name="speed"/>.</summary>
+        public float Duration(float speed)
+        {
+            if (!Valid) return 1f;
+            if (speed <= gaits[0].speed) return gaits[0].duration;
+            for (int i = 0; i + 1 < gaits.Length; i++)
+            {
+                var a = gaits[i];
+                var b = gaits[i + 1];
+                if (speed <= b.speed) return Mathf.Lerp(a.duration, b.duration, (speed - a.speed) / Mathf.Max(1e-4f, b.speed - a.speed));
+            }
+            return gaits[gaits.Length - 1].duration;
+        }
+
         /// <summary>Playback rate for the locomotion state so the animated feet travel at <paramref name="speed"/>.</summary>
         public float Rate(float speed)
         {

@@ -18,15 +18,21 @@ namespace OpenCity.Player
     /// (<see cref="LocomotionStub"/>), driven only by real Input System device events (keyboard state events, mouse deltas):
     /// idle with a mouse look, walk (W), jog (Caps Lock toggles it), sprint (Shift), stop, a 180 degree and a 90 degree turn in
     /// place (S, D from standing), then a walk over the 15 degree ramp up, the 25 degree ramp down and the stairs up and down.
-    /// Chase-camera shots at each stage go to SHOT-NAME.png. FootIK logs planted-foot drift per stance and segment; the
-    /// route fails (exit 10) when any stance drifts more than 5 cm, when the player does not get over the course, or when a
-    /// gait or a turn in place did not happen. Writes player.json and player-trace.csv; the harness puts the summary into
-    /// results.json under "player".
+    /// Chase-camera shots at each stage go to SHOT-NAME.png (the camera is pitched down with the mouse on the landing so the
+    /// way down shows). Side-view frame sequences (SHOT-seq-NAME-NN.png, 24 frames at a fixed 30 fps of game time) record
+    /// the turn in place, the ramp up and the stairs up and down. FootIK logs planted-foot drift per stance and segment,
+    /// the straightest stance leg, every planned stair landing and how deep heel and toe went below the ground; the
+    /// route fails (exit 10) when any stance drifts more than 5 cm, a stance leg on the stairs is longer than the leg, the
+    /// player does not get over the course, or a gait or a turn in place did not happen. Writes player.json and
+    /// player-trace.csv; the harness puts the summary into results.json under "player".
     /// </summary>
     public sealed class PlayerRoute : MonoBehaviour
     {
         public const int FailCode = 10;
         public const float DriftLimit = 0.05f;
+        /// <summary>Hip to ankle over the leg length, at most, for a stance leg on the stairs.</summary>
+        public const float StairLegLimit = 1.0f;
+        public const int SequenceFrames = 24, SequenceFps = 30;
         public const string PrefabResource = "OpenCityPlayer";
 
         public int Code;
@@ -42,7 +48,8 @@ namespace OpenCity.Player
         Mouse mouse;
         readonly HashSet<Key> held = new HashSet<Key>();
         readonly List<string> shots = new List<string>();
-        readonly StringBuilder trace = new StringBuilder("t,segment,x,y,z,yaw,speed,rate,footL,footR,grounded,turning,pelvis\n");
+        readonly List<string> sequences = new List<string>();
+        readonly StringBuilder trace = new StringBuilder("t,segment,x,y,z,yaw,speed,rate,footL,footR,grounded,turning,pelvis,stairWeight,stairMode,animSpeed\n");
         readonly Dictionary<string, (float t0, float t1, float z0, float z1, float maxSpeed, float maxY)> segments = new Dictionary<string, (float, float, float, float, float, float)>();
         readonly List<string> segmentOrder = new List<string>();
         string segment = "";
@@ -78,6 +85,7 @@ namespace OpenCity.Player
             feet = player.GetComponentInChildren<FootIK>();
             if (motor == null || feet == null) { Fail(9, "the player prefab lacks PlayerMotor or FootIK"); yield break; }
             feet.quality = FootIK.QualityForTier(QualityTiers.Current);
+            feet.measureClearance = true;
             motor.Teleport(new Vector3(0f, 0.02f, 2f), 0f);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -136,18 +144,79 @@ namespace OpenCity.Player
             yield return null;
         }
 
-        IEnumerator MouseLook(float pixels, float seconds)
+        IEnumerator MouseLook(float pixels, float seconds, float pixelsY = 0f)
         {
-            float t = 0f, sent = 0f;
+            float t = 0f, sent = 0f, sentY = 0f;
             while (t < seconds)
             {
                 t += Time.deltaTime;
-                float want = pixels * Mathf.Clamp01(t / seconds);
-                InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(want - sent, 0f) });
-                sent = want;
+                float k = Mathf.Clamp01(t / seconds);
+                InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(pixels * k - sent, pixelsY * k - sentY) });
+                sent = pixels * k;
+                sentY = pixelsY * k;
                 yield return null;
             }
             InputSystem.QueueStateEvent(mouse, new MouseState());
+        }
+
+        /// <summary>
+        /// A side view of the player for <paramref name="frames"/> consecutive frames at a fixed 1/30 s of game time each
+        /// (Time.captureDeltaTime), from a camera that stays where it was put at the start (3.4 m to the player's right, at
+        /// hip height, looking at where the hips will be halfway through), so a sliding or shuffling foot shows against the
+        /// ground. Each frame is rendered into its own texture and saved as SHOT-seq-NAME-NN.png.
+        /// </summary>
+        IEnumerator Sequence(string name, int frames = SequenceFrames)
+        {
+            var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "SequenceView", antiAliasing = 1 };
+            rt.Create();
+            var go = new GameObject("SequenceCamera");
+            var side = go.AddComponent<Camera>();
+            side.enabled = false;
+            side.targetTexture = rt;
+            side.clearFlags = CameraClearFlags.SolidColor;
+            side.backgroundColor = cam != null ? cam.backgroundColor : Color.gray;
+            side.fieldOfView = 42f;
+            side.nearClipPlane = 0.05f;
+            side.farClipPlane = 200f;
+            Transform t = motor.transform;
+            Vector3 way = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z) * (frames / (float)SequenceFps * 0.5f);
+            Vector3 focus = t.position + way + Vector3.up * 0.85f;
+            go.transform.position = focus + t.right * 3.4f + Vector3.up * 0.15f;
+            go.transform.LookAt(focus);
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            float before = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / SequenceFps;
+            float t0 = Time.time;
+            var start = t.position;
+            try
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                    if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(side, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(side, request);
+                    else side.Render();
+                    var active = RenderTexture.active;
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+                    tex.Apply(false);
+                    RenderTexture.active = active;
+                    File.WriteAllBytes(Path.Combine(outDir, $"{shotBase}-seq-{name}-{i:00}.png"), tex.EncodeToPNG());
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = before;
+                Destroy(tex);
+                Destroy(go);
+                rt.Release();
+                Destroy(rt);
+            }
+            var end = t.position;
+            sequences.Add(string.Format(CultureInfo.InvariantCulture,
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, 3.4 m to the right at hip height\"}}",
+                name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z));
         }
 
         IEnumerator Wait(float seconds)
@@ -220,9 +289,9 @@ namespace OpenCity.Player
 
             Segment("turn");
             Keys(Key.S);                     // 180 degrees: turn in place, then walk toward the camera
-            yield return Wait(0.35f);
+            yield return Sequence("turn-in-place");
             yield return Shot("turn-180");
-            yield return Wait(0.6f);
+            yield return Wait(0.15f);
             Release();
             yield return Wait(1.0f);
             Keys(Key.W);                     // and back
@@ -240,18 +309,34 @@ namespace OpenCity.Player
             // The course: walk (W) up the ramp, down the steeper ramp, up and down the stairs.
             Segment("course-flat");
             Keys(Key.W);
-            var marks = new (float z, string name)[]
+            // Marks: a frame sequence (seq), a chase-camera shot, or a mouse pitch (the camera looks down the stairs from
+            // the landing: at its usual pitch the line of sight is flatter than the flight and the feet hide behind the
+            // nosings; it looks up again at the bottom).
+            const float PitchDownPixels = 232f; // 0.58 rad at LookGain 0.0025
+            var marks = new (float z, string kind, string name)[]
             {
-                (LocomotionStub.SlopeUpStart + 4.5f, "slope-up"), (LocomotionStub.PlateauEnd + 2.3f, "slope-down"),
-                (LocomotionStub.StairsStart + 1.3f, "stairs-up"), (LocomotionStub.StairsDownStart + 0.4f, "stairs-down"),
+                (LocomotionStub.SlopeUpStart + 3.0f, "seq", "ramp-up"),
+                (LocomotionStub.SlopeUpStart + 4.5f, "shot", "slope-up"), (LocomotionStub.PlateauEnd + 2.3f, "shot", "slope-down"),
+                (LocomotionStub.StairsStart + 0.5f, "seq", "stairs-up"),
+                (LocomotionStub.StairsStart + 1.3f, "shot", "stairs-up"),
+                (LocomotionStub.StairsTopStart + 0.8f, "pitch", "down"),
+                (LocomotionStub.StairsDownStart + 0.2f, "seq", "stairs-down"),
+                (LocomotionStub.StairsDownStart + 1.0f, "shot", "stairs-down"),
+                (LocomotionStub.StairsEnd + 0.8f, "pitch", "up"),
             };
             int next = 0;
-            float giveUp = Time.time + 40f;
+            float giveUp = Time.time + 50f;
             while (motor.transform.position.z < LocomotionStub.StairsEnd + 3f && Time.time < giveUp)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
                 if (seg != segment) Segment(seg);
-                if (next < marks.Length && motor.transform.position.z >= marks[next].z) { yield return Shot(marks[next].name); next++; }
+                if (next < marks.Length && motor.transform.position.z >= marks[next].z)
+                {
+                    var m = marks[next++];
+                    if (m.kind == "seq") yield return Sequence(m.name);
+                    else if (m.kind == "shot") yield return Shot(m.name);
+                    else StartCoroutine(MouseLook(0f, 0.5f, m.name == "down" ? -PitchDownPixels : PitchDownPixels));
+                }
                 else yield return null;
             }
             Segment("end");
@@ -278,8 +363,9 @@ namespace OpenCity.Player
             float fl = anim != null ? anim.GetFloat("FootL") : 0f, fr = anim != null ? anim.GetFloat("FootR") : 0f;
             if (!segments.TryGetValue(segment, out var s)) s = (t, t, p.z, p.z, 0f, p.y);
             segments[segment] = (s.t0, t, s.z0, p.z, Mathf.Max(s.maxSpeed, speed), Mathf.Max(s.maxY, p.y));
-            trace.Append(string.Format(CultureInfo.InvariantCulture, "{0:0.0000},{1},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.00},{6:0.000},{7:0.000},{8:0.00},{9:0.00},{10},{11},{12:0.0000}\n",
-                t, segment, p.x, p.y, p.z, motor.Yaw, speed, motor.LocoRate, fl, fr, motor.Grounded ? 1 : 0, motor.TurningInPlace ? 1 : 0, feet.PelvisOffset));
+            trace.Append(string.Format(CultureInfo.InvariantCulture, "{0:0.0000},{1},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.00},{6:0.000},{7:0.000},{8:0.00},{9:0.00},{10},{11},{12:0.0000},{13:0.000},{14},{15:0.000}\n",
+                t, segment, p.x, p.y, p.z, motor.Yaw, speed, motor.LocoRate, fl, fr, motor.Grounded ? 1 : 0, motor.TurningInPlace ? 1 : 0, feet.PelvisOffset,
+                motor.StairWeight, feet.StairMode ? 1 : 0, motor.AnimSpeed));
         }
 
         void AppendDrift(StringBuilder sb, string key, List<DriftLog.Stance> all, string metric)
@@ -304,7 +390,48 @@ namespace OpenCity.Player
             sb.Append("}}");
         }
 
+        static readonly string[] StairSegments = { "stairs-up", "landing", "stairs-down" };
+
+        /// <summary>
+        /// "stairs": the straightest stance leg on the flights (hip to ankle over the leg length, every contact window and
+        /// pinned stance; the check is at most <see cref="StairLegLimit"/>), every planned landing by segment (rise and run per
+        /// step, treads per step, where on its tread the ball landed) and "clearance": per segment, how deep the toe tip
+        /// and heel of the sole went below the ground under them, in stance and in the air.
+        /// </summary>
+        void AppendStairs(StringBuilder sb)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            float legMax = 0f;
+            string legWhere = "";
+            foreach (var x in feet.ContactDrift.Stances.Concat(feet.Drift.Stances))
+                if (StairSegments.Contains(x.Segment) && x.Stretch > legMax) { legMax = x.Stretch; legWhere = $"{x.Foot} foot, {x.Segment}"; }
+            sb.Append(string.Format(inv, ",\"stairs\":{{\"legLimit\":{0},\"straightestLeg\":{1:0.000},\"straightestLegAt\":\"{2}\",\"plannedSteps\":{3},\"landings\":{{", StairLegLimit, legMax, legWhere, feet.PlannedSteps));
+            bool first = true;
+            foreach (var name in segmentOrder)
+            {
+                var list = feet.Landings.Where(l => l.Segment == name && !l.Standing).ToList();
+                if (list.Count == 0) continue;
+                var treads = list.Select(l => Mathf.RoundToInt(Mathf.Abs(l.Rise) / LocomotionStub.Rise)).ToList();
+                var offsets = list.Where(l => !float.IsNaN(l.Offset)).Select(l => l.Offset).ToList();
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append(string.Format(inv, "\"{0}\":{{\"count\":{1},\"riseMeanM\":{2:0.000},\"riseMaxM\":{3:0.000},\"runMeanM\":{4:0.000},\"runMaxM\":{5:0.000},\"treadsPerFootStep\":[{6}],\"ballOnTreadM\":{{\"n\":{7},\"min\":{8:0.000},\"max\":{9:0.000}}}}}",
+                    name, list.Count, list.Average(l => l.Rise), list.Max(l => Mathf.Abs(l.Rise)), list.Average(l => l.Run), list.Max(l => l.Run),
+                    string.Join(",", treads), offsets.Count, offsets.Count > 0 ? offsets.Min() : 0f, offsets.Count > 0 ? offsets.Max() : 0f));
+            }
+            sb.Append("}}");
+            sb.Append(",\"clearance\":{\"metric\":\"deepest the sole's toe tip / heel went below the ground under it (m), stance and in the air; the sole is a line through the ball at its idle height, along the foot\",\"bySegment\":{");
+            sb.Append(string.Join(",", segmentOrder.Where(feet.Clearance.ContainsKey).Select(n =>
+            {
+                var c = feet.Clearance[n];
+                return string.Format(inv, "\"{0}\":{{\"stanceToeM\":{1:0.000},\"stanceHeelM\":{2:0.000},\"airToeM\":{3:0.000},\"airHeelM\":{4:0.000}}}", n, c[0], c[1], c[2], c[3]);
+            })));
+            sb.Append("}}");
+            if (legMax > StairLegLimit) Fail(FailCode, string.Format(inv, "a stance leg on the stairs reached {0:0.000} of the leg length (limit {1:0.0}): {2}", legMax, StairLegLimit, legWhere));
+        }
+
         /// <summary>After the harness's own screenshot: checks and records.</summary>
+
         public IEnumerator Finish(string shot)
         {
             Release();
@@ -322,6 +449,7 @@ namespace OpenCity.Player
                 AppendDrift(sb, "contactDrift", feet.ContactDrift.Stances, "per contact window (the clip's contact curve says planted, or the foot is pinned while standing), pinned or not: largest horizontal move of the ball-of-foot bone from where the window began, world space");
                 AppendDrift(sb, "drift", feet.Drift.Stances, "per pinned stance (pin to let-go): largest horizontal move of the ball-of-foot bone from where it planted, world space");
                 sb.Append(string.Format(inv, ",\"releases\":{0},\"straightLegReleases\":{1},\"steps\":{2}", feet.Releases, feet.ReachReleases, feet.Steps));
+                AppendStairs(sb);
                 foreach (var (label, list) in new[] { ("contact window", feet.ContactDrift.Stances), ("pinned stance", feet.Drift.Stances) })
                 {
                     if (list.Count == 0) { Fail(FailCode, $"no {label} was measured"); continue; }
@@ -339,6 +467,7 @@ namespace OpenCity.Player
             sb.Append('}');
             sb.Append(string.Format(inv, ",\"maxSpeed\":{0:0.000},\"maxZ\":{1:0.000},\"maxY\":{2:0.000},\"turnInPlace\":{3}", maxSpeed, maxZ, maxY, sawTurnInPlace ? "true" : "false"));
             sb.Append(",\"shots\":[").Append(string.Join(",", shots)).Append(']');
+            sb.Append(",\"sequences\":[").Append(string.Join(",", sequences)).Append(']');
             if (maxZ < LocomotionStub.StairsEnd + 1f) Fail(FailCode, $"the player did not get over the course (max z {maxZ:0.0}, stairs end at {LocomotionStub.StairsEnd:0.0})");
             if (maxY < LocomotionStub.SlopeTop - 0.1f) Fail(FailCode, $"the player did not climb the ramp (max y {maxY:0.00})");
             if (maxSpeed < PlayerInputReader.SprintSpeed * 0.95f) Fail(FailCode, $"no sprint (max speed {maxSpeed:0.00} m/s)");

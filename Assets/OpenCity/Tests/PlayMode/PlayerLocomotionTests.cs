@@ -170,13 +170,15 @@ namespace OpenCity.Tests
             Time.captureFramerate = fps;
             feet.quality = quality;
             feet.ReachTrace = new System.Collections.Generic.List<string>();
+            if (quality == FootIK.Quality.High) feet.StairTrace = new System.Collections.Generic.List<string>();
             motor.Teleport(new Vector3(0f, 0.02f, LocomotionStub.SlopeUpStart - 3f), 0f);
             feet.ResetFeet();
             for (int i = 0; i < 10; i++) yield return null;
             motor.Intent = new PlayerIntent { Move = Vector2.up, Speed = PlayerInputReader.WalkSpeed };
             float maxY = 0f;
             var pelvis = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
-            for (int i = 0; i < fps * 24 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
+            var hips = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
+            for (int i = 0; i < fps * 34 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
                 if (seg != feet.Segment) { feet.FlushStances(); feet.Segment = seg; }
@@ -187,13 +189,41 @@ namespace OpenCity.Tests
                 if (longFrame) Time.captureFramerate = fps;
                 pelvis.TryGetValue(seg, out var p);
                 pelvis[seg] = (p.sum + feet.PelvisOffset, Mathf.Min(p.min, feet.PelvisOffset), p.n + 1);
+                hips.TryGetValue(seg, out var h);
+                hips[seg] = (h.sum + feet.HipsAboveGround, Mathf.Min(h.min == 0f ? 9f : h.min, feet.HipsAboveGround), h.n + 1);
             }
-            foreach (var kv in pelvis) TestContext.WriteLine($"[pelvis] {quality} {kv.Key}: mean {kv.Value.sum / kv.Value.n * 100:0.0} cm, lowest {kv.Value.min * 100:0.0} cm");
+            foreach (var kv in pelvis) TestContext.WriteLine($"[pelvis] {quality} {kv.Key}: mean {kv.Value.sum / kv.Value.n * 100:0.0} cm, lowest {kv.Value.min * 100:0.0} cm; hips over the ground mean {hips[kv.Key].sum / hips[kv.Key].n * 100:0.0} cm, lowest {hips[kv.Key].min * 100:0.0} cm");
             TestContext.WriteLine($"[pelvis] {quality} releases {feet.Releases} (straight leg {feet.ReachReleases}), steps {feet.Steps}");
             Assert.Greater(motor.transform.position.z, LocomotionStub.StairsEnd + 1.5f, "got over the course");
             Assert.Greater(maxY, LocomotionStub.SlopeTop - 0.05f, "climbed the ramp");
             foreach (var line in feet.ReachTrace) TestContext.WriteLine("[reach] " + line);
+            if (feet.StairTrace != null)
+            {
+                string file = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"stair-trace-{quality}-{fps}-{hitchEvery}.csv");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
+                System.IO.File.WriteAllText(file, FootIK.StairTraceHeader + "\n" + string.Join("\n", feet.StairTrace) + "\n");
+                TestContext.WriteLine($"[stairs] trace {file}");
+            }
             foreach (var seg in new[] { "slope-up", "slope-down", "stairs-up", "stairs-down" }) AssertDrift(seg, 1);
+            AssertStairSteps(quality, fps);
         }
+
+        /// <summary>Tread by tread: every step on a flight planned onto a tread, no foot step over more than two treads (one per
+        /// step, the feet passing each other), no stance leg longer than the leg.</summary>
+        void AssertStairSteps(FootIK.Quality quality, int fps)
+        {
+            foreach (var seg in new[] { "stairs-up", "stairs-down" })
+            {
+                var legs = feet.ContactDrift.Stances.Concat(feet.Drift.Stances).Where(x => x.Segment == seg).ToList();
+                var land = feet.Landings.Where(l => l.Segment == seg && !l.Standing).ToList();
+                float leg = legs.Count > 0 ? legs.Max(x => x.Stretch) : 0f;
+                string rises = string.Join(" ", land.Select(l => (l.Rise * 100).ToString("0")));
+                TestContext.WriteLine($"[stairs] {quality} {fps} fps {seg}: straightest stance leg {leg:0.000}, {land.Count} planned steps, rise per foot step (cm) {rises}, ball on tread {string.Join(" ", land.Where(l => !float.IsNaN(l.Offset)).Select(l => (l.Offset * 100).ToString("0")))}");
+                Assert.LessOrEqual(leg, PlayerRoute.StairLegLimit, $"{seg}: a stance leg reached {leg:0.000} of the leg length");
+                Assert.GreaterOrEqual(land.Count, 5, $"{seg}: planned steps");
+                foreach (var l in land) Assert.LessOrEqual(Mathf.Abs(l.Rise), 2 * LocomotionStub.Rise + 0.03f, $"{seg}: a foot step over more than two treads ({l.Rise * 100:0} cm)");
+            }
+        }
+
     }
 }

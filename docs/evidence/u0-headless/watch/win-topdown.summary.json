@@ -1,0 +1,41 @@
+{
+ "job": "win-topdown",
+ "samples": 551,
+ "sampledS": 67.8,
+ "phases": {
+  "before": 358,
+  "during": 163,
+  "after": 30
+ },
+ "players": [
+  {
+   "samples": 41,
+   "maxWindows": 3,
+   "visibleSamples": 26
+  },
+  {
+   "samples": 38,
+   "maxWindows": 3,
+   "visibleSamples": 24
+  },
+  {
+   "samples": 40,
+   "maxWindows": 3,
+   "visibleSamples": 26
+  },
+  {
+   "samples": 43,
+   "maxWindows": 3,
+   "visibleSamples": 28
+  }
+ ],
+ "foregroundSwitchesWhilePlayerRan": [],
+ "verdict": {
+  "playersSeen": 4,
+  "visiblePlayerWindowSamples": 104,
+  "playerTookForeground": false,
+  "foregroundUnchanged": false,
+  "foregroundChangesWhilePlayerRan": 0,
+  "ok": false
+ }
+}

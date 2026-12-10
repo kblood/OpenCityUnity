@@ -1,0 +1,82 @@
+[
+ {
+  "tier": "MINIMAL",
+  "street": {
+   "meanAbs": 1.932,
+   "max": 62,
+   "over8Frac": 0.0004,
+   "lumaA": 176.5,
+   "lumaB": 177.7
+  },
+  "topdownCapture": {
+   "identicalPixels": true,
+   "meanAbs": 0,
+   "max": 0
+  },
+  "topdownView": {
+   "meanAbs": 1.72,
+   "max": 45,
+   "over8Frac": 0.0165
+  }
+ },
+ {
+  "tier": "LOW",
+  "street": {
+   "meanAbs": 1.934,
+   "max": 34,
+   "over8Frac": 0.0002,
+   "lumaA": 175.8,
+   "lumaB": 177.1
+  },
+  "topdownCapture": {
+   "identicalPixels": true,
+   "meanAbs": 0,
+   "max": 0
+  },
+  "topdownView": {
+   "meanAbs": 1.671,
+   "max": 41,
+   "over8Frac": 0.0134
+  }
+ },
+ {
+  "tier": "MEDIUM",
+  "street": {
+   "meanAbs": 1.316,
+   "max": 127,
+   "over8Frac": 0.0077,
+   "lumaA": 175.8,
+   "lumaB": 176.7
+  },
+  "topdownCapture": {
+   "identicalPixels": true,
+   "meanAbs": 0,
+   "max": 0
+  },
+  "topdownView": {
+   "meanAbs": 2.306,
+   "max": 130,
+   "over8Frac": 0.0593
+  }
+ },
+ {
+  "tier": "HIGH",
+  "street": {
+   "meanAbs": 1.273,
+   "max": 92,
+   "over8Frac": 0.0069,
+   "lumaA": 175.7,
+   "lumaB": 176.6
+  },
+  "topdownCapture": {
+   "identicalPixels": true,
+   "meanAbs": 0,
+   "max": 0
+  },
+  "topdownView": {
+   "meanAbs": 1.954,
+   "max": 110,
+   "over8Frac": 0.0458
+  }
+ }
+]

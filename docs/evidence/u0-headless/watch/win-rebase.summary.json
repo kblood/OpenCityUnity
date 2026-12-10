@@ -1,0 +1,41 @@
+{
+ "job": "win-rebase",
+ "samples": 623,
+ "sampledS": 76.7,
+ "phases": {
+  "before": 351,
+  "during": 241,
+  "after": 31
+ },
+ "players": [
+  {
+   "samples": 53,
+   "maxWindows": 3,
+   "visibleSamples": 38
+  },
+  {
+   "samples": 54,
+   "maxWindows": 3,
+   "visibleSamples": 40
+  },
+  {
+   "samples": 66,
+   "maxWindows": 3,
+   "visibleSamples": 52
+  },
+  {
+   "samples": 66,
+   "maxWindows": 3,
+   "visibleSamples": 52
+  }
+ ],
+ "foregroundSwitchesWhilePlayerRan": [],
+ "verdict": {
+  "playersSeen": 4,
+  "visiblePlayerWindowSamples": 182,
+  "playerTookForeground": false,
+  "foregroundUnchanged": false,
+  "foregroundChangesWhilePlayerRan": 0,
+  "ok": false
+ }
+}

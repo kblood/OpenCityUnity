@@ -1,0 +1,41 @@
+{
+ "job": "hl-rebase",
+ "samples": 301,
+ "sampledS": 37.2,
+ "phases": {
+  "before": 27,
+  "during": 244,
+  "after": 30
+ },
+ "players": [
+  {
+   "samples": 57,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 54,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 61,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 70,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  }
+ ],
+ "foregroundSwitchesWhilePlayerRan": [],
+ "verdict": {
+  "playersSeen": 4,
+  "visiblePlayerWindowSamples": 0,
+  "playerTookForeground": false,
+  "foregroundUnchanged": true,
+  "foregroundChangesWhilePlayerRan": 0,
+  "ok": true
+ }
+}

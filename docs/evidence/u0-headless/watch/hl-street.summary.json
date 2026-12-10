@@ -1,0 +1,96 @@
+{
+ "job": "hl-street",
+ "samples": 2615,
+ "sampledS": 396.3,
+ "phases": {
+  "before": 34,
+  "during": 2545,
+  "after": 36
+ },
+ "players": [
+  {
+   "samples": 265,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 395,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 998,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  },
+  {
+   "samples": 858,
+   "maxWindows": 2,
+   "visibleSamples": 0
+  }
+ ],
+ "foregroundSwitchesWhilePlayerRan": [
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  },
+  {
+   "byPlayer": false
+  }
+ ],
+ "verdict": {
+  "playersSeen": 4,
+  "visiblePlayerWindowSamples": 0,
+  "playerTookForeground": false,
+  "foregroundUnchanged": false,
+  "foregroundChangesWhilePlayerRan": 18,
+  "ok": true
+ }
+}

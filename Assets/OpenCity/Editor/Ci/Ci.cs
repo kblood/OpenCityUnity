@@ -16,6 +16,8 @@ namespace OpenCity.EditorTools
     ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev] [--mono]   (IL2CPP unless --mono)
     ///   -executeMethod OpenCity.EditorTools.Ci.SetupProject     (re-applies ProjectSetup; idempotent)
     ///   -executeMethod OpenCity.EditorTools.Ci.Info -- --out test-results/info.json
+    ///   -executeMethod OpenCity.EditorTools.Ci.ImportCity -- [--force] [--district downtown] [--ring 1] [--out test-results/city-import.json]
+    ///   (BuildWindows imports the city first when the generated scenes are stale and adds them after the Build Settings scenes)
     /// Every method exits the editor itself: 0 on success, 1 on failure.
     /// </summary>
     public static class Ci
@@ -108,6 +110,15 @@ namespace OpenCity.EditorTools
 
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) { Debug.LogError("[ci] no enabled scenes in Build Settings"); return 1; }
+            // The imported city (Generated/, gitignored) goes in by path after the Build Settings scenes, so Build Settings
+            // itself never lists generated content (SLICE_PLAN 3, Streaming: Build Settings scenes, chosen by measurement).
+            if (!args.ContainsKey("no-city"))
+            {
+                var city = CityImport.CityImporter.EnsureImported();
+                Debug.Log($"[ci] {city}");
+                scenes = scenes.Concat(CityImport.CityImporter.BuildScenes()).ToArray();
+                Debug.Log($"[ci] {scenes.Length} scenes in the build");
+            }
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             Directory.CreateDirectory(outDir);
             var options = new BuildPlayerOptions
@@ -182,6 +193,40 @@ namespace OpenCity.EditorTools
 
         [Serializable]
         class BuildInfo { public string commit, built, backend, unity; public bool development; }
+
+        /// <summary>Builds the pinned city export into Generated/ (skipped when the import stamp matches, unless --force).</summary>
+        public static void ImportCity()
+        {
+            Debug.Log("[ci] start ImportCity");
+            try
+            {
+                var args = Args();
+                var options = new CityImport.CityImporter.Options { Force = args.ContainsKey("force") };
+                if (args.TryGetValue("district", out var d)) options.District = d;
+                if (args.TryGetValue("ring", out var ring)) options.ContextRing = int.Parse(ring);
+                var result = CityImport.CityImporter.EnsureImported(options);
+                string outPath = Abs(args.TryGetValue("out", out var o) ? o : "test-results/city-import.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(outPath));
+                File.WriteAllText(outPath, JsonUtility.ToJson(new ImportRecord
+                {
+                    skipped = result.Skipped, exportSha256 = result.ExportSha256, importerVersion = CityImport.CityImporter.Version,
+                    tiles = result.Tiles, contextTiles = result.ContextTiles, boxes = result.Boxes, vertices = result.Vertices,
+                    triangles = result.Triangles, seconds = Math.Round(result.Seconds, 1),
+                }, true));
+                Debug.Log($"[ci] {result}");
+                Exit(0);
+            }
+            catch (Exception e) { Debug.LogError($"[ci] ImportCity failed: {e}"); Exit(1); }
+        }
+
+        [Serializable]
+        class ImportRecord
+        {
+            public bool skipped;
+            public string exportSha256;
+            public int importerVersion, tiles, contextTiles, boxes, vertices, triangles;
+            public double seconds;
+        }
 
         /// <summary>Writes editor and project facts (versions, tiers, settings) for a lane to check.</summary>
         public static void Info()

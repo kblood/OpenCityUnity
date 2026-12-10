@@ -20,6 +20,7 @@
 //   _OC_Light      night (0 day .. 1 night), daylight room level, lamp level, reflection share
 //   _OC_Tier       parallax rooms (0/1), normal-map strength, weathering, unused
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
+//   _OC_Origin     the floating origin (Unity frame, metres; xyz added to engine positions), 0 without one
 //   _OC_SkyZenith / _OC_SkyHorizon / _OC_SkyGround   linear sky colours for the glass skyline band
 #ifndef OPENCITY_LOOK_INCLUDED
 #define OPENCITY_LOOK_INCLUDED
@@ -40,6 +41,7 @@ float4 _OC_Kind[8];
 float4 _OC_Light;
 float4 _OC_Tier;
 float4 _OC_Wet;
+float4 _OC_Origin;
 float4 _OC_SkyZenith;
 float4 _OC_SkyHorizon;
 float4 _OC_SkyGround;
@@ -48,6 +50,9 @@ float4 _OC_SkyGround;
 #define OC_BLOCK 3
 #define OC_MEMBRANE 6
 #define OC_MIRROR float3(-1.0, 1.0, 1.0)
+// An engine-space position (the Shader Graph's absolute world position) in the browser's world frame: plus the floating
+// origin, x mirrored. Every hash and pattern starts from it, so nothing slides across a rebase.
+#define OC_WORLD(p) (((p) + _OC_Origin.xyz) * OC_MIRROR)
 
 float OCHash(float3 p)
 {
@@ -97,7 +102,7 @@ float3 OCLayerNormal(int i, float2 uv, out float rough)
 // The browser frame of a face: world position, normal, right and up (bitangent).
 void OCFrame(float3 posWS, float3 normalWS, float3 tangentWS, out float3 P, out float3 Nw, out float3 Rw, out float3 Bw)
 {
-    P = posWS * OC_MIRROR;
+    P = OC_WORLD(posWS);
     Nw = normalize(normalWS * OC_MIRROR);
     float3 r = tangentWS * OC_MIRROR;
     Rw = normalize(r - Nw * dot(r, Nw) + 1e-6);
@@ -467,7 +472,7 @@ void OCGround_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS, floa
 void OCPainted_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS,
     out float3 BaseColor, out float Metallic, out float Smoothness, out float3 Emission)
 {
-    float3 P = PosWS * OC_MIRROR;
+    float3 P = OC_WORLD(PosWS);
     float macro = OCNoise(P.xz * 0.37 + P.y * 0.21);
     float3 alb = Tint.rgb * (0.94 + 0.12 * macro);
     float rough = Mat.x;
@@ -496,7 +501,7 @@ void OCSign_float(float4 Face, float4 Rect, float4 Glow, float3 PosWS, float3 No
     float rough = 0.55;
     float3 nT = float3(0.0, 0.0, 1.0);
     float ao = 1.0;
-    float3 P = PosWS * OC_MIRROR;
+    float3 P = OC_WORLD(PosWS);
     OCWet(saturate(NormalWS.y * 2.0 - 1.0), 0.2, P.xz, alb, rough, nT, ao);
     BaseColor = saturate(alb);
     Metallic = 0.0;
@@ -541,7 +546,7 @@ void OCTreeLeaves_float(float4 Face, float4 Shade, float4 Tint, out float3 BaseC
 //   Paint is never fresh: worn through in patches along the wheel paths, dirtier at the edges.
 void OCMarking_float(float3 PosWS, float4 Tint, out float3 BaseColor, out float Alpha)
 {
-    float3 P = PosWS * OC_MIRROR;
+    float3 P = OC_WORLD(PosWS);
     float wear = smoothstep(0.5, 0.85, OCNoise(P.xz * 1.9) * 0.65 + OCNoise(P.xz * 7.3) * 0.35);
     BaseColor = Tint.rgb * (0.85 + 0.15 * OCNoise(P.xz * 3.1));
     Alpha = Tint.a * (1.0 - 0.55 * wear);

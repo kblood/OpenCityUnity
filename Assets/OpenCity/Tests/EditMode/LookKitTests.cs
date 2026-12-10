@@ -62,6 +62,130 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void StubSitesMatchTheCityExportLots()
+        {
+            // CityLook hangs each site's building under U1's marker for that site id: every slice site must be in the stub,
+            // on the same lot (the stub rounds to 1 mm and 1e-4 rad).
+            string root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), OpenCity.EditorTools.CityImport.CityImporter.ExportDir);
+            if (!System.IO.Directory.Exists(root)) Assert.Ignore("city export not fetched (node tools/fetch-opencity.mjs)");
+            var export = OpenCity.CityData.CityExport.Open(root, verify: false);
+            var area = export.Layout.District("downtown").Bounds;
+            var stubSites = Stub.sites.ToDictionary(s => s.id);
+            double worst = 0, worstYaw = 0;
+            int count = 0;
+            foreach (var tile in export.Layout.Tiles.Where(t => t.Bounds.Overlaps(area)))
+                foreach (var site in export.LoadTile(tile.Key).Sites)
+                {
+                    Assert.That(stubSites.TryGetValue(site.Id, out var s), Is.True, $"site {site.Id} ({site.Archetype}) missing from the look stub");
+                    Assert.That(s.archetype, Is.EqualTo(site.Archetype), site.Id);
+                    double dx = s.lot.x - site.LotX, dy = s.lot.y - site.LotY, dz = s.lot.z - site.LotZ;
+                    worst = System.Math.Max(worst, System.Math.Sqrt(dx * dx + dy * dy + dz * dz));
+                    worstYaw = System.Math.Max(worstYaw, System.Math.Abs(System.Math.IEEERemainder(s.lot.yaw - site.LotYaw, 2 * System.Math.PI)));
+                    count++;
+                }
+            Assert.That(count, Is.GreaterThan(0));
+            Assert.That(worst, Is.LessThanOrEqualTo(0.001), "lot position (m)");
+            Assert.That(worstYaw, Is.LessThanOrEqualTo(1e-4), "lot yaw (rad)");
+        }
+
+        [Test]
+        public void ClipSharesTheStreetLayerOutOnceAcrossTiles()
+        {
+            // The stub's area split into U1's 192 m tiles: every point item lands in exactly one tile, and the road strips
+            // cut at the tile edges add up to the same area.
+            float x0 = Stub.area[0], z0 = Stub.area[1], x1 = Stub.area[2], z1 = Stub.area[3];
+            var f = Stub.fields;
+            int Count(float[] data, string[] layout) => new Rows(data, layout).Count;
+            double RoadArea(LookStub s)
+            {
+                var r = new Rows(s.roads, f.roads);
+                int a = r.Field("x0");
+                double sum = 0;
+                for (int i = 0; i < r.Count; i++) sum += (r[i, a + 2] - r[i, a]) * (r[i, a + 3] - r[i, a + 1]);
+                return sum;
+            }
+            int trees = 0, props = 0, lamps = 0, poles = 0, flats = 0, slabs = 0, structures = 0;
+            double roads = 0;
+            for (float x = x0; x < x1 - 1f; x += 192f)
+                for (float z = z0; z < z1 - 1f; z += 192f)
+                {
+                    var tile = Stub.Clip(x, z, x + 192f, z + 192f);
+                    Assert.That(tile.sites, Is.Empty);
+                    trees += Count(tile.trees, f.trees); props += Count(tile.props, f.props); lamps += Count(tile.lamps, f.lamps);
+                    poles += Count(tile.poles, f.poles); flats += Count(tile.flats, f.flats); slabs += Count(tile.slabs, f.slabs);
+                    structures += Count(tile.structures, f.structures);
+                    roads += RoadArea(tile);
+                }
+            Assert.That(trees, Is.EqualTo(Count(Stub.trees, f.trees)), "trees");
+            Assert.That(props, Is.EqualTo(Count(Stub.props, f.props)), "props");
+            Assert.That(lamps, Is.EqualTo(Count(Stub.lamps, f.lamps)), "lamps");
+            Assert.That(poles, Is.EqualTo(Count(Stub.poles, f.poles)), "poles");
+            Assert.That(flats, Is.EqualTo(Count(Stub.flats, f.flats)), "flats");
+            Assert.That(slabs, Is.EqualTo(Count(Stub.slabs, f.slabs)), "slabs");
+            Assert.That(structures, Is.EqualTo(Count(Stub.structures, f.structures)), "structures");
+            Assert.That(roads, Is.EqualTo(RoadArea(Stub)).Within(0.5), "road area (m2)");
+        }
+
+        [Test]
+        public void CityLookDressesATileAndHangsTheBuildingOnItsMarker()
+        {
+            // A synthetic imported tile (what CityImporter writes) holding one tower's marker on the stub's lot.
+            var site = Stub.sites.First(s => s.archetype == "tower-real");
+            const float size = 192f;
+            int i = Mathf.FloorToInt((site.lot.x - Stub.area[0]) / size), j = Mathf.FloorToInt((site.lot.z - Stub.area[1]) / size);
+            float cx = Stub.area[0] + size * (i + 0.5f), cz = Stub.area[1] + size * (j + 0.5f);
+            var tileGo = new GameObject("Tile (test)");
+            var lookGo = new GameObject("CityLook (test)");
+            GameObject lookRoot = null;
+            try
+            {
+                var root = tileGo.AddComponent<OpenCity.City.TileRoot>();
+                root.key = "look-test"; root.worldX = -cx; root.worldZ = cz;
+                root.Place(0, 0);
+                var visual = new GameObject("Visual");
+                visual.transform.SetParent(tileGo.transform, false);
+                var flat = visual.AddComponent<MeshRenderer>();
+                var sites = new GameObject("Sites");
+                sites.transform.SetParent(tileGo.transform, false);
+                var markerGo = new GameObject(site.id);
+                markerGo.transform.SetParent(sites.transform, false);
+                markerGo.transform.localPosition = KitMesh.Mirror(new Vector3(site.lot.x, site.lot.y, site.lot.z)) - new Vector3(-cx, 0f, cz);
+                markerGo.transform.localRotation = Quaternion.Euler(0f, -site.lot.yaw * Mathf.Rad2Deg, 0f);
+                var marker = markerGo.AddComponent<OpenCity.City.BuildingSite>();
+                marker.siteId = site.id; marker.archetype = site.archetype;
+
+                var look = lookGo.AddComponent<CityLook>();
+                Assert.That(look.Init(), Is.True, look.Problem);
+                lookRoot = GameObject.Find("City Look");
+                Assert.That(look.DressPending(), Is.EqualTo(1));
+                Assert.That(look.TilesDressed, Is.EqualTo(1));
+                Assert.That(look.SitesPlaced, Is.EqualTo(1));
+                Assert.That(look.SitesMissing, Is.Empty);
+                Assert.That(look.PlacementWorstMm, Is.LessThan(0.01f));
+                Assert.That(flat.enabled, Is.False, "the importer's flat mesh is hidden on a dressed tile");
+                Assert.That(tileGo.GetComponent<LookTile>().dressed, Is.True);
+                Assert.That(look.Report.SitesByArchetype["tower-real"], Is.EqualTo(1));
+                Assert.That(look.Report.VerticesByKind.TryGetValue("ground", out int ground) ? ground : 0, Is.GreaterThan(0));
+                // The building stands on its lot (Unity frame): the lot point is within the walls' footprint radius.
+                var walls = markerGo.GetComponentsInChildren<MeshRenderer>().First(r => r.name == "walls");
+                var lot = KitMesh.Mirror(new Vector3(site.lot.x, 0f, site.lot.z));
+                var b = walls.bounds;
+                float off = new Vector2(b.center.x - lot.x, b.center.z - lot.z).magnitude;
+                Assert.That(off, Is.LessThan(new Vector2(b.extents.x, b.extents.z).magnitude + 2f), $"walls {b} far from the lot {lot}");
+                // Moving the marker moves the building (U1 placement, not the stub's).
+                var before = walls.bounds.center;
+                markerGo.transform.position += new Vector3(5f, 0f, -3f);
+                Assert.That(Vector3.Distance(walls.bounds.center, before + new Vector3(5f, 0f, -3f)), Is.LessThan(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(lookGo);
+                Object.DestroyImmediate(tileGo);
+                if (lookRoot != null) Object.DestroyImmediate(lookRoot);
+            }
+        }
+
+        [Test]
         public void LookCityBuildsEveryArchetypeAndTheStreets()
         {
             var go = new GameObject("LookCity (test)");

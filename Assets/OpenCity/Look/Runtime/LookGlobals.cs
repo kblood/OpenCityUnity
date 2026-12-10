@@ -35,7 +35,7 @@ namespace OpenCity.Look
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
-        static readonly int WetId = Shader.PropertyToID("_OC_Wet");
+        static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin");
         static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
 
         public static string Problem { get; private set; }
@@ -99,6 +99,12 @@ namespace OpenCity.Look
         public static void SetLight(float night) => Shader.SetGlobalVector(LightId, new Vector4(night, 0.22f, 1.4f, 1f));
 
         /// <summary>Wet layer: wetness 0..1 (darker, glossier) and puddle share 0..1 (standing water on flat ground).</summary>
+        /// <summary>
+        /// The floating origin (Unity frame, metres: world = engine position + origin). The shaders add it before hashing
+        /// positions, so window rooms, paving and wear stay on the same walls and slabs across a rebase. 0 without one.
+        /// </summary>
+        public static void SetOrigin(double x, double z) => Shader.SetGlobalVector(OriginId, new Vector4((float)x, 0f, (float)z, 0f));
+
         public static void SetWet(float wetness, float puddles) => Shader.SetGlobalVector(WetId, new Vector4(wetness, puddles, 0f, 0f));
 
         public static void SetSky(Color zenith, Color horizon, Color ground)

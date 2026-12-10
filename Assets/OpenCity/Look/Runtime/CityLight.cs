@@ -41,7 +41,6 @@ namespace OpenCity.Look
         readonly float reflection, skyExposure;
         readonly Material skybox;
         readonly List<Light> lamps = new List<Light>();
-        readonly List<Vector3> lampAt = new List<Vector3>();
         float night = -1f;
         int tier = -1;
         Vector3 lastCamera = new Vector3(float.MaxValue, 0f, 0f);
@@ -69,11 +68,27 @@ namespace OpenCity.Look
         /// <summary>Captures the scene's day light and adds a lamp light (off) per stub lamp under <paramref name="parent"/>.</summary>
         public static CityLight Build(LookStub stub, Transform parent)
         {
+            var city = Capture();
+            city.AddLamps(stub, parent);
+            return city;
+        }
+
+        /// <summary>Captures the scene's day light (the sun, ambient, reflection and sky exposure) with no lamps yet.</summary>
+        public static CityLight Capture()
+        {
             Light sun = RenderSettings.sun;
             if (sun == null)
                 foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (light.type == LightType.Directional) { sun = light; break; }
-            var city = new CityLight(sun);
+            return new CityLight(sun);
+        }
+
+        /// <summary>
+        /// Adds a lamp light (off) per stub lamp under a "street lights" child of <paramref name="parent"/> (a city tile adds
+        /// its own). Lamps are tracked by their transforms, so a floating-origin shift or an unloaded tile needs nothing here.
+        /// </summary>
+        public void AddLamps(LookStub stub, Transform parent)
+        {
             var root = new GameObject("street lights").transform;
             root.SetParent(parent, false);
             var rows = new Rows(stub.lamps, stub.fields.lamps);
@@ -96,10 +111,9 @@ namespace OpenCity.Look
                 light.shadows = LightShadows.None;
                 light.renderMode = LightRenderMode.ForcePixel;
                 light.enabled = false;
-                city.lamps.Add(light);
-                city.lampAt.Add(go.transform.position);
+                lamps.Add(light);
             }
-            return city;
+            lastCamera = new Vector3(float.MaxValue, 0f, 0f);
         }
 
         /// <summary>Sets the light for night 0 (the scene's day) .. 1; re-renders the sky probe through <paramref name="refreshSky"/>.</summary>
@@ -135,9 +149,10 @@ namespace OpenCity.Look
             float radius = LampRadius[Mathf.Clamp(tier, 0, LampRadius.Length - 1)];
             float level = night <= 0.001f ? 0f : night;
             int on = 0;
+            lamps.RemoveAll(l => l == null);
             for (int i = 0; i < lamps.Count; i++)
             {
-                var d = lampAt[i] - camera;
+                var d = lamps[i].transform.position - camera;
                 d.y = 0f;
                 float fade = level > 0f ? Mathf.Clamp01((radius - d.magnitude) / (radius * 0.2f)) : 0f;
                 var light = lamps[i];

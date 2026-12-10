@@ -39,6 +39,8 @@ U7 own them). The police-station anchor's camera stands inside a storefront in t
 
 ## Gaps seen in the sheets (not acceptance items)
 
+All three are fixed in the [follow-up](#follow-up-night-parity-ad-panes-light-pools-context-ring-dressing-over-frames-followup).
+
 - Shop interiors at night: the browser lights a trading shop's stock through the glass (indoor fill per lit cell, light
   groups by kind and business hours); Unity's interiors are dark at night and the garage-ledger stair door reads too bright.
 - The bus-shelter and pavement ad panels are blank (dark) in Unity; the browser draws a poster.
@@ -86,3 +88,63 @@ texture arrays while CityBoot's single-mode load is still running `Resources.Unl
 shader globals point at counts as unused. `LookGlobals` now holds them in a static list (fix `d5dedac`). The route fails
 without them and notes `texturesReloaded` (0 in every run).
 
+## Follow-up: night parity, ad panes, light pools, context ring, dressing over frames (`followup/`)
+
+Player: Mono, built from `lane/u2` at `bb396dc` (`Builds/win64-4d1ee3d6bd.zip`: unity-run job `u2fbuild2`, whose snapshot
+`4d1ee3d` has the same tree as `bb396dc`). Same machine, 2560x1440, D3D12, 300 warm-up + 1200 timed frames, anchors and rig
+as above; `--smoke look --city --wide` (day, hour 12) and `--city --wide --night 1 --wet 1` (hour 0). The "before" column of
+the sheets is the city run above (player `d5dedac`); the browser column is OpenCity `scripts/u2-anchor-shots.mjs` at the same
+anchors (hour 12, and hour 0 in rain; `--views` and `--view-anchor` added on OpenCity `lane/u2-followup`, `2abec909`).
+
+| # | Defect | Fix (commit) | Sheet |
+|---|---|---|---|
+| 1 | Night shop glass milky, stock hidden | Stub v2 carries the browser's light groups: every lit part (glass, details, lit panels, signs, pools) names its group, with the group's kind (`LIGHT_KINDS`) and its business's hours. `LightGroups` turns night factor and clock hour into a level per group in a small texture the shaders read (`_OC_Groups`). Shop glass is the browser's (opacity 0.42, metallic 0.35, glow by its group); a detail in a lit cell gets the indoor fill (`e4b3e47`) | `followup/item1-shop-glass.jpg` |
+| 2 | Blown-out white block in the Wren Corner Market window | The fridge row's lit panel glowed at a fixed share of the night factor; it now glows by the shop's group and hours like the browser's (level x share x 2.4), and the glass in front is clear (`e4b3e47`) | `followup/item2-market-window.jpg` |
+| 3 | garage-ledger stair core see-through by day, stair door too bright at night | Night: glass with no light group (the stair door) never lights, as in the browser; glass doors are the browser's `glassDoor` batch (door colour, opacity 0.38, no glow) (`e4b3e47`). Day: the door crop now matches the browser's. The view through the transom above the door is the browser's too: its generator puts no back wall on that core (a ray through the door meets nothing for 12 m) | `followup/item3-garage-stair.jpg` |
+| 4 | police-station black rectangle | A shop sign's dark panel body, seen from inside the storefront. A sign with lettering is now only its single-sided face on the street side, 6 mm proud of its box, as the browser draws it (`e4b3e47`) | `followup/item4-police-sign.jpg` |
+| 5 | Bus shelter ad panels black | The stub carries the bus stop panes (transit `stopPanes`, with the browser's serial for maps and adverts). `panes.png` is the browser's `SHELTER_ART` painted by `tools/look/build_signs.py` (ledger: MIT, Fira Sans OFL-1.1); map and adverts back-lit, timetable lit by the pole's lamp (`e4b3e47`) | `followup/item5-shelter-panes.jpg` |
+| 6 | Forecourt light pools missing at night | The stub carries the browser's pools (`view.js` pools: floor, ceiling, wall); `SG_Pool` draws them additive, by their group (`e4b3e47`). They read dimmer than the browser's under the storefront canopy and at the garage deck | `followup/item6-light-pools.jpg` |
+| 7 | Dressing about 150 ms per tile on the main thread | `CityLook.Dress` is a list of short steps run under a 6 ms budget per frame (`e4b3e47`), the steps split until none is long: site parts, mesh packing in 8192-vertex chunks, trees in 16s, markings in 64s (`bb396dc`) | walk table below |
+| 8 | 11 context tiles undressed | The stub carries the street layer over the ring (`ContextRing 1`); `CityLook` dresses the context tiles with it: ground, roads, markings, furniture, trees, lamps (`e4b3e47`). The seams between core and ring tiles are continuous in the wide shots. The ring has no buildings yet: U1's importer writes no site markers on context tiles (the browser shows houses, a petrol station and flats there) | `followup/item8-context-ring.jpg` |
+| 9 | Fresh-checkout breakages | Ledger hashes staged blobs (CRLF clones), `.gitattributes` pins licence texts to LF, `fetch-opencity` runs `npm ci` in its cache (`8452716`) | fresh-worktree run below |
+
+The pavement is left as it is, as asked. It reads grittier than the browser's flat paving (see any day row of the sheets).
+
+Static runs (`followup/smoke/summary.json`, per tier `followup/smoke/{day,nightwet}-<tier>.results.json`): all 8 pass; 23 of 23
+tiles dressed (12 core, 11 ring), 61 of 61 site markers, 0 missing, all 6 archetypes. With the ring dressed the scene holds
+10.28 M vertices (8.60 M of them trees), 3086 decals, 479 lamps and 250 light groups.
+
+| Run | Tier | GPU p50 / p95 ms | Frame p50 ms | Before (city run above) |
+|---|---|---|---|---|
+| day | HIGH | **2.21** / 2.52 | 3.81 | 2.21 |
+| day | MEDIUM | 1.42 / 1.69 | 3.70 | 1.42 |
+| day | LOW | 0.84 / 1.45 | 3.65 | 0.86 |
+| day | MINIMAL | 0.58 / 0.66 | 2.43 | 0.59 |
+| night 1, wet 1 | HIGH | **2.43** / 2.74 | 3.95 | 2.44 |
+| night 1, wet 1 | MEDIUM | 1.55 / 1.85 | 4.25 | 1.54 |
+| night 1, wet 1 | LOW | 1.01 / 1.28 | 3.41 | 0.90 |
+| night 1, wet 1 | MINIMAL | 0.79 / 0.90 | 2.95 | 0.57 |
+
+Walking across tile borders (item 7): `--smoke look --city --walk` on HIGH walks the chase camera at 20 m/s from x -230 to
+600 along z 0. That is 9 tile loads with dressing and one floating-origin shift, about 10 800 frames. A frame counts "from
+dressing" when it is over 33 ms and dressing ran in it. `--dress-budget 1000` gives the old behaviour (a whole tile in one
+frame).
+
+| Player | Dressing | Frame p50 / p95 / p99 / max ms | Frames > 33 ms (from dressing) | Worst dressing in one frame |
+|---|---|---|---|---|
+| `e997af6` | whole tile per frame (`--dress-budget 1000`) | 3.82 / 5.43 / 7.10 / 223.84 | 7 (7) | 220.2 ms |
+| `e997af6` | 6 ms budget, whole-site steps | 3.64 / 5.22 / 6.18 / 58.07 | 14 (14) | 54.7 ms (one tower-real site) |
+| `bb396dc` | 6 ms budget, short steps | 3.64 / 5.50 / 8.69 / **31.70** | **0 (0)** | 9.7 ms |
+| `bb396dc` | repeat, another lane's editor build running | 4.21 / 9.58 / 28.27 / 69.58 | 65 (**0**) | 11.2 ms |
+
+The slowest steps of the quiet run: apartment-real walls 8.5 ms, parking-garage-real walls 7.5, tower-real glass 7.4, street
+furniture 6.5 (`walk.slowDressSteps`). A tile's dressing now spreads over about 20 frames (182 frames with dressing for 9
+tiles, 949 ms in all). The repeat ran while another lane's Unity build shared the CPU: its 65 slow frames had no dressing
+over budget in them. A third run, during this lane's own fresh-worktree fetch (a git repack) and that build, is not counted:
+686 ms max, 17 frames from dressing, one 180 ms mesh step. Frame times on this machine are only worth reading when nothing
+else runs. `walk-*.results.json` hold every note.
+
+Fresh worktree (item 9 and acceptance): a new `git worktree add` of `lane/u2` at `7bd9f24` (`bb396dc` merged with main), then
+`node tools/fetch-kits.mjs` and `node tools/fetch-opencity.mjs` (a cold OpenCity cache: shallow checkout, `npm ci`, vendor,
+export). All six CI steps of `.github/workflows/checks.yml` pass there (node tests 26 of 26), as do `fetch-kits --check` and
+`fetch-opencity --check`. EditMode through unity-run (`u2ffresh1`, clean tree): 36 of 36 pass.

@@ -1,0 +1,28 @@
+{
+ "fgChangesWhilePlayer": 2,
+ "playerForegroundSamples": 0,
+ "samples": 48,
+ "fgChanges": 3,
+ "samplesWithPlayer": 21,
+ "visiblePlayerSamples": 0,
+ "foregroundTimeline": [
+  {
+   "t": 0.1,
+   "nullForeground": false,
+   "playerRunning": false,
+   "player": false
+  },
+  {
+   "t": 5.61,
+   "nullForeground": true,
+   "playerRunning": true,
+   "player": false
+  },
+  {
+   "t": 9.3,
+   "nullForeground": false,
+   "playerRunning": true,
+   "player": false
+  }
+ ]
+}

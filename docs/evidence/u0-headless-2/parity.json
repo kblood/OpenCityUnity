@@ -1,0 +1,205 @@
+{
+ "headless h1 vs windowed w1": {
+  "a": "h1",
+  "b": "w1",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "LOW": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "MEDIUM": {
+    "meanAbs": 0.293,
+    "pctOver8": 0.734
+   },
+   "HIGH": {
+    "meanAbs": 0.265,
+    "pctOver8": 0.698
+   }
+  }
+ },
+ "headless h2 vs windowed w1": {
+  "a": "h2",
+  "b": "w1",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "LOW": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "MEDIUM": {
+    "meanAbs": 0.298,
+    "pctOver8": 0.661
+   },
+   "HIGH": {
+    "meanAbs": 0.261,
+    "pctOver8": 0.69
+   }
+  }
+ },
+ "headless h1 vs headless h2": {
+  "a": "h1",
+  "b": "h2",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "LOW": {
+    "meanAbs": 0.0,
+    "pctOver8": 0.0
+   },
+   "MEDIUM": {
+    "meanAbs": 0.254,
+    "pctOver8": 0.615
+   },
+   "HIGH": {
+    "meanAbs": 0.237,
+    "pctOver8": 0.59
+   }
+  }
+ },
+ "rt fallback h7 (B10G11R11 target, private desktop) vs windowed w1": {
+  "a": "h7",
+  "b": "w1",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 0.916,
+    "pctOver8": 0.0
+   },
+   "LOW": {
+    "meanAbs": 0.915,
+    "pctOver8": 0.0
+   },
+   "MEDIUM": {
+    "meanAbs": 0.24,
+    "pctOver8": 0.476
+   },
+   "HIGH": {
+    "meanAbs": 0.245,
+    "pctOver8": 0.561
+   }
+  }
+ },
+ "hidden window on the user desktop h8 (OPENCITY_PRIVATE_DESKTOP=0) vs windowed w1": {
+  "a": "h8",
+  "b": "w1",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 0.916,
+    "pctOver8": 0.0
+   },
+   "HIGH": {
+    "meanAbs": 0.241,
+    "pctOver8": 0.589
+   }
+  }
+ },
+ "rt fallback h10 (RGBA16F target, rejected) vs windowed w1": {
+  "a": "h10",
+  "b": "w1",
+  "route": "city-street",
+  "byTier": {
+   "MINIMAL": {
+    "meanAbs": 1.755,
+    "pctOver8": 0.068
+   },
+   "LOW": {
+    "meanAbs": 1.743,
+    "pctOver8": 0.033
+   },
+   "MEDIUM": {
+    "meanAbs": 1.189,
+    "pctOver8": 0.466
+   },
+   "HIGH": {
+    "meanAbs": 1.2,
+    "pctOver8": 0.646
+   }
+  }
+ },
+ "windowed w1 vs windowed w2": {
+  "a": "w1",
+  "b": "w2",
+  "route": "city-street",
+  "byTier": {
+   "MEDIUM": {
+    "meanAbs": 0.215,
+    "pctOver8": 0.362
+   },
+   "HIGH": {
+    "meanAbs": 0.237,
+    "pctOver8": 0.494
+   }
+  }
+ },
+ "windowed w1 vs windowed w6": {
+  "a": "w1",
+  "b": "w6",
+  "route": "city-street",
+  "byTier": {
+   "MEDIUM": {
+    "meanAbs": 0.263,
+    "pctOver8": 0.681
+   },
+   "HIGH": {
+    "meanAbs": 0.248,
+    "pctOver8": 0.586
+   }
+  }
+ },
+ "windowed w2 vs windowed w6": {
+  "a": "w2",
+  "b": "w6",
+  "route": "city-street",
+  "byTier": {
+   "MEDIUM": {
+    "meanAbs": 0.308,
+    "pctOver8": 0.837
+   },
+   "HIGH": {
+    "meanAbs": 0.248,
+    "pctOver8": 0.435
+   }
+  }
+ },
+ "capture-fps 60: headless h6 vs windowed w6": {
+  "a": "h6",
+  "b": "w6",
+  "route": "city-street",
+  "byTier": {
+   "MEDIUM": {
+    "meanAbs": 0.302,
+    "pctOver8": 0.778
+   },
+   "HIGH": {
+    "meanAbs": 0.258,
+    "pctOver8": 0.751
+   }
+  }
+ },
+ "mean of headless h1 h2 h6 vs mean of windowed w1 w2 w6": {
+  "route": "city-street",
+  "byTier": {
+   "MEDIUM": {
+    "meanAbs": 0.201,
+    "pctOver8": 0.38
+   },
+   "HIGH": {
+    "meanAbs": 0.186,
+    "pctOver8": 0.426
+   }
+  }
+ }
+}

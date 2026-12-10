@@ -498,6 +498,16 @@ namespace OpenCity.Smoke
                 j.Prop("camerasRedirected", d.CamerasRedirected);
                 j.Prop("overlayCanvasesMoved", d.CanvasesMoved);
             }
+            if (SmokeWindowGuard.Installed)
+            {
+                // What it took to keep the window hidden and unfocused (SmokeWindowGuard).
+                j.Key("guard"); j.Begin();
+                j.Prop("hookedWindows", SmokeWindowGuard.HookedWindows);
+                j.Prop("blockedShows", SmokeWindowGuard.BlockedShows);
+                j.Prop("blockedActivations", SmokeWindowGuard.BlockedActivations);
+                j.Prop("hiddenAfterShow", SmokeWindowGuard.HiddenAfterShow);
+                j.End();
+            }
             j.End();
             j.Key("input"); j.Begin();
             j.Prop("backgroundBehavior", InputSystem.settings.backgroundBehavior.ToString());

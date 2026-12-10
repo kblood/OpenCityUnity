@@ -112,6 +112,7 @@ namespace OpenCity.Smoke
         void LateUpdate()
         {
             frames++;
+            SmokeWindowGuard.Tick();
             Redirect();
             if (canvasScanDue || frames % 30 == 0) { canvasScanDue = false; MoveOverlayCanvases(); }
             // Two frames with redirected cameras and no rendering by the loop: render them here from now on.

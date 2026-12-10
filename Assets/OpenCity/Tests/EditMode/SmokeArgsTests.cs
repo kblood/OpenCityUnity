@@ -35,6 +35,15 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void WindowGuardRunsOnlyForOffscreenSmokes()
+        {
+            Assert.IsTrue(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "-screen-width", "800", "--", "--smoke", "--offscreen" }));
+            Assert.IsFalse(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--", "--smoke", "--windowed" }));
+            Assert.IsFalse(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--offscreen", "--", "--smoke" }), "player options before -- are not smoke args");
+            Assert.IsTrue(SmokeWindowGuard.Requested(new[] { "OpenCity.exe", "--smoke", "--offscreen" }), "no -- : the whole command line");
+        }
+
+        [Test]
         public void ReadsDisplayModeAndScreenSize()
         {
             var a = SmokeArgs.Parse(new[] { "OpenCity.exe", "-batchmode", "-screen-width", "2560", "-screen-height", "1440", "--", "--smoke",

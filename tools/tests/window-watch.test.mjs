@@ -14,6 +14,7 @@ test('window-watch: a headless player with no visible window and the focus left 
   ]);
   assert.equal(s.verdict.ok, true);
   assert.equal(s.verdict.foregroundUnchanged, true);
+  assert.equal(s.verdict.foregroundChangesWhilePlayerRan, 0);
   assert.deepEqual(s.phases, { before: 1, during: 2, after: 1 });
   assert.equal(s.players[0].samples, 2);
   assert.equal(s.foreground.before.hwnd, 10);
@@ -37,6 +38,7 @@ test('window-watch: a visible player window or a player in the foreground fails;
   ]);
   assert.equal(userMoved.verdict.ok, true);
   assert.equal(userMoved.verdict.foregroundUnchanged, false);
+  assert.equal(userMoved.verdict.foregroundChangesWhilePlayerRan, 1);
   assert.equal(userMoved.foreground.changes[0].name, 'chrome');
 });
 

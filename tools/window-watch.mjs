@@ -9,8 +9,9 @@
 //   node tools/window-watch.mjs --summarize=test-results/watch/street-high.jsonl
 //
 // Writes <out>.summary.json and prints it. Exit 0 when no player ever had a visible top-level window and the foreground
-// window never belonged to a player; 1 otherwise; 2 bad arguments or no player seen. "foregroundUnchanged" is reported
-// apart: the desktop's own user (or another lane's windowed player) may move the focus while a smoke runs.
+// window never belonged to a player; 1 otherwise; 2 bad arguments or no player seen. "foregroundUnchanged" (whole sampled time)
+// and "foregroundChangesWhilePlayerRan" are reported apart: the desktop's own user (or another lane's windowed player)
+// may move the focus while a smoke runs.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -68,6 +69,8 @@ export function summarize(samples) {
       visiblePlayerWindowSamples: visibleSamples,
       playerTookForeground: playerForegroundSamples > 0,
       foregroundUnchanged: changes.length <= 1,
+      // Foreground switches while a player ran (other windows included): 0 means the focus never moved during the smoke.
+      foregroundChangesWhilePlayerRan: changes.slice(1).filter(change => change.phase === 'during').length,
       ok: players.size > 0 && visibleSamples === 0 && playerForegroundSamples === 0,
     },
   };

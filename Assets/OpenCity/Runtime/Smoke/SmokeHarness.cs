@@ -21,7 +21,7 @@ namespace OpenCity.Smoke
     /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time,
     /// 8 = city route check failed (rebase jump), 9 = city or player missing from the build, 10 = player route check failed
     /// (foot drift, course), 1 = exception. Routes: test-scene (default), the city routes of OpenCity.City.CityRoute (city-street,
-    /// city-topdown [--ppm N], city-rebase) and the player route of OpenCity.Player.PlayerRoute (player-walk).
+    /// city-topdown [--ppm N], city-rebase) and the player routes of OpenCity.Player.PlayerRoute (player-walk, player-city).
     /// Two display modes, named in results.json ("display.mode"):
     ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
     ///             that; SmokeWindowGuard also stops the show the player does after its first frame, and refuses
@@ -142,7 +142,7 @@ namespace OpenCity.Smoke
                 yield return city.Prepare(args.Route, outDir, Environment.GetCommandLineArgs());
                 if (city.Code != 0) { Finish(city.Code, city.Problem); yield break; }
             }
-            // The player route (player-walk) builds the locomotion stub and spawns the player before the warm-up.
+            // The player routes build the locomotion stub (player-walk) or load the city (player-city) and spawn the player before the warm-up.
             Player.PlayerRoute player = null;
             if (Player.PlayerRoute.Handles(args.Route))
             {

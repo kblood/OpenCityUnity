@@ -9,6 +9,7 @@ using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace OpenCity.Player
@@ -26,7 +27,7 @@ namespace OpenCity.Player
     /// player does not get over the course, or a gait or a turn in place did not happen. Writes player.json and
     /// player-trace.csv; the harness puts the summary into results.json under "player".
     /// </summary>
-    public sealed class PlayerRoute : MonoBehaviour
+    public sealed partial class PlayerRoute : MonoBehaviour
     {
         public const int FailCode = 10;
         public const float DriftLimit = 0.05f;
@@ -44,6 +45,8 @@ namespace OpenCity.Player
         PlayerMotor motor;
         FootIK feet;
         Camera cam;
+        PlayerCamera follow;
+        bool City => route == "player-city";
         Keyboard keyboard;
         Mouse mouse;
         readonly HashSet<Key> held = new HashSet<Key>();
@@ -64,9 +67,14 @@ namespace OpenCity.Player
             route = routeName;
             outDir = outDirectory;
             shotBase = shot;
-            if (route != "player-walk") { Fail(2, $"unknown player route {route} (player-walk)"); yield break; }
+            if (route != "player-walk" && route != "player-city") { Fail(2, $"unknown player route {route} (player-walk, player-city)"); yield break; }
             var prefab = Resources.Load<GameObject>(PrefabResource);
             if (prefab == null) { Fail(9, $"no Resources/{PrefabResource} prefab in the build (Ci.BuildPlayerAssets)"); yield break; }
+            if (City)
+            {
+                yield return PrepareCity(prefab);
+                yield break;
+            }
 
             var previous = SceneManager.GetActiveScene();
             var scene = SceneManager.CreateScene("PlayerStub");
@@ -78,15 +86,7 @@ namespace OpenCity.Player
             }
             LocomotionStub.Build();
 
-            var player = Instantiate(prefab, new Vector3(0f, 0.02f, 2f), Quaternion.identity);
-            player.name = "Player";
-            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
-            motor = player.GetComponent<PlayerMotor>();
-            feet = player.GetComponentInChildren<FootIK>();
-            if (motor == null || feet == null) { Fail(9, "the player prefab lacks PlayerMotor or FootIK"); yield break; }
-            feet.quality = FootIK.QualityForTier(QualityTiers.Current);
-            feet.measureClearance = true;
-            motor.Teleport(new Vector3(0f, 0.02f, 2f), 0f);
+            if (!Spawn(prefab, new Vector3(0f, 0.02f, 2f), 0f)) yield break;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             cam = camGo.AddComponent<Camera>();
@@ -95,9 +95,28 @@ namespace OpenCity.Player
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 600f;
             camGo.AddComponent<AudioListener>();
-            var follow = camGo.AddComponent<PlayerCamera>();
+            follow = camGo.AddComponent<PlayerCamera>();
             follow.target = motor;
+            LiveInput();
+        }
 
+        /// <summary>The player prefab at <paramref name="position"/>, on the Ignore Raycast layer, FootIK at the tier's quality.</summary>
+        bool Spawn(GameObject prefab, Vector3 position, float yawDegrees)
+        {
+            var player = Instantiate(prefab, position, Quaternion.Euler(0f, yawDegrees, 0f));
+            player.name = "Player";
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
+            motor = player.GetComponent<PlayerMotor>();
+            feet = player.GetComponentInChildren<FootIK>();
+            if (motor == null || feet == null) { Fail(9, "the player prefab lacks PlayerMotor or FootIK"); return false; }
+            feet.quality = FootIK.QualityForTier(QualityTiers.Current);
+            feet.measureClearance = true;
+            motor.Teleport(position, yawDegrees);
+            return true;
+        }
+
+        void LiveInput()
+        {
             // Other jobs' windows can take the focus on a shared GPU machine. By default the Input System then disables the
             // keyboard and mouse and drops the events this route queues (a MINIMAL run once never moved). The smoke keeps
             // the devices live without focus; the events still go through the whole Input System path.
@@ -122,7 +141,7 @@ namespace OpenCity.Player
             if (Code != 0 || motor == null) { Done = true; return; }
             startTime = Time.time;
             measuring = true;
-            StartCoroutine(Script());
+            StartCoroutine(City ? CityScript() : Script());
         }
 
         // ---- input: real device state events ---------------------------------------------------------------------------
@@ -173,8 +192,11 @@ namespace OpenCity.Player
             var side = go.AddComponent<Camera>();
             side.enabled = false;
             side.targetTexture = rt;
-            side.clearFlags = CameraClearFlags.SolidColor;
+            side.clearFlags = cam != null ? cam.clearFlags : CameraClearFlags.SolidColor;
             side.backgroundColor = cam != null ? cam.backgroundColor : Color.gray;
+            // The main camera's post (exposure, tonemapping) too, so the side view reads like the chase shots.
+            var mainData = cam != null ? cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            if (mainData != null) side.GetUniversalAdditionalCameraData().renderPostProcessing = mainData.renderPostProcessing;
             side.fieldOfView = 42f;
             side.nearClipPlane = 0.05f;
             side.farClipPlane = 200f;
@@ -358,6 +380,7 @@ namespace OpenCity.Player
             if (!Application.isFocused) unfocusedFrames++;
             maxZ = Mathf.Max(maxZ, p.z);
             maxY = Mathf.Max(maxY, p.y);
+            if (City) TrackCity(p);
             sawTurnInPlace |= motor.TurningInPlace;
             var anim = motor.Animator;
             float fl = anim != null ? anim.GetFloat("FootL") : 0f, fr = anim != null ? anim.GetFloat("FootR") : 0f;
@@ -468,9 +491,14 @@ namespace OpenCity.Player
             sb.Append(string.Format(inv, ",\"maxSpeed\":{0:0.000},\"maxZ\":{1:0.000},\"maxY\":{2:0.000},\"turnInPlace\":{3}", maxSpeed, maxZ, maxY, sawTurnInPlace ? "true" : "false"));
             sb.Append(",\"shots\":[").Append(string.Join(",", shots)).Append(']');
             sb.Append(",\"sequences\":[").Append(string.Join(",", sequences)).Append(']');
-            if (maxZ < LocomotionStub.StairsEnd + 1f) Fail(FailCode, $"the player did not get over the course (max z {maxZ:0.0}, stairs end at {LocomotionStub.StairsEnd:0.0})");
-            if (maxY < LocomotionStub.SlopeTop - 0.1f) Fail(FailCode, $"the player did not climb the ramp (max y {maxY:0.00})");
+            if (City) AppendCity(sb);
+            else
+            {
+                if (maxZ < LocomotionStub.StairsEnd + 1f) Fail(FailCode, $"the player did not get over the course (max z {maxZ:0.0}, stairs end at {LocomotionStub.StairsEnd:0.0})");
+                if (maxY < LocomotionStub.SlopeTop - 0.1f) Fail(FailCode, $"the player did not climb the ramp (max y {maxY:0.00})");
+            }
             if (maxSpeed < PlayerInputReader.SprintSpeed * 0.95f) Fail(FailCode, $"no sprint (max speed {maxSpeed:0.00} m/s)");
+
             if (segments.TryGetValue("jog", out var jog) && jog.maxSpeed < PlayerInputReader.JogSpeed * 0.95f) Fail(FailCode, $"no jog (max {jog.maxSpeed:0.00} m/s)");
             if (!sawTurnInPlace) Fail(FailCode, "no turn in place happened");
             sb.Append(",\"ok\":").Append(Code == 0 ? "true" : "false");

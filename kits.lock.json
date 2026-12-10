@@ -1,0 +1,28 @@
+{
+  "schema": "opencity-unity.kits-lock.v1",
+  "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
+  "repo": "https://github.com/kblood/GameSystems.git",
+  "commit": "8a647a9dcba323dffa39811b0c236cd555b1cf5b",
+  "packages": {
+    "com.gamesystems.core": {
+      "version": "0.2.0",
+      "tag": "com.gamesystems.core/v0.2.0",
+      "files": {
+        "LICENSE-NOTES.md": "178f1a6db3c5f817b4fa3f65b7942e49d2176624dfd0551aa00951882d64119f",
+        "LICENSE-NOTES.md.meta": "60493bd72a0b42476df095375f13c8762af0e8dfcd72f1b496a74bb5bdf7ec09",
+        "Runtime.meta": "6b6015386ff9c33b0de82aae19c8eaf1e562db6c67193113bca67756de4ae3e5",
+        "Runtime/Core.meta": "e40250ee163266abc4fca54fe56cb821527ba00228a99b2c4221f6a1bc4af7ba",
+        "Runtime/Core/GameSystems.Core.asmdef": "aba3ff55e7bc2fe99e7b0fefcca999c89441a3eb8f214c26baf81263b1dec108",
+        "Runtime/Core/GameSystems.Core.asmdef.meta": "1a5dc257bdcdbb0bf04b0afeaf41c9161670606b2f56662978fcb5acdfd04021",
+        "Runtime/Core/JsFrame.cs": "b01f3ca5b45036c465743bc448878959615c6a56be3565dc1bf7f9b4a409f747",
+        "Runtime/Core/JsFrame.cs.meta": "8ef60b67b13e58f91f19a77b567fad141d7c80497aa672f191de7b8dcccc27d3",
+        "Runtime/Core/Mulberry32.cs": "552d682d94aece29e89422c0069b8ace093c67184aab28d470aaf8336cf38f78",
+        "Runtime/Core/Mulberry32.cs.meta": "dc7a6a86bd7d4e852b7154b1d38c2990dc7788bae2e1466e0a2544b341e6b7f8",
+        "Runtime/Core/OriginShift.cs": "04399c6630e8b0fe0491d6dde51576d1713540b7eefaf311f4b8d2a2786fcd38",
+        "Runtime/Core/OriginShift.cs.meta": "a50dde1529a764c0760af74bd4a3ff23230f1d072a77201b21056d5df69ba810",
+        "package.json": "91807b16a735cfd2ee13c14b1970493e9748f083de82af57a31a5d3fb24e5f60",
+        "package.json.meta": "2d0f9edd97d023e6a22a73fbf95d49a020a6889d086227c7c839c89af032b053"
+      }
+    }
+  }
+}

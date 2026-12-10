@@ -18,10 +18,17 @@ Assets/OpenCity/
   Scenes/TestScene    bootstrap scene: ground, sun with shadows, procedural sky, blocks, camera, global Volume
   Settings/Tiers/     MINIMAL / LOW / MEDIUM / HIGH: URP Pipeline Asset + Universal Renderer + Volume profile each
   Art/Bootstrap/      materials for the test scene
+  Imported/CityExport~/  the OpenCity city export (fetched, gitignored; "~" keeps Unity from importing it)
+  Generated/          the city import output: tile scenes, meshes, manifest (gitignored, rebuilt by Ci.ImportCity)
+Packages/com.gamesystems.*/  GameSystems kits as embedded packages (fetched, gitignored)
 Assets/AssetStore/    the owner's Asset Store packages, local only, gitignored (ASSET_STORE.md)
 tools/
   unity-run.mjs       run an editor job (tests, build, Ci.*) headless in a warm slot (C:/UnitySlots/s1..s2)
   check-asset-store.mjs  pre-commit + CI: no Asset Store content or references, no file over 5 MB
+  fetch-kits.mjs      fetch the GameSystems kits pinned in kits.lock.json into Packages/
+  fetch-opencity.mjs  fetch the OpenCity city export pinned in opencity.lock.json
+  locked-content.mjs  shared by both and by unity-run: list, verify, copy and prune the pinned files
+  make-meta.mjs       stable-GUID .meta files for new scripts, asmdefs and folders
   hooks/pre-commit
   tests/              node --test tools/tests/*.test.mjs
 docs/SLICE_PLAN.md    the vertical-slice plan
@@ -38,6 +45,25 @@ git config merge.unityyamlmerge.recursive binary
 ```
 
 The driver lives in each clone's local git config, never in the repo.
+
+## Fetched content (once per clone, and after a lock changes)
+
+Two lock files pin content the repo does not commit, file by file, by sha256:
+
+```sh
+node tools/fetch-kits.mjs                     # kits.lock.json: GameSystems packages -> Packages/com.gamesystems.*/
+node tools/fetch-opencity.mjs                 # opencity.lock.json: city export -> Assets/OpenCity/Imported/CityExport~/
+node tools/fetch-kits.mjs --check             # verify only (exit 1 on any missing or different file)
+node tools/fetch-opencity.mjs --from <OpenCity checkout>   # export from a local checkout at the pinned commit
+# Re-pin (review the lock diff like code):
+node tools/fetch-kits.mjs --update <GameSystems ref> com.gamesystems.core
+node tools/fetch-opencity.mjs --update --from <OpenCity checkout at the new commit>
+```
+
+The kits are embedded packages, so `Packages/manifest.json` does not change. The city export is OpenCity's
+`tools/city-export.mjs` output (schema `opencity.city-export.v1`, JS frame: Unity x = -JS x, yaw = -JS yaw); its hash is
+stable across runs and machines. `unity-run` copies the pinned files from this checkout into the slot or throwaway checkout
+and verifies them before the editor starts, so fetch here first.
 
 ## Project settings
 

@@ -92,10 +92,10 @@
       ],
       "licence": "MIT",
       "author": "OpenCity contributors",
-      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@59b9eee8eff4b5463f34cfbec8cb5ac36c9e1156, written by tools/look/look-stub.mjs",
-      "notes": "Temporary street-scene stub until lane U1's importer lands on main.",
+      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@f40eb8d62ab9c4d439ce79c942339924ba4b0f1f, written by tools/look/look-stub.mjs",
+      "notes": "Look street-scene stub of the slice (U1's 12 core tiles, 61 sites, every slice archetype); the look kit builds from it until U1's export carries the kit rows (glass, details, signs, doors, tree kit).",
       "sha256": {
-        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "7f206d800aa104dcc731728e3a1e65628e927f2e25e8e7b197355b8b737013e1"
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "48bd90b311f18f0a5785ecc6743882fb1c0b0e8655ceefb316b5c74b31f6a867"
       }
     }
   ]

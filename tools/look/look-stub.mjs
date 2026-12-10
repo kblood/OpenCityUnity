@@ -22,8 +22,12 @@ export const SCHEMA = 'opencity-unity.look-stub.v1';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const DEFAULT_OUT = 'Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes';
-/** The downtown district (5.7..597.7 x 5.7..505.7) plus the arterials and streets that bound it. */
-const AREA = [-14, -14, 612, 520];
+/**
+ * The slice: U1's 12 core tiles of Ledger Heights (tiles 0..3 x 0..2 of 192 m, -48..720 x -48..528; docs/evidence/u1),
+ * which hold the downtown district, the arterials round it and the first suburb row south of it. Every site whose lot
+ * stands in it is in the stub, so the stub's archetypes are the slice's.
+ */
+const AREA = [-48, -48, 720, 528];
 
 /** Row layouts (one number per field). */
 export const FIELDS = Object.freeze({
@@ -91,7 +95,7 @@ export async function buildStub(opencity) {
   const texts = [], textId = t => { let i = texts.indexOf(t); if (i < 0) { i = texts.length; texts.push(t); } return i; };
   const siteKeys = new Set();
   const key = (x, y, z, w, h, d) => [x, y, z, w, h, d].map(v => Math.round(v * 100)).join(',');
-  const sites = city.sites.filter(s => s.site.district === 'downtown').map(site => {
+  const sites = city.sites.filter(s => inArea(s.lot.x, s.lot.z)).map(site => {
     const kit = kitSite(site);
     const wall = kit.boxes.find(Boolean) ?? null;
     const facades = site.facade ? kit.boxes : null;

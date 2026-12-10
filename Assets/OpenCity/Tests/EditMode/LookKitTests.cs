@@ -42,6 +42,25 @@ namespace OpenCity.Tests
             Assert.That(built.Keys, Is.EquivalentTo(Stub.archetypes));
         }
 
+        /// <summary>
+        /// The slice's archetypes are those of U1's core tiles (the tiles that overlap the downtown district, as
+        /// CityImporter picks them): the stub must have every one. Runs when the pinned export is fetched
+        /// (tools/fetch-opencity.mjs), as it is for U1's import tests.
+        /// </summary>
+        [Test]
+        public void StubHasEverySliceArchetypeOfTheCityExport()
+        {
+            string root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), OpenCity.EditorTools.CityImport.CityImporter.ExportDir);
+            if (!System.IO.Directory.Exists(root)) Assert.Ignore("city export not fetched (node tools/fetch-opencity.mjs)");
+            var export = OpenCity.CityData.CityExport.Open(root, verify: false);
+            var area = export.Layout.District("downtown").Bounds;
+            var slice = new HashSet<string>();
+            foreach (var tile in export.Layout.Tiles.Where(t => t.Bounds.Overlaps(area)))
+                foreach (var site in export.LoadTile(tile.Key).Sites) slice.Add(site.Archetype);
+            Assert.That(slice, Is.Not.Empty);
+            Assert.That(Stub.archetypes, Is.SupersetOf(slice), "slice archetypes missing from the look stub");
+        }
+
         [Test]
         public void LookCityBuildsEveryArchetypeAndTheStreets()
         {

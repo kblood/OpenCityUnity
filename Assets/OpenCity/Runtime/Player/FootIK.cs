@@ -34,6 +34,8 @@ namespace OpenCity.Player
         public float releaseDistance = 0.3f;
         public float releaseTime = 0.12f;
         public float stepTrigger = 0.11f, stepYawTrigger = 35f, stepDuration = 0.28f, stepHeight = 0.07f;
+        [Tooltip("A pin the pose has left releaseDistance behind is lifted to the pose in a step this long (s), never slid.")]
+        public float catchUpDuration = 0.16f;
         public float pelvisSmoothTime = 0.07f, pelvisMaxDrop = 0.4f, swingYRate = 25f;
         [Tooltip("The pelvis drops at once when a foot goal is farther from its hip than this fraction of the leg length, so a pinned foot is never pulled off its pin by a straight leg.")]
         public float reachFraction = 0.97f;
@@ -43,6 +45,14 @@ namespace OpenCity.Player
         /// <summary>Route segment the drift samples are filed under (walk, jog, stairs...).</summary>
         public string Segment = "";
         public readonly DriftLog Drift = new DriftLog();
+        /// <summary>
+        /// The acceptance measure: drift over each contact window, that is while the clip's contact curve says the foot is planted
+        /// (or the foot is pinned while standing), whether or not the pin holds. A pin that lets go inside the window (a straight
+        /// leg, the pose leaving it behind) does not end the window, so a foot that slides after letting go counts here, which
+        /// <see cref="Drift"/> (pinned frames only) cannot see. A window ends when the contact ends, the foot steps, or it is
+        /// pinned anew (a new plant). <see cref="DriftLog.Stance.LetGo"/> marks windows in which the pin let go.
+        /// </summary>
+        public readonly DriftLog ContactDrift = new DriftLog();
         public int Releases { get; private set; }
         /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
         public List<string> ReachTrace;
@@ -82,7 +92,8 @@ namespace OpenCity.Player
             public bool Planted, Locked, Stepping;
             public Vector3 LockBall, StepFrom, ReleaseOffset;
             public Quaternion LockRot, StepFromRot;
-            public float StepT, ReleaseWeight, SwingY;
+            public float StepT, StepLength, ReleaseWeight, SwingY;
+            public int StepFrame; // the frame a step began after this frame's output was set (straight leg), else -1
             public bool SwingYSet;
             // drift
             public bool InStance;
@@ -90,6 +101,13 @@ namespace OpenCity.Player
             public Vector3 StartFinal, StartRaw;
             public float MaxFinal, MaxRaw, MaxStretch;
             public int Frames;
+            // drift over the contact window (the clip's own stance, pinned or not)
+            public bool InContact, ContactLetGo;
+            public string ContactSegment;
+            public int ContactLockId;
+            public Vector3 ContactStartFinal, ContactStartRaw;
+            public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
+            public int ContactFrames;
         }
 
         void Awake()
@@ -116,7 +134,7 @@ namespace OpenCity.Player
         {
             foreach (var f in new[] { left, right })
             {
-                f.Planted = f.Locked = f.Stepping = f.InStance = f.SwingYSet = false;
+                f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = false;
                 f.ReleaseWeight = 0f;
             }
             PelvisOffset = pelvisVel = 0f;
@@ -184,11 +202,14 @@ namespace OpenCity.Player
             if (grounded)
                 foreach (var f in new[] { left, right })
                 {
-                    if (!f.Locked && !f.Stepping && f.ReleaseWeight > 0f) continue; // just let go: it lifts
+                    if (f.Stepping || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
                     float need = ReachDrop(f);
                     if (f.Locked && need < drop - reachMaxDrop)
                     {
-                        Release(f, f.OutPos);
+                        // The leg would be straight: the foot is lifted to the pose in a short step (on a stair whose stride
+                        // spans several treads, or a pin left behind), never slid along the ground.
+                        StartStep(f, f.LockBall, f.LockRot, catchUpDuration);
+                        f.StepFrame = Time.frameCount; // this frame's output is still the pin: the drift measure counts it
                         Releases++;
                         ReachReleases++;
                         continue;
@@ -260,24 +281,50 @@ namespace OpenCity.Player
         {
             bool plantNow = f.Contact > 0.5f;
             if (f.Stepping) { f.Planted = plantNow; return; }
-            if (plantNow && !f.Planted && !f.Locked)
-            {
-                f.Locked = true;
-                f.LockId++;
-                f.LockBall = TargetBall(f);
-                f.LockRot = f.TargetRot;
-                f.ReleaseWeight = 0f;
-            }
-            else if (!plantNow && f.Planted && f.Locked && idleBlend < 0.5f) Release(f, f.OutPos);
+            bool standing = idleBlend > 0.5f;
+            if (plantNow && !f.Planted && !f.Locked) Lock(f);
+            else if (!plantNow && f.Planted && f.Locked && !standing) Release(f, f.OutPos);
             f.Planted = plantNow;
-            // Standing or not: a pin the pose has left far behind lets go (starting to walk out of a turn in place, the idle
-            // blend is still high for a few frames while the body already moves).
             if (f.Locked)
             {
+                // A pin the pose has left far behind (walking out of a turn in place, a long frame) is lifted to the pose in a
+                // short step, never slid there. Standing, it waits while the other foot is in the air (the stepper's turn).
                 Vector3 d = TargetBall(f) - f.LockBall;
                 d.y = 0f;
-                if (d.magnitude > releaseDistance) { Release(f, f.OutPos); Releases++; }
+                if (d.magnitude > releaseDistance && !(standing && Other(f).Stepping)) { StartStep(f, f.LockBall, f.LockRot, catchUpDuration); Releases++; }
             }
+            else if (standing && f.ReleaseWeight <= 0f && !Other(f).Stepping)
+            {
+                // Standing with a loose foot (it was swinging when the player stopped, or its pin let go): it steps down where
+                // the idle pose wants it rather than gliding along with the pose.
+                Vector3 ball = f.OutPos + f.OutRot * f.BallLocal;
+                if (Horizontal(TargetBall(f) - ball) > 0.02f) StartStep(f, ball, f.OutRot, stepDuration);
+                else Lock(f);
+            }
+        }
+
+        Foot Other(Foot f) => f == left ? right : left;
+
+        void Lock(Foot f)
+        {
+            f.Locked = true;
+            f.LockId++;
+            f.LockBall = TargetBall(f);
+            f.LockRot = f.TargetRot;
+            f.ReleaseWeight = 0f;
+        }
+
+        void StartStep(Foot f, Vector3 fromBall, Quaternion fromRot, float duration)
+        {
+            f.Stepping = true;
+            f.StepFrame = -1;
+            f.StepT = 0f;
+            f.StepLength = Mathf.Max(0.05f, duration);
+            f.StepFrom = fromBall;
+            f.StepFromRot = fromRot;
+            f.Locked = false;
+            f.ReleaseWeight = 0f;
+            Steps++;
         }
 
         void Release(Foot f, Vector3 lastOut)
@@ -296,12 +343,7 @@ namespace OpenCity.Player
             float e = Mathf.Max(el, er);
             if (e < 1f) return;
             if (!f.Locked) return;
-            f.Stepping = true;
-            f.StepT = 0f;
-            f.StepFrom = f.LockBall;
-            f.StepFromRot = f.LockRot;
-            f.Locked = false;
-            Steps++;
+            StartStep(f, f.LockBall, f.LockRot, stepDuration);
         }
 
         /// <summary>How far the pin is from the pose's wish, in units of the step thresholds (1 = time to step).</summary>
@@ -319,14 +361,13 @@ namespace OpenCity.Player
         void Advance(Foot f, float dt)
         {
             if (!f.Stepping) return;
-            f.StepT += dt / stepDuration;
+            f.StepT += dt / f.StepLength;
             if (f.StepT >= 1f)
             {
                 f.Stepping = false;
-                f.Locked = true;
-                f.LockId++;
-                f.LockBall = TargetBall(f);
-                f.LockRot = f.TargetRot;
+                // It lands on the pose: pinned there if the foot is planted (or the player stands), else it swings on with the clip.
+                if (f.Planted || idleBlend > 0.5f) Lock(f);
+                else { f.Locked = false; f.ReleaseWeight = 0f; }
             }
         }
 
@@ -427,14 +468,49 @@ namespace OpenCity.Player
                     f.InStance = false;
                     Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch);
                 }
+
+                // A straight-leg step that began after this frame's output still counts this frame's pose (not lifted yet).
+                bool contact = ik && lockFeet && grounded && (f.Stepping ? f.InContact && f.StepFrame == Time.frameCount : f.Contact > 0.5f || f.Locked);
+                if (contact && f.InContact && f.Locked && f.LockId != f.ContactLockId) CloseContact(f); // pinned anew: a new plant
+                if (contact && !f.InContact)
+                {
+                    f.InContact = true;
+                    f.ContactLetGo = false;
+                    f.ContactSegment = Segment;
+                    f.ContactLockId = f.LockId;
+                    f.ContactStartFinal = fin;
+                    f.ContactStartRaw = raw;
+                    f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
+                    f.ContactFrames = 0;
+                }
+                if (contact)
+                {
+                    f.ContactLetGo |= !f.Locked;
+                    f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
+                    f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
+                    f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength);
+                    f.ContactFrames++;
+                }
+                else if (f.InContact) CloseContact(f);
             }
         }
 
-        /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment).</summary>
-        public void FlushStances()
+        void CloseContact(Foot f)
+        {
+            f.InContact = false;
+            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo);
+        }
+
+        /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment). With
+        /// <paramref name="contactWindows"/> false an open contact window stays open (it is filed under the segment it started
+        /// in), so a route's segment marks never cut a window short.</summary>
+        public void FlushStances(bool contactWindows = true)
         {
             foreach (var f in new[] { left, right })
+            {
                 if (f.InStance) { f.InStance = false; Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch); }
+                if (contactWindows && f.InContact) CloseContact(f);
+            }
         }
 
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
@@ -445,14 +521,14 @@ namespace OpenCity.Player
     {
         /// <summary>One stance: worst final and animation-only drift (m), frames, and the straightest the leg got (hip to ankle
         /// over the leg length; 1 is a straight leg).</summary>
-        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; }
+        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; }
 
         public readonly List<Stance> Stances = new List<Stance>();
 
-        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f)
+        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false)
         {
             if (frames < 2) return; // a one-frame touch is not a stance
-            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch });
+            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo });
         }
 
         public struct Summary { public int Count; public float P50, P95, Max; }

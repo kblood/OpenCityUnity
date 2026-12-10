@@ -64,6 +64,14 @@ namespace OpenCity.Tests
             foreach (var x in s.Where(x => x.FinalM > 0.02f))
                 TestContext.WriteLine($"[drift]   {x.Foot} {x.FinalM * 100:0.00} cm over {x.Frames} frames, leg {x.Stretch:0.000}");
             Assert.LessOrEqual(worst, PlayerRoute.DriftLimit, $"{segment}: worst planted-foot drift {worst * 100:0.0} cm");
+            // The acceptance measure: whole contact windows, pinned or not (a pin that lets go and slides counts here).
+            var c = feet.ContactDrift.Stances.Where(x => x.Segment == segment).ToList();
+            Assert.GreaterOrEqual(c.Count, 1, $"{segment}: contact windows");
+            float cworst = c.Max(x => x.FinalM);
+            TestContext.WriteLine($"[contact] {feet.quality} {Time.captureFramerate} fps {segment}: {c.Count} windows ({c.Count(x => x.LetGo)} let go), worst {cworst * 100:0.00} cm (animation alone {c.Max(x => x.RawM) * 100:0.00} cm)");
+            foreach (var x in c.Where(x => x.FinalM > 0.02f))
+                TestContext.WriteLine($"[contact]   {x.Foot} {x.FinalM * 100:0.00} cm over {x.Frames} frames, let go {x.LetGo}, leg {x.Stretch:0.000}");
+            Assert.LessOrEqual(cworst, PlayerRoute.DriftLimit, $"{segment}: worst contact-window drift {cworst * 100:0.0} cm");
         }
 
         [UnityTest]

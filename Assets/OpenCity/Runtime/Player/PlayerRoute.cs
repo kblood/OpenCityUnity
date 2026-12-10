@@ -169,7 +169,7 @@ namespace OpenCity.Player
 
         void Segment(string name)
         {
-            feet.FlushStances();
+            feet.FlushStances(contactWindows: false);
             segment = name;
             feet.Segment = name;
             if (!segments.ContainsKey(name)) segmentOrder.Add(name);
@@ -274,6 +274,28 @@ namespace OpenCity.Player
                 t, segment, p.x, p.y, p.z, motor.Yaw, speed, motor.LocoRate, fl, fr, motor.Grounded ? 1 : 0, motor.TurningInPlace ? 1 : 0, feet.PelvisOffset));
         }
 
+        void AppendDrift(StringBuilder sb, string key, List<DriftLog.Stance> all, string metric)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var final = DriftLog.Summarize(all.Select(x => x.FinalM));
+            var raw = DriftLog.Summarize(all.Select(x => x.RawM));
+            sb.Append(string.Format(inv, ",\"{0}\":{{\"limitM\":{1},\"metric\":\"{2}\",\"stances\":{3},\"letGo\":{4},\"finalM\":{{\"p50\":{5:0.0000},\"p95\":{6:0.0000},\"max\":{7:0.0000}}},\"animationOnlyM\":{{\"p50\":{8:0.0000},\"p95\":{9:0.0000},\"max\":{10:0.0000}}},\"bySegment\":{{",
+                key, DriftLimit, metric, final.Count, all.Count(x => x.LetGo), final.P50, final.P95, final.Max, raw.P50, raw.P95, raw.Max));
+            bool first = true;
+            foreach (var name in segmentOrder)
+            {
+                var list = all.Where(x => x.Segment == name).ToList();
+                if (list.Count == 0) continue;
+                var f = DriftLog.Summarize(list.Select(x => x.FinalM));
+                var r = DriftLog.Summarize(list.Select(x => x.RawM));
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append(string.Format(inv, "\"{0}\":{{\"stances\":{1},\"letGo\":{2},\"finalP50\":{3:0.0000},\"finalP95\":{4:0.0000},\"finalMax\":{5:0.0000},\"animP95\":{6:0.0000},\"animMax\":{7:0.0000},\"straightestLeg\":{8:0.000}}}",
+                    name, f.Count, list.Count(x => x.LetGo), f.P50, f.P95, f.Max, r.P95, r.Max, list.Max(x => x.Stretch)));
+            }
+            sb.Append("}}");
+        }
+
         /// <summary>After the harness's own screenshot: checks and records.</summary>
         public IEnumerator Finish(string shot)
         {
@@ -281,34 +303,22 @@ namespace OpenCity.Player
             yield return null;
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder("{");
-            sb.Append("\"schema\":\"opencity-unity-player-route/1\"");
+            sb.Append("\"schema\":\"opencity-unity-player-route/2\"");
             sb.Append($",\"route\":\"{route}\",\"tier\":\"{QualityTiers.Current}\",\"footIkQuality\":\"{feet?.quality}\"");
             sb.Append(",\"input\":{\"keyboard\":").Append(keyboard != null ? "true" : "false").Append(",\"mouse\":").Append(mouse != null ? "true" : "false").Append(",\"via\":\"InputSystem.QueueStateEvent\"}");
             if (feet != null)
             {
-                var all = feet.Drift.Stances;
-                var final = DriftLog.Summarize(all.Select(x => x.FinalM));
-                var raw = DriftLog.Summarize(all.Select(x => x.RawM));
-                sb.Append(string.Format(inv, ",\"drift\":{{\"limitM\":{0},\"metric\":\"per stance: largest horizontal move of the ball-of-foot bone from where it planted, world space\",\"stances\":{1},\"finalM\":{{\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"max\":{4:0.0000}}},\"animationOnlyM\":{{\"p50\":{5:0.0000},\"p95\":{6:0.0000},\"max\":{7:0.0000}}},\"releases\":{8},\"straightLegReleases\":{9},\"steps\":{10},\"bySegment\":{{",
-                    DriftLimit, final.Count, final.P50, final.P95, final.Max, raw.P50, raw.P95, raw.Max, feet.Releases, feet.ReachReleases, feet.Steps));
-                bool first = true;
-                foreach (var name in segmentOrder)
+                // contactDrift (the acceptance measure): every contact window of the clips, pinned or not. drift: the pinned
+                // frames only (how well the pin itself holds).
+                AppendDrift(sb, "contactDrift", feet.ContactDrift.Stances, "per contact window (the clip's contact curve says planted, or the foot is pinned while standing), pinned or not: largest horizontal move of the ball-of-foot bone from where the window began, world space");
+                AppendDrift(sb, "drift", feet.Drift.Stances, "per pinned stance (pin to let-go): largest horizontal move of the ball-of-foot bone from where it planted, world space");
+                sb.Append(string.Format(inv, ",\"releases\":{0},\"straightLegReleases\":{1},\"steps\":{2}", feet.Releases, feet.ReachReleases, feet.Steps));
+                foreach (var (label, list) in new[] { ("contact window", feet.ContactDrift.Stances), ("pinned stance", feet.Drift.Stances) })
                 {
-                    var list = all.Where(x => x.Segment == name).ToList();
-                    if (list.Count == 0) continue;
-                    var f = DriftLog.Summarize(list.Select(x => x.FinalM));
-                    var r = DriftLog.Summarize(list.Select(x => x.RawM));
-                    if (!first) sb.Append(',');
-                    first = false;
-                    sb.Append(string.Format(inv, "\"{0}\":{{\"stances\":{1},\"finalP50\":{2:0.0000},\"finalP95\":{3:0.0000},\"finalMax\":{4:0.0000},\"animP95\":{5:0.0000},\"animMax\":{6:0.0000},\"straightestLeg\":{7:0.000}}}",
-                        name, f.Count, f.P50, f.P95, f.Max, r.P95, r.Max, list.Max(x => x.Stretch)));
-                }
-                sb.Append("}}");
-                if (final.Count == 0) Fail(FailCode, "no planted-foot stance was measured");
-                else if (final.Max > DriftLimit)
-                {
-                    var worst = all.OrderByDescending(x => x.FinalM).First();
-                    Fail(FailCode, string.Format(inv, "planted foot drifted {0:0.0} cm (limit {1:0} cm): {2} foot, segment {3}", worst.FinalM * 100, DriftLimit * 100, worst.Foot, worst.Segment));
+                    if (list.Count == 0) { Fail(FailCode, $"no {label} was measured"); continue; }
+                    var worst = list.OrderByDescending(x => x.FinalM).First();
+                    if (worst.FinalM > DriftLimit)
+                        Fail(FailCode, string.Format(inv, "planted foot drifted {0:0.0} cm in a {1} (limit {2:0} cm): {3} foot, segment {4}", worst.FinalM * 100, label, DriftLimit * 100, worst.Foot, worst.Segment));
                 }
             }
             sb.Append(",\"segments\":{");

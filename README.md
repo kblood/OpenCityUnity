@@ -124,16 +124,19 @@ triangles; development builds give the full set), writes `results.json` and a PN
 A smoke runs in one of two display modes; `results.json` names it under `display.mode`.
 
 - **Headless (the default through gpu-run on this PC).** gpu-run adds `--offscreen` to every player step and starts the
-  player with its window hidden (SW_HIDE, spawned without a shell: cmd.exe does not pass SW_HIDE on). No window shows,
-  nothing appears on the taskbar and the desktop's focus never moves, so a smoke does not get in the way of whoever uses
-  the PC. The player would still show its window itself once its first frame is drawn, so `SmokeWindowGuard` stops that
-  before the first frame: it subclasses the window and drops the show from every `WM_WINDOWPOSCHANGING`, refuses
-  activation with a thread CBT hook, and reports what it did under `display.guard`. It works without SW_HIDE as well
-  (a farm runner on older code). The player keeps its real D3D12 device: the harness
-  (`SmokeDisplay`) points every camera at an off-screen render texture of `-screen-width` x `-screen-height`, renders it
-  through the tier's URP asset with post-processing, and reads it back for shots and pixel checks. Screen Space Overlay
-  canvases are moved onto the top camera (Screen Space Camera), so a HUD is in the shot. `ms.gpu` may read 0 here:
-  nothing is presented.
+  player on a private desktop (OpenCity's `scripts/lib/private-desktop.ps1`: a desktop named `OpenCitySmoke-<pid>` in
+  the user's window station). Windows keeps the foreground per desktop, so no window shows, nothing appears on the
+  taskbar and the user's foreground window keeps the focus, also on an idle desktop where any process may take the
+  foreground. On that desktop `SmokeDesktop` sees the name and the player renders exactly as windowed (shown window,
+  back buffer, present, real `ms.gpu`): headless shots are the windowed pixels. `display.desktop` names the desktop.
+- **Headless fallback (`--offscreen` on the user's desktop,** a farm runner on older code or
+  `OPENCITY_PRIVATE_DESKTOP=0`). The player is started hidden (SW_HIDE). `SmokeWindowGuard` drops the show the player
+  does after its first frame and refuses activation (`display.guard`), and `SmokeDisplay` points every camera at an
+  off-screen render texture of `-screen-width` x `-screen-height` in the tiers' HDR format (URP renders a camera into
+  its target's format, so an 8-bit target clamped highlights before bloom and tonemapping), encodes it to sRGB and reads
+  it back; Screen Space Overlay canvases move onto the top camera. On an idle desktop this fallback can still leave the
+  user with no foreground window while the player runs: Unity takes the foreground before the guard's refusal. Set
+  `OPENCITY_SMOKE_OFFSCREEN=rt` to force this render path on a private desktop (to test it).
 - **Windowed (`--windowed` after `--`).** A normal, shown window; shots come from the back buffer. Use it for perf
   benches that measure present, frame pacing or GPU time. It takes the focus when it opens. Headless and windowed steps
   go in separate gpu-run jobs.

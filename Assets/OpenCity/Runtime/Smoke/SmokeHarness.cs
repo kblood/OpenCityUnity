@@ -23,12 +23,15 @@ namespace OpenCity.Smoke
     /// (foot drift, course), 1 = exception. Routes: test-scene (default), the city routes of OpenCity.City.CityRoute (city-street,
     /// city-topdown [--ppm N], city-rebase) and the player routes of OpenCity.Player.PlayerRoute (player-walk, player-city).
     /// Two display modes, named in results.json ("display.mode"):
-    ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
-    ///             that; SmokeWindowGuard also stops the show the player does after its first frame, and refuses
-    ///             activation): no window shows and the desktop's focus never moves. The D3D12 device is real; every camera
-    ///             renders into an off-screen screen of -screen-width x -screen-height (SmokeDisplay), which shots and
-    ///             pixel checks read back. A hidden player's own render loop draws nothing, so SmokeDisplay renders the
-    ///             cameras itself each frame. gpu-run starts smokes this way on its own PC unless a step says --windowed.
+    ///   headless  --offscreen: no window on the user's screen and the user's focus never moves. gpu-run starts smokes
+    ///             this way on its own PC unless a step says --windowed, on a private desktop (SmokeDesktop,
+    ///             "display.desktop" OpenCitySmoke-<pid>): the player there renders exactly as windowed, to its own shown
+    ///             window and back buffer, so shots, GPU times and frame pacing are the windowed ones. Started on the
+    ///             user's desktop instead (a farm runner on older code), the process starts hidden (SW_HIDE),
+    ///             SmokeWindowGuard stops the show the player does after its first frame and refuses activation, and every
+    ///             camera renders into an off-screen screen of -screen-width x -screen-height (SmokeDisplay) that shots
+    ///             read back ("display.renderedBy" manual); that fallback can still blank the user's foreground on an idle
+    ///             desktop (see SmokeWindowGuard).
     ///   windowed  a normal, shown window (--windowed, or no mode flag outside gpu-run): the back buffer is presented, so
     ///             frame pacing and present cost are real. Perf benches use it. Started hidden, it draws nothing (exit 6).
     /// Never -batchmode, -nographics or -headless/--headless (Unity reads that one even after "--"): a Unity 6 player in
@@ -72,7 +75,7 @@ namespace OpenCity.Smoke
         readonly FrameTiming[] timing = new FrameTiming[1];
         ulong lastTimingStamp;
         float startedAt;
-        bool finished, headless;
+        bool finished, headless, privateDesktop;
         int unfocusedFrames, windowVisibleSamples, windowSamples;
         string routeJson;
         SmokeRouteContext route;
@@ -105,9 +108,12 @@ namespace OpenCity.Smoke
             // Measured 2026-12-10: a -batchmode player logs "Forcing GfxDevice: Null", so it would draw nothing at all.
             if (Application.isBatchMode) { Finish(2, $"batch mode (-batchmode, -nographics or -headless/--headless) gives the Null graphics device ({SystemInfo.graphicsDeviceType}): nothing renders; use --offscreen"); yield break; }
             headless = args.Offscreen;
-            if (headless) SmokeDisplay.Create(gameObject, args.Width, args.Height);
+            // On gpu-run's private desktop the player keeps its own shown window and back buffer, as windowed: nothing
+            // there reaches the user's screen or focus. Elsewhere (the user's desktop) the cameras render off screen.
+            privateDesktop = headless && SmokeDesktop.RenderToWindow;
+            if (headless && !privateDesktop) SmokeDisplay.Create(gameObject, args.Width, args.Height);
             if (args.CaptureFps > 0) Time.captureFramerate = args.CaptureFps;
-            Log($"display: {(headless ? $"headless, off-screen {args.Width}x{args.Height}" : $"windowed {Screen.width}x{Screen.height}")}");
+            Log($"display: {(privateDesktop ? $"headless on private desktop {SmokeDesktop.Name}, window {Screen.width}x{Screen.height}" : headless ? $"headless, off-screen {args.Width}x{args.Height}" : $"windowed {Screen.width}x{Screen.height}")}");
             if (args.Tier != null && !QualityTiers.Apply(args.Tier))
             {
                 Finish(2, $"no quality level named {args.Tier} (have {string.Join(", ", QualitySettings.names)})");
@@ -209,7 +215,7 @@ namespace OpenCity.Smoke
             else if (delta.Count < Math.Min(args.Frames, 1000)) { code = 4; problem = $"only {delta.Count} frames measured"; }
             // A player whose window is hidden or minimized keeps its loop running but draws nothing; its timings are void.
             else if (NothingDrawn()) { code = 6; problem = "nothing was drawn while measuring (0 draw calls): the player window is hidden or minimized, so the timings are void"; }
-            else if (!headless && gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
+            else if ((!headless || privateDesktop) && gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
             if (city != null)
             {
                 yield return city.Finish(args.Shot);
@@ -305,7 +311,7 @@ namespace OpenCity.Smoke
                 method = "headless-rt";
                 tried = "";
                 display.EnsureRendered();
-                return ReadBack(display.Target, display.Width, display.Height, false);
+                return ReadBack(display.ReadTarget(), display.Width, display.Height, false);
             }
             var failed = new List<string>();
             int w = Screen.width, h = Screen.height;
@@ -514,6 +520,10 @@ namespace OpenCity.Smoke
             var d = SmokeDisplay.Active;
             j.Key("display"); j.Begin();
             j.Prop("mode", headless ? "headless" : "windowed");
+            // The desktop the player ran on ("Default" is the user's; OpenCitySmoke-<pid> is gpu-run's private one, where the
+            // window* counts below are of a window that is shown there and never on the screen).
+            j.Prop("desktop", SmokeDesktop.Name);
+            if (privateDesktop) j.Prop("renderedBy", "window");
             var visible = SmokeDisplay.OwnWindowVisible();
             j.RawProp("windowVisibleAtEnd", visible == null ? "null" : visible.Value ? "true" : "false");
             j.Prop("windowVisibleSamples", windowVisibleSamples);

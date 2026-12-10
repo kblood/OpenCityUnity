@@ -8,10 +8,12 @@
 //   node tools/fetch-opencity.mjs --from <checkout>    export from a local OpenCity checkout (must give the pinned hash)
 //   node tools/fetch-opencity.mjs --update --from <checkout>   re-pin to that checkout's HEAD (it must be clean and pushed)
 //
-// Without --from, the pinned commit is checked out under .cache/opencity/<commit> (shallow), `node tools/fetch-vendor.mjs` runs
+// Without --from, the pinned commit is checked out under .cache/opencity/<commit> (shallow; OPENCITY_CACHE_DIR moves the
+// cache, so several worktrees can share one), its npm packages are installed (`npm ci --ignore-scripts`: OpenCity's
+// tools/sync.mjs imports es-module-lexer, and a checkout without node_modules cannot sync), `node tools/fetch-vendor.mjs` runs
 // there once (slow: it fetches the vendored GameSystems extensions), then `node tools/city-export.mjs`. The export is
 // deterministic, so the lock's sha256s are the check; a mismatch is refused, never patched over.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +26,17 @@ const DEST = join(ROOT, CITY_EXPORT_DIR);
 const say = m => console.log(`fetch-opencity: ${m}`);
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const node = (cwd, ...args) => execFileSync(process.execPath, args, { cwd, stdio: 'inherit' });
+const CACHE = process.env.OPENCITY_CACHE_DIR ? resolve(process.env.OPENCITY_CACHE_DIR) : join(ROOT, '.cache', 'opencity');
+
+/** `npm ci` in a cached checkout that has a lockfile and no node_modules (stdin closed, so it can never wait on a prompt). */
+function npmInstall(dir) {
+  if (existsSync(join(dir, 'node_modules', '.package-lock.json')) || !existsSync(join(dir, 'package-lock.json'))) return;
+  say(`installing OpenCity's npm packages in ${dir} (npm ci --ignore-scripts)`);
+  const win = process.platform === 'win32';
+  const result = spawnSync(win ? 'npm.cmd' : 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'],
+    { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], shell: win, timeout: 15 * 60 * 1000 });
+  if (result.status !== 0) throw new Error(`npm ci failed in ${dir} (${result.error?.message ?? `exit ${result.status}`})`);
+}
 
 function exportFrom(checkout) {
   node(checkout, 'tools/city-export.mjs', '--out', DEST);
@@ -31,7 +44,7 @@ function exportFrom(checkout) {
 }
 
 function cachedCheckout(commit) {
-  const dir = join(ROOT, '.cache', 'opencity', commit.slice(0, 12));
+  const dir = join(CACHE, commit.slice(0, 12));
   mkdirSync(dir, { recursive: true });
   if (!existsSync(join(dir, '.git'))) { git(dir, 'init', '--quiet'); git(dir, 'remote', 'add', 'origin', REPO); }
   git(dir, 'config', 'core.autocrlf', 'false');
@@ -40,6 +53,7 @@ function cachedCheckout(commit) {
     git(dir, 'fetch', '--quiet', '--depth', '1', '--no-tags', 'origin', commit);
     git(dir, 'checkout', '--quiet', '--force', '--detach', 'FETCH_HEAD');
   }
+  npmInstall(dir);
   if (!existsSync(join(dir, 'src', 'vendor', 'extensions', 'world-layout'))) {
     say('running fetch-vendor there (once per commit; it fetches the vendored GameSystems extensions)');
     node(dir, 'tools/fetch-vendor.mjs');

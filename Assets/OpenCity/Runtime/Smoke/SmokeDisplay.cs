@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -77,16 +78,39 @@ namespace OpenCity.Smoke
 #endif
         }
 
+        /// <summary>
+        /// The format of <see cref="Target"/>. URP renders a camera that targets a texture in that texture's own format: it
+        /// takes the place of the camera's internal colour buffer. An 8-bit target therefore clamped the scene to 1.0 before
+        /// bloom and tonemapping (white walls 228 instead of 240, measured 2026-12-10). The tiers' internal buffer is HDR at
+        /// 32 bits (B10G11R11), so the target is too; <see cref="ReadTarget"/> encodes it to sRGB bytes like the back buffer.
+        /// </summary>
+        public static GraphicsFormat TargetFormat =>
+            SystemInfo.IsFormatSupported(GraphicsFormat.B10G11R11_UFloatPack32, GraphicsFormatUsage.Render) ? GraphicsFormat.B10G11R11_UFloatPack32 : GraphicsFormat.R8G8B8A8_SRGB;
+
         public static SmokeDisplay Create(GameObject host, int width, int height)
         {
             var display = host.AddComponent<SmokeDisplay>();
             display.Width = width;
             display.Height = height;
-            // ARGB32 is sRGB in this linear-space project, like the back buffer: URP's final pass writes the same bytes into it.
-            display.Target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { name = "SmokeDisplay", antiAliasing = 1 };
+            display.Target = new RenderTexture(new RenderTextureDescriptor(width, height, TargetFormat, GraphicsFormat.D24_UNorm_S8_UInt)) { name = "SmokeDisplay", antiAliasing = 1 };
             display.Target.Create();
+            display.readable = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SmokeDisplay.read" };
+            display.readable.Create();
             Active = display;
             return display;
+        }
+
+        RenderTexture readable;
+
+        /// <summary>
+        /// <see cref="Target"/> as 8-bit sRGB, the bytes the back buffer would hold: a blit into an sRGB texture encodes the
+        /// linear values on write, as the swap chain's sRGB view does. Read it back right away (it is reused).
+        /// </summary>
+        public RenderTexture ReadTarget()
+        {
+            if (Target.graphicsFormat == readable.graphicsFormat) return Target;
+            Graphics.Blit(Target, readable);
+            return readable;
         }
 
         void OnEnable()
@@ -105,6 +129,7 @@ namespace OpenCity.Smoke
         {
             if (Active == this) Active = null;
             if (Target != null) { Target.Release(); Destroy(Target); }
+            if (readable != null) { readable.Release(); Destroy(readable); }
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode) => canvasScanDue = true;
@@ -115,8 +140,10 @@ namespace OpenCity.Smoke
             SmokeWindowGuard.Tick();
             Redirect();
             if (canvasScanDue || frames % 30 == 0) { canvasScanDue = false; MoveOverlayCanvases(); }
-            // Two frames with redirected cameras and no rendering by the loop: render them here from now on.
-            if (!ManualRender && frames > 3 && LoopFrames == 0 && CamerasRedirected > 0)
+            // Two frames with redirected cameras and no rendering by the loop: render them here from now on. The loop may
+            // have drawn an early frame before the window was hidden (seen once: loopFrames 1, then a black shot), so
+            // this looks at the last frames, not at whether the loop ever drew.
+            if (!ManualRender && frames > 3 && CamerasRedirected > 0 && Time.frameCount - loopFrameStamp > 2)
             {
                 ManualRender = true;
                 Debug.Log("[smoke] headless: the render loop does not draw the off-screen cameras; rendering them at the end of each frame");

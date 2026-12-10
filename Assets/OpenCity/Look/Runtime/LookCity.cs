@@ -9,18 +9,24 @@ namespace OpenCity.Look
 {
     /// <summary>
     /// Builds the look stub street scene (every site of the slice's archetypes plus streets and furniture) under this object
-    /// and keeps the look's globals in step with the quality tier, the light and the wet state. Until U1's importer lands
-    /// the placement comes from the stub; the kit's builders take the same descriptors from either source.
+    /// and keeps the look's globals in step with the quality tier, the light (darkness and the clock, which drives the light
+    /// groups' business hours) and the wet state. The placement comes from the stub; the kit's builders take the same
+    /// descriptors on U1's imported city (<see cref="CityLook"/>). The stub's street layer also covers the context ring; this
+    /// scene keeps to the core area.
     /// </summary>
     public sealed class LookCity : MonoBehaviour
     {
         [Tooltip("Build on Start (off when a test or tool calls Build itself).")]
         public bool BuildOnStart = true;
         [Range(0f, 1f)] public float Night;
+        [Tooltip("Clock hour (0-24) for the light groups' business hours: shops light by their trading hours.")]
+        [Range(0f, 24f)] public float ClockHour = 12f;
         [Range(0f, 1f)] public float Wetness;
         [Range(0f, 1f)] public float Puddles;
 
         public LookStub Stub { get; private set; }
+        /// <summary>The light groups' levels (null until built).</summary>
+        public LightGroups Groups { get; private set; }
         public KitReport Report { get; private set; }
         public bool Built { get; private set; }
         public string Problem { get; private set; }
@@ -52,6 +58,8 @@ namespace OpenCity.Look
                 if (!LookGlobals.Load(Stub.roomKinds)) return Fail(LookGlobals.Problem);
                 var mats = KitMaterials.Load();
                 if (mats.Problem != null) return Fail(mats.Problem);
+                Groups = new LightGroups(Stub);
+                LookGlobals.SetGroups(Groups);
 
                 Report = new KitReport();
                 var sites = new GameObject("sites").transform;
@@ -63,11 +71,14 @@ namespace OpenCity.Look
                     BuildingKit.Boxes(wall, new Rows(Stub.structures, Stub.fields.structures));
                     BuildingKit.Add(sites, "structures", wall, mats.Wall, ShadowCastingMode.On, Report, "wall");
                 }
-                Trees = TreeKit.Build(Stub, mats, transform, Report, out string treeProblem);
+                // The street layer of the core area only (the stub's also covers the context ring round it).
+                var a = Stub.area;
+                var streets = Stub.Clip(a[0], a[1], a[2] + 0.01f, a[3] + 0.01f);
+                Trees = TreeKit.Build(streets, mats, transform, Report, out string treeProblem);
                 if (Trees == null) Debug.LogWarning("[look] street trees fall back to simple crowns: " + treeProblem);
-                markings = StreetKit.Build(Stub, mats, transform, Report, kitTrees: Trees != null);
+                markings = StreetKit.Build(streets, mats, transform, Report, kitTrees: Trees != null);
                 // Before the sky probe: the light swaps in its own sky material instance, which the probe then renders.
-                Lights = CityLight.Build(Stub, transform);
+                Lights = CityLight.Build(streets, transform);
                 SkyProbe();
                 Built = true;
                 appliedLevel = -1;
@@ -149,6 +160,7 @@ namespace OpenCity.Look
                 LookGlobals.SetLight(Night);
                 Lights?.SetNight(Night, RefreshSky);
             }
+            Groups?.Update(Night, ClockHour);
             if (!Mathf.Approximately(Wetness, appliedWet) || !Mathf.Approximately(Puddles, appliedPuddles))
             {
                 appliedWet = Wetness;

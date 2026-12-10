@@ -18,6 +18,12 @@ namespace OpenCity.Smoke
     ///     activate the player's windows (HCBT_ACTIVATE), so the desktop's focus never moves.
     /// Each frame <see cref="Tick"/> hides a window that is visible anyway (ShowWindow SW_HIDE), as a last resort, and the
     /// counts go to results.json ("display.guard"). Windows standalone only; elsewhere it does nothing.
+    ///
+    /// This is the fallback for a player on the user's desktop. It cannot stop the foreground switch itself: on an idle
+    /// desktop (foreground lock timeout expired) Unity's activation of its window first takes the foreground from the
+    /// user's window and only then reaches HCBT_ACTIVATE, so refusing it leaves no foreground window at all (measured
+    /// 2026-12-10, 7 of 7 launches). gpu-run therefore starts headless players on a private desktop (<see cref="SmokeDesktop"/>),
+    /// where the guard stands down.
     /// </summary>
     public static class SmokeWindowGuard
     {
@@ -79,6 +85,8 @@ namespace OpenCity.Smoke
         static void Early()
         {
             if (!Requested(Environment.GetCommandLineArgs())) return;
+            // On gpu-run's private desktop nothing the window does reaches the user's desktop: it may show and render.
+            if (SmokeDesktop.RenderToWindow) { Debug.Log($"[smoke] window guard: not needed on private desktop {SmokeDesktop.Name}"); return; }
             try
             {
                 ownPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;

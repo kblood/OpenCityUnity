@@ -439,12 +439,29 @@ Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, buil
 
 **§4.4 changes (in `e577a17`):** the tier Volume profiles get +0.8 EV post exposure (parity with three.js ACESFilmic at exposure 1.06) and a subtler bloom. The LOW, MEDIUM and HIGH renderers write DBuffer albedo only. `ProjectSettings` and `Packages/manifest.json` are unchanged.
 
+**Follow-up (2026-12-10, `lane/u2` at `bb396dc`, evidence [`docs/evidence/u2/followup/`](evidence/u2/README.md#follow-up-night-parity-ad-panes-light-pools-context-ring-dressing-over-frames-followup)).** The verifier's and the coordinator's defects, each with a browser | before | after sheet at the same anchor:
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F1 | Night shop glass milky; interiors lit by business hours | **FIXED** | Stub v2 carries the browser's light groups (kind and business hours per site, a group per glass, detail, lit panel, sign and pool). `LightGroups` feeds the shaders a level per group from the night factor and a clock hour (`--hour`). Shop glass is the browser's (opacity 0.42, metallic 0.35). `followup/item1-shop-glass.jpg` |
+| F2 | Blown-out white block in the Wren Corner Market window | **FIXED** | The fridge row's lit panel glows by its group like the browser's. `followup/item2-market-window.jpg` |
+| F3 | garage-ledger stair core see-through by day, stair door too bright at night | **FIXED** (night); day matches the browser | Ungrouped glass never lights; glass doors are the browser's `glassDoor`. The open view above the door is in the browser's generator too. `followup/item3-garage-stair.jpg` |
+| F4 | police-station black rectangle | **FIXED** | It was a shop sign's dark body seen from inside; a lettered sign is now only its street face. `followup/item4-police-sign.jpg` |
+| F5 | Bus shelter ad panels black | **FIXED** | The browser's shelter art (`SHELTER_ART`) painted into `panes.png` (ledger entry: MIT, Fira Sans OFL-1.1), map and adverts back-lit. `followup/item5-shelter-panes.jpg` |
+| F6 | Forecourt light pools | **FIXED**, dimmer than the browser's | The browser's pools from the stub, additive (`SG_Pool`), by group. `followup/item6-light-pools.jpg` |
+| F7 | Dressing about 150 ms per tile; no frame over 33 ms from dressing while walking across tile borders on HIGH | **PASS** | `CityLook` dresses in short steps under a 6 ms budget per frame. Walk on HIGH (9 tile loads, about 10 800 frames): frame p50 / p95 / p99 / max 3.64 / 5.50 / 8.69 / 31.70 ms, 0 frames over 33 ms, at most 9.7 ms of dressing in one frame. A repeat while another lane's editor build ran had 65 slow frames, none from dressing. Before: max 223.8 ms, 7 frames over 33 ms, all from dressing. `followup/smoke/walk-*.results.json` |
+| F8 | Dress the 11 context tiles; wide shot, seams | **PASS** for streets; ring buildings left | The stub carries the street layer over the ring and `CityLook` dresses it (23 of 23 tiles). Seams are continuous. `followup/item8-context-ring.jpg` |
+| F9 | Fresh-checkout breakages | **FIXED** (`8452716`) | EditMode and node tests green on a fresh worktree: a new worktree of `lane/u2` at `7bd9f24`, fetched cold, passes the six CI steps (node tests 26 of 26) and EditMode 36 of 36 (unity-run `u2ffresh1`) |
+| — | City look smoke, day and night + wet, 4 tiers | **PASS** | HIGH GPU p50 2.21 ms by day, 2.43 ms at night + wet (MEDIUM 1.42 / 1.55, LOW 0.84 / 1.01, MINIMAL 0.58 / 0.79). `followup/smoke/summary.json` |
+
+The pavement is unchanged, as asked; it reads grittier than the browser's.
+
 **Left (U2 keeps running on `lane/u2`):**
 
-- **Dressing cost.** `CityLook` dresses a core tile at runtime when it loads: about 150 ms on the main thread per tile (1.8 s for all 12), one tile per frame, so a hitch per tile while streaming. Bake the dressing into the tile scenes at import (an editor pass in `CityImporter`), or spread it over frames, before 0.4 streaming leans on it.
-- **Context tiles** keep U1's flat-colour mesh: the stub covers the 12 core tiles only. Export the street layer for the ring to dress them.
-- **Night parity:** the browser's light groups by kind and business hours, the indoor fill of a trading shop's stock, forecourt light pools, and a too-bright stair door at garage-ledger. Light groups need the stub to carry each site's groups (kind, hours) and each detail's, panel's, pane's and sign's group, plus a clock hour next to the night factor, which the day/night work should own.
-- **Ad panels** on bus shelters and pavement boards are blank. The browser draws a poster.
+- **Ring buildings.** The context tiles get the street layer only. U1's importer writes no site markers there, so the browser's houses, petrol station and flats on the ring are missing. The importer (U1) needs to place the ring's sites, and the stub needs their buildings.
+- **Light pools** read dimmer than the browser's under the storefront canopy and at the garage deck. Tune `SG_Pool`'s gain against the browser at hour 0.
+- **Dressing at import.** Time-sliced dressing meets the 33 ms bar on the 3080 Ti, but a tile still takes about 100 ms of main-thread time in all (spread over about 20 frames). Baking the dressing into the tile scenes at import (an editor pass in `CityImporter`) would remove it before 0.4 streaming leans on it.
+- **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
 
 ### 6.5 U7a acceptance record: player locomotion and foot IK on the stub scene (2026-12-10)
 

@@ -498,7 +498,7 @@ namespace OpenCity.Smoke
                 j.Prop("camerasRedirected", d.CamerasRedirected);
                 j.Prop("overlayCanvasesMoved", d.CanvasesMoved);
             }
-            if (SmokeWindowGuard.Installed)
+            if (SmokeWindowGuard.Used)
             {
                 // What it took to keep the window hidden and unfocused (SmokeWindowGuard).
                 j.Key("guard"); j.Begin();
@@ -550,6 +550,7 @@ namespace OpenCity.Smoke
                 catch { /* the log still says why */ }
             }
             Log(code == 0 ? $"pass: {delta.Count} frames, results in {outDir}" : $"FAIL ({code}): {problem}");
+            SmokeWindowGuard.Release(); // before the managed runtime goes: the window's teardown must not call into it
             Application.Quit(code);
         }
 

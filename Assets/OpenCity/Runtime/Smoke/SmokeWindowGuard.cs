@@ -22,6 +22,8 @@ namespace OpenCity.Smoke
     public static class SmokeWindowGuard
     {
         public static bool Installed { get; private set; }
+        /// <summary>Was the guard installed in this run (it stays true after <see cref="Release"/>)?</summary>
+        public static bool Used { get; private set; }
         public static int HookedWindows { get; private set; }
         public static int BlockedShows { get; private set; }
         public static int BlockedActivations { get; private set; }
@@ -60,6 +62,7 @@ namespace OpenCity.Smoke
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder name, int max);
         [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
 
         // The delegates stay referenced for the life of the process: native code holds pointers to them.
         static readonly WndProc wndProc = GuardProc;
@@ -84,10 +87,25 @@ namespace OpenCity.Smoke
                 cbtHook = SetWindowsHookExW(WH_CBT, cbtProc, IntPtr.Zero, GetCurrentThreadId());
                 hideVisible = true;
                 EnumWindows(visit, IntPtr.Zero);
-                Installed = true;
+                Installed = Used = true;
+                Application.quitting += Release;
                 Debug.Log($"[smoke] window guard: {HookedWindows} window(s) subclassed, CBT hook {(cbtHook != IntPtr.Zero ? "on" : "failed")}");
             }
             catch (Exception e) { Debug.LogWarning($"[smoke] window guard failed: {e.Message}"); }
+        }
+
+        /// <summary>
+        /// Puts the original window procs back and removes the CBT hook. Call before quitting (also on
+        /// Application.quitting): the windows are destroyed after the managed runtime shuts down, and a window proc or hook
+        /// left pointing into it then crashes the player on exit (0xC000041D).
+        /// </summary>
+        public static void Release()
+        {
+            if (!Installed) return;
+            Installed = false;
+            foreach (var pair in previous) SetWindowLongPtr(pair.Key, GWLP_WNDPROC, pair.Value);
+            previous.Clear();
+            if (cbtHook != IntPtr.Zero) { UnhookWindowsHookEx(cbtHook); cbtHook = IntPtr.Zero; }
         }
 
         /// <summary>Hooks new top-level windows and hides any that is visible anyway. Call once per frame.</summary>
@@ -153,6 +171,7 @@ namespace OpenCity.Smoke
         }
 #else
         public static void Tick() { }
+        public static void Release() { }
 #endif
     }
 }

@@ -329,7 +329,7 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 - **Waits for answers:** the player controller's entry and exit rules and bindings (Q1 the Q key, Q2 tap or hold, Q3 auto-crouch) and the HUD prompts (Q14), which all belong to CV-U; whether cars stop police bullets on every tier (Q4, final values); the new box props (Q5, an asset lane; CV's sources already take generic prop boxes); wanted, arrest, armed-criminal and gang behaviour and their profiles (Q6, Q9, Q10); dash, vault and wrap on every tier (Q8).
 - **Overtaken by the 2026-12-10 decision, for the owner to close:** the OpenCity branch (Q12; nothing lands in OpenCity) and when the Unity port starts (Q13; the core starts now).
 
-Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`).
+Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`); U7a has passed on the stub scene (§6.5), and its city walk and stair gait are left.
 
 **Critical path, counted from 2026-12-10 (day 0, U1 done):** with U1 closed early, the path moves to the look and crowd chain: U2a (~8, inside the running U2) → U7b (7) → U9 acceptance (~4) ≈ **19 lane-days**, plus up to 3 review rounds: about **4 weeks** of wall-clock from 2026-12-10. The other chains:
 - Drive: U5 (8, from now) → U5e (3; U7a is done by day 5) → U8 drive-leg tail (~2) → U9 ≈ 17 lane-days, close behind.
@@ -445,6 +445,34 @@ Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, buil
 - **Context tiles** keep U1's flat-colour mesh: the stub covers the 12 core tiles only. Export the street layer for the ring to dress them.
 - **Night parity:** the browser's light groups by kind and business hours, the indoor fill of a trading shop's stock, forecourt light pools, and a too-bright stair door at garage-ledger. Light groups need the stub to carry each site's groups (kind, hours) and each detail's, panel's, pane's and sign's group, plus a clock hour next to the night factor, which the day/night work should own.
 - **Ad panels** on bus shelters and pavement boards are blank. The browser draws a poster.
+
+### 6.5 U7a acceptance record: player locomotion and foot IK on the stub scene (2026-12-10)
+
+Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, built from `lane/u7a-locomotion` at `18fd62b` with `Ci.BuildWindows --no-city` (unity-run `umxhtrefv2891`). All 4 smokes ran on the 3080 Ti through gpu-run at 2560x1440, one at a time. The scene is `LocomotionStub`: a flat grid, a 15 degree ramp up, a plateau, a 25 degree ramp down, and eight 0.18 m by 0.28 m steps up to a landing and eight down.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Player-walk smoke with real input on all 4 tiers | **PASS** | `player-walk` drives the player only through Input System device events (`QueueStateEvent` on the keyboard and mouse): walk 1.95, jog 3.00 and sprint 4.55 m/s, a stop, turns in place of 180 and 90 degrees, then the course. Exit 0 on HIGH, MEDIUM, LOW and MINIMAL |
+| 2 | Planted-foot world drift during stance ≤ 5 cm, logged in `results.json` | **PASS, worst 3.22 cm** (0 on HIGH and MEDIUM, 3.22 on LOW, 3.01 on MINIMAL) | `contactDrift` follows every contact window (the clip's contact curve says planted, or the foot is pinned while standing), whether the pin holds or not; the route fails (exit 10) above 5 cm. 95 or 96 windows per run; the same windows measured on the pose before IK move up to 37 cm. The pinned-frames measure (`drift`) is 0 on every tier |
+| 3 | Walk, jog, sprint, turn in place and stop transitions | **PASS** | Each gait reaches its speed, a turn in place happens on every tier, and the stop and turn shots show the feet back under the hips. PlayMode `PlayerLocomotionTests` (41 cases): the gaits, the turn in place on 4 IK qualities at 60, 15 and 3 fps, a 1/3 s frame walking out of a turn, and long frames over the course at 60 and 240 fps |
+| 4 | Slope and stair test on the stub scene | **PASS** | Ramps and stairs on 4 IK qualities at 60 and 30 fps in PlayMode, and the course in every smoke (max y 2.16 m, z 66.5 m) |
+| 5 | Chase-cam shots | **PASS** | 14 shots per tier, all read: `smoke/<tier>-shots.jpg` |
+| 6 | Compared against the browser build's walking shots | **PASS** | `compare/compare-high.jpg`: the browser's own player, keys and camera on a downtown sidewalk against the Unity HIGH shots. Camera framing, character, clips and speeds match. Differences on purpose: Unity turns in place before walking off (the browser turns the body at once), and Unity adds a jog |
+| 7 | Every asset has a licence in the ledger | **PASS** | 3 player entries in `asset-ledger.json` (the CharacterCreator and MakeHuman avatar, the baked clips, the materials and controller), all CC0; `tools/check-asset-ledger.mjs` |
+
+**Measure.** The first drift measure only looked at frames where the foot was pinned, which reads 0 by construction. The contact-window measure found slides of up to 106 cm (a turn in place), 67 cm (a stop) and 47 cm (a long frame). These were fixed with catch-up steps (a pin the pose has left 30 cm behind, or one that needs a straight leg, is lifted in a 0.16 s step, not slid), a standing step for a loose foot, and a pelvis that no longer drops for a foot in the air. On the merged build, the stairs-up screenshot frame (a 0.18 s PNG encode) let a straight-leg step start 6.6 cm short of its pin on MINIMAL. On that last pinned frame the hips now still reach the pin (`3378a7c`), and a PlayMode test with long frames over the course covers it.
+
+**Smoke input and focus.** With the Input System's default background behaviour, a player window that loses the focus to another job's window drops queued device events: a MINIMAL run never moved. The route now sets `backgroundBehavior = IgnoreFocus` and `runInBackground`, and records unfocused frames. U1's `city-rebase` route drives input the same way and has the same exposure.
+
+**Animation Rigging** is not used. The built-in humanoid IK (`OnAnimatorIK`) does the foot placement, and adding the package would be a `Packages/manifest.json` change under §4.4.
+
+**§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
+**Left (U7a in the city, or U7b's shared locomotion):**
+
+- **Stair gait.** On the stairs the hips sit 24 to 33 cm low: the flat walk's 0.81 m step spans three 0.28 m treads, so the rear foot is planted up to three risers below. The fix is a shorter stride on stairs, or stride warping.
+- **The city walk** once U1's city is in the player build (this build is `--no-city`). It needs the same smoke on the imported city, starting from the browser's sidewalk spawn, so it lines up with `compare/`.
+- In the ramp-down and stairs-down shots the crest or the landing edge hides the lower foot from the chase camera.
 
 ---
 

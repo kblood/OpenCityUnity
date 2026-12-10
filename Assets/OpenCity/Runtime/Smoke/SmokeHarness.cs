@@ -19,8 +19,9 @@ namespace OpenCity.Smoke
     /// It switches to the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) and ProfilerRecorder
     /// counters for N frames, writes out/results.json and out/NAME.png, then quits: 0 = pass, 2 = bad arguments,
     /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time,
-    /// 8 = city route check failed (rebase jump), 9 = city missing from the build, 1 = exception. Routes: test-scene (default) and
-    /// the city routes of OpenCity.City.CityRoute (city-street, city-topdown [--ppm N], city-rebase).
+    /// 8 = city route check failed (rebase jump), 9 = city or player missing from the build, 10 = player route check failed
+    /// (foot drift, course), 1 = exception. Routes: test-scene (default), the city routes of OpenCity.City.CityRoute (city-street,
+    /// city-topdown [--ppm N], city-rebase) and the player route of OpenCity.Player.PlayerRoute (player-walk).
     /// Two display modes, named in results.json ("display.mode"):
     ///   headless  --offscreen, and the process started with its window hidden (SW_HIDE; gpu-run and the farm runner do
     ///             that; SmokeWindowGuard also stops the show the player does after its first frame, and refuses
@@ -73,6 +74,7 @@ namespace OpenCity.Smoke
         float startedAt;
         bool finished, headless;
         int unfocusedFrames, windowVisibleSamples, windowSamples;
+        string routeJson;
         SmokeRouteContext route;
 
         sealed class Counter
@@ -140,11 +142,20 @@ namespace OpenCity.Smoke
                 yield return city.Prepare(args.Route, outDir, Environment.GetCommandLineArgs());
                 if (city.Code != 0) { Finish(city.Code, city.Problem); yield break; }
             }
+            // The player route (player-walk) builds the locomotion stub and spawns the player before the warm-up.
+            Player.PlayerRoute player = null;
+            if (Player.PlayerRoute.Handles(args.Route))
+            {
+                player = gameObject.AddComponent<Player.PlayerRoute>();
+                yield return player.Prepare(args.Route, outDir, args.Shot);
+                if (player.Code != 0) { Finish(player.Code, player.Problem); yield break; }
+            }
 
             for (int i = 0; i < args.Warmup; i++) { FrameTimingManager.CaptureFrameTimings(); yield return null; }
 
             StartCounters();
             city?.BeginMeasure();
+            player?.BeginMeasure();
             Log($"measuring {args.Frames} frames at {ViewWidth}x{ViewHeight} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
             lastTimingStamp = 0;
             int measured = 0;
@@ -173,6 +184,10 @@ namespace OpenCity.Smoke
                 }
             }
 
+            // The player route runs its input script to the end (it takes longer than the frame count at high frame rates).
+            while (player != null && !player.Done && !finished) yield return null;
+            if (finished) yield break;
+
             yield return new WaitForEndOfFrame();
             Texture2D shot = null;
             ShotInfo info;
@@ -199,6 +214,12 @@ namespace OpenCity.Smoke
             {
                 yield return city.Finish(args.Shot);
                 if (code == 0 && city.Code != 0) { code = city.Code; problem = city.Problem; }
+            }
+            if (player != null)
+            {
+                yield return player.Finish(args.Shot);
+                routeJson = player.ResultJson;
+                if (code == 0 && player.Code != 0) { code = player.Code; problem = player.Problem; }
             }
             WriteResults(info, code, problem);
             Finish(code, problem);
@@ -259,6 +280,14 @@ namespace OpenCity.Smoke
         /// <summary>The size of what the cameras draw: the headless screen, else the window.</summary>
         static int ViewWidth => SmokeDisplay.Active != null ? SmokeDisplay.Active.Width : Screen.width;
         static int ViewHeight => SmokeDisplay.Active != null ? SmokeDisplay.Active.Height : Screen.height;
+
+        /// <summary>The current frame (call after WaitForEndOfFrame), for routes that take shots mid-run.</summary>
+        internal static Texture2D CaptureFrame(out string method)
+        {
+            var tex = Capture(out method, out string tried);
+            if (tex == null) method = tried;
+            return tex;
+        }
 
         /// <summary>
         /// The frame as a texture, call after WaitForEndOfFrame. Tries the back buffer first (what the player saw), then a
@@ -449,6 +478,7 @@ namespace OpenCity.Smoke
             j.Prop("method", shot.Method);
             j.Prop("failedMethods", string.IsNullOrEmpty(shot.Tried) ? null : shot.Tried);
             j.End();
+            if (routeJson != null) j.RawProp("player", routeJson);
             if (route != null)
             {
                 j.Key("routeShots"); j.Begin();

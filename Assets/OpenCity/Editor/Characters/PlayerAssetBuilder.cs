@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using OpenCity.Player;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace OpenCity.EditorTools.Characters
+{
+    /// <summary>
+    /// Builds the player's Unity assets from the imported FBX files and the two JSON records (lane U7a), all deterministic:
+    ///  - Materials/*.mat: URP Lit from player-materials.json (glTF base colour, maps, alpha mask or blend, double-sided),
+    ///    remapped onto Player.fbx's imported materials by name;
+    ///  - PlayerLocomotion.controller: Idle, Locomotion (1D blend tree on Speed over walk_slow, walk, jog, sprint at the ground
+    ///    speeds they were made for, playback rate from the LocoRate parameter) and Fall (AnyState when not Grounded); IK pass on;
+    ///  - Resources/OpenCityPlayer.prefab: the CharacterController + PlayerMotor root (gait table from player-locomotion.json)
+    ///    with the model, its Animator and FootIK under it.
+    /// Run by Ci.BuildPlayerAssets, which also copies Assets/OpenCity/Characters/ (with .meta files) to
+    /// test-results/player-assets/ so a lane can commit what the editor made.
+    /// </summary>
+    public static class PlayerAssetBuilder
+    {
+        public const string Folder = PlayerImport.Folder;
+        public const string MaterialsJson = Folder + "/player-materials.json";
+        public const string ControllerPath = Folder + "/PlayerLocomotion.controller";
+        public const string PrefabPath = Folder + "/Resources/" + PlayerRoute.PrefabResource + ".prefab";
+        public static readonly string[] BlendClips = { "walk_slow", "walk", "jog", "sprint" };
+
+        public static string Build(bool export)
+        {
+            var log = new StringBuilder();
+            foreach (var fbx in new[] { PlayerImport.ModelPath, Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+                AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceUpdate);
+            var meta = PlayerLocomotionMeta.Load() ?? throw new Exception($"{PlayerImport.LocomotionJson} missing or wrong schema");
+            BuildMaterials(log);
+            var clips = LoadClips();
+            log.AppendLine($"clips: {string.Join(", ", clips.Values.Select(c => $"{c.name} {c.length:0.000}s loop={c.isLooping} human={c.humanMotion}"))}");
+            var controller = BuildController(meta, clips);
+            BuildPrefab(meta, controller, log);
+            AssetDatabase.SaveAssets();
+            CheckAvatar(log);
+            if (export) Export(log);
+            return log.ToString();
+        }
+
+        // ---- materials ------------------------------------------------------------------------------------------------
+        [Serializable] sealed class MaterialsRecord { public string schema; public MaterialDef[] materials; }
+
+        [Serializable]
+        sealed class MaterialDef
+        {
+            public string name, baseColorTexture, normalTexture, alphaMode;
+            public float[] baseColorFactor;
+            public float normalScale = 1f, metallic, roughness = 1f, alphaCutoff;
+            public bool doubleSided;
+        }
+
+        static void BuildMaterials(StringBuilder log)
+        {
+            var rec = JsonUtility.FromJson<MaterialsRecord>(File.ReadAllText(MaterialsJson));
+            if (rec?.schema != "opencity-unity.player-materials.v1") throw new Exception($"{MaterialsJson}: wrong schema");
+            Directory.CreateDirectory(Folder + "/Materials");
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? throw new Exception("URP Lit shader not found");
+            var importer = (ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath);
+            foreach (var d in rec.materials)
+            {
+                string path = $"{Folder}/Materials/{d.name}.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                bool created = m == null;
+                if (created) m = new Material(shader) { name = d.name };
+                m.shader = shader;
+                var f = d.baseColorFactor != null && d.baseColorFactor.Length == 4 ? d.baseColorFactor : new[] { 1f, 1f, 1f, 1f };
+                // glTF factors are linear; Material.SetColor takes sRGB values in a linear-space project.
+                var linear = new Color(f[0], f[1], f[2], f[3]);
+                var srgb = linear.gamma;
+                srgb.a = f[3];
+                m.SetColor("_BaseColor", srgb);
+                m.SetTexture("_BaseMap", Tex(d.baseColorTexture));
+                m.SetTexture("_BumpMap", Tex(d.normalTexture));
+                m.SetFloat("_BumpScale", d.normalScale);
+                m.SetFloat("_Metallic", d.metallic);
+                m.SetFloat("_Smoothness", 1f - d.roughness);
+                m.SetFloat("_Cull", d.doubleSided ? 0f : 2f);
+                bool blend = d.alphaMode == "BLEND", mask = d.alphaMode == "MASK";
+                m.SetFloat("_Surface", blend ? 1f : 0f);
+                m.SetFloat("_Blend", 0f);
+                m.SetFloat("_AlphaClip", mask ? 1f : 0f);
+                m.SetFloat("_Cutoff", mask ? d.alphaCutoff : 0.5f);
+                m.SetFloat("_ReceiveShadows", 1f);
+                BaseShaderGUI.SetMaterialKeywords(m);
+                if (created) AssetDatabase.CreateAsset(m, path);
+                else EditorUtility.SetDirty(m);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), d.name), m);
+            }
+            importer.SaveAndReimport();
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerImport.ModelPath);
+            foreach (var r in model.GetComponentsInChildren<Renderer>())
+                log.AppendLine($"renderer {r.name}: {string.Join(", ", r.sharedMaterials.Select(x => x == null ? "(none)" : AssetDatabase.GetAssetPath(x)))}");
+        }
+
+        static Texture Tex(string file) => string.IsNullOrEmpty(file) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{Folder}/Textures/{file}");
+
+        // ---- animator ---------------------------------------------------------------------------------------------------
+        public static Dictionary<string, AnimationClip> LoadClips()
+        {
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (var path in new[] { Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+                foreach (var c in AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>())
+                    if (!c.name.StartsWith("__preview__", StringComparison.Ordinal)) clips[c.name] = c;
+            return clips;
+        }
+
+        static AnimatorController BuildController(PlayerLocomotionMeta meta, Dictionary<string, AnimationClip> clips)
+        {
+            AnimationClip Clip(string n) => clips.TryGetValue(n, out var c) ? c : throw new Exception($"clip {n} not imported (have {string.Join(", ", clips.Keys)})");
+            AssetDatabase.DeleteAsset(ControllerPath);
+            var ac = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            ac.AddParameter(new AnimatorControllerParameter { name = "Speed", type = AnimatorControllerParameterType.Float, defaultFloat = 0f });
+            ac.AddParameter(new AnimatorControllerParameter { name = "LocoRate", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            ac.AddParameter(new AnimatorControllerParameter { name = "Grounded", type = AnimatorControllerParameterType.Bool, defaultBool = true });
+            ac.AddParameter(new AnimatorControllerParameter { name = PlayerImport.ContactLeft, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            ac.AddParameter(new AnimatorControllerParameter { name = PlayerImport.ContactRight, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            var layers = ac.layers;
+            layers[0].iKPass = true;
+            ac.layers = layers;
+            var sm = ac.layers[0].stateMachine;
+
+            var idle = sm.AddState("Idle", new Vector3(300, 0, 0));
+            idle.motion = Clip("idle");
+            idle.iKOnFeet = true;
+            sm.defaultState = idle;
+
+            var tree = new BlendTree { name = "Locomotion", blendType = BlendTreeType.Simple1D, blendParameter = "Speed", useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(tree, ac);
+            foreach (var n in BlendClips)
+            {
+                var info = meta.Find(n) ?? throw new Exception($"player-locomotion.json has no clip {n}");
+                tree.AddChild(Clip(n), info.speed);
+            }
+            var loco = sm.AddState("Locomotion", new Vector3(300, 120, 0));
+            loco.motion = tree;
+            loco.speedParameter = "LocoRate";
+            loco.speedParameterActive = true;
+            loco.iKOnFeet = true;
+
+            var fall = sm.AddState("Fall", new Vector3(560, 60, 0));
+            fall.motion = Clip("fall");
+            fall.iKOnFeet = false;
+
+            AnimatorStateTransition T(AnimatorState from, AnimatorState to, float seconds)
+            {
+                var t = from.AddTransition(to);
+                t.hasExitTime = false;
+                t.hasFixedDuration = true;
+                t.duration = seconds;
+                t.interruptionSource = TransitionInterruptionSource.Destination;
+                return t;
+            }
+            const float idleFade = 0.18f; // OpenCity player.js IDLE_FADE
+            T(idle, loco, idleFade).AddCondition(AnimatorConditionMode.Greater, PlayerMotor.IdleBelow, "Speed");
+            T(loco, idle, idleFade).AddCondition(AnimatorConditionMode.Less, PlayerMotor.IdleBelow, "Speed");
+            var toFall = sm.AddAnyStateTransition(fall);
+            toFall.hasExitTime = false;
+            toFall.hasFixedDuration = true;
+            toFall.duration = 0.15f;
+            toFall.canTransitionToSelf = false;
+            toFall.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
+            var land = T(fall, idle, 0.12f);
+            land.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+            land.AddCondition(AnimatorConditionMode.Less, PlayerMotor.IdleBelow, "Speed");
+            var landMoving = T(fall, loco, 0.12f);
+            landMoving.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+            landMoving.AddCondition(AnimatorConditionMode.Greater, PlayerMotor.IdleBelow, "Speed");
+            EditorUtility.SetDirty(ac);
+            return ac;
+        }
+
+        // ---- prefab -----------------------------------------------------------------------------------------------------
+        static void BuildPrefab(PlayerLocomotionMeta meta, AnimatorController controller, StringBuilder log)
+        {
+            var modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerImport.ModelPath);
+            var avatar = AssetDatabase.LoadAllAssetsAtPath(PlayerImport.ModelPath).OfType<Avatar>().FirstOrDefault()
+                ?? throw new Exception("Player.fbx has no avatar");
+            var root = new GameObject("Player");
+            try
+            {
+                root.AddComponent<CharacterController>();
+                var motor = root.AddComponent<PlayerMotor>();
+                motor.gaits = new GaitTable
+                {
+                    gaits = BlendClips.Select(n => meta.Find(n)).Select(c => new GaitTable.Gait { clip = c.name, speed = c.speed, duration = c.duration, stride = c.stride }).ToArray(),
+                };
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
+                model.name = "Model";
+                model.transform.SetParent(root.transform, false);
+                var anim = model.GetComponent<Animator>() ?? model.AddComponent<Animator>();
+                anim.runtimeAnimatorController = controller;
+                anim.avatar = avatar;
+                anim.applyRootMotion = false;
+                anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                anim.updateMode = AnimatorUpdateMode.Normal;
+                model.AddComponent<FootIK>();
+                Directory.CreateDirectory(Path.GetDirectoryName(PrefabPath));
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception($"could not save {PrefabPath}");
+                log.AppendLine($"prefab {PrefabPath}: gaits {string.Join(", ", motor.gaits.gaits.Select(g => $"{g.clip}@{g.speed:0.000}"))}");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        static void CheckAvatar(StringBuilder log)
+        {
+            foreach (var path in new[] { PlayerImport.ModelPath, Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+            {
+                var avatar = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
+                var importer = (ModelImporter)AssetImporter.GetAtPath(path);
+                var human = importer.humanDescription.human ?? Array.Empty<HumanBone>();
+                log.AppendLine($"avatar {path}: valid={avatar != null && avatar.isValid} human={avatar != null && avatar.isHuman} bones={human.Length}");
+                if (path == PlayerImport.ModelPath)
+                    log.AppendLine("  map: " + string.Join(", ", human.OrderBy(h => h.humanName).Select(h => $"{h.humanName}={h.boneName}")));
+                if (avatar == null || !avatar.isValid || !avatar.isHuman) throw new Exception($"{path}: no valid humanoid avatar");
+            }
+        }
+
+        static void Export(StringBuilder log)
+        {
+            string dest = Path.GetFullPath("test-results/player-assets");
+            if (Directory.Exists(dest)) Directory.Delete(dest, true);
+            string src = Path.GetFullPath("Assets/OpenCity/Characters");
+            int n = 0;
+            foreach (var file in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+            {
+                string rel = "Assets/OpenCity/Characters" + file.Substring(src.Length).Replace('\\', '/');
+                string to = Path.Combine(dest, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Copy(file, to, true);
+                n++;
+            }
+            if (File.Exists("Assets/OpenCity/Characters.meta"))
+            {
+                Directory.CreateDirectory(Path.Combine(dest, "Assets/OpenCity"));
+                File.Copy("Assets/OpenCity/Characters.meta", Path.Combine(dest, "Assets/OpenCity/Characters.meta"), true);
+            }
+            File.WriteAllText(Path.Combine(dest, "build-log.txt"), log.ToString());
+            log.AppendLine($"exported {n} files to {dest}");
+        }
+    }
+}

@@ -130,7 +130,7 @@ namespace OpenCity.Tests
             double worstBody = probe.worstBody, worstShown = probe.worstShown, worstPlayer = probe.worstPlayer, worstRest = probe.worstRest, lastBody = probe.lastBody;
             Debug.Log($"[u1] rebase: {shifts} shift(s), origin x {origin.OriginX}, body world x {lastBody:0.000}; worst step error body {worstBody * 1000:0.0000} mm (interpolated transform outside its lag window by {worstShown * 1000:0.0000} mm), player {worstPlayer * 1000:0.0000} mm, resting bodies {worstRest * 1000:0.0000} mm");
             foreach (var line in probe.log) Debug.Log("[u1] " + line);
-            Assert.That(shifts, Is.GreaterThanOrEqualTo(1), "the walk should cross the 448 + 64 m rebase line");
+            Assert.That(shifts, Is.GreaterThanOrEqualTo(1), "the walk should cross the rebase line (384 + 64 m)");
             Assert.That(worstBody, Is.LessThanOrEqualTo(0.001));
             Assert.That(worstShown, Is.LessThanOrEqualTo(0.001));
             Assert.That(worstPlayer, Is.LessThanOrEqualTo(0.001));

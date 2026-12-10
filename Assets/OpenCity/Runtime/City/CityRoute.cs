@@ -39,7 +39,7 @@ namespace OpenCity.City
         Walker walker;
         readonly List<Rigidbody> resting = new List<Rigidbody>();
         readonly List<double[]> restingStart = new List<double[]>();
-        double worstWalkerJump, worstRestingDrift, lastWalkerX, lastWalkerZ;
+        double worstWalkerJump, worstRestingDrift, worstShownLag, lastWalkerX, lastWalkerZ;
         int shifts, frames;
         double loadSeconds;
         readonly StringBuilder trace = new StringBuilder("frame,origin_x,engine_x,world_x,world_z,step_m,expected_m\n");
@@ -121,9 +121,12 @@ namespace OpenCity.City
 
         void Rebase()
         {
-            // Downtown street u2 runs along JS x at z 252.679; start west of the line where |Unity x| passes 448 + 64 m.
+            // Downtown street u2 runs along JS x at z 252.679; start 28 m short of the rebase line (half a 768 m cell plus 64 m: |Unity x| > 448).
             var street = new { z = 252.679 - 3.0, x0 = 420.0 };
+            // Placed before the Rigidbody exists: an interpolated body added at the origin writes its (origin) pose back over a
+            // later transform change on any frame that renders before the next physics step.
             var go = new GameObject("Walker");
+            go.transform.SetPositionAndRotation(Engine(street.x0, 0.05, street.z), Quaternion.Euler(0f, CityPlacement.YawDegrees(Math.PI / 2), 0f)); // JS yaw pi/2 faces +JS x
             var capsule = go.AddComponent<CapsuleCollider>();
             capsule.height = 1.8f;
             capsule.radius = 0.35f;
@@ -134,8 +137,16 @@ namespace OpenCity.City
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.constraints = RigidbodyConstraints.FreezeRotation;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            go.transform.position = Engine(street.x0, 0.05, street.z);
-            go.transform.rotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(Math.PI / 2), 0f); // JS yaw pi/2 faces +JS x
+            rb.position = go.transform.position;
+            rb.rotation = go.transform.rotation;
+            // The walker's body, visible to the chase camera (no collider of its own: the capsule above is the physics shape).
+            var look = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            look.name = "Walker body";
+            DestroyImmediate(look.GetComponent<Collider>());
+            look.transform.SetParent(go.transform, false);
+            look.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            look.transform.localScale = new Vector3(0.7f, 0.9f, 0.7f);
+            look.GetComponent<Renderer>().sharedMaterial = Lit("Walker", new Color(0.12f, 0.35f, 0.75f));
             walker = go.AddComponent<Walker>();
             walker.speed = 24f;
             origin.focus = go.transform;
@@ -148,6 +159,7 @@ namespace OpenCity.City
                 var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 box.name = $"Resting {k}";
                 box.transform.position = Engine(500 + k * 12, 0.6, street.z + 5.5);
+                box.GetComponent<Renderer>().sharedMaterial = Lit("Resting", new Color(0.85f, 0.45f, 0.1f));
                 var b = box.AddComponent<Rigidbody>();
                 b.mass = 50f;
                 resting.Add(b);
@@ -156,6 +168,19 @@ namespace OpenCity.City
             chase.target = go.transform;
             origin.Shifted += _ => shifts++;
             lastWalkerX = double.NaN;
+        }
+
+        /// <summary>
+        /// A URP Lit material made at runtime. Primitives come with the built-in default material, which URP players draw
+        /// magenta; URP Lit is in every build because the imported city materials use it.
+        /// </summary>
+        static Material Lit(string name, Color colour)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) return null;
+            var m = new Material(shader) { name = name };
+            m.SetColor("_BaseColor", colour);
+            return m;
         }
 
         /// <summary>Called by the harness when measuring starts: the walker gets its key.</summary>
@@ -169,10 +194,16 @@ namespace OpenCity.City
         void LateUpdate()
         {
             if (walker == null || !walker.Pressed) return;
-            // Runs after FloatingOrigin (order 10000)? It does not need to: positions and origin change together in its LateUpdate,
-            // so engine + origin is continuous whichever side of the shift this frame reads them.
+            // FloatingOrigin shifts in FixedUpdate, moving body poses and the origin together, so engine + origin read here is
+            // continuous across a shift; any step that differs from what physics was asked to move is the origin's doing.
             var rb = walker.Body;
             double wx = rb.position.x + origin.OriginX, wz = rb.position.z + origin.OriginZ;
+            // The rendered (interpolated) transform trails the physics pose by 0..one fixed step of travel; a rebase artefact
+            // on an interpolated body lands outside that window.
+            var shown = walker.transform.position;
+            double lag = Math.Sqrt((rb.position.x - shown.x) * (rb.position.x - shown.x) + (rb.position.z - shown.z) * (rb.position.z - shown.z));
+            double window = walker.speed * Time.fixedDeltaTime;
+            worstShownLag = Math.Max(worstShownLag, Math.Max(0, lag - window));
             if (!double.IsNaN(lastWalkerX))
             {
                 double step = Math.Sqrt((wx - lastWalkerX) * (wx - lastWalkerX) + (wz - lastWalkerZ) * (wz - lastWalkerZ));
@@ -223,12 +254,13 @@ namespace OpenCity.City
                 walker?.Press(false);
                 double travelled = walker != null ? walker.Travelled : 0;
                 sb.Append(string.Format(CultureInfo.InvariantCulture,
-                    ",\"rebase\":{{\"shifts\":{0},\"originX\":{1},\"originZ\":{2},\"frames\":{3},\"travelledM\":{4:0.000},\"worstWalkerJumpMm\":{5:0.0000},\"worstRestingDriftMm\":{6:0.0000},\"inputKeyboard\":{7}}}",
-                    shifts, origin.OriginX, origin.OriginZ, frames, travelled, worstWalkerJump * 1000, worstRestingDrift * 1000, Keyboard.current != null ? "true" : "false"));
+                    ",\"rebase\":{{\"shifts\":{0},\"originX\":{1},\"originZ\":{2},\"frames\":{3},\"travelledM\":{4:0.000},\"worstWalkerJumpMm\":{5:0.0000},\"worstRestingDriftMm\":{6:0.0000},\"worstShownLagOutsideStepMm\":{7:0.0000},\"inputKeyboard\":{8}}}",
+                    shifts, origin.OriginX, origin.OriginZ, frames, travelled, worstWalkerJump * 1000, worstRestingDrift * 1000, worstShownLag * 1000, Keyboard.current != null ? "true" : "false"));
                 File.WriteAllText(Path.Combine(outDir, "rebase-trace.csv"), trace.ToString());
                 if (shifts < 1) Fail(8, $"the walker crossed no rebase line (travelled {travelled:0.0} m)");
                 else if (worstWalkerJump > 0.001) Fail(8, $"walker position jumped {worstWalkerJump * 1000:0.000} mm in a frame");
                 else if (worstRestingDrift > 0.001) Fail(8, $"a resting Rigidbody moved {worstRestingDrift * 1000:0.000} mm in world space");
+                else if (worstShownLag > 0.001) Fail(8, $"the walker's interpolated transform left its lag window by {worstShownLag * 1000:0.000} mm");
             }
             sb.Append(",\"ok\":").Append(Code == 0 ? "true" : "false");
             sb.Append(",\"problem\":").Append(Problem == null ? "null" : "\"" + Problem.Replace("\"", "'") + "\"");
@@ -270,6 +302,4 @@ namespace OpenCity.City
             }
         }
     }
-
-
 }

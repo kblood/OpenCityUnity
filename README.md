@@ -11,8 +11,11 @@ MIT licence. Engine-free C# kits live in [GameSystems](https://github.com/kblood
 
 ```
 Assets/OpenCity/
-  Runtime/            OpenCity.Runtime asmdef: Smoke/ (the --smoke harness), Tiers/ (quality tiers)
-  Editor/             OpenCity.Editor asmdef: Ci/ (batchmode entry points, ProjectSetup)
+  Runtime/            OpenCity.Runtime asmdef: Smoke/ (the --smoke harness), Tiers/ (quality tiers), City/ (tile
+                      components, CityManifest, CityStreamer, FloatingOrigin, the city smoke routes)
+  Runtime/CityData/   OpenCity.CityData asmdef, engine-free: export reader, placement, tile meshes, measurements
+                      (tested by dotnet in tools/dotnet/OpenCity.CityData.Tests)
+  Editor/             OpenCity.Editor asmdef: Ci/ (batchmode entry points, ProjectSetup), CityImport/ (CityImporter)
   Tests/EditMode/     OpenCity.Tests.EditMode
   Tests/PlayMode/     OpenCity.Tests.PlayMode
   Scenes/TestScene    bootstrap scene: ground, sun with shadows, procedural sky, blocks, camera, global Volume
@@ -29,6 +32,8 @@ tools/
   fetch-opencity.mjs  fetch the OpenCity city export pinned in opencity.lock.json
   locked-content.mjs  shared by both and by unity-run: list, verify, copy and prune the pinned files
   make-meta.mjs       stable-GUID .meta files for new scripts, asmdefs and folders
+  city-golden.mjs     the anchor round-trip golden (tools/golden/city-anchors.json) from the pinned export
+  minimap-compare.mjs the top-down overlay check against OpenCity's minimap raster (U1)
   hooks/pre-commit
   tests/              node --test tools/tests/*.test.mjs
 docs/SLICE_PLAN.md    the vertical-slice plan
@@ -82,9 +87,16 @@ Agents never start `Unity.exe` themselves.
 ```sh
 # EditMode tests (results under test-results/unity-run/<job>/results.xml)
 node tools/unity-run.mjs -- -runTests -testPlatform EditMode
-# Windows player build; zipped into Builds/win64-<sha10>.zip in this checkout
+# Windows player build; zipped into Builds/win64-<sha10>.zip in this checkout (imports the city first; --no-city skips it)
 node tools/unity-run.mjs -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64 [--dev]
+# City import alone (tile scenes under Assets/OpenCity/Generated; skipped when its stamp matches the export, --force redoes it)
+node tools/unity-run.mjs -- -executeMethod OpenCity.EditorTools.Ci.ImportCity -- [--force] [--district downtown] [--ring 1]
 ```
+
+City smoke routes (player, through gpu-run like any smoke): `--smoke city-street` (the spawn), `--smoke city-topdown --ppm 4`
+(also writes `<shot>-topdown.png`, compared with `node tools/minimap-compare.mjs` against OpenCity
+`tools/city-minimap.mjs --rect=-48,-48,720,528 --ppm 4`), `--smoke city-rebase` (keyboard-driven walker across the 768 m
+floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` with the tile load times.
 
 `unity-run` snapshots the checkout (uncommitted work included) to a local ref, takes one of 2 slots
 (`C:/UnitySlots/s1..s2`, FIFO), checks the snapshot out there with `Library/` kept warm, runs the editor, and copies
@@ -108,7 +120,7 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 It sets the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) p50/p95/p99/max and hitches,
 ProfilerRecorder memory (System Used, GC Reserved, Gfx Used) and render counters (draw calls, batches, SetPass,
 triangles; development builds give the full set), writes `results.json` and a PNG, and quits: 0 pass, 2 bad arguments,
-3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time. Never pass `-batchmode` to a smoke, and never start the player with a hidden window (SW_HIDE): nothing renders there.
+3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time, 8 a city-rebase check failed, 9 the city is missing from the build. Never pass `-batchmode` to a smoke, and never start the player with a hidden window (SW_HIDE): nothing renders there.
 
 ## Unity Asset Store content
 

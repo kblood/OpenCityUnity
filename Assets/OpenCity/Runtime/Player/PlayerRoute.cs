@@ -1,0 +1,336 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using OpenCity.Tiers;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+
+namespace OpenCity.Player
+{
+    /// <summary>
+    /// Smoke route player-walk (SmokeHarness --smoke player-walk): the player character on the locomotion stub
+    /// (<see cref="LocomotionStub"/>), driven only by real Input System device events (keyboard state events, mouse deltas):
+    /// idle with a mouse look, walk (W), jog (Caps Lock toggles it), sprint (Shift), stop, a 180 degree and a 90 degree turn in
+    /// place (S, D from standing), then a walk over the 15 degree ramp up, the 25 degree ramp down and the stairs up and down.
+    /// Chase-camera shots at each stage go to SHOT-NAME.png. FootIK logs planted-foot drift per stance and segment; the
+    /// route fails (exit 10) when any stance drifts more than 5 cm, when the player does not get over the course, or when a
+    /// gait or a turn in place did not happen. Writes player.json and player-trace.csv; the harness puts the summary into
+    /// results.json under "player".
+    /// </summary>
+    public sealed class PlayerRoute : MonoBehaviour
+    {
+        public const int FailCode = 10;
+        public const float DriftLimit = 0.05f;
+        public const string PrefabResource = "OpenCityPlayer";
+
+        public int Code;
+        public string Problem;
+        public bool Done { get; private set; }
+        public string ResultJson { get; private set; }
+
+        string route, outDir, shotBase;
+        PlayerMotor motor;
+        FootIK feet;
+        Camera cam;
+        Keyboard keyboard;
+        Mouse mouse;
+        readonly HashSet<Key> held = new HashSet<Key>();
+        readonly List<string> shots = new List<string>();
+        readonly StringBuilder trace = new StringBuilder("t,segment,x,y,z,yaw,speed,rate,footL,footR,grounded,turning,pelvis\n");
+        readonly Dictionary<string, (float t0, float t1, float z0, float z1, float maxSpeed, float maxY)> segments = new Dictionary<string, (float, float, float, float, float, float)>();
+        readonly List<string> segmentOrder = new List<string>();
+        string segment = "";
+        float startTime, maxSpeed, maxZ, maxY;
+        bool sawTurnInPlace, measuring;
+
+        public static bool Handles(string route) => route != null && route.StartsWith("player-", StringComparison.Ordinal);
+
+        public IEnumerator Prepare(string routeName, string outDirectory, string shot)
+        {
+            route = routeName;
+            outDir = outDirectory;
+            shotBase = shot;
+            if (route != "player-walk") { Fail(2, $"unknown player route {route} (player-walk)"); yield break; }
+            var prefab = Resources.Load<GameObject>(PrefabResource);
+            if (prefab == null) { Fail(9, $"no Resources/{PrefabResource} prefab in the build (Ci.BuildPlayerAssets)"); yield break; }
+
+            var previous = SceneManager.GetActiveScene();
+            var scene = SceneManager.CreateScene("PlayerStub");
+            SceneManager.SetActiveScene(scene);
+            if (previous.IsValid() && previous.isLoaded)
+            {
+                var unload = SceneManager.UnloadSceneAsync(previous);
+                while (unload != null && !unload.isDone) yield return null;
+            }
+            LocomotionStub.Build();
+
+            var player = Instantiate(prefab, new Vector3(0f, 0.02f, 2f), Quaternion.identity);
+            player.name = "Player";
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
+            motor = player.GetComponent<PlayerMotor>();
+            feet = player.GetComponentInChildren<FootIK>();
+            if (motor == null || feet == null) { Fail(9, "the player prefab lacks PlayerMotor or FootIK"); yield break; }
+            feet.quality = FootIK.QualityForTier(QualityTiers.Current);
+            motor.Teleport(new Vector3(0f, 0.02f, 2f), 0f);
+
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.66f, 0.8f);
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 600f;
+            camGo.AddComponent<AudioListener>();
+            var follow = camGo.AddComponent<PlayerCamera>();
+            follow.target = motor;
+
+            keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
+            Release();
+            Physics.SyncTransforms();
+        }
+
+        void Fail(int code, string problem)
+        {
+            if (Code != 0) return;
+            Code = code;
+            Problem = problem;
+        }
+
+        /// <summary>Called by the harness when measuring starts: the input script runs from here.</summary>
+        public void BeginMeasure()
+        {
+            if (Code != 0 || motor == null) { Done = true; return; }
+            startTime = Time.time;
+            measuring = true;
+            StartCoroutine(Script());
+        }
+
+        // ---- input: real device state events ---------------------------------------------------------------------------
+        void Keys(params Key[] keys)
+        {
+            held.Clear();
+            foreach (var k in keys) held.Add(k);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(held.ToArray()));
+        }
+
+        void Release() => Keys();
+
+        IEnumerator Tap(Key key, params Key[] alsoHeld)
+        {
+            var with = new List<Key>(alsoHeld) { key };
+            Keys(with.ToArray());
+            for (int i = 0; i < 3; i++) yield return null;
+            Keys(alsoHeld);
+            yield return null;
+        }
+
+        IEnumerator MouseLook(float pixels, float seconds)
+        {
+            float t = 0f, sent = 0f;
+            while (t < seconds)
+            {
+                t += Time.deltaTime;
+                float want = pixels * Mathf.Clamp01(t / seconds);
+                InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(want - sent, 0f) });
+                sent = want;
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+        }
+
+        IEnumerator Wait(float seconds)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end) yield return null;
+        }
+
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            try
+            {
+                var tex = Smoke.SmokeHarness.CaptureFrame(out string method);
+                if (tex == null) { Debug.LogWarning($"[player] shot {name}: no capture ({method})"); yield break; }
+                string file = $"{shotBase}-{name}.png";
+                File.WriteAllBytes(Path.Combine(outDir, file), tex.EncodeToPNG());
+                Destroy(tex);
+                var p = motor.transform.position;
+                shots.Add(string.Format(CultureInfo.InvariantCulture, "{{\"name\":\"{0}\",\"file\":\"{1}\",\"t\":{2:0.00},\"segment\":\"{3}\",\"pos\":[{4:0.000},{5:0.000},{6:0.000}],\"speed\":{7:0.000}}}",
+                    name, file, Time.time - startTime, segment, p.x, p.y, p.z, motor.PlanarSpeed));
+            }
+            catch (Exception e) { Debug.LogWarning($"[player] shot {name} failed: {e.Message}"); }
+        }
+
+        void Segment(string name)
+        {
+            feet.FlushStances();
+            segment = name;
+            feet.Segment = name;
+            if (!segments.ContainsKey(name)) segmentOrder.Add(name);
+        }
+
+        IEnumerator Script()
+        {
+            // Idle, a mouse look to the right and back (the camera orbits, the player stays).
+            Segment("idle");
+            yield return Wait(0.6f);
+            yield return MouseLook(160f, 0.4f);
+            yield return Shot("look");
+            yield return MouseLook(-160f, 0.4f);
+            yield return Wait(0.4f);
+            yield return Shot("idle");
+
+            Segment("walk");
+            Keys(Key.W);
+            yield return Wait(2.6f);
+            yield return Shot("walk");
+            yield return Wait(0.6f);
+
+            Segment("jog");
+            yield return Tap(Key.CapsLock, Key.W);
+            yield return Wait(2.2f);
+            yield return Shot("jog");
+            yield return Wait(0.6f);
+
+            Segment("sprint");
+            Keys(Key.W, Key.LeftShift);
+            yield return Wait(2.0f);
+            yield return Shot("sprint");
+            yield return Wait(0.5f);
+
+            Segment("stop");
+            Release();
+            yield return Wait(0.12f);
+            yield return Shot("stop");
+            yield return Tap(Key.CapsLock); // jog off again
+            yield return Wait(1.6f);
+            yield return Shot("stop-settled");
+
+            Segment("turn");
+            Keys(Key.S);                     // 180 degrees: turn in place, then walk toward the camera
+            yield return Wait(0.35f);
+            yield return Shot("turn-180");
+            yield return Wait(0.6f);
+            Release();
+            yield return Wait(1.0f);
+            Keys(Key.W);                     // and back
+            yield return Wait(0.95f);
+            Release();
+            yield return Wait(1.0f);
+            Keys(Key.D);                     // 90 degrees right
+            yield return Wait(0.25f);
+            yield return Shot("turn-90");
+            yield return Wait(0.35f);
+            Release();
+            yield return Wait(1.0f);
+            yield return Shot("turn-settled");
+
+            // The course: walk (W) up the ramp, down the steeper ramp, up and down the stairs.
+            Segment("course-flat");
+            Keys(Key.W);
+            var marks = new (float z, string name)[]
+            {
+                (LocomotionStub.SlopeUpStart + 4.5f, "slope-up"), (LocomotionStub.PlateauEnd + 2.3f, "slope-down"),
+                (LocomotionStub.StairsStart + 1.3f, "stairs-up"), (LocomotionStub.StairsDownStart + 1.0f, "stairs-down"),
+            };
+            int next = 0;
+            float giveUp = Time.time + 40f;
+            while (motor.transform.position.z < LocomotionStub.StairsEnd + 3f && Time.time < giveUp)
+            {
+                string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
+                if (seg != segment) Segment(seg);
+                if (next < marks.Length && motor.transform.position.z >= marks[next].z) { yield return Shot(marks[next].name); next++; }
+                else yield return null;
+            }
+            Segment("end");
+            Release();
+            yield return Wait(1.5f);
+            feet.FlushStances();
+            measuring = false;
+            Done = true;
+        }
+
+        void LateUpdate()
+        {
+            if (!measuring || motor == null) return;
+            float t = Time.time - startTime;
+            var p = motor.transform.position;
+            float speed = motor.PlanarSpeed;
+            maxSpeed = Mathf.Max(maxSpeed, speed);
+            maxZ = Mathf.Max(maxZ, p.z);
+            maxY = Mathf.Max(maxY, p.y);
+            sawTurnInPlace |= motor.TurningInPlace;
+            var anim = motor.Animator;
+            float fl = anim != null ? anim.GetFloat("FootL") : 0f, fr = anim != null ? anim.GetFloat("FootR") : 0f;
+            if (!segments.TryGetValue(segment, out var s)) s = (t, t, p.z, p.z, 0f, p.y);
+            segments[segment] = (s.t0, t, s.z0, p.z, Mathf.Max(s.maxSpeed, speed), Mathf.Max(s.maxY, p.y));
+            trace.Append(string.Format(CultureInfo.InvariantCulture, "{0:0.0000},{1},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.00},{6:0.000},{7:0.000},{8:0.00},{9:0.00},{10},{11},{12:0.0000}\n",
+                t, segment, p.x, p.y, p.z, motor.Yaw, speed, motor.LocoRate, fl, fr, motor.Grounded ? 1 : 0, motor.TurningInPlace ? 1 : 0, feet.PelvisOffset));
+        }
+
+        /// <summary>After the harness's own screenshot: checks and records.</summary>
+        public IEnumerator Finish(string shot)
+        {
+            Release();
+            yield return null;
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder("{");
+            sb.Append("\"schema\":\"opencity-unity-player-route/1\"");
+            sb.Append($",\"route\":\"{route}\",\"tier\":\"{QualityTiers.Current}\",\"footIkQuality\":\"{feet?.quality}\"");
+            sb.Append(",\"input\":{\"keyboard\":").Append(keyboard != null ? "true" : "false").Append(",\"mouse\":").Append(mouse != null ? "true" : "false").Append(",\"via\":\"InputSystem.QueueStateEvent\"}");
+            if (feet != null)
+            {
+                var all = feet.Drift.Stances;
+                var final = DriftLog.Summarize(all.Select(x => x.FinalM));
+                var raw = DriftLog.Summarize(all.Select(x => x.RawM));
+                sb.Append(string.Format(inv, ",\"drift\":{{\"limitM\":{0},\"metric\":\"per stance: largest horizontal move of the ball-of-foot bone from where it planted, world space\",\"stances\":{1},\"finalM\":{{\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"max\":{4:0.0000}}},\"animationOnlyM\":{{\"p50\":{5:0.0000},\"p95\":{6:0.0000},\"max\":{7:0.0000}}},\"releases\":{8},\"steps\":{9},\"bySegment\":{{",
+                    DriftLimit, final.Count, final.P50, final.P95, final.Max, raw.P50, raw.P95, raw.Max, feet.Releases, feet.Steps));
+                bool first = true;
+                foreach (var name in segmentOrder)
+                {
+                    var list = all.Where(x => x.Segment == name).ToList();
+                    if (list.Count == 0) continue;
+                    var f = DriftLog.Summarize(list.Select(x => x.FinalM));
+                    var r = DriftLog.Summarize(list.Select(x => x.RawM));
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append(string.Format(inv, "\"{0}\":{{\"stances\":{1},\"finalP50\":{2:0.0000},\"finalP95\":{3:0.0000},\"finalMax\":{4:0.0000},\"animP95\":{5:0.0000},\"animMax\":{6:0.0000}}}",
+                        name, f.Count, f.P50, f.P95, f.Max, r.P95, r.Max));
+                }
+                sb.Append("}}");
+                if (final.Count == 0) Fail(FailCode, "no planted-foot stance was measured");
+                else if (final.Max > DriftLimit)
+                {
+                    var worst = all.OrderByDescending(x => x.FinalM).First();
+                    Fail(FailCode, string.Format(inv, "planted foot drifted {0:0.0} cm (limit {1:0} cm): {2} foot, segment {3}", worst.FinalM * 100, DriftLimit * 100, worst.Foot, worst.Segment));
+                }
+            }
+            sb.Append(",\"segments\":{");
+            sb.Append(string.Join(",", segmentOrder.Where(segments.ContainsKey).Select(n =>
+            {
+                var s = segments[n];
+                return string.Format(inv, "\"{0}\":{{\"t0\":{1:0.00},\"t1\":{2:0.00},\"z0\":{3:0.00},\"z1\":{4:0.00},\"maxSpeed\":{5:0.000},\"maxY\":{6:0.000}}}", n, s.t0, s.t1, s.z0, s.z1, s.maxSpeed, s.maxY);
+            })));
+            sb.Append('}');
+            sb.Append(string.Format(inv, ",\"maxSpeed\":{0:0.000},\"maxZ\":{1:0.000},\"maxY\":{2:0.000},\"turnInPlace\":{3}", maxSpeed, maxZ, maxY, sawTurnInPlace ? "true" : "false"));
+            sb.Append(",\"shots\":[").Append(string.Join(",", shots)).Append(']');
+            if (maxZ < LocomotionStub.StairsEnd + 1f) Fail(FailCode, $"the player did not get over the course (max z {maxZ:0.0}, stairs end at {LocomotionStub.StairsEnd:0.0})");
+            if (maxY < LocomotionStub.SlopeTop - 0.1f) Fail(FailCode, $"the player did not climb the ramp (max y {maxY:0.00})");
+            if (maxSpeed < PlayerInputReader.SprintSpeed * 0.95f) Fail(FailCode, $"no sprint (max speed {maxSpeed:0.00} m/s)");
+            if (segments.TryGetValue("jog", out var jog) && jog.maxSpeed < PlayerInputReader.JogSpeed * 0.95f) Fail(FailCode, $"no jog (max {jog.maxSpeed:0.00} m/s)");
+            if (!sawTurnInPlace) Fail(FailCode, "no turn in place happened");
+            sb.Append(",\"ok\":").Append(Code == 0 ? "true" : "false");
+            sb.Append(",\"problem\":").Append(Problem == null ? "null" : "\"" + Problem.Replace("\"", "'") + "\"");
+            sb.Append('}');
+            ResultJson = sb.ToString();
+            File.WriteAllText(Path.Combine(outDir, "player.json"), ResultJson + "\n");
+            File.WriteAllText(Path.Combine(outDir, "player-trace.csv"), trace.ToString());
+        }
+    }
+}

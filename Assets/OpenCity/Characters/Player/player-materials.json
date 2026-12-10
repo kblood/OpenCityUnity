@@ -1,0 +1,211 @@
+{
+  "schema": "opencity-unity.player-materials.v1",
+  "note": "Written by tools/character/extract-textures.mjs from the CharacterCreator export. baseColorFactor is linear (glTF); textures are in Textures/.",
+  "playerGlbSha256": "c6bd21e0f6f67a47800e062b7ccb9d69b91817d0131f8ff2c5185e22e159f0aa",
+  "materials": [
+    {
+      "name": "Skin",
+      "baseColorFactor": [
+        0.5514737759180139,
+        0.26133717995195316,
+        0.1611266587754391,
+        1
+      ],
+      "baseColorTexture": "skin_albedo.jpg",
+      "normalTexture": "skin_normal.jpg",
+      "normalScale": 0.6,
+      "metallic": 0,
+      "roughness": 0.56,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Eyebrow",
+      "baseColorFactor": [
+        0.05374023636492381,
+        0.035241008683786545,
+        0.02908446058978164,
+        1
+      ],
+      "baseColorTexture": "eyebrow.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.6,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.3,
+      "doubleSided": true
+    },
+    {
+      "name": "Eyelash",
+      "baseColorFactor": [
+        0.021113384179515048,
+        0.013634740055965495,
+        0.009421033664052109,
+        1
+      ],
+      "baseColorTexture": "eyelash.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.6,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.3,
+      "doubleSided": true
+    },
+    {
+      "name": "Eye",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "eye.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.25,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": false
+    },
+    {
+      "name": "Iris",
+      "baseColorFactor": [
+        0.1521721890109539,
+        0.06316834497483903,
+        0.021602489122004596,
+        1
+      ],
+      "baseColorTexture": "eye.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.3,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": false
+    },
+    {
+      "name": "Cornea",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        0.08
+      ],
+      "baseColorTexture": null,
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.03,
+      "alphaMode": "BLEND",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Teeth",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "teeth.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.25,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Tongue",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "tongue.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.35,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Hair_short04",
+      "baseColorFactor": [
+        0.05911366886472754,
+        0.03876472190494615,
+        0.031992586722892576,
+        1
+      ],
+      "baseColorTexture": "hair_short04.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.66,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.35,
+      "doubleSided": true
+    },
+    {
+      "name": "Cloth_jeans",
+      "baseColorFactor": [
+        0.05911366886472754,
+        0.08747005850098755,
+        0.12602003529128136,
+        1
+      ],
+      "baseColorTexture": "cloth_jeans_albedo.jpg",
+      "normalTexture": "cloth_jeans_normal.jpg",
+      "normalScale": 0.8,
+      "metallic": 0,
+      "roughness": 0.85,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Cloth_boots",
+      "baseColorFactor": [
+        0.06620953313030417,
+        0.06142688745490439,
+        0.05248244377939269,
+        1
+      ],
+      "baseColorTexture": "cloth_boots_albedo_tinted.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.6,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Cloth_jacket",
+      "baseColorFactor": [
+        0.901571565656852,
+        0.342882201445108,
+        0.0963436484402779,
+        1
+      ],
+      "baseColorTexture": "cloth_jacket_albedo_tinted.jpg",
+      "normalTexture": "cloth_jacket_normal.jpg",
+      "normalScale": 0.8,
+      "metallic": 0,
+      "roughness": 0.85,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    }
+  ]
+}

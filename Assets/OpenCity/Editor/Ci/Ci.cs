@@ -17,6 +17,8 @@ namespace OpenCity.EditorTools
     ///   -executeMethod OpenCity.EditorTools.Ci.SetupProject     (re-applies ProjectSetup; idempotent)
     ///   -executeMethod OpenCity.EditorTools.Ci.Info -- --out test-results/info.json
     ///   -executeMethod OpenCity.EditorTools.Ci.ImportCity -- [--force] [--district downtown] [--ring 1] [--out test-results/city-import.json]
+    ///   -executeMethod OpenCity.EditorTools.Ci.BuildPlayerAssets   (player materials, Animator controller, prefab; copies
+    ///                 Assets/OpenCity/Characters/ to test-results/player-assets/ for the lane to commit)
     ///   (BuildWindows imports the city first when the generated scenes are stale and adds them after the Build Settings scenes)
     /// Every method exits the editor itself: 0 on success, 1 on failure.
     /// </summary>
@@ -69,6 +71,13 @@ namespace OpenCity.EditorTools
                 return !string.IsNullOrEmpty(where);
             }
             catch { return false; }
+        }
+
+        public static void BuildPlayerAssets()
+        {
+            Debug.Log("[ci] start BuildPlayerAssets");
+            try { Debug.Log("[ci] BuildPlayerAssets: " + Characters.PlayerAssetBuilder.Build(export: true)); Exit(0); }
+            catch (Exception e) { Debug.LogError($"[ci] BuildPlayerAssets failed: {e}"); Exit(1); }
         }
 
         public static void SetupProject()

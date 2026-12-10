@@ -16,9 +16,10 @@ namespace OpenCity.EditorTools
     ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev] [--mono]   (IL2CPP unless --mono)
     ///   -executeMethod OpenCity.EditorTools.Ci.SetupProject     (re-applies ProjectSetup; idempotent)
     ///   -executeMethod OpenCity.EditorTools.Ci.Info -- --out test-results/info.json
-    /// Every method exits the editor itself: 0 on success, 1 on failure.
+    /// Every method exits the editor itself: 0 on success, 1 on failure. Feature lanes add their methods in partial files
+    /// (CiLook.cs).
     /// </summary>
-    public static class Ci
+    public static partial class Ci
     {
         public const string ExeName = "OpenCity.exe";
 
@@ -85,7 +86,8 @@ namespace OpenCity.EditorTools
             Exit(code);
         }
 
-        static int DoBuildWindows()
+        /// <summary>Builds the Windows player from the enabled Build Settings scenes, or from <paramref name="scenesOverride"/>.</summary>
+        static int DoBuildWindows(string[] scenesOverride = null)
         {
             var args = Args();
             string outDir = Abs(args.TryGetValue("out", out var o) ? o : "Builds/win64");
@@ -106,7 +108,7 @@ namespace OpenCity.EditorTools
             PlayerSettings.SetScriptingBackend(standalone, backend);
             WriteBuildInfo(dev, backend);
 
-            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            var scenes = scenesOverride ?? EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) { Debug.LogError("[ci] no enabled scenes in Build Settings"); return 1; }
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             Directory.CreateDirectory(outDir);

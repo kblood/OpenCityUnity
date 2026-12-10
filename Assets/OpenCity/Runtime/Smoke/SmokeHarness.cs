@@ -53,6 +53,7 @@ namespace OpenCity.Smoke
         ulong lastTimingStamp;
         float startedAt;
         bool finished;
+        SmokeRouteContext route;
 
         sealed class Counter
         {
@@ -86,6 +87,25 @@ namespace OpenCity.Smoke
             }
             QualitySettings.vSyncCount = args.VSync ? 1 : 0;
             Application.targetFrameRate = args.VSync ? -1 : 1000;
+
+            // A registered route (SmokeRoutes) sets its scene up and takes its own shots before the warm-up.
+            if (SmokeRoutes.TryGet(args.Route, out var routeStart))
+            {
+                route = new SmokeRouteContext(outDir, Environment.GetCommandLineArgs(), RouteShot);
+                IEnumerator steps;
+                try { steps = routeStart(route); }
+                catch (Exception e) { Finish(1, $"route {args.Route}: {e}"); yield break; }
+                while (true)
+                {
+                    object current;
+                    try { if (!steps.MoveNext()) break; current = steps.Current; }
+                    catch (Exception e) { Finish(1, $"route {args.Route}: {e}"); yield break; }
+                    yield return current;
+                    if (finished) yield break;
+                }
+                if (route.Problem != null) { Finish(route.FailCode != 0 ? route.FailCode : 1, route.Problem); yield break; }
+                Log($"route {args.Route}: {route.Shots.Count} shots");
+            }
 
             for (int i = 0; i < args.Warmup; i++) { FrameTimingManager.CaptureFrameTimings(); yield return null; }
 
@@ -136,6 +156,25 @@ namespace OpenCity.Smoke
             else if (gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
             WriteResults(info, code, problem);
             Finish(code, problem);
+        }
+
+        /// <summary>A route's shot: OUT/NAME.png from the frame on screen (call after WaitForEndOfFrame).</summary>
+        ShotResult RouteShot(string name)
+        {
+            var r = new ShotResult { Name = name, File = name + ".png" };
+            Texture2D tex = null;
+            try
+            {
+                tex = Capture(out string method, out string tried);
+                r.Method = method;
+                if (tex == null) { r.Problem = $"no capture method gave an image ({tried})"; return r; }
+                var info = Inspect(tex);
+                r.Width = info.Width; r.Height = info.Height; r.MeanLuma = info.MeanLuma; r.NonBlackFraction = info.NonBlackFraction;
+                File.WriteAllBytes(Path.Combine(outDir, r.File), tex.EncodeToPNG());
+            }
+            catch (Exception e) { r.Problem = $"{e.GetType().Name}: {e.Message}"; }
+            finally { if (tex != null) Destroy(tex); }
+            return r;
         }
 
         void SampleGpuMemory()
@@ -350,6 +389,26 @@ namespace OpenCity.Smoke
             j.Prop("method", shot.Method);
             j.Prop("failedMethods", string.IsNullOrEmpty(shot.Tried) ? null : shot.Tried);
             j.End();
+            if (route != null)
+            {
+                j.Key("routeShots"); j.Begin();
+                foreach (var r in route.Shots)
+                {
+                    j.Key(r.Name); j.Begin();
+                    j.Prop("file", r.File);
+                    j.Prop("width", r.Width);
+                    j.Prop("height", r.Height);
+                    j.Prop("meanLuma", Math.Round(r.MeanLuma, 2));
+                    j.Prop("nonBlackFraction", Math.Round(r.NonBlackFraction, 4));
+                    j.Prop("method", r.Method);
+                    j.Prop("problem", r.Problem);
+                    j.End();
+                }
+                j.End();
+                j.Key("routeNotes"); j.Begin();
+                foreach (var note in route.Notes) j.Prop(note.Key, note.Value);
+                j.End();
+            }
             j.Prop("durationS", Math.Round(Time.realtimeSinceStartup - startedAt, 1));
             j.End();
             File.WriteAllText(Path.Combine(outDir, "results.json"), j.ToString());

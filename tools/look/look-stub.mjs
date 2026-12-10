@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+// U2 look stub: Ledger Heights (the downtown district of the real-scale city) as one compact, gzipped JSON the Unity look
+// kit builds a street scene from, until U1's importer places the city (docs/SLICE_PLAN.md 6, U2 "Until U1's importer
+// lands"). It runs the browser build's own generator from an OpenCity checkout, so archetype ids, lots, storeys and
+// every box are the browser's numbers, never re-derived:
+//
+//   node tools/look/look-stub.mjs --opencity <OpenCity checkout with src/vendor> [--out Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes]
+//   node tools/look/look-stub.mjs --opencity <dir> --check     rebuild in memory and compare with the committed stub (exit 1 on drift)
+//
+// Coordinates stay in the JS frame (right-handed, y up, metres, yaw = atan2(x, z)); the Unity reader converts once
+// (negate x, yaw -> -yaw), the same rule as U1's city-export. Colours are 0xRRGGBB numbers. Each site carries its kit
+// parts as flat number rows (field lists in FIELDS) so the file stays small.
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+
+export const SCHEMA = 'opencity-unity.look-stub.v1';
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..', '..');
+const DEFAULT_OUT = 'Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes';
+/** The downtown district (5.7..597.7 x 5.7..505.7) plus the arterials and streets that bound it. */
+const AREA = [-14, -14, 612, 520];
+
+/** Row layouts (one number per field). */
+export const FIELDS = Object.freeze({
+  boxes: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'flags', 'layer', 'roof', 'seed', 'wear', 'scheme'],
+  glass: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'kind', 'roomWidth', 'roomHeight', 'sill', 'depthRoom', 'lit', 'seed', 'flags', 'level'],
+  details: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'cover'],
+  lit: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'level'],
+  signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit'],
+  doors: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'kind', 'colour', 'glass'],
+  roads: ['x0', 'z0', 'x1', 'z1', 'class'],
+  slabs: ['x0', 'z0', 'x1', 'z1', 'kind'],
+  flats: ['x', 'y', 'z', 'width', 'depth', 'colour', 'kind'],
+  trees: ['x', 'z', 'scale', 'yaw', 'species', 'crown', 'wide', 'trunk', 'trunkHeight'],
+  props: ['kind', 'x', 'y', 'z', 'yaw'],
+  lamps: ['x', 'z', 'yaw', 'bulbX', 'bulbY', 'bulbZ'],
+  poles: ['x', 'z', 'yaw', 'dx', 'dz'],
+  structures: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'flags', 'layer', 'roof', 'seed', 'wear', 'scheme'],
+});
+// boxes.flags: 1 solid, 2 hidden (collider only). boxes.layer / roof: the facade layer of the sides and of the top face (LAYERS
+// index, -1 plain colour), with its seed, wear and scheme (SCHEMES: 0 none, 6 coping): exactly what the browser's tile batch
+// gets (kitSite for a site with a facade spec, structureFacade for the B9 shells and every other structure).
+// glass.kind: -1 clear see-through glass, else the room kind (ROOM_KINDS index); glass.flags: facades params FLAGS.
+// flats.kind: 0 paint, 1 verge or tree pit, 2 apron. slabs.kind: 0 block, 1 edge band, 2 median. doors.kind: 0 hinge, 1 slide, 2 roller.
+export const PROP_KINDS = Object.freeze(['lamp', 'hydrant', 'bin', 'bench']);
+export const ROAD_CLASSES = Object.freeze(['arterial', 'downtown', 'collector', 'local', 'alley']);
+
+const colour = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1);
+const r3 = v => Math.round(v * 1000) / 1000;
+const r4 = v => Math.round(v * 10000) / 10000;
+const inArea = (x, z) => x >= AREA[0] && x <= AREA[2] && z >= AREA[1] && z <= AREA[3];
+const clip = ([x0, z0, x1, z1]) => {
+  const r = [Math.max(x0, AREA[0]), Math.max(z0, AREA[1]), Math.min(x1, AREA[2]), Math.min(z1, AREA[3])];
+  return r[2] - r[0] > 1e-6 && r[3] - r[1] > 1e-6 ? r : null;
+};
+const flat = (rows, fields) => rows.flatMap(row => { if (row.length !== fields.length) throw new Error(`row of ${row.length}, want ${fields.length}`); return row; });
+
+function commitOf(dir) {
+  try {
+    const commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const dirty = execFileSync('git', ['-C', dir, 'status', '--porcelain', '--', 'src'], { encoding: 'utf8' }).trim() !== '';
+    return { commit, dirty };
+  } catch { return { commit: null, dirty: true }; }
+}
+
+export async function buildStub(opencity) {
+  const load = file => import(pathToFileURL(join(opencity, file)).href);
+  const { generateRealCity, REAL_SEED, CURB } = await load('src/game/city/real-city.js');
+  const { realStreetProps, realSignalPoles } = await load('src/game/city/real-props.js');
+  const { kitSite } = await load('src/vendor/extensions/facades/kit.js');
+  const { LAYERS, ROOM_KINDS, STYLES } = await load('src/vendor/extensions/facades/materials.js');
+  const { FLAGS } = await load('src/vendor/extensions/facades/params.js');
+  const { SCHEMES } = await load('src/vendor/extensions/facades/materials.js');
+  const { structureFacade } = await load('src/game/city/facades.js');
+  /** real-city.js structureOf: a kit box as the city structure the tile batch draws. */
+  const structureOf = (b, solid, hidden, facade) => ({ x: b.at[0], y: b.at[1], z: b.at[2], width: b.size[0], height: b.size[1], depth: b.size[2], color: b.color,
+    yaw: b.yaw ?? 0, pitch: b.pitch ?? 0, solid, hidden, b9: true, ...(facade !== undefined ? { facade } : {}) });
+  const facadeRow = spec => spec ? [LAYERS.indexOf(spec.layer), spec.roof ? LAYERS.indexOf(spec.roof) : -1, r4(spec.seed), r3(spec.wear), SCHEMES[spec.scheme]] : [-1, -1, 0, 0, 0];
+  const city = generateRealCity({ seed: REAL_SEED });
+
+  // ---- sites ---------------------------------------------------------------------------------------------------------------
+  const texts = [], textId = t => { let i = texts.indexOf(t); if (i < 0) { i = texts.length; texts.push(t); } return i; };
+  const siteKeys = new Set();
+  const key = (x, y, z, w, h, d) => [x, y, z, w, h, d].map(v => Math.round(v * 100)).join(',');
+  const sites = city.sites.filter(s => s.site.district === 'downtown').map(site => {
+    const kit = kitSite(site);
+    const wall = kit.boxes.find(Boolean) ?? null;
+    const facades = site.facade ? kit.boxes : null;
+    const boxes = site.boxes.map((b, i) => {
+      siteKeys.add(key(...b.at, ...b.size));
+      const solid = b.solid !== false, hidden = b.hidden === true;
+      const spec = hidden ? null : structureFacade(structureOf(b, solid, hidden, facades ? facades[i] : undefined));
+      return [...b.at.map(r3), ...b.size.map(r3), r4(b.yaw ?? 0), r4(b.pitch ?? 0), colour(b.color), (solid ? 1 : 0) | (hidden ? 2 : 0), ...facadeRow(spec)];
+    });
+    const glass = site.glass.map((p, i) => {
+      siteKeys.add(key(...p.at, p.size[0], p.size[1], Math.max(p.size[2], 0.08)));
+      const s = kit.panes[i];
+      const kind = s ? ROOM_KINDS.indexOf(s.room) : -1;
+      return [...p.at.map(r3), ...p.size.map(r3), r4(p.yaw ?? 0), colour(p.color), kind,
+        r3(s?.bay ?? 0), r3(s?.storey ?? 0), r3(s?.ground ?? 0), r3(s?.parapet ?? 0), r3(s?.lit ?? 0), r4(s?.seed ?? 0), s?.flags ?? 0, r3(p.level ?? 1)];
+    });
+    const details = site.details.map(d => { if (d.solid) siteKeys.add(key(...d.at, ...d.size));
+      return [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), r4(d.pitch ?? 0), colour(d.color), d.cover ? 1 : 0]; });
+    const lit = (site.lit ?? []).map(l => [...l.at.map(r3), ...l.size.map(r3), r4(l.yaw ?? 0), colour(l.color), r3(l.level ?? 1)]);
+    const signs = site.signs.map(s => [...s.at.map(r3), ...s.size.map(r3), r4(s.yaw ?? 0), colour(s.color), colour(s.background), textId(s.text ?? ''), s.light ? 1 : 0]);
+    const doors = site.doors.map(d => [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), d.kind === 'slide' ? 1 : d.kind === 'roller' ? 2 : 0, colour(d.color ?? '#7d878c'), d.glass ? 1 : 0]);
+    const spec = site.facade ?? null;
+    return {
+      id: site.id, archetype: site.archetype, name: site.name, block: site.site.block, role: site.site.role ?? null,
+      lot: { x: r3(site.lot.x), y: r3(site.lot.y), z: r3(site.lot.z), yaw: r4(site.lot.yaw ?? 0) },
+      bounds: { min: site.bounds.min.map(r3), max: site.bounds.max.map(r3) }, height: r3(site.height),
+      style: spec?.style ?? null, palette: spec?.palette ?? null,
+      storeys: (spec?.storeys ?? []).map(s => ({ use: s.use, y: r3(s.y), height: r3(s.height) })),
+      wall: wall ? { layer: LAYERS.indexOf(wall.layer), seed: r4(wall.seed), wear: r3(wall.wear) } : null,
+      roof: wall?.roof ? LAYERS.indexOf(wall.roof) : -1,
+      enterable: site.enterable ?? null,
+      counts: { boxes: boxes.length, glass: glass.length, details: details.length, lit: lit.length, signs: signs.length, doors: doors.length },
+      boxes: flat(boxes, FIELDS.boxes), glass: flat(glass, FIELDS.glass), details: flat(details, FIELDS.details), lit: flat(lit, FIELDS.lit),
+      signs: flat(signs, FIELDS.signs), doors: flat(doors, FIELDS.doors),
+    };
+  });
+
+  // ---- streets ---------------------------------------------------------------------------------------------------------------
+  const roads = [];
+  city.roadSurfaces.forEach((r, i) => { const c = clip(r); if (c) roads.push([...c.map(r3), ROAD_CLASSES.indexOf(city.streets[i].class)]); });
+  for (const a of city.alleys ?? []) { const c = clip(a.rect); if (c) roads.push([...c.map(r3), ROAD_CLASSES.indexOf('alley')]); }
+  const slabs = [], flats = [], trees = [];
+  for (const block of city.blocks.concat(city.tiles.flatMap(t => t.blocks)).filter((b, i, all) => all.indexOf(b) === i)) {
+    const kind = block.face ? 0 : block.id.startsWith('median.') ? 2 : block.id.startsWith('edge.') ? 1 : -1;
+    if (kind >= 0) for (const p of block.islandPieces ?? []) { const c = clip(p); if (c && inArea((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)) slabs.push([...p.map(r3), kind]); }
+    for (const p of block.props ?? []) {
+      if (!(p.height <= 0.08) || !inArea(p.x, p.z)) continue;
+      flats.push([r3(p.x), r3(p.y), r3(p.z), r3(p.width), r3(p.depth), colour(p.color), block.id.startsWith('paint.') ? 0 : block.id.startsWith('street.') ? 1 : 2]);
+    }
+    for (const t of block.trees ?? []) if (inArea(t.x, t.z)) trees.push([r3(t.x), r3(t.z), r3(t.s), r4(t.yaw ?? 0), t.species === 'conifer' ? 1 : 0, colour(t.crown), r3(t.wide ?? 1), r3(t.trunk ?? 0.3), r3(t.trunkH ?? 3)]);
+  }
+  const { props: allProps, lamps: allLamps } = realStreetProps(city);
+  const props = allProps.filter(p => inArea(p.x, p.z)).map(p => [PROP_KINDS.indexOf(p.kind), r3(p.x), r3(p.y ?? 0), r3(p.z), r4(p.yaw ?? 0)]);
+  const lamps = allLamps.filter(l => inArea(l.x, l.z)).map(l => [r3(l.x), r3(l.z), r4(l.yaw), ...l.bulb.map(r3)]);
+  const poles = realSignalPoles(city).filter(p => inArea(p.x, p.z)).map(p => [r3(p.x), r3(p.z), r4(p.yaw), p.dx, p.dz]);
+  // Everything else that stands in the area and is not part of a site: the stations, bus shelters, bollards.
+  const structures = city.tiles.flatMap(t => t.structures).filter(s => inArea(s.x, s.z) && !siteKeys.has(key(s.x, s.y, s.z, s.width, s.height, s.depth)))
+    .map(s => [r3(s.x), r3(s.y), r3(s.z), r3(s.width), r3(s.height), r3(s.depth), r4(s.yaw ?? 0), r4(s.pitch ?? 0), colour(s.color), (s.solid ? 1 : 0) | (s.hidden ? 2 : 0),
+      ...facadeRow(s.hidden ? null : structureFacade(s))]);
+  const anchors = Object.values(city.anchors).filter(a => inArea(a.position[0], a.position[2]))
+    .map(a => ({ name: a.name, kind: a.kind, position: a.position.map(r3), yaw: r4(a.yaw ?? 0) }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  const archetypes = [...new Set(sites.map(s => s.archetype))].sort();
+  const stub = {
+    schema: SCHEMA, area: AREA, curb: CURB, seed: REAL_SEED,
+    frame: { handedness: 'right', up: 'y', units: 'metres', yaw: 'atan2(x, z); 0 faces +z', unity: 'negate x, yaw -> -yaw' },
+    fields: FIELDS, propKinds: PROP_KINDS, roadClasses: ROAD_CLASSES, layers: LAYERS, roomKinds: ROOM_KINDS, flags: FLAGS, schemes: SCHEMES,
+    styles: Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.layer])),
+    archetypes, texts,
+    counts: { sites: sites.length, roads: roads.length, slabs: slabs.length, flats: flats.length, trees: trees.length, props: props.length,
+      lamps: lamps.length, poles: poles.length, structures: structures.length, anchors: anchors.length },
+    anchors, sites,
+    roads: flat(roads, FIELDS.roads), slabs: flat(slabs, FIELDS.slabs), flats: flat(flats, FIELDS.flats), trees: flat(trees, FIELDS.trees),
+    props: flat(props, FIELDS.props), lamps: flat(lamps, FIELDS.lamps), poles: flat(poles, FIELDS.poles), structures: flat(structures, FIELDS.structures),
+  };
+  const json = JSON.stringify(stub);
+  return { stub, json, sha256: createHash('sha256').update(json).digest('hex') };
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { opencity: { type: 'string' }, out: { type: 'string' }, check: { type: 'boolean' } } });
+  if (!values.opencity) { console.error('look-stub: --opencity <OpenCity checkout> is required'); process.exit(2); }
+  const opencity = resolve(values.opencity);
+  const out = resolve(ROOT, values.out ?? DEFAULT_OUT);
+  const built = await buildStub(opencity);
+  const source = { repo: 'https://github.com/kblood/OpenCity.git', ...commitOf(opencity), tool: 'tools/look/look-stub.mjs' };
+  if (values.check) {
+    const have = JSON.parse(gunzipSync(readFileSync(out)).toString('utf8'));
+    const { source: _s, ...rest } = have;
+    const same = JSON.stringify(rest) === built.json;
+    console.log(same ? `look-stub: ${out} matches (${built.sha256.slice(0, 12)})` : `look-stub: ${out} DRIFTS from ${opencity} (rebuild with --opencity)`);
+    process.exitCode = same ? 0 : 1;
+    return;
+  }
+  const doc = JSON.stringify({ source, ...built.stub });
+  mkdirSync(dirname(out), { recursive: true });
+  const gz = gzipSync(Buffer.from(doc, 'utf8'), { level: 9, mtime: 0 });
+  writeFileSync(out, gz);
+  console.log(`look-stub: ${built.stub.counts.sites} sites (${built.stub.archetypes.join(', ')}), ${(doc.length / 1e6).toFixed(2)} MB json, ${(gz.length / 1e6).toFixed(2)} MB gz -> ${out}`);
+  console.log(`look-stub: ${JSON.stringify(built.stub.counts)} from OpenCity ${source.commit?.slice(0, 10)}${source.dirty ? ' (dirty)' : ''}`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

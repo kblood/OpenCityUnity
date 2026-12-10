@@ -3,6 +3,7 @@
     "rootNamespace": "OpenCity.EditorTools",
     "references": [
         "OpenCity.Runtime",
+        "OpenCity.Look",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Core.Editor",
         "Unity.RenderPipelines.Universal.Runtime",

@@ -1,0 +1,154 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OpenCity.Look;
+using UnityEngine;
+
+namespace OpenCity.Tests
+{
+    /// <summary>Lane U2: the look stub, the kit's geometry conventions, archetype coverage and the look assets.</summary>
+    public sealed class LookKitTests
+    {
+        static LookStub stub;
+        static LookStub Stub => stub ??= LookStub.LoadDefault();
+
+        [Test]
+        public void StubLoadsWithItsSchemaAndRows()
+        {
+            Assert.That(Stub, Is.Not.Null, "Resources/" + LookStub.ResourcePath + ".bytes");
+            Assert.That(Stub.schema, Is.EqualTo(LookStub.Schema));
+            Assert.That(Stub.sites.Length, Is.GreaterThan(0));
+            Assert.That(Stub.archetypes, Is.Not.Empty);
+            Assert.That(Stub.anchors.Select(a => a.name), Is.SupersetOf(LookRoute.DefaultAnchors));
+            foreach (var site in Stub.sites)
+            {
+                Assert.DoesNotThrow(() => new Rows(site.boxes, Stub.fields.boxes), site.id);
+                Assert.DoesNotThrow(() => new Rows(site.glass, Stub.fields.glass), site.id);
+            }
+        }
+
+        [Test]
+        public void KitCoversEveryArchetypeOfTheSlice()
+        {
+            var built = new Dictionary<string, int>();
+            foreach (var site in Stub.sites)
+            {
+                var wall = new KitMesh();
+                BuildingKit.Boxes(wall, new Rows(site.boxes, Stub.fields.boxes));
+                if (wall.VertexCount > 0) built[site.archetype] = built.TryGetValue(site.archetype, out int n) ? n + 1 : 1;
+            }
+            var missing = Stub.archetypes.Where(a => !built.ContainsKey(a)).ToList();
+            Assert.That(missing, Is.Empty, "archetypes without a built site");
+            Assert.That(built.Keys, Is.EquivalentTo(Stub.archetypes));
+        }
+
+        [Test]
+        public void LookCityBuildsEveryArchetypeAndTheStreets()
+        {
+            var go = new GameObject("LookCity (test)");
+            try
+            {
+                var city = go.AddComponent<LookCity>();
+                city.BuildOnStart = false;
+                Assert.That(city.Build(), Is.True, city.Problem);
+                foreach (var a in Stub.archetypes)
+                    Assert.That(city.Report.SitesByArchetype.TryGetValue(a, out int n) ? n : 0, Is.GreaterThan(0), a);
+                foreach (var kind in new[] { "wall", "glass", "ground", "trees", "furniture" })
+                    Assert.That(city.Report.VerticesByKind.TryGetValue(kind, out int v) ? v : 0, Is.GreaterThan(0), kind);
+                Assert.That(city.Report.Decals, Is.GreaterThan(0));
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void RotationIsTheBrowsers()
+        {
+            const float yaw = 0.8f;
+            var forward = KitMesh.Rotate(new Vector3(0f, 0f, 1f), yaw, 0f);
+            Assert.That(Vector3.Distance(forward, new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw))), Is.LessThan(1e-5f));
+            var tilted = KitMesh.Rotate(new Vector3(0f, 0f, 1f), 0f, 0.3f);
+            Assert.That(Vector3.Distance(tilted, new Vector3(0f, -Mathf.Sin(0.3f), Mathf.Cos(0.3f))), Is.LessThan(1e-5f));
+        }
+
+        static KitMesh Shapes()
+        {
+            var kit = new KitMesh();
+            kit.Box(new Vector3(3f, 4f, -2f), new Vector3(4f, 3f, 2f), 0.7f, 0.2f, Vector4.zero, Vector4.zero, Color.white, null, true);
+            kit.Flat(new Vector3(0f, 0f, 0f), 5f, 3f, Vector4.zero, Vector4.zero, Color.white);
+            kit.Cylinder(new Vector3(-4f, 0f, 1f), 0.4f, 0.3f, 3f, 7, Vector4.zero, Vector4.zero, Color.white);
+            kit.Blob(new Vector3(0f, 6f, 0f), new Vector3(2f, 1.5f, 2f), 0.1f, 7, Vector4.zero, Vector4.zero, Color.white);
+            return kit;
+        }
+
+        [Test]
+        public void TrianglesFaceOutInUnity()
+        {
+            var kit = Shapes();
+            int[] tris = kit.UnityTriangles();
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                Vector3 a = kit.Positions[tris[i]], b = kit.Positions[tris[i + 1]], c = kit.Positions[tris[i + 2]];
+                // Unity's front faces are clockwise seen from the front: Cross(b - a, c - a) points at the viewer.
+                Vector3 face = Vector3.Cross(b - a, c - a);
+                Vector3 n = kit.Normals[tris[i]] + kit.Normals[tris[i + 1]] + kit.Normals[tris[i + 2]];
+                Assert.That(Vector3.Dot(face, n), Is.GreaterThan(0f), $"triangle {i / 3} faces in");
+            }
+        }
+
+        [Test]
+        public void TangentFrameFollowsTheFaceCoordinates()
+        {
+            var kit = new KitMesh();
+            kit.Box(new Vector3(3f, 4f, -2f), new Vector3(4f, 3f, 2f), 0.7f, 0.2f, Vector4.zero, Vector4.zero, Color.white, null, true);
+            Assert.That(kit.VertexCount, Is.EqualTo(24));
+            for (int q = 0; q < kit.VertexCount; q += 4)
+            {
+                // Corners: 0 (u0, v0), 1 (u1, v0), 2 (u1, v1), 3 (u0, v1).
+                Vector3 alongU = kit.Positions[q + 1] - kit.Positions[q], alongV = kit.Positions[q + 3] - kit.Positions[q];
+                Vector4 t = kit.Tangents[q];
+                Vector3 n = kit.Normals[q], tangent = new Vector3(t.x, t.y, t.z);
+                Vector3 bitangent = Vector3.Cross(n, tangent) * t.w; // URP: cross(normal, tangent) * tangent.w
+                Assert.That(Vector3.Dot(alongU.normalized, tangent), Is.GreaterThan(0.999f), $"face {q / 4}: tangent");
+                Assert.That(Vector3.Dot(alongV.normalized, bitangent), Is.GreaterThan(0.999f), $"face {q / 4}: bitangent");
+                Assert.That(kit.Uv0[q + 2].x, Is.EqualTo(kit.Uv0[q].z).Within(1e-5f), "u runs to L");
+                Assert.That(kit.Uv0[q + 2].y, Is.EqualTo(kit.Uv0[q].w).Within(1e-5f), "v runs to H");
+            }
+        }
+
+        [Test]
+        public void CameraSweepStopsAtWalls()
+        {
+            var solids = new List<LookRoute.Solid> { new LookRoute.Solid { Centre = new Vector3(0f, 5f, 10f), Half = new Vector3(5f, 5f, 2f), Yaw = 0f, Pitch = 0f } };
+            Assert.That(LookRoute.Sweep(new Vector3(0f, 2f, 0f), new Vector3(0f, 0f, 1f), 20f, solids), Is.EqualTo(8f).Within(1e-4f));
+            Assert.That(LookRoute.Sweep(new Vector3(0f, 2f, 0f), new Vector3(0f, 0f, -1f), 20f, solids), Is.EqualTo(20f));
+            var turned = new List<LookRoute.Solid> { new LookRoute.Solid { Centre = new Vector3(0f, 5f, 10f), Half = new Vector3(5f, 5f, 2f), Yaw = Mathf.PI / 2f, Pitch = 0f } };
+            Assert.That(LookRoute.Sweep(new Vector3(0f, 2f, 0f), new Vector3(0f, 0f, 1f), 20f, turned), Is.EqualTo(5f).Within(1e-4f));
+        }
+
+        [Test]
+        public void TextureArraysAndTablesLoad()
+        {
+            Assert.That(LookGlobals.Load(Stub.roomKinds), Is.True, LookGlobals.Problem);
+            var table = JsonUtility.FromJson<TextureTable>(Resources.Load<TextAsset>(LookGlobals.TextureDir + "textures").text);
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "facade_albedo").depth, Is.EqualTo(table.facade.Length));
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "facade_nrm").depth, Is.EqualTo(table.facade.Length));
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "ground_albedo").depth, Is.EqualTo(table.ground.Length));
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "rooms").depth, Is.EqualTo(table.roomCount));
+        }
+
+        [System.Serializable] sealed class TextureTable { public Entry[] facade, ground; public int roomCount; }
+        [System.Serializable] sealed class Entry { public string id; }
+
+        [Test]
+        public void MaterialsUseTheLookShaderGraphs()
+        {
+            var mats = KitMaterials.Load();
+            Assert.That(mats.Problem, Is.Null);
+            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.MarkingWhite, mats.MarkingYellow })
+            {
+                Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
+                Assert.That(m.shader.isSupported, Is.True, m.shader.name);
+            }
+        }
+    }
+}

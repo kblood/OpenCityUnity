@@ -5,6 +5,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
+        "OpenCity.Look",
         "OpenCity.Editor"
     ],
     "includePlatforms": [

@@ -13,6 +13,12 @@ jobs:
           node-version: 22
       - name: No Asset Store content, no file over 5 MB
         run: node tools/check-asset-store.mjs
+      - name: Every material is a Shader Graph (URP) or URP Lit
+        run: node tools/check-materials.mjs
+      - name: Every asset has a ledger entry with a commercial-safe licence
+        run: node tools/check-asset-ledger.mjs
+      - name: Generated look assets are up to date
+        run: node tools/look/make-assets.mjs --check
       - name: Tool tests
         run: node --test --test-concurrency=3 tools/tests/*.test.mjs
       - name: Repository size

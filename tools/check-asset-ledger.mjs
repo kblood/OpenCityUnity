@@ -6,7 +6,7 @@
 // not assets here. A ledger entry covers exact paths, or every file under a folder when the path ends in "/".
 // Fails (exit 1) when:
 //   1. an asset has no entry, or an entry's licence is not in the allow-list;
-//   2. an entry pins a sha256 that the committed file no longer has;
+//   2. an entry pins a sha256 that the committed (staged) file no longer has;
 //   3. an entry names a path that matches no tracked file (a stale entry).
 // Usage: node tools/check-asset-ledger.mjs [--root=<checkout>]
 import { createHash } from 'node:crypto';
@@ -53,11 +53,14 @@ export function check({ root }) {
   try { ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')); }
   catch (error) { return { problems: [`asset-ledger.json is not valid JSON: ${error.message}`], assets: 0 }; }
   const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'Assets'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean);
+  // A pin is on the content git stores (the staged blob), not the checked-out file: a text file's line endings depend on the
+  // clone's core.autocrlf, the blob's do not. The working file is the fallback only when git cannot show the blob.
   const files = tracked.map(path => ({
     path,
     sha256: () => {
-      const abs = resolve(root, path);
-      const data = existsSync(abs) ? readFileSync(abs) : execFileSync('git', ['-C', root, 'show', `:${path}`], { maxBuffer: 1 << 28 });
+      let data;
+      try { data = execFileSync('git', ['-C', root, 'cat-file', 'blob', `:${path}`], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); }
+      catch { data = readFileSync(resolve(root, path)); }
       return createHash('sha256').update(data).digest('hex');
     },
   }));

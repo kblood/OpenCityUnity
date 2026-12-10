@@ -47,6 +47,7 @@ namespace OpenCity.Player
         readonly List<string> segmentOrder = new List<string>();
         string segment = "";
         float startTime, maxSpeed, maxZ, maxY;
+        int unfocusedFrames, measuredFrames;
         bool sawTurnInPlace, measuring;
 
         public static bool Handles(string route) => route != null && route.StartsWith("player-", StringComparison.Ordinal);
@@ -89,6 +90,11 @@ namespace OpenCity.Player
             var follow = camGo.AddComponent<PlayerCamera>();
             follow.target = motor;
 
+            // Other jobs' windows can take the focus on a shared GPU machine. By default the Input System then disables the
+            // keyboard and mouse and drops the events this route queues (a MINIMAL run once never moved). The smoke keeps
+            // the devices live without focus; the events still go through the whole Input System path.
+            Application.runInBackground = true;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
             mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
             Release();
@@ -263,6 +269,8 @@ namespace OpenCity.Player
             var p = motor.transform.position;
             float speed = motor.PlanarSpeed;
             maxSpeed = Mathf.Max(maxSpeed, speed);
+            measuredFrames++;
+            if (!Application.isFocused) unfocusedFrames++;
             maxZ = Mathf.Max(maxZ, p.z);
             maxY = Mathf.Max(maxY, p.y);
             sawTurnInPlace |= motor.TurningInPlace;
@@ -305,7 +313,8 @@ namespace OpenCity.Player
             var sb = new StringBuilder("{");
             sb.Append("\"schema\":\"opencity-unity-player-route/2\"");
             sb.Append($",\"route\":\"{route}\",\"tier\":\"{QualityTiers.Current}\",\"footIkQuality\":\"{feet?.quality}\"");
-            sb.Append(",\"input\":{\"keyboard\":").Append(keyboard != null ? "true" : "false").Append(",\"mouse\":").Append(mouse != null ? "true" : "false").Append(",\"via\":\"InputSystem.QueueStateEvent\"}");
+            sb.Append(",\"input\":{\"keyboard\":").Append(keyboard != null ? "true" : "false").Append(",\"mouse\":").Append(mouse != null ? "true" : "false").Append(",\"via\":\"InputSystem.QueueStateEvent\"")
+            .Append(string.Format(inv, ",\"backgroundBehavior\":\"{0}\",\"unfocusedFrames\":{1},\"frames\":{2}}}", InputSystem.settings.backgroundBehavior, unfocusedFrames, measuredFrames));
             if (feet != null)
             {
                 // contactDrift (the acceptance measure): every contact window of the clips, pinned or not. drift: the pinned

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-free tests of the crowd on the pinned city (U7b): the export's walk graph, solids, carriageways and signals as
+       Assets/OpenCity/Runtime/CrowdData reads them, and a ten-minute soak of every tier's crowd (GameSystems.Crowd) along the
+       plaza and the downtown street: nobody in a carriageway outside a crossing, nobody in a solid, the 3.1 counts, the 3 ms
+       budget. Sources: the game's CityData and CrowdData files plus the fetched kits (kits.lock.json); data: the pinned export.
+       node tools/unity-run.mjs [double dash] dotnet test tools/dotnet/OpenCity.Crowd.Tests/OpenCity.Crowd.Tests.csproj -c Release -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RollForward>Major</RollForward>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/OpenCity/Runtime/CityData/*.cs" LinkBase="Game/CityData" />
+    <Compile Include="../../../Assets/OpenCity/Runtime/CrowdData/*.cs" LinkBase="Game/CrowdData" />
+    <Compile Include="../../../Packages/com.gamesystems.core/Runtime/Core/*.cs" LinkBase="Kits/Core" />
+    <Compile Include="../../../Packages/com.gamesystems.crowd/Runtime/Core/*.cs" LinkBase="Kits/Crowd" />
+    <Compile Include="../../../Packages/com.gamesystems.traffic/Runtime/Core/*.cs" LinkBase="Kits/Traffic" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

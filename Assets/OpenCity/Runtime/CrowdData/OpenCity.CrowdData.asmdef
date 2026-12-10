@@ -1,0 +1,19 @@
+{
+    "name": "OpenCity.CrowdData",
+    "rootNamespace": "OpenCity.CrowdData",
+    "references": [
+        "OpenCity.CityData",
+        "GameSystems.Core",
+        "GameSystems.Crowd",
+        "GameSystems.Traffic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

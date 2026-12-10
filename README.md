@@ -15,6 +15,9 @@ Assets/OpenCity/
                       components, CityManifest, CityStreamer, FloatingOrigin, the city smoke routes)
   Runtime/CityData/   OpenCity.CityData asmdef, engine-free: export reader, placement, tile meshes, measurements
                       (tested by dotnet in tools/dotnet/OpenCity.CityData.Tests)
+  Runtime/CrowdData/  OpenCity.CrowdData asmdef, engine-free: the crowd's street (walk graph, solids, carriageways, signals
+                      with pedestrian calls) read from the export for the GameSystems.Crowd kit, and the crowd tiers
+                      (tested by dotnet in tools/dotnet/OpenCity.Crowd.Tests: the ten-minute soak of every tier)
   Editor/             OpenCity.Editor asmdef: Ci/ (batchmode entry points, ProjectSetup), CityImport/ (CityImporter)
   Tests/EditMode/     OpenCity.Tests.EditMode
   Tests/PlayMode/     OpenCity.Tests.PlayMode

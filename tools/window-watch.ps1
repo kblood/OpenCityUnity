@@ -87,7 +87,8 @@ public static class OpenCityWindowWatch
                             string path = "";
                             try { path = p.MainModule.FileName; } catch { }
                             ok = path.IndexOf(match, StringComparison.OrdinalIgnoreCase) >= 0;
-                            matches[p.Id] = ok;
+                            // A process that has just started may not show its path yet: ask again next sample.
+                            if (path.Length > 0) matches[p.Id] = ok;
                         }
                         if (ok && !p.HasExited) players.Add(p.Id);
                     }

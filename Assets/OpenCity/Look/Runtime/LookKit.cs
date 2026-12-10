@@ -205,7 +205,8 @@ namespace OpenCity.Look
         }
 
         /// <param name="kitTrees">The kit trees (trees.kit = 1) are drawn by <see cref="TreeKit"/>: leave them out here.</param>
-        public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, bool kitTrees = false)
+        /// <param name="horizon">Also lay the soil out to the horizon (once per scene: off for a city tile).</param>
+        public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, bool kitTrees = false, bool horizon = true)
         {
             var f = stub.fields;
             var root = new GameObject("streets").transform;
@@ -215,7 +216,7 @@ namespace OpenCity.Look
 
             var ground = new KitMesh();
             // The surroundings out to the horizon (the stub covers the downtown area only), then the area's base asphalt.
-            ground.Flat(new Vector3((x0 + x1) / 2, -0.06f, (z0 + z1) / 2), 6000f, 6000f, new Vector4(Soil, 0.55f, 3.1f, 1f), Vector4.zero, new Color(0.09f, 0.1f, 0.07f));
+            if (horizon) Horizon(ground, (x0 + x1) / 2, (z0 + z1) / 2);
             ground.Flat(new Vector3((x0 + x1) / 2, -0.02f, (z0 + z1) / 2), x1 - x0, z1 - z0, new Vector4(Asphalt, AsphaltShare, 0.7f, 1f), Vector4.zero, AsphaltColour);
             var roads = new Rows(stub.roads, f.roads);
             int rx0 = roads.Field("x0"), rcls = roads.Field("class");
@@ -257,7 +258,7 @@ namespace OpenCity.Look
                         paint.Flat(centre + Vector3.up * 0.006f, w, dep, new Vector4(0.55f, 0f, 0f, 0f), Vector4.zero, tint * 0.9f);
                         var go = new GameObject("marking");
                         go.transform.SetParent(decals.transform, false);
-                        go.transform.SetPositionAndRotation(KitMesh.Mirror(centre), Quaternion.Euler(90f, 0f, 0f));
+                        go.transform.SetLocalPositionAndRotation(KitMesh.Mirror(centre), Quaternion.Euler(90f, 0f, 0f));
                         var projector = go.AddComponent<DecalProjector>();
                         bool yellow = ((colour >> 16) & 255) - (colour & 255) > 40;
                         projector.material = yellow ? mats.MarkingYellow : mats.MarkingWhite;
@@ -287,6 +288,10 @@ namespace OpenCity.Look
             Furniture(stub, mats, root, report, kitTrees);
             return markings;
         }
+
+        /// <summary>The soil out to the horizon round (x, z), just under the street layer.</summary>
+        public static void Horizon(KitMesh ground, float x, float z) =>
+            ground.Flat(new Vector3(x, -0.06f, z), 6000f, 6000f, new Vector4(Soil, 0.55f, 3.1f, 1f), Vector4.zero, new Color(0.09f, 0.1f, 0.07f));
 
         static void Furniture(LookStub stub, KitMaterials mats, Transform root, KitReport report, bool kitTrees)
         {

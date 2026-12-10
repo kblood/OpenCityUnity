@@ -25,7 +25,7 @@ namespace OpenCity.EditorTools.CityImport
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 2;
+        public const int Version = 3; // 3: CityBoot carries the look kit (CityLook)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";
@@ -334,6 +334,10 @@ namespace OpenCity.EditorTools.CityImport
             var streamer = city.AddComponent<CityStreamer>();
             streamer.manifest = manifest;
             streamer.origin = origin;
+            // The look kit dresses each core tile as it loads (U2); U1's city-* routes and --no-look keep the flat tiles.
+            var look = city.AddComponent<OpenCity.Look.CityLook>();
+            look.sky = AssetDatabase.LoadAssetAtPath<Material>(OpenCity.EditorTools.Ci.LookSkyPath);
+            if (look.sky == null) throw new FileNotFoundException("look sky material missing", OpenCity.EditorTools.Ci.LookSkyPath);
             if (camera != null)
             {
                 origin.focus = camera.transform;

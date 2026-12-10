@@ -435,13 +435,15 @@ Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, buil
 | 5 | Every asset has a ledger entry, and nothing references `Assets/AssetStore/` | **PASS** | `tools/check-asset-ledger.mjs` (37 assets in 9 entries: ambientCG CC0 textures, CC0 generated materials and room renders, MIT Shader Graphs and HLSL, MIT OpenCity trees, stub and sign atlas) and `tools/check-asset-store.mjs` |
 | 6 | U2b: every U2a facade uses the facade graph, and items 3–5 still hold | **PASS** | Walls, windows, shop glass and ground use `SG_FacadeWall`, `SG_FacadeGlass`, `SG_ClearGlass` and `SG_Ground`, which carry the interior mapping, night factor (`_OC_Light`) and wet layer (`_OC_Wet`) |
 | 7 | U2b: shots at 6 anchors × 4 tiers at night factor 1 and wet factor 1 | **PASS** | `sheets/nightwet-grid.jpg`, and against the browser at hour 0 in rain: `sheets/compare-night-wet-high.jpg` |
+| 8 | U1 placement: the look on U1's imported city, not the stub scene | **PASS** | `city/` in the evidence: `--smoke look --city` on CityBoot (player `d5dedac`), day and night 1 + wet 1 on 4 tiers. All 61 site markers on the 12 core tiles get their building (0 missing, all 6 archetypes), the worst 0.504 mm and 0.0004° off the stub's lot. HIGH GPU p50 is 2.21 ms by day and 2.44 ms at night + wet. The shots equal the stub run's at every anchor (`city/sheets/stub-vs-city-*.jpg`). U1's own `city-street` and `city-topdown` still pass on the flat city |
 
 **§4.4 changes (in `e577a17`):** the tier Volume profiles get +0.8 EV post exposure (parity with three.js ACESFilmic at exposure 1.06) and a subtler bloom. The LOW, MEDIUM and HIGH renderers write DBuffer albedo only. `ProjectSettings` and `Packages/manifest.json` are unchanged.
 
 **Left (U2 keeps running on `lane/u2`):**
 
-- **U1 placement.** Dress U1's imported tile scenes from the stub by site id (an editor pass in the import), and add a runtime look component in `CityBoot` with a floating-origin offset (`_OC_Origin`) for the shader patterns. Then a `look-city` smoke at the same anchors.
-- **Night parity:** the browser's light groups by kind and business hours, the indoor fill of a trading shop's stock, forecourt light pools, and a too-bright stair door at garage-ledger.
+- **Dressing cost.** `CityLook` dresses a core tile at runtime when it loads: about 150 ms on the main thread per tile (1.8 s for all 12), one tile per frame, so a hitch per tile while streaming. Bake the dressing into the tile scenes at import (an editor pass in `CityImporter`), or spread it over frames, before 0.4 streaming leans on it.
+- **Context tiles** keep U1's flat-colour mesh: the stub covers the 12 core tiles only. Export the street layer for the ring to dress them.
+- **Night parity:** the browser's light groups by kind and business hours, the indoor fill of a trading shop's stock, forecourt light pools, and a too-bright stair door at garage-ledger. Light groups need the stub to carry each site's groups (kind, hours) and each detail's, panel's, pane's and sign's group, plus a clock hour next to the night factor, which the day/night work should own.
 - **Ad panels** on bus shelters and pavement boards are blank. The browser draws a poster.
 
 ---

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenCity.Look
@@ -35,15 +36,25 @@ namespace OpenCity.Look
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
-        static readonly int WetId = Shader.PropertyToID("_OC_Wet");
+        static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin");
         static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
 
         public static string Problem { get; private set; }
+
+        // The textures the globals point at. A global texture is no reference to Unity's asset GC: a single-mode scene load
+        // runs Resources.UnloadUnusedAssets, and a texture only the globals use would be unloaded under them (the imported
+        // city loads CityBoot that way, and its look then drew white ground, blank signs and untextured trees). A static
+        // field is a reference, so the textures stay loaded.
+        static readonly List<Texture> held = new List<Texture>();
+
+        /// <summary>True while every global texture is still loaded (false before <see cref="Load"/> or after an unload).</summary>
+        public static bool Loaded => held.Count > 0 && held.TrueForAll(t => t != null);
 
         /// <summary>Loads the arrays and the layer tables. False (and <see cref="Problem"/>) when an asset is missing.</summary>
         public static bool Load(string[] roomKinds)
         {
             Problem = null;
+            held.Clear();
             var table = Resources.Load<TextAsset>(TextureDir + "textures");
             if (table == null) { Problem = "textures.json missing"; return false; }
             var t = JsonUtility.FromJson<Table>(table.text);
@@ -52,10 +63,12 @@ namespace OpenCity.Look
             {
                 var tex = Resources.Load<Texture2DArray>(name);
                 if (tex == null) { Problem = $"{name} is not a Texture2DArray in Resources"; return false; }
+                held.Add(tex);
                 Shader.SetGlobalTexture(id, tex);
             }
             var signs = Resources.Load<Texture2D>(SignDir + "signs");
             if (signs == null) { Problem = SignDir + "signs is not a Texture2D in Resources"; return false; }
+            held.Add(signs);
             Shader.SetGlobalTexture(SignAtlas, signs);
             var layers = new Vector4[8];
             var means = new Vector4[8];
@@ -99,6 +112,12 @@ namespace OpenCity.Look
         public static void SetLight(float night) => Shader.SetGlobalVector(LightId, new Vector4(night, 0.22f, 1.4f, 1f));
 
         /// <summary>Wet layer: wetness 0..1 (darker, glossier) and puddle share 0..1 (standing water on flat ground).</summary>
+        /// <summary>
+        /// The floating origin (Unity frame, metres: world = engine position + origin). The shaders add it before hashing
+        /// positions, so window rooms, paving and wear stay on the same walls and slabs across a rebase. 0 without one.
+        /// </summary>
+        public static void SetOrigin(double x, double z) => Shader.SetGlobalVector(OriginId, new Vector4((float)x, 0f, (float)z, 0f));
+
         public static void SetWet(float wetness, float puddles) => Shader.SetGlobalVector(WetId, new Vector4(wetness, puddles, 0f, 0f));
 
         public static void SetSky(Color zenith, Color horizon, Color ground)

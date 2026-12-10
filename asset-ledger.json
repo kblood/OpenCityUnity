@@ -92,10 +92,10 @@
       ],
       "licence": "MIT",
       "author": "OpenCity contributors",
-      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@6a3255b9be069a52565b476b44c54199cdb33b6c, written by tools/look/look-stub.mjs",
-      "notes": "Look street-scene stub of the slice (U1's 12 core tiles, 61 sites, every slice archetype; the street layer also over the 11 context tiles round them; v2 adds the light groups with their kinds and business hours, light pools and the bus stop panes); the look kit builds from it until U1's export carries the kit rows (glass, details, signs, doors, tree kit).",
+      "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@2abec90915b93704e71ea04079e16fa6aada23c1 (src identical to the pinned 6a3255b9), written by tools/look/look-stub.mjs",
+      "notes": "Look street-scene stub of the slice (U1's 12 core tiles and the 11 context tiles round them: 160 sites, every imported archetype, the street layer; v2 adds the light groups with their kinds and business hours, light pools and the bus stop panes); the look kit builds from it until U1's export carries the kit rows (glass, details, signs, doors, tree kit).",
       "sha256": {
-        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "0a20a9ebfd2ff16dadea37eb2155bb0117631734487c6bffe5997e2cfc6ed677"
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "1d7466f1ae2c25ac3fef1532c8deab35983ffc3e2d26a38f85e78dfc6b52643f"
       }
     },
     {
@@ -104,10 +104,10 @@
       ],
       "licence": "MIT",
       "author": "OpenCity contributors",
-      "source": "Sign names, colours and atlas layout from the OpenCity (MIT) city generator and its buildings/signs.js layoutAtlas, https://github.com/kblood/OpenCity.git@f40eb8d62ab9c4d439ce79c942339924ba4b0f1f (via the look stub); lettering painted by tools/look/build_signs.py with Fira Sans (SIL OFL-1.1, The Mozilla Foundation and Telefonica S.A.), https://github.com/google/fonts@413dae4776d9fd4fdda7651041994200d1d87a76 ofl/firasans",
+      "source": "Sign names, colours and atlas layout from the OpenCity (MIT) city generator and its buildings/signs.js layoutAtlas, https://github.com/kblood/OpenCity.git@2abec90915b93704e71ea04079e16fa6aada23c1 (via the look stub); lettering painted by tools/look/build_signs.py with Fira Sans (SIL OFL-1.1, The Mozilla Foundation and Telefonica S.A.), https://github.com/google/fonts@413dae4776d9fd4fdda7651041994200d1d87a76 ofl/firasans",
       "notes": "Painted output only: the font files are fetched at build time into .cache/fonts and never committed (the OFL does not cover text rendered with the font).",
       "sha256": {
-        "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/signs.png": "bd06678ee302db6be211c2cf4be0db611f7f36b6ca10bb35ed15eefb91edde7d"
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/signs.png": "72e0ad8545334689e5a2a31158b6e329da5af6ea27a377b84e8b4cf9d57c2bb9"
       }
     },
     {

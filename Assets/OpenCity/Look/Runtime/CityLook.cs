@@ -12,10 +12,10 @@ using Debug = UnityEngine.Debug;
 namespace OpenCity.Look
 {
     /// <summary>
-    /// The look kit on U1's imported city (CityBoot). Each core tile is dressed when it loads: its BuildingSite markers get the
+    /// The look kit on U1's imported city (CityBoot). Each tile is dressed when it loads: its BuildingSite markers get the
     /// site's building from the look stub (by site id, placed by the marker: U1's lot and yaw), and the tile gets its share of
     /// the street layer (ground, roads, slabs, markings, furniture, trees, lamps, structures, bus stop panes;
-    /// <see cref="LookStub.Clip"/>). A context tile (the ring round the core, streets only) gets its street layer the same way.
+    /// <see cref="LookStub.Clip"/>). A context tile (the ring round the core) is dressed the same way.
     /// The importer's flat-colour mesh is hidden on a dressed tile and its colliders stay. The look follows the floating
     /// origin: tiles move with their roots, and the shaders get the origin (<see cref="LookGlobals.SetOrigin"/>) so their
     /// patterns stay put across a rebase. Light groups follow <see cref="Night"/> and <see cref="ClockHour"/>.
@@ -294,7 +294,7 @@ namespace OpenCity.Look
             yield return "structures";
 
             // Buildings where U1 placed them: each site's look hangs under its marker, the stub's lot frame mapped onto the
-            // marker's (identity when they agree; the worst difference is reported). A context tile has no markers.
+            // marker's (identity when they agree; the worst difference is reported).
             var markers = root == null ? Array.Empty<BuildingSite>() : root.GetComponentsInChildren<BuildingSite>(true);
             foreach (var marker in markers)
             {

@@ -17,15 +17,15 @@ namespace OpenCity.EditorTools.CityImport
     /// Builds the pinned OpenCity city export (Assets/OpenCity/Imported/CityExport~, opencity.lock.json) into additive scenes:
     /// one per 192 m tile under Generated/Scenes/cell_CI_CJ/ (the 768 m cell it belongs to), holding the tile's ground, road
     /// surfaces, kerbed sidewalks and medians, painted flats and building massing as tile-local meshes; MeshColliders tagged by
-    /// surface; anchors, street light sites and building sites as marker objects. The district's tiles are built whole; a ring
-    /// of context tiles around it gets streets only. Also writes the CityBoot scene, the CityManifest and an import stamp: a
+    /// surface; anchors, street light sites and building sites as marker objects. The district's tiles and a ring of context
+    /// tiles around them are built the same way (the ring's buildings too, since v4). Also writes the CityBoot scene, the CityManifest and an import stamp: a
     /// second run with the same export and importer version does nothing.
     /// Generated/ is gitignored (a build output keyed by the export hash and <see cref="Version"/>).
     /// </summary>
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 3; // 3: CityBoot carries the look kit (CityLook)
+        public const int Version = 4; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";
@@ -116,7 +116,6 @@ namespace OpenCity.EditorTools.CityImport
                     n++;
                     if (!Application.isBatchMode) EditorUtility.DisplayProgressBar("City import", $"tile {tref.Key}", n / (float)total);
                     var tile = export.LoadTile(tref.Key);
-                    if (isContext) tile.Boxes = Array.Empty<BoxRow>();
                     var built = BuildTileScene(export, tile, isContext, anchors, materials, out var entry);
                     entries.Add(entry);
                     result.Vertices += built.Visual.VertexCount;
@@ -223,22 +222,19 @@ namespace OpenCity.EditorTools.CityImport
                 s.bulbLocal = new Vector3(bx, by, bz);
             }
 
-            // Building sites.
-            if (!isContext)
+            // Building sites (the context ring's too: the look dresses every marker).
+            var siteParent = Child(rootGo.transform, "Sites");
+            foreach (var site in tile.Sites)
             {
-                var siteParent = Child(rootGo.transform, "Sites");
-                foreach (var site in tile.Sites)
-                {
-                    var go = Child(siteParent.transform, site.Id);
-                    CityPlacement.ToTileLocal(grid, tile.I, tile.J, site.LotX, site.LotY, site.LotZ, out float x, out float y, out float z);
-                    go.transform.localPosition = new Vector3(x, y, z);
-                    go.transform.localRotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(site.LotYaw), 0f);
-                    var b = go.AddComponent<BuildingSite>();
-                    b.siteId = site.Id; b.archetype = site.Archetype; b.siteName = site.Name; b.district = site.District;
-                    b.height = (float)site.Height; b.baseY = (float)site.LotY;
-                    b.storeys = site.Storeys.Select(h => (float)h).ToArray();
-                    b.minX = site.Bounds.MinX; b.minZ = site.Bounds.MinZ; b.maxX = site.Bounds.MaxX; b.maxZ = site.Bounds.MaxZ;
-                }
+                var go = Child(siteParent.transform, site.Id);
+                CityPlacement.ToTileLocal(grid, tile.I, tile.J, site.LotX, site.LotY, site.LotZ, out float x, out float y, out float z);
+                go.transform.localPosition = new Vector3(x, y, z);
+                go.transform.localRotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(site.LotYaw), 0f);
+                var b = go.AddComponent<BuildingSite>();
+                b.siteId = site.Id; b.archetype = site.Archetype; b.siteName = site.Name; b.district = site.District;
+                b.height = (float)site.Height; b.baseY = (float)site.LotY;
+                b.storeys = site.Storeys.Select(h => (float)h).ToArray();
+                b.minX = site.Bounds.MinX; b.minZ = site.Bounds.MinZ; b.maxX = site.Bounds.MaxX; b.maxZ = site.Bounds.MaxZ;
             }
 
             string path = ScenePath(tile.Cell, tile.Key);

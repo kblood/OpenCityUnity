@@ -24,14 +24,14 @@ const ROOT = resolve(HERE, '..', '..');
 const DEFAULT_OUT = 'Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes';
 /**
  * The slice: U1's 12 core tiles of Ledger Heights (tiles 0..3 x 0..2 of 192 m, -48..720 x -48..528; docs/evidence/u1),
- * which hold the downtown district, the arterials round it and the first suburb row south of it. Every site whose lot
- * stands in it is in the stub, so the stub's archetypes are the slice's. Structures (the non-site boxes) and the bus stop
- * panes are the core's too.
+ * which hold the downtown district, the arterials round it and the first suburb row south of it. The look route's anchors
+ * are the core's.
  */
 const AREA = [-48, -48, 720, 528];
 /**
- * The street layer (roads, slabs, flats, trees, props, lamps, poles) also covers U1's context ring: the 11 tiles round the
- * core that the importer keeps streets-only (ContextRing 1; the ring's bounding rectangle -240..720 x -240..720).
+ * Everything else (sites, structures, the street layer: roads, slabs, flats, trees, props, lamps, poles, panes) also covers
+ * U1's context ring: the 11 tiles round the core (ContextRing 1; the ring's bounding rectangle -240..720 x -240..720). Every
+ * site whose lot stands in it is in the stub, so the stub's archetypes are the imported city's.
  */
 const STREET_AREA = [-240, -240, 720, 720];
 
@@ -127,7 +127,7 @@ export async function buildStub(opencity) {
   const texts = [], textId = t => { let i = texts.indexOf(t); if (i < 0) { i = texts.length; texts.push(t); } return i; };
   const siteKeys = new Set();
   const key = (x, y, z, w, h, d) => [x, y, z, w, h, d].map(v => Math.round(v * 100)).join(',');
-  const areaSites = city.sites.filter(s => inArea(s.lot.x, s.lot.z));
+  const areaSites = city.sites.filter(s => inArea(s.lot.x, s.lot.z) || inStreets(s.lot.x, s.lot.z));
   // The browser's sign atlas packing (buildings/signs.js; 4096 x 1024 as game/buildings/view.js gives the whole city) over the stub's signs:
   // tools/look/build_signs.py paints it, the kit maps each face to its rectangle.
   const atlas = layoutAtlas(areaSites.flatMap(s => s.signs), { width: 4096, maxHeight: 1024 });
@@ -222,8 +222,16 @@ export async function buildStub(opencity) {
   const props = allProps.filter(p => inStreets(p.x, p.z)).map(p => [PROP_KINDS.indexOf(p.kind), r3(p.x), r3(p.y ?? 0), r3(p.z), r4(p.yaw ?? 0)]);
   const lamps = allLamps.filter(l => inStreets(l.x, l.z)).map(l => [r3(l.x), r3(l.z), r4(l.yaw), ...l.bulb.map(r3)]);
   const poles = realSignalPoles(city).filter(p => inStreets(p.x, p.z)).map(p => [r3(p.x), r3(p.z), r4(p.yaw), p.dx, p.dz]);
+  // A site whose lot stands outside the stub can still reach into it (the midrise rows just west of the ring): its parts are
+  // its own tile's, never structures here.
+  const areaSet = new Set(areaSites);
+  for (const site of city.sites) if (!areaSet.has(site)) {
+    for (const b of site.boxes) siteKeys.add(key(...b.at, ...b.size));
+    for (const p of site.glass) siteKeys.add(key(...p.at, p.size[0], p.size[1], Math.max(p.size[2], 0.08)));
+    for (const d of site.details) if (d.solid) siteKeys.add(key(...d.at, ...d.size));
+  }
   // Everything else that stands in the area and is not part of a site: the stations, bus shelters, bollards.
-  const structures = city.tiles.flatMap(t => t.structures).filter(s => inArea(s.x, s.z) && !siteKeys.has(key(s.x, s.y, s.z, s.width, s.height, s.depth)))
+  const structures = city.tiles.flatMap(t => t.structures).filter(s => (inArea(s.x, s.z) || inStreets(s.x, s.z)) && !siteKeys.has(key(s.x, s.y, s.z, s.width, s.height, s.depth)))
     .map(s => [r3(s.x), r3(s.y), r3(s.z), r3(s.width), r3(s.height), r3(s.depth), r4(s.yaw ?? 0), r4(s.pitch ?? 0), colour(s.color), (s.solid ? 1 : 0) | (s.hidden ? 2 : 0),
       ...facadeRow(s.hidden ? null : structureFacade(s))]);
   // Bus stop panes (transit/structures.js stopPanes over the whole city, as the browser feeds transit/shelter-view.js): the view

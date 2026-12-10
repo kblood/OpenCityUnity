@@ -47,15 +47,28 @@ namespace OpenCity.Tests
         /// CityImporter picks them): the stub must have every one. Runs when the pinned export is fetched
         /// (tools/fetch-opencity.mjs), as it is for U1's import tests.
         /// </summary>
+        /// <summary>U1's core tiles: those over the downtown district (CityImporter).</summary>
+        static List<OpenCity.CityData.CityTileRef> CoreTiles(OpenCity.CityData.CityExport export)
+        {
+            var area = export.Layout.District("downtown").Bounds;
+            return export.Layout.Tiles.Where(t => t.Bounds.Overlaps(area)).ToList();
+        }
+
+        /// <summary>Every tile the importer builds: the core and the context ring round it (ContextRing 1).</summary>
+        static List<OpenCity.CityData.CityTileRef> ImportedTiles(OpenCity.CityData.CityExport export)
+        {
+            var core = CoreTiles(export);
+            return export.Layout.Tiles.Where(t => core.Any(c => System.Math.Abs(c.I - t.I) <= 1 && System.Math.Abs(c.J - t.J) <= 1)).ToList();
+        }
+
         [Test]
         public void StubHasEverySliceArchetypeOfTheCityExport()
         {
             string root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), OpenCity.EditorTools.CityImport.CityImporter.ExportDir);
             if (!System.IO.Directory.Exists(root)) Assert.Ignore("city export not fetched (node tools/fetch-opencity.mjs)");
             var export = OpenCity.CityData.CityExport.Open(root, verify: false);
-            var area = export.Layout.District("downtown").Bounds;
             var slice = new HashSet<string>();
-            foreach (var tile in export.Layout.Tiles.Where(t => t.Bounds.Overlaps(area)))
+            foreach (var tile in ImportedTiles(export))
                 foreach (var site in export.LoadTile(tile.Key).Sites) slice.Add(site.Archetype);
             Assert.That(slice, Is.Not.Empty);
             Assert.That(Stub.archetypes, Is.SupersetOf(slice), "slice archetypes missing from the look stub");
@@ -69,11 +82,11 @@ namespace OpenCity.Tests
             string root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), OpenCity.EditorTools.CityImport.CityImporter.ExportDir);
             if (!System.IO.Directory.Exists(root)) Assert.Ignore("city export not fetched (node tools/fetch-opencity.mjs)");
             var export = OpenCity.CityData.CityExport.Open(root, verify: false);
-            var area = export.Layout.District("downtown").Bounds;
             var stubSites = Stub.sites.ToDictionary(s => s.id);
             double worst = 0, worstYaw = 0;
-            int count = 0;
-            foreach (var tile in export.Layout.Tiles.Where(t => t.Bounds.Overlaps(area)))
+            int count = 0, ring = 0;
+            var core = new HashSet<string>(CoreTiles(export).Select(t => t.Key));
+            foreach (var tile in ImportedTiles(export))
                 foreach (var site in export.LoadTile(tile.Key).Sites)
                 {
                     Assert.That(stubSites.TryGetValue(site.Id, out var s), Is.True, $"site {site.Id} ({site.Archetype}) missing from the look stub");
@@ -82,8 +95,10 @@ namespace OpenCity.Tests
                     worst = System.Math.Max(worst, System.Math.Sqrt(dx * dx + dy * dy + dz * dz));
                     worstYaw = System.Math.Max(worstYaw, System.Math.Abs(System.Math.IEEERemainder(s.lot.yaw - site.LotYaw, 2 * System.Math.PI)));
                     count++;
+                    if (!core.Contains(tile.Key)) ring++;
                 }
             Assert.That(count, Is.GreaterThan(0));
+            Assert.That(ring, Is.GreaterThan(0), "the context ring's sites are in the stub (importer v4 places their markers)");
             Assert.That(worst, Is.LessThanOrEqualTo(0.001), "lot position (m)");
             Assert.That(worstYaw, Is.LessThanOrEqualTo(1e-4), "lot yaw (rad)");
         }

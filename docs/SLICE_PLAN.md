@@ -329,7 +329,7 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 - **Waits for answers:** the player controller's entry and exit rules and bindings (Q1 the Q key, Q2 tap or hold, Q3 auto-crouch) and the HUD prompts (Q14), which all belong to CV-U; whether cars stop police bullets on every tier (Q4, final values); the new box props (Q5, an asset lane; CV's sources already take generic prop boxes); wanted, arrest, armed-criminal and gang behaviour and their profiles (Q6, Q9, Q10); dash, vault and wrap on every tier (Q8).
 - **Overtaken by the 2026-12-10 decision, for the owner to close:** the OpenCity branch (Q12; nothing lands in OpenCity) and when the Unity port starts (Q13; the core starts now).
 
-Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`); U7a has passed on the stub scene (§6.5), and its city walk and stair gait are left.
+Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`); U7a has passed on the stub scene and, in its follow-up, the city walk and the stair gait (§6.5).
 
 **Critical path, counted from 2026-12-10 (day 0, U1 done):** with U1 closed early, the path moves to the look and crowd chain: U2a (~8, inside the running U2) → U7b (7) → U9 acceptance (~4) ≈ **19 lane-days**, plus up to 3 review rounds: about **4 weeks** of wall-clock from 2026-12-10. The other chains:
 - Drive: U5 (8, from now) → U5e (3; U7a is done by day 5) → U8 drive-leg tail (~2) → U9 ≈ 17 lane-days, close behind.
@@ -463,7 +463,7 @@ The pavement is unchanged, as asked; it reads grittier than the browser's.
 - **Dressing at import.** Time-sliced dressing meets the 33 ms bar on the 3080 Ti, but a tile still takes about 100 ms of main-thread time in all (spread over about 20 frames). Baking the dressing into the tile scenes at import (an editor pass in `CityImporter`) would remove it before 0.4 streaming leans on it.
 - **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
 
-### 6.5 U7a acceptance record: player locomotion and foot IK on the stub scene (2026-12-10)
+### 6.5 U7a acceptance record: player locomotion and foot IK, on the stub scene and in the city (2026-12-10)
 
 Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, built from `lane/u7a-locomotion` at `18fd62b` with `Ci.BuildWindows --no-city` (unity-run `umxhtrefv2891`). All 4 smokes ran on the 3080 Ti through gpu-run at 2560x1440, one at a time. The scene is `LocomotionStub`: a flat grid, a 15 degree ramp up, a plateau, a 25 degree ramp down, and eight 0.18 m by 0.28 m steps up to a landing and eight down.
 
@@ -485,11 +485,37 @@ Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, 
 
 **§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
 
-**Left (U7a in the city, or U7b's shared locomotion):**
+**Follow-up (2026-12-10): the city walk, the stair gait and ramp re-stepping.**
 
-- **Stair gait.** On the stairs the hips sit 24 to 33 cm low: the flat walk's 0.81 m step spans three 0.28 m treads, so the rear foot is planted up to three risers below. The fix is a shorter stride on stairs, or stride warping.
-- **The city walk** once U1's city is in the player build (this build is `--no-city`). It needs the same smoke on the imported city, starting from the browser's sidewalk spawn, so it lines up with `compare/`.
-- In the ramp-down and stairs-down shots the crest or the landing edge hides the lower foot from the chase camera.
+- **Branch and build:** `lane/u7a-locomotion` at `e6b1fa0` (origin/main merged in), built with the city (unity-run `umxi0vsn01caa`).
+- **Smokes:** 8, all exit 0, run on the 3080 Ti through gpu-run, headless, one at a time. Six were run twice: five first overlapped another lane's editor build, and the farm first sent one to another machine. The records are the second runs.
+- **Evidence:** [`docs/evidence/u7a/followup/`](evidence/u7a/README.md#follow-up-the-city-walk-the-stair-gait-and-ramp-re-stepping-2026-12-10).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F1 | City walk: `player-city` on the imported city, from the browser's sidewalk spawn, on the browser walk route; real keys | **PASS** on 4 tiers | Route: kerb down onto the zebra, the crossing, kerb up, sprint, a real stop (under 0.05 m/s, 0.13 s after release), a turn in place, then a walk and stop on the Wren Corner Market plaza. All 12 core tiles are dressed by U2's look. The imported city has no stair flights (its colliders are road, sidewalk, median, building and ground), so the kerbs are its steps |
+| F2 | City drift ≤ 5 cm on 4 tiers | **PASS, worst 0.01 cm** | `contactDrift` over 64 contact windows per run. Pins let go 2 times per run (14 on HIGH before), and the one window per run that lets go is the sprint coming to a stand |
+| F3 | Browser \| Unity sheet per pose, HUD hidden, browser stop a real stop | **PASS** | `followup/city/sbs-<tier>.jpg`, 18 poses × 4 tiers, all read. The browser capture is `browser-walk-shots.mjs` at OpenCity `9e43a27b`, farm job `jmxhziyiv8eb0`, with HUD, objective and minimap hidden. Its stop waits for speed 0 (0.14–0.20 s), and the position is unchanged at stop-settled. Same place, framing, gait and kerb steps. Different: no parked cars or walkers yet (U6, U7b); the browser camera closes in after a stop; and the turn in place is on purpose |
+| F4 | Stair gait tread by tread, up and down | **PASS** | Every foot step on a flight lands on a tread: two treads (0.36 m) per step, one on the first step down and the last step up. The ball lands 16 cm into the 28 cm tread going up and 24 cm going down |
+| F5 | Hip-to-foot ≤ 1.0 leg length on stairs, in `results.json` | **PASS, 0.928 up / 0.85 down** | `player.stairs` and per-segment `straightestLeg`. The whole run's straightest stance leg is 0.970–0.975 (on the flat landing) |
+| F6 | No toe dipping into step edges | **PASS** | `player.clearance`: heel 0 on both flights, 0 going down. The toe tip reads 1.7–1.8 cm going up with the heel raised (a sole-line artefact that reads 8.8–11.1 cm on the flat walk). The side-on frames show no toe in a riser or nosing |
+| F7 | Stairs-down chase shot shows the descent | **PASS** | The camera pitches down from the landing; the player steps down onto the top treads, in view in front of its feet (`followup/stub/<tier>-shots.jpg`) |
+| F8 | Sequence sheets (24 frames at 30 fps): ramp up, stairs up, stairs down, turn in place; shuffle judged and fixed | **PASS; stairs-down look left** | `followup/sequences/`, all read. Ramp up, stairs up and the turn step discretely, with no shuffle. Stairs down steps tread by tread but reads crouched, knees bent all the way (left, below). The ramp's rear-foot re-step is fixed by a heel rise before the pin lets go: 0 let-gos at 60 fps in PlayMode. In the smokes 3 to 6 of 10 ramp stances let go, and `letGoLead` puts each 5–9 ms (2 or 3 frames) before the clip's own lift: an early toe-off, not a re-step |
+| F9 | Stub smokes still pass | **PASS** | `player-walk` exit 0 on 4 tiers, worst drift 0.00 cm. PlayMode 47 of 47 and EditMode 37 of 37 pass |
+
+Also fixed:
+
+- Shot frames (a PNG encode, 0.17–0.33 s) no longer move the pinned player and put it in a 40 cm crouch in the next shot.
+- Over a kerb edge the hips keep their height. They used to dip 8 cm.
+- A tapped S finishes its turn in place.
+
+The stub record's three left items are closed: the stair gait (F4–F6), the city walk (F1–F3), and the stairs-down and ramp-down shots, which now show the feet (F7).
+
+**Left (U7b's shared locomotion, or a U7a follow-up):**
+
+- **Stairs-down look.** The descent is crouched: the straightest stance leg is 0.85. Fix it by letting the stance leg straighten on the upper tread while the swing foot reaches down, and with one tread per step going down.
+- **Ramp let-gos at high frame rates:** 3 to 6 of 10 ramp stances let go 2 or 3 frames before the clip lifts the foot. It does not show; a pin whose clip contact is already falling could wait for the lift instead.
+- **Camera parity:** the browser's chase camera closes in on a standing player.
 
 ---
 

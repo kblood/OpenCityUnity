@@ -1,11 +1,12 @@
 // node --test tools/tests   (no Unity, no GPU)
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { SlotSemaphore, argProblem, freeGb, normalizeUnityArgs, unityRun } from '../unity-run.mjs';
+import { fileURLToPath } from 'node:url';
+import { SlotSemaphore, argProblem, freeGb, normalizeDotnetArgs, normalizeUnityArgs, unityRun } from '../unity-run.mjs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
 test('unity-run allow-list: tests and Ci methods only', () => {
@@ -87,5 +88,51 @@ test('asset store check: paths, local manifest, GUID references, size cap', () =
     writeFileSync(join(root, 'big.bin'), Buffer.alloc(2 * 1024 * 1024));
     git('add', 'big.bin');
     assert.match(check({ root, maxMb: 1 }).problems.join('\n'), /big\.bin is 2\.0 MB/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('unity-run: dotnet test jobs only for test projects under tools/dotnet/', () => {
+  const job = normalizeUnityArgs(['dotnet', 'test', 'tools/dotnet/OpenCity.Smoke.Tests/OpenCity.Smoke.Tests.csproj', '--filter', 'FullyQualifiedName~Smoke', '-c', 'Release']);
+  assert.equal(job.kind, 'dotnet');
+  assert.deepEqual(job.dotnet, ['test', 'tools/dotnet/OpenCity.Smoke.Tests/OpenCity.Smoke.Tests.csproj', '--filter', 'FullyQualifiedName~Smoke', '-c', 'Release']);
+  assert.equal(normalizeDotnetArgs(['dotnet', 'test', '.\\tools\\dotnet\\A\\A.csproj']).project, 'tools/dotnet/A/A.csproj');
+  const refused = [
+    ['dotnet', 'build', 'tools/dotnet/A/A.csproj'], ['dotnet', 'test'], ['dotnet', 'test', 'A.csproj'], ['dotnet', 'test', 'tools/dotnet/../x/A.csproj'],
+    ['dotnet', 'test', 'C:/x/tools/dotnet/A/A.csproj'], ['dotnet', 'test', 'tools/dotnet/A/A.csproj', '--logger', 'x'],
+    ['dotnet', 'test', 'tools/dotnet/A/A.csproj', '-c', 'Weird'], ['dotnet', 'test', 'tools/dotnet/A/A.csproj', '--filter', '$(id)'],
+    ['dotnet', 'run', 'tools/dotnet/A/A.csproj'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeUnityArgs(argv), undefined, argv.join(' '));
+});
+
+test('unity-run: --job names the record and must be a plain id', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'unity-run-job-'));
+  try {
+    const code = await unityRun(['dotnet', 'test', 'tools/dotnet/A/A.csproj'], { root, options: { 'slots-root': join(root, 'slots'), job: '../x' } });
+    assert.equal(code, 2);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// SLICE_PLAN U0 (7): the real hook, not only check(): a commit with a tracked file under Assets/AssetStore/ is refused.
+test('pre-commit hook refuses a tracked dummy file under Assets/AssetStore/', () => {
+  const tools = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const root = mkdtempSync(join(tmpdir(), 'asset-store-hook-'));
+  const git = (...args) => spawnSync('git', ['-C', root, '-c', 'user.name=hook-test', '-c', 'user.email=hook-test@example.invalid', ...args], { encoding: 'utf8' });
+  try {
+    git('init', '-q');
+    mkdirSync(join(root, 'tools', 'hooks'), { recursive: true });
+    copyFileSync(join(tools, 'check-asset-store.mjs'), join(root, 'tools', 'check-asset-store.mjs'));
+    copyFileSync(join(tools, 'hooks', 'pre-commit'), join(root, 'tools', 'hooks', 'pre-commit'));
+    git('config', 'core.hooksPath', 'tools/hooks');
+    writeFileSync(join(root, '.gitignore'), '/Assets/AssetStore/\n/Assets/AssetStore.meta\n');
+    mkdirSync(join(root, 'Assets', 'AssetStore', 'Dummy'), { recursive: true });
+    writeFileSync(join(root, 'Assets', 'AssetStore', 'Dummy', 'dummy.txt'), 'not ours to publish\n');
+    git('add', '.gitignore', 'tools');
+    assert.equal(git('commit', '-q', '-m', 'clean').status, 0, 'a clean commit passes the hook');
+    assert.equal(git('add', '-f', 'Assets/AssetStore/Dummy/dummy.txt').status, 0);
+    const refused = git('commit', '-q', '-m', 'dummy');
+    assert.notEqual(refused.status, 0, 'the hook must refuse the commit');
+    assert.match(refused.stderr + refused.stdout, /Asset Store content is tracked: Assets\/AssetStore\/Dummy\/dummy\.txt/);
+    assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1', 'no commit was made');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

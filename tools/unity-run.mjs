@@ -4,7 +4,10 @@
 //
 //   node tools/unity-run.mjs [options] -- -runTests -testPlatform EditMode [-testFilter X] [-testCategory X] [-assemblyNames X]
 //   node tools/unity-run.mjs [options] -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows [-buildTarget StandaloneWindows64] -- --out Builds/win64 [--dev]
+//   node tools/unity-run.mjs [options] -- dotnet test tools/dotnet/<Name>/<Name>.csproj [--filter X] [-c Debug|Release]
 //
+// A `dotnet test` job (engine-free C#, no editor, no licence) takes no slot: steps 1, 3 and 5 below run in a throwaway
+// checkout under <slots root>/dotnet/<job>, deleted afterwards; its TRX results land in test-results/unity-run/<job>/.
 // Per job:
 //   1. Snapshots the lane checkout (tracked changes plus untracked files under 20 MB, never HEAD, the index or a branch)
 //      into a commit, kept under the local ref refs/unity-run/<job> (nothing is pushed).
@@ -20,6 +23,8 @@
 //      warm or cold Library, exit code).
 // Options:
 //   --lane=<name>          names the job (default: branch or folder)
+//   --job=<id>             the job id (default: a new one); the record is test-results/unity-run/<id>.json. The GPU farm
+//                          passes its own job id so it can find the record and the build.
 //   --slots=<n>            semaphore size (default 2, max 3; UNITY_RUN_SLOTS)
 //   --slots-root=<dir>     default C:/UnitySlots (UNITY_SLOTS_ROOT)
 //   --min-free-gb=<n>      free-space guard (default 50; UNITY_RUN_MIN_FREE_GB)
@@ -27,7 +32,8 @@
 //   --timeout-min=<n>      stop the editor after this long (default 60)
 //   --measure-library      also record the slot's Library size (slow on a big Library)
 //   --dry-run              check the argv and the guard, print the command, run nothing
-// Exit code: Unity's (0 pass; for -runTests 2 = test failures), 2 = refused (allow-list, guard), 3 = slot/git failure.
+// Exit code: Unity's (0 pass; for -runTests 2 = test failures) or dotnet's, 2 = refused (allow-list, guard), 3 = slot/git
+// failure.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -53,12 +59,37 @@ export function argProblem(arg) {
   return null;
 }
 
+const DOTNET_PROJECT = /^tools\/dotnet\/[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*\.csproj$/;
+
+/**
+ * `dotnet test <project> [--filter X] [-c|--configuration Debug|Release]` for an engine-free test project under
+ * tools/dotnet/. Returns { kind: 'dotnet', project, dotnet: [...] } or throws.
+ */
+export function normalizeDotnetArgs(argv) {
+  const [exe, verb, project, ...rest] = argv;
+  if (exe !== 'dotnet' || verb !== 'test') throw new Error('only `dotnet test <project>` runs');
+  const path = String(project ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!DOTNET_PROJECT.test(path) || path.split('/').includes('..')) throw new Error(`not an allowed test project: ${project ?? '(none)'} (tools/dotnet/<Name>/<Name>.csproj)`);
+  const out = { kind: 'dotnet', project: path, dotnet: ['test', path] };
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i];
+    const value = rest[i + 1];
+    if (word === '--filter' && typeof value === 'string' && /^[\w.=~!|&()-]{1,200}$/.test(value)) out.dotnet.push(word, value);
+    else if ((word === '-c' || word === '--configuration') && ['Debug', 'Release'].includes(value)) out.dotnet.push('-c', value);
+    else throw new Error(`dotnet test option not allowed: ${word}${value === undefined ? '' : ` ${value}`} (only --filter X, -c Debug|Release)`);
+    i += 1;
+  }
+  return out;
+}
+
 /**
  * Checks a Unity argv against the allow-list. Returns { kind: 'tests'|'method', platform?, method?, unity: [...],
  * methodArgs: [...] } or throws. unity-run adds -batchmode, -nographics, -projectPath, -logFile, -testResults itself.
+ * An argv starting with `dotnet` goes to normalizeDotnetArgs.
  */
 export function normalizeUnityArgs(argv) {
   if (!Array.isArray(argv) || !argv.length) throw new Error('no Unity arguments');
+  if (argv[0] === 'dotnet') return normalizeDotnetArgs(argv);
   const cut = argv.indexOf('--');
   const head = cut < 0 ? argv : argv.slice(0, cut);
   const methodArgs = cut < 0 ? [] : argv.slice(cut + 1);
@@ -304,6 +335,65 @@ function killTree(pid) {
   else { try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } } }
 }
 
+/**
+ * A `dotnet test` job: the snapshot in a throwaway checkout (no slot, no editor), TRX results copied home, the checkout
+ * deleted. Returns dotnet's exit code (3 when the checkout failed).
+ */
+async function dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, timeoutMin }) {
+  const requested = Date.now();
+  const dir = join(slotsRoot, 'dotnet', id);
+  let code = 3;
+  let child = null;
+  const onSignal = signal => { say(`${signal}: stopping dotnet pid ${child?.pid ?? '-'}`); killTree(child?.pid); };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
+  for (const signal of signals) process.on(signal, onSignal);
+  try {
+    mkdirSync(dir, { recursive: true });
+    git(dir, ['init', '--quiet']);
+    git(dir, ['fetch', '--quiet', '--no-tags', root, snap.ref]);
+    if (git(dir, ['rev-parse', 'FETCH_HEAD']) !== snap.sha) throw new Error('fetched the wrong commit');
+    git(dir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
+    const out = join(dir, 'test-results', 'unity-run', id);
+    mkdirSync(out, { recursive: true });
+    const args = [...job.dotnet, '--nologo', '--logger', 'trx;LogFileName=results.trx', '--results-directory', out];
+    record.dotnet = ['dotnet', ...args.map(arg => arg.split(dir).join('<checkout>'))].join(' ');
+    say(`running dotnet ${job.dotnet.join(' ')}`);
+    const started = Date.now();
+    child = spawn('dotnet', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    record.dotnetPid = child.pid;
+    writeRecord();
+    const lines = [];
+    const keep = chunk => { for (const line of String(chunk).split(/\r?\n/)) if (line.trim()) lines.push(line); if (lines.length > 400) lines.splice(0, lines.length - 400); };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    const timer = setTimeout(() => { say(`timeout after ${timeoutMin} min; stopping dotnet pid ${child.pid}`); record.timedOut = true; killTree(child.pid); }, timeoutMin * 60_000);
+    code = await new Promise(done => {
+      child.on('error', error => { say(`cannot start dotnet: ${error.message}`); done(127); });
+      child.on('close', (status, signal) => done(status ?? (signal ? 1 : 0)));
+    });
+    clearTimeout(timer);
+    record.exitCode = code;
+    record.dotnetS = Math.round((Date.now() - started) / 100) / 10;
+    const summary = lines.filter(line => /Passed!|Failed!|error|Total tests|Failed /.test(line)).slice(-15);
+    record.summary = summary.map(line => line.split(dir).join('<checkout>').trim());
+    writeFileSync(join(out, 'dotnet.log'), `${lines.join('\n').split(dir).join('<checkout>')}\n`);
+    if (summary.length) console.error(summary.map(line => `  | ${line.trim()}`).join('\n'));
+    cpSync(join(dir, 'test-results'), join(root, 'test-results'), { recursive: true });
+  } catch (error) {
+    say(`failed: ${error.message.split('\n')[0]}`);
+    record.error = error.message;
+    code = code || 3;
+  } finally {
+    for (const signal of signals) process.off(signal, onSignal);
+    try { git(root, ['update-ref', '-d', snap.ref]); } catch { /* gone */ }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    record.totalS = Math.round((Date.now() - requested) / 100) / 10;
+    writeRecord();
+  }
+  say(`job ${id} exit ${code}: dotnet ${record.dotnetS ?? '-'} s; record test-results/unity-run/${id}.json`);
+  return code;
+}
+
 export async function unityRun(command, { root, options = {} }) {
   let job;
   try { job = normalizeUnityArgs(command); }
@@ -318,12 +408,13 @@ export async function unityRun(command, { root, options = {} }) {
     return 2;
   }
   const exe = unityExe(root);
-  if (!existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
+  if (job.kind !== 'dotnet' && !existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
 
   const lane = String(options.lane ?? (() => {
     try { return git(root, ['branch', '--show-current']) || basename(root); } catch { return basename(root); }
   })()).replace(/[^\w.-]+/g, '-').slice(0, 40) || 'lane';
-  const id = `u${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
+  if (options.job !== undefined && !/^[a-z0-9]{6,32}$/.test(String(options.job))) { say(`refused: --job=${options.job} (6-32 of [a-z0-9])`); return 2; }
+  const id = options.job ? String(options.job) : `u${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   const jobName = `${lane}-${id}`;
   const lockDir = process.env.OPENCITY_LOCK_ROOT ? join(process.env.OPENCITY_LOCK_ROOT, '.unity-slots') : join(slotsRoot, '.locks');
   const sem = new SlotSemaphore({ lockDir, slots });
@@ -335,13 +426,16 @@ export async function unityRun(command, { root, options = {} }) {
   try { snap = snapshot(root, id); }
   catch (error) { say(`snapshot failed: ${error.message.split('\n')[0]}`); return 3; }
   Object.assign(record, { sha: snap.sha, head: snap.head, dirty: snap.dirty });
-  say(`job ${id}: ${job.kind === 'tests' ? `${job.platform} tests` : job.method} at ${snap.sha.slice(0, 10)}${snap.dirty ? ' (snapshot of uncommitted work)' : ''}`);
+  const what = job.kind === 'tests' ? `${job.platform} tests` : job.kind === 'dotnet' ? `dotnet test ${job.project}` : job.method;
+  say(`job ${id}: ${what} at ${snap.sha.slice(0, 10)}${snap.dirty ? ' (snapshot of uncommitted work)' : ''}`);
 
   if (options['dry-run']) {
-    say(`dry run: would run ${exe} ${job.unity.join(' ')}${job.methodArgs.length ? ` -- ${job.methodArgs.join(' ')}` : ''} in a slot under ${slotsRoot}`);
+    say(job.kind === 'dotnet' ? `dry run: would run dotnet ${job.dotnet.join(' ')} in a checkout under ${join(slotsRoot, 'dotnet')}`
+      : `dry run: would run ${exe} ${job.unity.join(' ')}${job.methodArgs.length ? ` -- ${job.methodArgs.join(' ')}` : ''} in a slot under ${slotsRoot}`);
     git(root, ['update-ref', '-d', snap.ref]);
     return 0;
   }
+  if (job.kind === 'dotnet') return dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, timeoutMin: Number(options['timeout-min'] ?? 20) });
 
   const requested = Date.now();
   const slot = await sem.acquire(id, { onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO)`) });
@@ -424,7 +518,8 @@ export async function unityRun(command, { root, options = {} }) {
       rmSync(zip, { force: true });
       const tar = zipPlayer(join(slotDir, buildRel), zip);
       if (tar.status === 0) {
-        record.build = { dir: buildRel, folderBytes: dirBytes(join(slotDir, buildRel)), playerBytes: tar.playerBytes, zip, zipBytes: statSync(zip).size };
+        record.build = { dir: buildRel, folderBytes: dirBytes(join(slotDir, buildRel)), playerBytes: tar.playerBytes, zip, zipBytes: statSync(zip).size,
+          name: basename(zip), report: readJson(join(slotDir, buildRel, 'build-record.json')) };
         say(`build ${buildRel}: player ${(tar.playerBytes / 1048576).toFixed(1)} MB (folder with the IL2CPP backup `
           + `${(record.build.folderBytes / 1048576).toFixed(1)} MB), zipped to ${zip} (${(record.build.zipBytes / 1048576).toFixed(1)} MB)`);
       } else say(`could not zip the build (tar exit ${tar.status})`);

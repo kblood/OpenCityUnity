@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-free tests of the smoke harness's argument parser and frame statistics, with `dotnet test` and no Unity
+       editor or licence. The sources are the game's own files under Assets/ (they use no UnityEngine API). unity-run runs
+       it with: node tools/unity-run.mjs [double dash] dotnet test tools/dotnet/OpenCity.Smoke.Tests/OpenCity.Smoke.Tests.csproj -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RollForward>Major</RollForward>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/OpenCity/Runtime/Smoke/SmokeArgs.cs" Link="Game/SmokeArgs.cs" />
+    <Compile Include="../../../Assets/OpenCity/Runtime/Smoke/FrameStats.cs" Link="Game/FrameStats.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

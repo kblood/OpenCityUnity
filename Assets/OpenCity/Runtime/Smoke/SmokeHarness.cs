@@ -114,8 +114,11 @@ namespace OpenCity.Smoke
             ShotInfo info;
             try
             {
-                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                shot = Capture(out string method, out string tried);
+                if (shot == null) { Finish(1, $"screenshot failed: no capture method gave an image ({tried})"); yield break; }
                 info = Inspect(shot);
+                info.Method = method;
+                info.Tried = tried;
                 File.WriteAllBytes(Path.Combine(outDir, args.Shot + ".png"), shot.EncodeToPNG());
             }
             catch (Exception e) { Finish(1, $"screenshot failed: {e}"); yield break; }
@@ -147,7 +150,84 @@ namespace OpenCity.Smoke
             Add(ProfilerCategory.Render, "Vertices Count", "count");
         }
 
-        struct ShotInfo { public int Width, Height; public double MeanLuma, NonBlackFraction; }
+        struct ShotInfo { public int Width, Height; public double MeanLuma, NonBlackFraction; public string Method, Tried; }
+
+        /// <summary>
+        /// The frame as a texture, call after WaitForEndOfFrame. Tries the back buffer first (what the player saw), then a
+        /// copy of the back buffer into a render texture, then the main camera rendered into a screen-sized render texture.
+        /// ScreenCapture.CaptureScreenshotAsTexture returns null on some machines ("called before the end of frame", seen
+        /// on the RTX 5090 runner with D3D12 on 2026-12-10), so the smoke never depends on it alone. `method` names the one
+        /// that worked; `tried` lists the ones that failed and why.
+        /// </summary>
+        static Texture2D Capture(out string method, out string tried)
+        {
+            var failed = new List<string>();
+            int w = Screen.width, h = Screen.height;
+            method = "backbuffer";
+            try
+            {
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                if (tex != null && tex.width > 0) { tried = string.Join("; ", failed); return tex; }
+                failed.Add("backbuffer: null");
+            }
+            catch (Exception e) { failed.Add($"backbuffer: {e.GetType().Name}"); }
+
+            method = "backbuffer-rt";
+            var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
+            try
+            {
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(rt);
+                var tex = ReadBack(rt, w, h, SystemInfo.graphicsUVStartsAtTop);
+                if (tex != null && Inspect(tex).NonBlackFraction > 0) { tried = string.Join("; ", failed); return tex; }
+                if (tex != null) Destroy(tex);
+                failed.Add("backbuffer-rt: black");
+            }
+            catch (Exception e) { failed.Add($"backbuffer-rt: {e.GetType().Name}"); }
+            finally { rt.Release(); Destroy(rt); }
+
+            method = "camera-rt";
+            Camera cam = Camera.main;
+            if (cam == null) { failed.Add("camera-rt: no main camera"); tried = string.Join("; ", failed); method = null; return null; }
+            var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            RenderTexture previous = cam.targetTexture;
+            try
+            {
+                var request = new RenderPipeline.StandardRequest { destination = target };
+                if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
+                else { cam.targetTexture = target; cam.Render(); }
+                var tex = ReadBack(target, w, h, false);
+                tried = string.Join("; ", failed);
+                return tex;
+            }
+            catch (Exception e) { failed.Add($"camera-rt: {e.GetType().Name}: {e.Message}"); tried = string.Join("; ", failed); method = null; return null; }
+            finally { cam.targetTexture = previous; target.Release(); Destroy(target); }
+        }
+
+        static Texture2D ReadBack(RenderTexture rt, int w, int h, bool flip)
+        {
+            RenderTexture active = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                if (flip)
+                {
+                    Color32[] px = tex.GetPixels32();
+                    var row = new Color32[w];
+                    for (int y = 0; y < h / 2; y++)
+                    {
+                        Array.Copy(px, y * w, row, 0, w);
+                        Array.Copy(px, (h - 1 - y) * w, px, y * w, w);
+                        Array.Copy(row, 0, px, (h - 1 - y) * w, w);
+                    }
+                    tex.SetPixels32(px);
+                }
+                tex.Apply(false);
+                return tex;
+            }
+            finally { RenderTexture.active = active; }
+        }
 
         static ShotInfo Inspect(Texture2D tex)
         {
@@ -235,6 +315,8 @@ namespace OpenCity.Smoke
             j.Prop("height", shot.Height);
             j.Prop("meanLuma", Math.Round(shot.MeanLuma, 2));
             j.Prop("nonBlackFraction", Math.Round(shot.NonBlackFraction, 4));
+            j.Prop("method", shot.Method);
+            j.Prop("failedMethods", string.IsNullOrEmpty(shot.Tried) ? null : shot.Tried);
             j.End();
             j.Prop("durationS", Math.Round(Time.realtimeSinceStartup - startedAt, 1));
             j.End();

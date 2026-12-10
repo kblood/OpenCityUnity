@@ -13,7 +13,7 @@ namespace OpenCity.EditorTools
 {
     /// <summary>
     /// Batchmode entry points for tools/unity-run.mjs. Arguments for a method come after "--" on the Unity command line.
-    ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev] [--mono|--il2cpp]
+    ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev] [--mono]   (IL2CPP unless --mono)
     ///   -executeMethod OpenCity.EditorTools.Ci.SetupProject     (re-applies ProjectSetup; idempotent)
     ///   -executeMethod OpenCity.EditorTools.Ci.Info -- --out test-results/info.json
     /// Every method exits the editor itself: 0 on success, 1 on failure.
@@ -91,11 +91,12 @@ namespace OpenCity.EditorTools
             string outDir = Abs(args.TryGetValue("out", out var o) ? o : "Builds/win64");
             bool dev = args.ContainsKey("dev");
             bool msvc = HasMsvc(out string msvcPath);
-            ScriptingImplementation backend = args.ContainsKey("mono") ? ScriptingImplementation.Mono2x
-                : args.ContainsKey("il2cpp") || msvc ? ScriptingImplementation.IL2CPP : ScriptingImplementation.Mono2x;
+            // Release builds are always IL2CPP (SLICE_PLAN U0 (6)); only an explicit --mono gives a Mono player. Without the
+            // MSVC C++ build tools the build fails instead of quietly falling back to Mono.
+            ScriptingImplementation backend = args.ContainsKey("mono") ? ScriptingImplementation.Mono2x : ScriptingImplementation.IL2CPP;
             if (backend == ScriptingImplementation.IL2CPP && !msvc)
             {
-                Debug.LogError("[ci] --il2cpp asked for, but vswhere finds no MSVC C++ build tools (Microsoft.VisualStudio.Component.VC.Tools.x86.x64)");
+                Debug.LogError("[ci] IL2CPP needs the MSVC C++ build tools (Microsoft.VisualStudio.Component.VC.Tools.x86.x64), which vswhere does not find; pass --mono for a Mono player");
                 return 1;
             }
             Debug.Log($"[ci] BuildWindows: out {outDir}, {(dev ? "development" : "release")}, {backend}{(msvc ? $" (MSVC at {msvcPath})" : " (no MSVC found: Mono)")}");

@@ -38,6 +38,12 @@ namespace OpenCity.Player
         public float stairExit = 0.45f;
         [Tooltip("Walking across a flight more than this far off its direction (degrees) is no stair gait.")]
         public float stairMaxAngle = 50f;
+        [Tooltip("Walking down a flight, step-to (each foot one tread, the trailing foot landing beside the leading one, half the speed) instead of foot over foot (each foot two treads, one tread per step). People step-to when cautious; off by default, kept to compare the two.")]
+        public bool stairDownStepTo;
+        [Tooltip("Up a slope the walk slows by this much per unit of grade (rise over run along the way), down one by slopeDownSlow: the blend tree then takes the shorter, slower step of the slower gait, as people do on a slope. 15 degrees up (grade 0.27) is about 21% slower.")]
+        public float slopeUpSlow = 0.8f, slopeDownSlow = 0.3f;
+        [Tooltip("Grades past this count as this (a ramp steeper than the slope limit is a wall).")]
+        public float slopeMaxGrade = 0.7f;
         [Tooltip("Camera yaw in degrees (0 = +Z); the camera reads it.")]
         public float cameraYaw;
         public float cameraPitch = PitchStart;
@@ -65,8 +71,16 @@ namespace OpenCity.Player
         public float StairWeight { get; private set; }
         /// <summary>Treads per step of the stair gait (1, or 2 sprinting).</summary>
         public int StairTreadsPerStep { get; private set; } = 1;
+        /// <summary>Walking down a flight step-to (<see cref="stairDownStepTo"/>): each foot moves one tread, so a step takes
+        /// half a tread of ground.</summary>
+        public bool StairStepTo { get; private set; }
+        float StairTreadsPerFootfall => StairStepTo ? 0.5f : StairTreadsPerStep;
         /// <summary>Ground speed over blend speed on stairs (1 off them).</summary>
         public float StairScale { get; private set; } = 1f;
+        /// <summary>Speed factor on a slope (1 on the level): the walk asked for times this is the gait walked.</summary>
+        public float SlopeScale { get; private set; } = 1f;
+        /// <summary>Grade of the ground under the capsule along the way (rise over run, positive uphill), eased.</summary>
+        public float Grade { get; private set; }
         public Animator Animator { get; private set; }
         public CharacterController Controller { get; private set; }
         public readonly PlayerInputReader Input = new PlayerInputReader();
@@ -128,11 +142,19 @@ namespace OpenCity.Player
             if (StairWeight > 0f && Intent.Speed > 0f)
             {
                 StairTreadsPerStep = Intent.Speed > PlayerInputReader.JogSpeed + 0.5f ? 2 : 1;
-                float stairSpeed = 2f * StairTreadsPerStep * StairRunAlong(way) * stairRate / gaits.Duration(Intent.Speed);
+                StairStepTo = stairDownStepTo && StairTreadsPerStep == 1 && Stairs.Rise * Vector3.Dot(way.normalized, Stairs.Dir) < 0f;
+                float stairSpeed = 2f * StairTreadsPerFootfall * StairRunAlong(way) * stairRate / gaits.Duration(Intent.Speed);
                 StairScale = Mathf.Lerp(1f, Mathf.Min(1f, stairSpeed / Intent.Speed), StairWeight);
             }
-            else if (StairWeight <= 0f) StairScale = 1f;
+            else if (StairWeight <= 0f) { StairScale = 1f; StairStepTo = false; }
             desired *= StairScale;
+
+            // Slopes: slower, so the gait is the shorter step of a slower walk (not the flat stride lunging up a ramp).
+            float grade = StairWeight > 0f ? 0f : GradeAlong(way);
+            Grade = Mathf.MoveTowards(Grade, grade, dt * 1.5f);
+            float slopeWant = Grade >= 0f ? 1f - slopeUpSlow * Mathf.Min(Grade, slopeMaxGrade) : 1f - slopeDownSlow * Mathf.Min(-Grade, slopeMaxGrade);
+            SlopeScale = Mathf.Clamp(slopeWant, 0.3f, 1f);
+            desired *= SlopeScale;
 
             // Turn in place: standing still and asked to go well away from the facing, turn first, then move off.
             Vector3 planar = new Vector3(Velocity.x, 0f, Velocity.z);
@@ -207,7 +229,7 @@ namespace OpenCity.Player
             if (StairWeight > 0f && StairScale < 1f && AnimSpeed > IdleBelow)
             {
                 // The rate at which each step (half a cycle) takes StairTreadsPerStep treads at this ground speed.
-                float stairRateNow = gaits.Duration(AnimSpeed) * walk / (2f * StairTreadsPerStep * StairRunAlong(transform.forward));
+                float stairRateNow = gaits.Duration(AnimSpeed) * walk / (2f * StairTreadsPerFootfall * StairRunAlong(transform.forward));
 
                 LocoRate = Mathf.Clamp(Mathf.Lerp(LocoRate, stairRateNow, StairWeight), gaits.minRate, gaits.maxRate);
             }
@@ -235,6 +257,20 @@ namespace OpenCity.Player
             if (ahead > 0f) w = 1f - Mathf.Clamp01((ahead / Mathf.Abs(along) - stairApproach) / stairRamp);
             if (past > 0f) w = Mathf.Min(w, 1f - Mathf.Clamp01((past - stairExit) / 0.3f));
             return w;
+        }
+
+        /// <summary>Grade (rise over run) of the ground under the capsule along <paramref name="way"/>; 0 without ground, on a
+        /// step edge or a face steeper than the slope limit.</summary>
+        float GradeAlong(Vector3 way)
+        {
+            way.y = 0f;
+            if (way.sqrMagnitude < 1e-6f) return 0f;
+            way.Normalize();
+            var origin = transform.position + Vector3.up * 0.5f;
+            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player)
+            var n = hit.normal;
+            if (n.y < Mathf.Cos(Controller.slopeLimit * Mathf.Deg2Rad)) return 0f;
+            return -(n.x * way.x + n.z * way.z) / n.y;
         }
 
         /// <summary>Tread depth along <paramref name="way"/> (deeper walking at an angle to the flight).</summary>

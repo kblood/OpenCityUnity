@@ -124,17 +124,17 @@ namespace OpenCity.Player
             Keys(Key.W);
             yield return Wait(2.0f);
             for (int k = 1; k <= 3; k++) { yield return Shot($"walk-{k}"); yield return Wait(0.13f); }
-            yield return Until(() => JsZ() <= CityKerbNorth + 1.5, 15f, "reach the kerb");
+            yield return Until(() => JsZ() <= CityKerbNorth + KerbSequenceLead, 15f, "reach the kerb");
             Segment("kerb-down");
-            yield return Sequence("kerb-down", 30, left: true);
+            yield return Sequence("kerb-down", 30, left: true, focusAt: KerbFocus(CityKerbNorth - 0.1, CitySpotY), distance: 3.8f);
             yield return Until(() => JsZ() <= CityKerbNorth - 1.0, 4f, "step off the kerb");
             yield return Shot("kerb-down");
             Segment("crossing");
             yield return Until(() => JsZ() <= CityCrossing, 6f, "reach the middle of the crossing");
             yield return Shot("crossing");
-            yield return Until(() => JsZ() <= CityKerbSouth + 1.5, 6f, "reach the far kerb");
+            yield return Until(() => JsZ() <= CityKerbSouth + KerbSequenceLead, 6f, "reach the far kerb");
             Segment("kerb-up");
-            yield return Sequence("kerb-up", 30, left: true);
+            yield return Sequence("kerb-up", 30, left: true, focusAt: KerbFocus(CityKerbSouth - 0.1, CitySpotY), distance: 3.8f);
             yield return Until(() => JsZ() <= CityKerbSouth - 1.0, 4f, "step up the kerb");
             afterKerbUpY = motor.transform.position.y;
             yield return Shot("kerb-up");
@@ -182,6 +182,20 @@ namespace OpenCity.Player
             feet.FlushStances();
             measuring = false;
             Done = true;
+        }
+
+        /// <summary>A kerb sequence starts this far (m) before the kerb's edge: 30 frames at a walk then end about 0.8 m past it.</summary>
+        const double KerbSequenceLead = 1.1;
+
+        /// <summary>
+        /// Where a kerb sequence's fixed camera looks: the kerb's edge (JS z <paramref name="jsZ"/>, just past it on the way)
+        /// on the player's line, at hip height over the sidewalk, so the step over the edge is in the middle of the frame
+        /// (filmed from the player at the start it showed only at the frame's edge).
+        /// </summary>
+        Vector3 KerbFocus(double jsZ, double sidewalkY)
+        {
+            origin.ToWorld(motor.transform.position, out double jsX, out _, out _);
+            return Engine(-jsX, sidewalkY + 0.78, jsZ);
         }
 
         /// <summary>Per frame on the city route: the lowest the player stood on the crossing.</summary>

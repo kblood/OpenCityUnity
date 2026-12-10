@@ -34,6 +34,8 @@ namespace OpenCity.Player
         /// <summary>Hip to ankle over the leg length, at most, for a stance leg on the stairs.</summary>
         public const float StairLegLimit = 1.0f;
         public const int SequenceFrames = 24, SequenceFps = 30;
+        /// <summary>A stair sequence covers a whole stride (two steps) at the stair gait's 0.55 m/s, not 1.5 steps.</summary>
+        public const int StairSequenceFrames = 36;
         public const string PrefabResource = "OpenCityPlayer";
 
         public int Code;
@@ -180,12 +182,12 @@ namespace OpenCity.Player
 
         /// <summary>
         /// A side view of the player for <paramref name="frames"/> consecutive frames at a fixed 1/30 s of game time each
-        /// (Time.captureDeltaTime), from a camera that stays where it was put at the start (3.4 m to the player's right, or
-        /// left with <paramref name="left"/>, at hip height, looking at where the hips will be halfway through), so a sliding
-        /// or shuffling foot shows against the ground. Each frame is rendered into its own texture and saved as
-        /// SHOT-seq-NAME-NN.png.
+        /// (Time.captureDeltaTime), from a camera that stays where it was put at the start (<paramref name="distance"/> m to
+        /// the player's right, or left with <paramref name="left"/>, at hip height, looking at where the hips will be halfway
+        /// through, or at <paramref name="focusAt"/>: a step's edge), so a sliding or shuffling foot shows against the ground.
+        /// Each frame is rendered into its own texture and saved as SHOT-seq-NAME-NN.png.
         /// </summary>
-        IEnumerator Sequence(string name, int frames = SequenceFrames, bool left = false)
+        IEnumerator Sequence(string name, int frames = SequenceFrames, bool left = false, Vector3? focusAt = null, float distance = 3.4f)
         {
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "SequenceView", antiAliasing = 1 };
             rt.Create();
@@ -203,8 +205,8 @@ namespace OpenCity.Player
             side.farClipPlane = 200f;
             Transform t = motor.transform;
             Vector3 way = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z) * (frames / (float)SequenceFps * 0.5f);
-            Vector3 focus = t.position + way + Vector3.up * 0.85f;
-            go.transform.position = focus + t.right * (left ? -3.4f : 3.4f) + Vector3.up * 0.15f;
+            Vector3 focus = focusAt ?? t.position + way + Vector3.up * 0.85f;
+            go.transform.position = focus + t.right * (left ? -distance : distance) + Vector3.up * 0.15f;
             go.transform.LookAt(focus);
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             float before = Time.captureDeltaTime;
@@ -238,8 +240,8 @@ namespace OpenCity.Player
             }
             var end = t.position;
             sequences.Add(string.Format(CultureInfo.InvariantCulture,
-                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, 3.4 m to the {12} at hip height\"}}",
-                name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z, left ? "left" : "right"));
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, {13:0.0} m to the {12} at hip height{14}\"}}",
+                name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z, left ? "left" : "right", distance, focusAt.HasValue ? ", on the step edge" : ""));
         }
 
         IEnumerator Wait(float seconds)
@@ -364,7 +366,7 @@ namespace OpenCity.Player
                 if (next < marks.Length && motor.transform.position.z >= marks[next].z)
                 {
                     var m = marks[next++];
-                    if (m.kind == "seq") yield return Sequence(m.name);
+                    if (m.kind == "seq") yield return Sequence(m.name, m.name.StartsWith("stairs") ? StairSequenceFrames : SequenceFrames);
                     else if (m.kind == "shot") yield return Shot(m.name);
                     else StartCoroutine(MouseLook(0f, 0.5f, m.name == "down" ? -PitchDownPixels : PitchDownPixels));
                 }

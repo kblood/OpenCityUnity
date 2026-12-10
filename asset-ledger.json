@@ -72,6 +72,22 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/"
+      ],
+      "licence": "MIT",
+      "author": "Daniel Greenheck (EZ-Tree geometry, MIT); OpenCity contributors (bark and foliage textures, MIT)",
+      "source": "OpenCity public/tree-assets/{oak,conifer}-lod1.glb at https://github.com/kblood/OpenCity.git@59b9eee8eff4b5463f34cfbec8cb5ac36c9e1156 (CREDITS.md there: EZ-Tree https://github.com/dgreenheck/ez-tree geometry, the textures are OpenCity's own tooling output); the EZ-Tree MIT notice ships beside the files",
+      "processing": "tools/look/build_trees.py: pruned as the browser prunes street trees (limbed up to 5.9 model metres), a LOD1 with one leaf card in three grown 1.6x, leaf normals bent to the crown, textures resized to 1024 px and stacked as Texture2DArray strips (leaf colour bled into the cut-out)",
+      "sha256": {
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/oak.bytes": "1e34b92e0a7d6571b801b26e6be1a99a74fc3db3a83644634c3b5d810d291983",
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/conifer.bytes": "ca75405af6769a7a8db1f7a9d7623c340233a267d2be6f88017bf3a616189eeb",
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/trees_albedo.png": "f099adfb00e90cac26ec092821ba3c01a84918e80ddafc2989c616893994fb0f",
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/trees_nrm.png": "4cf298f1c936a59c2c62de958888adb7c7dd346c2df8bf6c45a2f95416a4ac92",
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Trees/LICENSE-EZ-TREE-MIT.txt": "20e4afadfb10c67952b3d73cd2982d21d165ab4ae82b0dd9e4d6f2166ee349b6"
+      }
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes"
       ],
       "licence": "MIT",
@@ -79,7 +95,7 @@
       "source": "OpenCity (MIT) city generator output, https://github.com/kblood/OpenCity.git@59b9eee8eff4b5463f34cfbec8cb5ac36c9e1156, written by tools/look/look-stub.mjs",
       "notes": "Temporary street-scene stub until lane U1's importer lands on main.",
       "sha256": {
-        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "f36b188cc16a0bddee7b7d85a1c85a7eec020a4f4f881bf71601700968ee7127"
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/ledger-heights.stub.bytes": "7f206d800aa104dcc731728e3a1e65628e927f2e25e8e7b197355b8b737013e1"
       }
     }
   ]

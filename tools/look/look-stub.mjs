@@ -34,9 +34,9 @@ export const FIELDS = Object.freeze({
   signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit'],
   doors: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'kind', 'colour', 'glass'],
   roads: ['x0', 'z0', 'x1', 'z1', 'class'],
-  slabs: ['x0', 'z0', 'x1', 'z1', 'kind'],
+  slabs: ['x0', 'z0', 'x1', 'z1', 'kind', 'colour'],
   flats: ['x', 'y', 'z', 'width', 'depth', 'colour', 'kind'],
-  trees: ['x', 'z', 'scale', 'yaw', 'species', 'crown', 'wide', 'trunk', 'trunkHeight'],
+  trees: ['x', 'z', 'scale', 'yaw', 'species', 'crown', 'wide', 'trunk', 'trunkHeight', 'tint', 'kit'],
   props: ['kind', 'x', 'y', 'z', 'yaw'],
   lamps: ['x', 'z', 'yaw', 'bulbX', 'bulbY', 'bulbZ'],
   poles: ['x', 'z', 'yaw', 'dx', 'dz'],
@@ -46,7 +46,9 @@ export const FIELDS = Object.freeze({
 // index, -1 plain colour), with its seed, wear and scheme (SCHEMES: 0 none, 6 coping): exactly what the browser's tile batch
 // gets (kitSite for a site with a facade spec, structureFacade for the B9 shells and every other structure).
 // glass.kind: -1 clear see-through glass, else the room kind (ROOM_KINDS index); glass.flags: facades params FLAGS.
-// flats.kind: 0 paint, 1 verge or tree pit, 2 apron. slabs.kind: 0 block, 1 edge band, 2 median. doors.kind: 0 hinge, 1 slide, 2 roller.
+// flats.kind: 0 paint, 1 verge or tree pit, 2 apron. slabs.kind: 0 block, 1 edge band, 2 median; slabs.colour: the district's
+// pavement (tile-build.js draws every island piece in it). trees.tint: the leaf tint of a kit tree (street-trees.js), trees.kit:
+// 1 when the browser draws the tree as a real model (EZ-Tree), 0 for its box-and-icosphere fallback (crown colour). doors.kind: 0 hinge, 1 slide, 2 roller.
 export const PROP_KINDS = Object.freeze(['lamp', 'hydrant', 'bin', 'bench']);
 export const ROAD_CLASSES = Object.freeze(['arterial', 'downtown', 'collector', 'local', 'alley']);
 
@@ -77,6 +79,8 @@ export async function buildStub(opencity) {
   const { FLAGS } = await load('src/vendor/extensions/facades/params.js');
   const { SCHEMES } = await load('src/vendor/extensions/facades/materials.js');
   const { structureFacade } = await load('src/game/city/facades.js');
+  const { DISTRICTS } = await load('src/game/city/districts.js');
+  const CONCRETE = '#b7b1a2';   // tile-build.js: a block outside any district
   /** real-city.js structureOf: a kit box as the city structure the tile batch draws. */
   const structureOf = (b, solid, hidden, facade) => ({ x: b.at[0], y: b.at[1], z: b.at[2], width: b.size[0], height: b.size[1], depth: b.size[2], color: b.color,
     yaw: b.yaw ?? 0, pitch: b.pitch ?? 0, solid, hidden, b9: true, ...(facade !== undefined ? { facade } : {}) });
@@ -132,12 +136,13 @@ export async function buildStub(opencity) {
   const slabs = [], flats = [], trees = [];
   for (const block of city.blocks.concat(city.tiles.flatMap(t => t.blocks)).filter((b, i, all) => all.indexOf(b) === i)) {
     const kind = block.face ? 0 : block.id.startsWith('median.') ? 2 : block.id.startsWith('edge.') ? 1 : -1;
-    if (kind >= 0) for (const p of block.islandPieces ?? []) { const c = clip(p); if (c && inArea((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)) slabs.push([...p.map(r3), kind]); }
+    if (kind >= 0) for (const p of block.islandPieces ?? []) { const c = clip(p); if (c && inArea((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)) slabs.push([...p.map(r3), kind, colour(DISTRICTS[block.district]?.pavement ?? CONCRETE)]); }
     for (const p of block.props ?? []) {
       if (!(p.height <= 0.08) || !inArea(p.x, p.z)) continue;
       flats.push([r3(p.x), r3(p.y), r3(p.z), r3(p.width), r3(p.depth), colour(p.color), block.id.startsWith('paint.') ? 0 : block.id.startsWith('street.') ? 1 : 2]);
     }
-    for (const t of block.trees ?? []) if (inArea(t.x, t.z)) trees.push([r3(t.x), r3(t.z), r3(t.s), r4(t.yaw ?? 0), t.species === 'conifer' ? 1 : 0, colour(t.crown), r3(t.wide ?? 1), r3(t.trunk ?? 0.3), r3(t.trunkH ?? 3)]);
+    for (const t of block.trees ?? []) if (inArea(t.x, t.z)) trees.push([r3(t.x), r3(t.z), r3(t.s), r4(t.yaw ?? 0), t.species === 'conifer' ? 1 : 0, colour(t.crown), r3(t.wide ?? 1), r3(t.trunk ?? 0.3), r3(t.trunkH ?? 3),
+      colour(t.tint ?? '#ffffff'), t.kit ? 1 : 0]);
   }
   const { props: allProps, lamps: allLamps } = realStreetProps(city);
   const props = allProps.filter(p => inArea(p.x, p.z)).map(p => [PROP_KINDS.indexOf(p.kind), r3(p.x), r3(p.y ?? 0), r3(p.z), r4(p.yaw ?? 0)]);

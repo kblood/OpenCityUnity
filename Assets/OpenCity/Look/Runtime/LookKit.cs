@@ -8,7 +8,7 @@ namespace OpenCity.Look
     /// <summary>The look kit's materials (Resources/OpenCityLook/Materials, every one a look Shader Graph).</summary>
     public sealed class KitMaterials
     {
-        public Material Wall, Glass, ClearGlass, Ground, Painted, MarkingWhite, MarkingYellow;
+        public Material Wall, Glass, ClearGlass, Ground, Painted, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves;
         public string Problem;
 
         public static KitMaterials Load()
@@ -22,6 +22,7 @@ namespace OpenCity.Look
             }
             m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted");
             m.MarkingWhite = Get("MarkingWhite"); m.MarkingYellow = Get("MarkingYellow");
+            m.TreeBark = Get("TreeBark"); m.TreeLeaves = Get("TreeLeaves");
             return m;
         }
     }
@@ -174,6 +175,10 @@ namespace OpenCity.Look
     {
         // Ground layers (textures.json ground order) for SG_Ground's Mat.x.
         const float Asphalt = 0f, Sidewalk = 1f, Grass = 2f, Soil = 3f;
+        // How far the ground follows the browser's flat colours (SG_Ground's Mat.y): the browser's asphalt (view.js ASPHALT)
+        // and the district pavement; the rest is the texture's own colour variation.
+        const float AsphaltShare = 0.75f, PavementShare = 0.85f;
+        static readonly Color AsphaltColour = new Color(0x36 / 255f, 0x3e / 255f, 0x44 / 255f).linear;
 
         public sealed class Markings
         {
@@ -185,7 +190,8 @@ namespace OpenCity.Look
             }
         }
 
-        public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report)
+        /// <param name="kitTrees">The kit trees (trees.kit = 1) are drawn by <see cref="TreeKit"/>: leave them out here.</param>
+        public static Markings Build(LookStub stub, KitMaterials mats, Transform parent, KitReport report, bool kitTrees = false)
         {
             var f = stub.fields;
             var root = new GameObject("streets").transform;
@@ -196,22 +202,25 @@ namespace OpenCity.Look
             var ground = new KitMesh();
             // The surroundings out to the horizon (the stub covers the downtown area only), then the area's base asphalt.
             ground.Flat(new Vector3((x0 + x1) / 2, -0.06f, (z0 + z1) / 2), 6000f, 6000f, new Vector4(Soil, 0.55f, 3.1f, 1f), Vector4.zero, new Color(0.09f, 0.1f, 0.07f));
-            ground.Flat(new Vector3((x0 + x1) / 2, -0.02f, (z0 + z1) / 2), x1 - x0, z1 - z0, new Vector4(Asphalt, 0f, 0.7f, 1f), Vector4.zero, Color.white);
+            ground.Flat(new Vector3((x0 + x1) / 2, -0.02f, (z0 + z1) / 2), x1 - x0, z1 - z0, new Vector4(Asphalt, AsphaltShare, 0.7f, 1f), Vector4.zero, AsphaltColour);
             var roads = new Rows(stub.roads, f.roads);
             int rx0 = roads.Field("x0"), rcls = roads.Field("class");
             for (int i = 0; i < roads.Count; i++)
             {
                 float a = roads[i, rx0], b = roads[i, rx0 + 1], c = roads[i, rx0 + 2], d = roads[i, rx0 + 3];
                 bool alley = roads[i, rcls] > 3.5f;
-                ground.Flat(new Vector3((a + c) / 2, 0f, (b + d) / 2), c - a, d - b, new Vector4(Asphalt, alley ? 0.35f : 0f, i * 0.37f, 1f), Vector4.zero,
-                    alley ? new Color(0.05f, 0.05f, 0.048f) : Color.white);
+                ground.Flat(new Vector3((a + c) / 2, 0f, (b + d) / 2), c - a, d - b, new Vector4(Asphalt, alley ? 0.35f : AsphaltShare, i * 0.37f, 1f), Vector4.zero,
+                    alley ? new Color(0.05f, 0.05f, 0.048f) : AsphaltColour);
             }
             var slabs = new Rows(stub.slabs, f.slabs);
-            int sx0 = slabs.Field("x0");
+            int sx0 = slabs.Field("x0"), scol = slabs.Has("colour") ? slabs.Field("colour") : -1;
             for (int i = 0; i < slabs.Count; i++)
             {
                 float a = slabs[i, sx0], b = slabs[i, sx0 + 1], c = slabs[i, sx0 + 2], d = slabs[i, sx0 + 3];
-                ground.Box(new Vector3((a + c) / 2, curb / 2, (b + d) / 2), new Vector3(c - a, curb, d - b), 0f, 0f, new Vector4(Sidewalk, 0f, i * 0.53f, 1f), Vector4.zero, Color.white,
+                // The block's pavement colour (tile-build.js draws every island piece in it), most of the way: the paving
+                // texture keeps its joints and wear, the colour follows the browser's district.
+                var pave = scol >= 0 ? BuildingKit.Linear(slabs[i, scol]) : Color.white;
+                ground.Box(new Vector3((a + c) / 2, curb / 2, (b + d) / 2), new Vector3(c - a, curb, d - b), 0f, 0f, new Vector4(Sidewalk, scol >= 0 ? PavementShare : 0f, i * 0.53f, 1f), Vector4.zero, pave,
                     (ref KitMesh.Face face) => { if (face.Vertical) { face.Uv1.w = 0f; face.Uv1.y = 0.6f; face.Color = new Color(0.42f, 0.42f, 0.4f); } });
             }
 
@@ -261,11 +270,11 @@ namespace OpenCity.Look
             markings.Decals = decals;
             markings.Mesh = paintRenderer != null ? paintRenderer.gameObject : null;
 
-            Furniture(stub, mats, root, report);
+            Furniture(stub, mats, root, report, kitTrees);
             return markings;
         }
 
-        static void Furniture(LookStub stub, KitMaterials mats, Transform root, KitReport report)
+        static void Furniture(LookStub stub, KitMaterials mats, Transform root, KitReport report, bool kitTrees)
         {
             var f = stub.fields;
             float curb = stub.curb;
@@ -275,10 +284,12 @@ namespace OpenCity.Look
             var trees = new Rows(stub.trees, f.trees);
             int tx = trees.Field("x"), tz = trees.Field("z"), ts = trees.Field("scale"), tsp = trees.Field("species"), tcr = trees.Field("crown");
             int twide = trees.Field("wide"), ttrunk = trees.Field("trunk"), tth = trees.Field("trunkHeight");
+            int tkit = trees.Has("kit") ? trees.Field("kit") : -1;
             var barkUv = new Vector4(0.9f, 0f, 0f, 0f);
             var leafUv = new Vector4(0.85f, 0f, 0f, 0f);
             for (int i = 0; i < trees.Count; i++)
             {
+                if (kitTrees && tkit >= 0 && trees[i, tkit] > 0.5f) continue;
                 var foot = new Vector3(trees[i, tx], curb, trees[i, tz]);
                 float s = trees[i, ts], trunkH = trees[i, tth], trunkR = trees[i, ttrunk] * 0.5f, wide = trees[i, twide];
                 var crown = BuildingKit.Linear(trees[i, tcr]);

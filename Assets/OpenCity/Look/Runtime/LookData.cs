@@ -109,6 +109,7 @@ namespace OpenCity.Look
         }
 
         public int Field(string name) => LookStub.Index(layout, name);
+        public bool Has(string name) => Array.IndexOf(layout, name) >= 0;
         public float this[int row, int field] => data[row * layout.Length + field];
     }
 }

@@ -11,6 +11,7 @@ namespace OpenCity.Look
     public static class LookGlobals
     {
         public const string TextureDir = "OpenCityLook/Textures/";
+        public const string TreeDir = "OpenCityLook/Trees/";
 
         [Serializable] sealed class Table { public Layer[] facade; public Layer[] ground; public Room[] rooms; public int roomCount; }
         [Serializable] sealed class Layer { public string id; public float[] metres; public float tint, normal, metal; public float[] mean; }
@@ -28,6 +29,7 @@ namespace OpenCity.Look
         static readonly int FacadeAlbedo = Shader.PropertyToID("_OC_FacadeAlbedo"), FacadeNormal = Shader.PropertyToID("_OC_FacadeNormal");
         static readonly int GroundAlbedo = Shader.PropertyToID("_OC_GroundAlbedo"), GroundNormal = Shader.PropertyToID("_OC_GroundNormal");
         static readonly int Rooms = Shader.PropertyToID("_OC_Rooms");
+        static readonly int TreeAlbedo = Shader.PropertyToID("_OC_TreeAlbedo"), TreeNormal = Shader.PropertyToID("_OC_TreeNormal");
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
@@ -43,9 +45,10 @@ namespace OpenCity.Look
             var table = Resources.Load<TextAsset>(TextureDir + "textures");
             if (table == null) { Problem = "textures.json missing"; return false; }
             var t = JsonUtility.FromJson<Table>(table.text);
-            foreach (var (id, name) in new[] { (FacadeAlbedo, "facade_albedo"), (FacadeNormal, "facade_nrm"), (GroundAlbedo, "ground_albedo"), (GroundNormal, "ground_nrm"), (Rooms, "rooms") })
+            foreach (var (id, name) in new[] { (FacadeAlbedo, TextureDir + "facade_albedo"), (FacadeNormal, TextureDir + "facade_nrm"), (GroundAlbedo, TextureDir + "ground_albedo"),
+                         (GroundNormal, TextureDir + "ground_nrm"), (Rooms, TextureDir + "rooms"), (TreeAlbedo, TreeDir + "trees_albedo"), (TreeNormal, TreeDir + "trees_nrm") })
             {
-                var tex = Resources.Load<Texture2DArray>(TextureDir + name);
+                var tex = Resources.Load<Texture2DArray>(name);
                 if (tex == null) { Problem = $"{name} is not a Texture2DArray in Resources"; return false; }
                 Shader.SetGlobalTexture(id, tex);
             }

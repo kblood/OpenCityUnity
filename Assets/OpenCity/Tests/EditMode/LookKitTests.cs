@@ -134,6 +134,57 @@ namespace OpenCity.Tests
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "facade_nrm").depth, Is.EqualTo(table.facade.Length));
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "ground_albedo").depth, Is.EqualTo(table.ground.Length));
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "rooms").depth, Is.EqualTo(table.roomCount));
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TreeDir + "trees_albedo").depth, Is.EqualTo(3));
+            Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TreeDir + "trees_nrm").depth, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void TreeModelsLoadWithBothLodsAndTheBrowserHeight()
+        {
+            for (int s = 0; s < TreeKit.Species.Length; s++)
+            {
+                var model = TreeKit.Load(s, out string problem);
+                Assert.That(model, Is.Not.Null, problem);
+                Assert.That(model.Parts.Any(p => p.Leaf && p.Lod == 0), TreeKit.Species[s]);
+                Assert.That(model.Parts.Any(p => p.Leaf && p.Lod == 1), TreeKit.Species[s]);
+                Assert.That(model.Parts.Any(p => !p.Leaf && p.Lod == 0), TreeKit.Species[s]);
+                var leaves0 = model.Parts.First(p => p.Leaf && p.Lod == 0).Mesh;
+                var leaves1 = model.Parts.First(p => p.Leaf && p.Lod == 1).Mesh;
+                Assert.That(leaves1.vertexCount, Is.LessThan(leaves0.vertexCount));
+                // Limbed up like the browser's pruneTree: no foliage below the cut (5.9 model metres), the top near the model height.
+                var bounds = model.Parts.Select(p => p.Mesh.bounds).Aggregate((a, b) => { a.Encapsulate(b); return a; });
+                Assert.That(leaves0.bounds.min.y, Is.GreaterThan(4.5f), TreeKit.Species[s]);
+                Assert.That(bounds.max.y, Is.EqualTo(TreeKit.ModelHeight[s]).Within(1.5f), TreeKit.Species[s]);
+                Assert.That(bounds.min.y, Is.LessThan(0.5f), TreeKit.Species[s]);
+            }
+        }
+
+        [Test]
+        public void KitTreesAreTheBrowserModelsWithLodsPerTier()
+        {
+            var go = new GameObject("LookCity (trees test)");
+            try
+            {
+                var city = go.AddComponent<LookCity>();
+                city.BuildOnStart = false;
+                Assert.That(city.Build(), Is.True, city.Problem);
+                Assert.That(city.Trees, Is.Not.Null, "TreeKit fell back to simple crowns");
+                var rows = new Rows(Stub.trees, Stub.fields.trees);
+                int kit = rows.Field("kit"), expected = 0;
+                for (int i = 0; i < rows.Count; i++) if (rows[i, kit] > 0.5f) expected++;
+                Assert.That(city.Trees.Groups.Count, Is.EqualTo(expected));
+                Assert.That(expected, Is.GreaterThan(0));
+                for (int tier = 0; tier < TreeKit.Tiers.Length; tier++)
+                {
+                    city.Trees.SetTier(tier);
+                    var lods = city.Trees.Groups[0].GetLODs();
+                    Assert.That(lods.Length, Is.EqualTo(2));
+                    Assert.That(lods[0].screenRelativeTransitionHeight, Is.GreaterThan(lods[1].screenRelativeTransitionHeight));
+                    var shadows = city.Trees.Renderers[0].shadowCastingMode;
+                    Assert.That(shadows, Is.EqualTo(TreeKit.Tiers[tier].shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off));
+                }
+            }
+            finally { Object.DestroyImmediate(go); }
         }
 
         [System.Serializable] sealed class TextureTable { public Entry[] facade, ground; public int roomCount; }
@@ -144,7 +195,7 @@ namespace OpenCity.Tests
         {
             var mats = KitMaterials.Load();
             Assert.That(mats.Problem, Is.Null);
-            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.MarkingWhite, mats.MarkingYellow })
+            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves })
             {
                 Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
                 Assert.That(m.shader.isSupported, Is.True, m.shader.name);

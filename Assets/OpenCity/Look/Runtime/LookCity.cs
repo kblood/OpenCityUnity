@@ -26,6 +26,7 @@ namespace OpenCity.Look
         public string Problem { get; private set; }
         public double BuildMs { get; private set; }
         public bool DecalsOn { get; private set; }
+        public TreeKit.Forest Trees { get; private set; }
 
         StreetKit.Markings markings;
         int appliedLevel = -1;
@@ -60,7 +61,9 @@ namespace OpenCity.Look
                     BuildingKit.Boxes(wall, new Rows(Stub.structures, Stub.fields.structures));
                     BuildingKit.Add(sites, "structures", wall, mats.Wall, ShadowCastingMode.On, Report, "wall");
                 }
-                markings = StreetKit.Build(Stub, mats, transform, Report);
+                Trees = TreeKit.Build(Stub, mats, transform, Report, out string treeProblem);
+                if (Trees == null) Debug.LogWarning("[look] street trees fall back to simple crowns: " + treeProblem);
+                markings = StreetKit.Build(Stub, mats, transform, Report, kitTrees: Trees != null);
                 SkyProbe();
                 Built = true;
                 appliedLevel = -1;
@@ -129,6 +132,8 @@ namespace OpenCity.Look
                 // none and draws the markings as a painted mesh just above the road instead.
                 DecalsOn = tier >= 1;
                 markings?.Use(DecalsOn);
+                var cam = Camera.main;
+                Trees?.SetTier(tier, cam != null ? cam.fieldOfView : TreeKit.VerticalFov);
             }
             if (!Mathf.Approximately(Night, appliedNight))
             {

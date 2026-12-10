@@ -11,6 +11,7 @@
 //   _OC_FacadeAlbedo / _OC_FacadeNormal   Texture2DArray, one slice per facade layer (stucco .. roof-tile)
 //   _OC_GroundAlbedo / _OC_GroundNormal   Texture2DArray, asphalt, sidewalk, grass, soil
 //   _OC_Rooms                              Texture2DArray, the 13 room cards
+//   _OC_TreeAlbedo / _OC_TreeNormal       Texture2DArray, bark, oak leaves, conifer leaves (tools/look/build_trees.py)
 //   _OC_Layer[i]   1 / metres per tile, tint share, normal strength, metalness       (facade layers)
 //   _OC_Mean[i]    mean linear albedo of the layer (tinting divides by it)
 //   _OC_GroundLayer[i]  1 / metres per tile, normal strength
@@ -27,6 +28,8 @@ TEXTURE2D_ARRAY(_OC_FacadeNormal); SAMPLER(sampler_OC_FacadeNormal);
 TEXTURE2D_ARRAY(_OC_GroundAlbedo); SAMPLER(sampler_OC_GroundAlbedo);
 TEXTURE2D_ARRAY(_OC_GroundNormal); SAMPLER(sampler_OC_GroundNormal);
 TEXTURE2D_ARRAY(_OC_Rooms); SAMPLER(sampler_OC_Rooms);
+TEXTURE2D_ARRAY(_OC_TreeAlbedo); SAMPLER(sampler_OC_TreeAlbedo);
+TEXTURE2D_ARRAY(_OC_TreeNormal); SAMPLER(sampler_OC_TreeNormal);
 float4 _OC_Layer[8];
 float4 _OC_Mean[8];
 float4 _OC_GroundLayer[4];
@@ -420,10 +423,11 @@ void OCGlass_float(float4 Face, float4 Room, float4 Pane, float4 Tint, float3 Po
 //   Tint: linear glass colour, a = light level (the browser's per-instance level; it glows warm after dark)
 void OCClearGlass_float(float4 Tint, out float3 BaseColor, out float Metallic, out float Smoothness, out float Alpha, out float3 Emission)
 {
+    // Shop-window and door glass: mostly see-through (the interior behind it is real geometry), a dielectric reflection.
     BaseColor = Tint.rgb;
-    Metallic = 0.35;
+    Metallic = 0.0;
     Smoothness = 0.92;
-    Alpha = 0.42;
+    Alpha = 0.22;
     Emission = float3(1.0, 0.85, 0.66) * Tint.a * 1.7 * _OC_Light.x * 0.25;
 }
 
@@ -441,7 +445,8 @@ void OCGround_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS, floa
     float3 tex = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundAlbedo, sampler_OC_GroundAlbedo, uv, layer).rgb;
     float3 alb = lerp(tex, tex / max(_OC_GroundMean[layer].rgb, 0.02) * Tint.rgb, Mat.y);
     float4 t = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundNormal, sampler_OC_GroundNormal, uv, layer);
-    float rough = t.z;
+    // Dry asphalt is matt (the browser's roughness 0.93): the texture's rougher spots stay, its glossy ones are floored.
+    float rough = layer == 0 ? max(t.z, 0.82) : t.z;
     float3 nT = normalize(float3((t.xy * 2.0 - 1.0) * _OC_GroundLayer[layer].y * _OC_Tier.y, 1.0));
     // Large-scale variation so a street never reads as one tiled sheet: worn and patched stretches, stains.
     float macro = OCNoise(fm * 0.05 + Mat.z) * 0.6 + OCNoise(fm * 0.21 + 7.0) * 0.4;
@@ -472,6 +477,39 @@ void OCPainted_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS,
     Metallic = Mat.y;
     Smoothness = 1.0 - rough;
     Emission = Tint.rgb * Mat.z * Mat.w * _OC_Light.x;
+}
+
+// ---- street trees (the browser's EZ-Tree oak and conifer, street-trees.js) -------------------------------------------------
+//   Face: u, v (Unity orientation), texture slice (0 bark, 1 oak leaves, 2 conifer leaves), unused
+//   Shade (leaves): red = crown occlusion (the inside of the crown is darker)
+//   Tint (leaves): the tree's leaf tint, linear (the browser's per-instance colour)
+float3 OCTreeNormal(float2 uv, float slice, float strength)
+{
+    float2 t = SAMPLE_TEXTURE2D_ARRAY(_OC_TreeNormal, sampler_OC_TreeNormal, uv, slice).xy * 2.0 - 1.0;
+    return normalize(float3(t * strength * _OC_Tier.y, 1.0));
+}
+
+void OCTreeBark_float(float4 Face, out float3 BaseColor, out float3 NormalTS, out float Smoothness, out float Occlusion)
+{
+    BaseColor = SAMPLE_TEXTURE2D_ARRAY(_OC_TreeAlbedo, sampler_OC_TreeAlbedo, Face.xy, Face.z).rgb;
+    NormalTS = OCTreeNormal(Face.xy, Face.z, 0.8);
+    Smoothness = 0.09;
+    Occlusion = 1.0;
+}
+
+void OCTreeLeaves_float(float4 Face, float4 Shade, float4 Tint, out float3 BaseColor, out float3 NormalTS, out float Smoothness,
+    out float Occlusion, out float3 Emission, out float Alpha, out float AlphaClipThreshold)
+{
+    float4 a = SAMPLE_TEXTURE2D_ARRAY(_OC_TreeAlbedo, sampler_OC_TreeAlbedo, Face.xy, Face.z);
+    float3 alb = a.rgb * Tint.rgb;
+    BaseColor = alb;
+    NormalTS = OCTreeNormal(Face.xy, Face.z, 0.55);
+    Smoothness = 0.16;
+    Occlusion = Shade.r;
+    // Night: a small lift so a crown reads dark green, not a black cut-out (the browser's NIGHT_LIFT 0.16).
+    Emission = alb * _OC_Light.x * 0.16;
+    Alpha = a.a;
+    AlphaClipThreshold = 0.5;
 }
 
 // ---- road markings (URP decal on LOW and up) -------------------------------------------------------------------------

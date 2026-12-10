@@ -41,7 +41,7 @@ const scriptMeta = p => `fileFormatVersion: 2\nguid: ${guidOf(p)}\nMonoImporter:
 const shaderGraphMeta = p => `fileFormatVersion: 2\nguid: ${guidOf(p)}\nScriptedImporter:\n  internalIDToNameTable: []\n  externalObjects: {}\n  serializedVersion: 2\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n  script: {fileID: 11500000, guid: 625f186215c104763be7675aa2d941aa, type: 3}\n`;
 
 /** Texture2DArray from a vertical strip: `rows` slices, top row first. */
-function arrayTextureMeta(p, { rows, srgb, wrap = 0, maxSize = 8192 }) {
+function arrayTextureMeta(p, { rows, srgb, wrap = 0, maxSize = 8192, coverage = false }) {
   const platform = target => `  - serializedVersion: 3
     buildTarget: ${target}
     maxTextureSize: ${maxSize}
@@ -68,7 +68,7 @@ TextureImporter:
     linearTexture: 0
     fadeOut: 0
     borderMipMap: 0
-    mipMapsPreserveCoverage: 0
+    mipMapsPreserveCoverage: ${coverage ? 1 : 0}
     alphaTestReferenceValue: 0.5
     mipMapFadeDistanceStart: 1
     mipMapFadeDistanceEnd: 3
@@ -108,7 +108,7 @@ TextureImporter:
   spritePixelsToUnits: 100
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
-  alphaUsage: 0
+  alphaUsage: ${coverage ? 1 : 0}
   alphaIsTransparency: 0
   spriteTessellationDetail: -1
   textureType: 0
@@ -240,8 +240,8 @@ function shaderGraph(name, spec) {
       case 'NormalTS': return { ...base, m_Type: 'UnityEditor.ShaderGraph.NormalMaterialSlot', m_DisplayName: 'Normal (Tangent Space)', m_SlotType: 0,
         m_ShaderOutputName: 'NormalTS', m_StageCapability: 2, m_Value: vec(3), m_DefaultValue: vec(3), m_Space: 3 };
       default: {
-        const display = { Occlusion: 'Ambient Occlusion' }[desc] ?? desc;
-        const value = { Smoothness: 0.5, Occlusion: 1, Alpha: 1 }[desc] ?? 0;
+        const display = { Occlusion: 'Ambient Occlusion', AlphaClipThreshold: 'Alpha Clip Threshold' }[desc] ?? desc;
+        const value = { Smoothness: 0.5, Occlusion: 1, Alpha: 1, AlphaClipThreshold: 0.5 }[desc] ?? 0;
         return { ...base, m_Type: 'UnityEditor.ShaderGraph.Vector1MaterialSlot', m_DisplayName: display, m_SlotType: 0, m_ShaderOutputName: desc,
           m_StageCapability: 2, m_Value: value, m_DefaultValue: value };
       }
@@ -274,7 +274,7 @@ function shaderGraph(name, spec) {
   const transparent = spec.surface === 'transparent';
   const target = { m_SGVersion: 1, m_Type: 'UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget', m_ObjectId: targetId, m_Datas: [],
     m_ActiveSubTarget: { m_Id: subId }, m_AllowMaterialOverride: false, m_SurfaceType: transparent ? 1 : 0, m_ZTestMode: 4, m_ZWriteControl: 0,
-    m_AlphaMode: 0, m_RenderFace: 2, m_AlphaClip: false, m_CastShadows: !transparent, m_ReceiveShadows: true, m_DisableTint: false,
+    m_AlphaMode: 0, m_RenderFace: spec.faces === 'both' ? 0 : 2, m_AlphaClip: Boolean(spec.clip), m_CastShadows: !transparent, m_ReceiveShadows: true, m_DisableTint: false,
     m_AdditionalMotionVectorMode: 0, m_AlembicMotionVectors: false, m_SupportsLODCrossFade: false, m_CustomEditorGUI: '', m_SupportVFX: false };
   const sub = spec.decal
     ? { m_SGVersion: 0, m_Type: 'UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget', m_ObjectId: subId,
@@ -314,6 +314,13 @@ export const GRAPHS = {
   SG_Painted: { fn: 'OCPainted', inputs: [['Mat', 'uv1'], ['Tint', 'color'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  // Street trees (tools/look/build_trees.py): bark opaque; leaves alpha-clipped cards drawn from both sides.
+  SG_TreeBark: { fn: 'OCTreeBark', inputs: [['Face', 'uv0']],
+    outputs: [['BaseColor', 3], ['NormalTS', 3], ['Smoothness', 1], ['Occlusion', 1]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  SG_TreeLeaves: { fn: 'OCTreeLeaves', clip: true, faces: 'both', inputs: [['Face', 'uv0'], ['Shade', 'color'], ['Tint', 'prop:_Tint']],
+    outputs: [['BaseColor', 3], ['NormalTS', 3], ['Smoothness', 1], ['Occlusion', 1], ['Emission', 3], ['Alpha', 1], ['AlphaClipThreshold', 1]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion', 'Alpha', 'AlphaClipThreshold'] },
   SG_RoadMarking: { fn: 'OCMarking', decal: true, inputs: [['PosWS', 'pos'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['Alpha', 1]], blocks: ['BaseColor', 'Alpha'] },
 };
@@ -362,6 +369,7 @@ const lin = c => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.
 const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice(i, i + 2), 16)).toFixed(4)), a];
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
+  TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
 };
@@ -369,8 +377,8 @@ export const MATERIALS = {
 // The sky (Skybox/Procedural, a built-in shader: fileID 106 in the built-in extra resources), tuned towards the browser's
 // noon dome; the look scene's sky reflection probe takes its colour from it.
 export const SKY = { path: `${LOOK}/Settings/Sky.mat`, shader: '{fileID: 106, guid: 0000000000000000f000000000000000, type: 0}',
-  floats: { _SunDisk: 2, _SunSize: 0.035, _SunSizeConvergence: 6, _AtmosphereThickness: 0.82, _Exposure: 1.1 },
-  colors: { _SkyTint: [0.46, 0.52, 0.62, 1], _GroundColor: [0.33, 0.31, 0.29, 1] } };
+  floats: { _SunDisk: 2, _SunSize: 0.035, _SunSizeConvergence: 6, _AtmosphereThickness: 0.82, _Exposure: 1.45 },
+  colors: { _SkyTint: [0.52, 0.55, 0.6, 1], _GroundColor: [0.33, 0.31, 0.29, 1] } };
 
 // ---- run --------------------------------------------------------------------------------------------------------------
 for (const [name, spec] of Object.entries(GRAPHS)) {
@@ -406,6 +414,9 @@ for (const [file, rows, srgb, wrap] of [['facade_albedo.jpg', textures.facade.le
   emit(`${RES}/Textures/${file}.meta`, arrayTextureMeta(`${RES}/Textures/${file}`, { rows, srgb, wrap }));
 }
 emit(`${RES}/Textures/textures.json.meta`, simpleMeta(`${RES}/Textures/textures.json`, 'TextScriptImporter'));
+// The street trees (tools/look/build_trees.py): bark, oak leaves, conifer leaves; the leaves keep their alpha-test coverage in the mips.
+emit(`${RES}/Trees/trees_albedo.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_albedo.png`, { rows: 3, srgb: true, coverage: true }));
+emit(`${RES}/Trees/trees_nrm.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_nrm.png`, { rows: 3, srgb: false }));
 
 // Every other file and folder of the look (and the few files the lane adds elsewhere) gets a stable meta.
 // (The look scene, Assets/OpenCity/Scenes/LookStub.unity, is written by Unity, which keeps its own meta.)
@@ -427,7 +438,7 @@ function metaFor(p) {
   else if (p.endsWith('.asmdef')) emit(`${p}.meta`, simpleMeta(p, 'AssemblyDefinitionImporter'));
   else if (p.endsWith('.bytes') || p.endsWith('.json') || p.endsWith('.txt') || p.endsWith('.md')) emit(`${p}.meta`, simpleMeta(p, 'TextScriptImporter'));
   else if (p.endsWith('.unity')) emit(`${p}.meta`, simpleMeta(p, 'DefaultImporter'));
-  else if (p.endsWith('.hlsl') || p.endsWith('.shadergraph') || p.endsWith('.mat') || p.endsWith('.jpg')) { /* written above */ }
+  else if (p.endsWith('.hlsl') || p.endsWith('.shadergraph') || p.endsWith('.mat') || p.endsWith('.jpg') || p.endsWith('.png')) { /* written above */ }
   else problems.push(`${p}: no meta rule`);
 }
 walk(LOOK);

@@ -29,9 +29,9 @@ Material:
     - _SunSize: 0.035
     - _SunSizeConvergence: 6
     - _AtmosphereThickness: 0.82
-    - _Exposure: 1.1
+    - _Exposure: 1.45
     m_Colors:
-    - _SkyTint: {r: 0.46, g: 0.52, b: 0.62, a: 1}
+    - _SkyTint: {r: 0.52, g: 0.55, b: 0.6, a: 1}
     - _GroundColor: {r: 0.33, g: 0.31, b: 0.29, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

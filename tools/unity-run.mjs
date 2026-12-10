@@ -12,7 +12,8 @@
 //   1. Snapshots the lane checkout (tracked changes plus untracked files under 20 MB, never HEAD, the index or a branch)
 //      into a commit, kept under the local ref refs/unity-run/<job> (nothing is pushed).
 //   2. Takes a slot from a FIFO semaphore of N slots (default 2) under C:/UnitySlots/s1..sN. Lock files live in
-//      $OPENCITY_LOCK_ROOT/.unity-slots, else <slots root>/.locks. Refuses to start with less than 50 GB free there.
+//      <slots root>/.locks, whatever OPENCITY_LOCK_ROOT a lane has set: the slots belong to the machine, so every caller
+//      (a lane, gpu-run, a farm runner) shares one semaphore. Refuses to start with less than 50 GB free there.
 //   3. In the slot: git fetch the ref from the lane, checkout --force, git clean -ffdx keeping Library/, Logs/ and the
 //      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), so a warm
 //      Library survives.
@@ -416,7 +417,7 @@ export async function unityRun(command, { root, options = {} }) {
   if (options.job !== undefined && !/^[a-z0-9]{6,32}$/.test(String(options.job))) { say(`refused: --job=${options.job} (6-32 of [a-z0-9])`); return 2; }
   const id = options.job ? String(options.job) : `u${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   const jobName = `${lane}-${id}`;
-  const lockDir = process.env.OPENCITY_LOCK_ROOT ? join(process.env.OPENCITY_LOCK_ROOT, '.unity-slots') : join(slotsRoot, '.locks');
+  const lockDir = join(slotsRoot, '.locks'); // machine-wide, never per lane (OPENCITY_LOCK_ROOT differs between lanes)
   const sem = new SlotSemaphore({ lockDir, slots });
   const record = { job: id, lane, root, command, kind: job.kind, method: job.method ?? null, platform: job.platform ?? null, freeGb: Math.round(free) };
   const recordDir = join(root, 'test-results', 'unity-run');

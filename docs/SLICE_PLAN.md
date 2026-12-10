@@ -178,7 +178,7 @@ Use release builds for frame times and dev builds for the full set of counters. 
 - **Many code lanes, few editor slots.** Agents edit C#, data and YAML in their own git worktrees and never open Unity. A worktree has no `Library/`. No junctions.
 - **`tools/unity-run.mjs`** works like `gpu-run`:
   1. It snapshots the lane to a `gpu/<lane>/<job>` ref.
-  2. It takes a slot from a semaphore of 2 to 3 slots (**`C:\UnitySlots\s1..s3`**, lock under `OPENCITY_LOCK_ROOT\.unity-slots\`, FIFO tickets).
+  2. It takes a slot from a semaphore of 2 to 3 slots (**`C:\UnitySlots\s1..s3`**, lock under `C:\UnitySlots\.locks\` for every caller, FIFO tickets). Until the U0 close-out the lock lived under `OPENCITY_LOCK_ROOT`, which differs between lanes, so two lanes could each see both slots free.
   3. It runs `git checkout --force <sha>` and `git clean -fdx -e Library -e Logs -e Assets/OpenCity/Imported -e Assets/StreamingAssets/Generated -e Assets/AssetStore`, then re-verifies the fetched content by sha256. Without the excludes every job would wipe fetched and local Asset Store content and pay a full reimport.
   4. It runs the argv from the allow-list.
   5. It copies `test-results/` back to the lane.

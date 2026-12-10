@@ -38,7 +38,6 @@ namespace OpenCity.Look
             city.Wetness = Float(ctx, "wet", 0f);
             city.Puddles = Float(ctx, "puddles", city.Wetness > 0f ? 0.6f : 0f);
             if (!city.Build()) { ctx.Fail(1, "look build failed: " + city.Problem); yield break; }
-            if (city.Night > 0f) DimForNight(city);
             // The scene's LookCity may have built at the tier the player started with (Unity keeps the last quality level);
             // the harness has switched tiers since, so push the current tier before the notes read it.
             city.Apply();
@@ -51,6 +50,9 @@ namespace OpenCity.Look
             ctx.Note("vertices", report.Vertices.ToString(CultureInfo.InvariantCulture));
             ctx.Note("decals", report.Decals.ToString(CultureInfo.InvariantCulture));
             ctx.Note("decalsOn", city.DecalsOn ? "true" : "false");
+            ctx.Note("night", city.Night.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("wet", city.Wetness.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("lamps", (city.Lights?.LampCount ?? 0).ToString(CultureInfo.InvariantCulture));
             foreach (var kind in report.VerticesByKind) ctx.Note("vertices." + kind.Key, kind.Value.ToString(CultureInfo.InvariantCulture));
             var missing = city.Stub.archetypes.Where(a => !report.SitesByArchetype.TryGetValue(a, out int n) || n == 0).ToArray();
             foreach (var a in city.Stub.archetypes)
@@ -86,18 +88,6 @@ namespace OpenCity.Look
         {
             string text = ctx.Option(name);
             return text != null && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : fallback;
-        }
-
-        /// <summary>Night: the sun, the ambient and the sky go down; the rooms' lights come up through the look globals.</summary>
-        static void DimForNight(LookCity city)
-        {
-            float k = city.Night;
-            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (light.type == LightType.Directional) light.intensity *= Mathf.Lerp(1f, 0.02f, k);
-            RenderSettings.ambientIntensity *= Mathf.Lerp(1f, 0.2f, k);
-            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
-                RenderSettings.skybox.SetFloat("_Exposure", RenderSettings.skybox.GetFloat("_Exposure") * Mathf.Lerp(1f, 0.04f, k));
-            city.RefreshSky();
         }
 
         /// <summary>A collision box in the browser frame (what the browser's camera sweep tests).</summary>

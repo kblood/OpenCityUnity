@@ -41,7 +41,7 @@ const scriptMeta = p => `fileFormatVersion: 2\nguid: ${guidOf(p)}\nMonoImporter:
 const shaderGraphMeta = p => `fileFormatVersion: 2\nguid: ${guidOf(p)}\nScriptedImporter:\n  internalIDToNameTable: []\n  externalObjects: {}\n  serializedVersion: 2\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n  script: {fileID: 11500000, guid: 625f186215c104763be7675aa2d941aa, type: 3}\n`;
 
 /** Texture2DArray from a vertical strip: `rows` slices, top row first. */
-function arrayTextureMeta(p, { rows, srgb, wrap = 0, maxSize = 8192, coverage = false }) {
+function arrayTextureMeta(p, { rows, srgb, wrap = 0, maxSize = 8192, coverage = false, shape = 4, aniso = null }) {
   const platform = target => `  - serializedVersion: 3
     buildTarget: ${target}
     maxTextureSize: ${maxSize}
@@ -92,7 +92,7 @@ TextureImporter:
   textureSettings:
     serializedVersion: 2
     filterMode: 2
-    aniso: ${wrap === 0 ? 8 : 2}
+    aniso: ${aniso ?? (wrap === 0 ? 8 : 2)}
     mipBias: 0
     wrapU: ${wrap}
     wrapV: ${wrap}
@@ -112,7 +112,7 @@ TextureImporter:
   alphaIsTransparency: 0
   spriteTessellationDetail: -1
   textureType: 0
-  textureShape: 4
+  textureShape: ${shape}
   singleChannelComponent: 0
   flipbookRows: ${rows}
   flipbookColumns: 1
@@ -321,6 +321,10 @@ export const GRAPHS = {
   SG_TreeLeaves: { fn: 'OCTreeLeaves', clip: true, faces: 'both', inputs: [['Face', 'uv0'], ['Shade', 'color'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['NormalTS', 3], ['Smoothness', 1], ['Occlusion', 1], ['Emission', 3], ['Alpha', 1], ['AlphaClipThreshold', 1]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion', 'Alpha', 'AlphaClipThreshold'] },
+  // Sign faces: the sign atlas (a global texture) through each face's atlas rectangle.
+  SG_Sign: { fn: 'OCSign', inputs: [['Face', 'uv0'], ['Rect', 'uv1'], ['Glow', 'uv2'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
+    outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_RoadMarking: { fn: 'OCMarking', decal: true, inputs: [['PosWS', 'pos'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['Alpha', 1]], blocks: ['BaseColor', 'Alpha'] },
 };
@@ -369,7 +373,7 @@ const lin = c => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.
 const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice(i, i + 2), 16)).toFixed(4)), a];
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
-  TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
+  Sign: ['SG_Sign'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
 };
@@ -417,6 +421,8 @@ emit(`${RES}/Textures/textures.json.meta`, simpleMeta(`${RES}/Textures/textures.
 // The street trees (tools/look/build_trees.py): bark, oak leaves, conifer leaves; the leaves keep their alpha-test coverage in the mips.
 emit(`${RES}/Trees/trees_albedo.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_albedo.png`, { rows: 3, srgb: true, coverage: true }));
 emit(`${RES}/Trees/trees_nrm.png.meta`, arrayTextureMeta(`${RES}/Trees/trees_nrm.png`, { rows: 3, srgb: false }));
+// The sign atlas (tools/look/build_signs.py): one 2D sRGB texture, clamped, sharp at grazing angles.
+emit(`${RES}/Signs/signs.png.meta`, arrayTextureMeta(`${RES}/Signs/signs.png`, { rows: 1, srgb: true, wrap: 1, shape: 1, aniso: 8 }));
 
 // Every other file and folder of the look (and the few files the lane adds elsewhere) gets a stable meta.
 // (The look scene, Assets/OpenCity/Scenes/LookStub.unity, is written by Unity, which keeps its own meta.)

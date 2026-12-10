@@ -12,6 +12,7 @@
 //   _OC_GroundAlbedo / _OC_GroundNormal   Texture2DArray, asphalt, sidewalk, grass, soil
 //   _OC_Rooms                              Texture2DArray, the 13 room cards
 //   _OC_TreeAlbedo / _OC_TreeNormal       Texture2DArray, bark, oak leaves, conifer leaves (tools/look/build_trees.py)
+//   _OC_SignAtlas  Texture2D, the sign faces' lettering (tools/look/build_signs.py); alpha = glow mask
 //   _OC_Layer[i]   1 / metres per tile, tint share, normal strength, metalness       (facade layers)
 //   _OC_Mean[i]    mean linear albedo of the layer (tinting divides by it)
 //   _OC_GroundLayer[i]  1 / metres per tile, normal strength
@@ -30,6 +31,7 @@ TEXTURE2D_ARRAY(_OC_GroundNormal); SAMPLER(sampler_OC_GroundNormal);
 TEXTURE2D_ARRAY(_OC_Rooms); SAMPLER(sampler_OC_Rooms);
 TEXTURE2D_ARRAY(_OC_TreeAlbedo); SAMPLER(sampler_OC_TreeAlbedo);
 TEXTURE2D_ARRAY(_OC_TreeNormal); SAMPLER(sampler_OC_TreeNormal);
+TEXTURE2D(_OC_SignAtlas); SAMPLER(sampler_OC_SignAtlas);
 float4 _OC_Layer[8];
 float4 _OC_Mean[8];
 float4 _OC_GroundLayer[4];
@@ -477,6 +479,29 @@ void OCPainted_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS,
     Metallic = Mat.y;
     Smoothness = 1.0 - rough;
     Emission = Tint.rgb * Mat.z * Mat.w * _OC_Light.x;
+}
+
+// ---- sign faces (the browser's sign atlas, buildings/signs.js; painted by tools/look/build_signs.py) --------------------
+//   Face: KitMesh face coordinates (u L, v H, L, H)
+//   Rect: the face's atlas rectangle u0, v0, u1, v1 (v up)
+//   Glow: lit (1: the sign lights after dark), glow gain
+// As the browser's sign material (view.js levelMaterial fromMap): roughness 0.55; after dark a lit sign glows in the map's
+// colour, fully in the lettering (alpha 1) and at 0.45 in the panel (alpha 0.5).
+void OCSign_float(float4 Face, float4 Rect, float4 Glow, float3 PosWS, float3 NormalWS,
+    out float3 BaseColor, out float Metallic, out float Smoothness, out float3 Emission)
+{
+    float2 f = saturate(Face.xy / max(Face.zw, 1e-4));
+    float4 a = SAMPLE_TEXTURE2D(_OC_SignAtlas, sampler_OC_SignAtlas, lerp(Rect.xy, Rect.zw, f));
+    float3 alb = a.rgb;
+    float rough = 0.55;
+    float3 nT = float3(0.0, 0.0, 1.0);
+    float ao = 1.0;
+    float3 P = PosWS * OC_MIRROR;
+    OCWet(saturate(NormalWS.y * 2.0 - 1.0), 0.2, P.xz, alb, rough, nT, ao);
+    BaseColor = saturate(alb);
+    Metallic = 0.0;
+    Smoothness = 1.0 - rough;
+    Emission = a.rgb * lerp(0.45, 1.0, saturate(a.a * 2.0 - 1.0)) * Glow.x * Glow.y * _OC_Light.x;
 }
 
 // ---- street trees (the browser's EZ-Tree oak and conifer, street-trees.js) -------------------------------------------------

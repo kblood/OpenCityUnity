@@ -27,9 +27,11 @@ namespace OpenCity.Look
         public double BuildMs { get; private set; }
         public bool DecalsOn { get; private set; }
         public TreeKit.Forest Trees { get; private set; }
+        /// <summary>Day/night light and the street lamps (null until built).</summary>
+        public CityLight Lights { get; private set; }
 
         StreetKit.Markings markings;
-        int appliedLevel = -1;
+        int appliedLevel = -1, tierIndex = 2;
         float appliedNight = -1f, appliedWet = -1f, appliedPuddles = -1f;
         ReflectionProbe sky;
 
@@ -64,6 +66,8 @@ namespace OpenCity.Look
                 Trees = TreeKit.Build(Stub, mats, transform, Report, out string treeProblem);
                 if (Trees == null) Debug.LogWarning("[look] street trees fall back to simple crowns: " + treeProblem);
                 markings = StreetKit.Build(Stub, mats, transform, Report, kitTrees: Trees != null);
+                // Before the sky probe: the light swaps in its own sky material instance, which the probe then renders.
+                Lights = CityLight.Build(Stub, transform);
                 SkyProbe();
                 Built = true;
                 appliedLevel = -1;
@@ -115,7 +119,10 @@ namespace OpenCity.Look
 
         void Update()
         {
-            if (Built) Apply();
+            if (!Built) return;
+            Apply();
+            var cam = Camera.main;
+            if (cam != null) Lights?.UpdateLamps(cam.transform.position, tierIndex);
         }
 
         /// <summary>Pushes tier, light and wet state to the look globals when they changed.</summary>
@@ -127,6 +134,7 @@ namespace OpenCity.Look
                 appliedLevel = level;
                 int tier = Array.IndexOf(QualityTiers.Names, QualityTiers.Current);
                 if (tier < 0) tier = 2;
+                tierIndex = tier;
                 LookGlobals.SetTier(tier);
                 // Decals need the tier's decal renderer feature: LOW (screen space), MEDIUM and HIGH (DBuffer); MINIMAL has
                 // none and draws the markings as a painted mesh just above the road instead.
@@ -139,6 +147,7 @@ namespace OpenCity.Look
             {
                 appliedNight = Night;
                 LookGlobals.SetLight(Night);
+                Lights?.SetNight(Night, RefreshSky);
             }
             if (!Mathf.Approximately(Wetness, appliedWet) || !Mathf.Approximately(Puddles, appliedPuddles))
             {

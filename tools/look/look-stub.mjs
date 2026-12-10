@@ -35,7 +35,8 @@ export const FIELDS = Object.freeze({
   glass: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'kind', 'roomWidth', 'roomHeight', 'sill', 'depthRoom', 'lit', 'seed', 'flags', 'level'],
   details: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'pitch', 'colour', 'cover'],
   lit: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'level'],
-  signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit'],
+  // u0, v0, u1, v1: the sign face's rectangle in the sign atlas (signAtlas; v up, as the browser's flipY texture).
+  signs: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'colour', 'background', 'text', 'lit', 'u0', 'v0', 'u1', 'v1'],
   doors: ['x', 'y', 'z', 'width', 'height', 'depth', 'yaw', 'kind', 'colour', 'glass'],
   roads: ['x0', 'z0', 'x1', 'z1', 'class'],
   slabs: ['x0', 'z0', 'x1', 'z1', 'kind', 'colour'],
@@ -84,6 +85,7 @@ export async function buildStub(opencity) {
   const { SCHEMES } = await load('src/vendor/extensions/facades/materials.js');
   const { structureFacade } = await load('src/game/city/facades.js');
   const { DISTRICTS } = await load('src/game/city/districts.js');
+  const { layoutAtlas, signKey } = await load('src/vendor/extensions/buildings/signs.js');
   const CONCRETE = '#b7b1a2';   // tile-build.js: a block outside any district
   /** real-city.js structureOf: a kit box as the city structure the tile batch draws. */
   const structureOf = (b, solid, hidden, facade) => ({ x: b.at[0], y: b.at[1], z: b.at[2], width: b.size[0], height: b.size[1], depth: b.size[2], color: b.color,
@@ -95,7 +97,15 @@ export async function buildStub(opencity) {
   const texts = [], textId = t => { let i = texts.indexOf(t); if (i < 0) { i = texts.length; texts.push(t); } return i; };
   const siteKeys = new Set();
   const key = (x, y, z, w, h, d) => [x, y, z, w, h, d].map(v => Math.round(v * 100)).join(',');
-  const sites = city.sites.filter(s => inArea(s.lot.x, s.lot.z)).map(site => {
+  const areaSites = city.sites.filter(s => inArea(s.lot.x, s.lot.z));
+  // The browser's sign atlas packing (buildings/signs.js; 4096 x 1024 as game/buildings/view.js gives the whole city) over the stub's signs:
+  // tools/look/build_signs.py paints it, the kit maps each face to its rectangle.
+  const atlas = layoutAtlas(areaSites.flatMap(s => s.signs), { width: 4096, maxHeight: 1024 });
+  if (atlas.overflow.length) throw new Error(`sign atlas overflow: ${atlas.overflow.length} faces`);
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  const signAtlas = { width: atlas.width, height: atlas.height, pixelsPerMetre: atlas.pixelsPerMetre, panelAlpha: 0.5,
+    entries: [...atlas.entries.values()].map(({ x, y, w, h, sign }) => ({ x, y, w, h, style: sign.style, background: sign.background, color: sign.color, text: sign.text })) };
+  const sites = areaSites.map(site => {
     const kit = kitSite(site);
     const wall = kit.boxes.find(Boolean) ?? null;
     const facades = site.facade ? kit.boxes : null;
@@ -115,7 +125,8 @@ export async function buildStub(opencity) {
     const details = site.details.map(d => { if (d.solid) siteKeys.add(key(...d.at, ...d.size));
       return [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), r4(d.pitch ?? 0), colour(d.color), d.cover ? 1 : 0]; });
     const lit = (site.lit ?? []).map(l => [...l.at.map(r3), ...l.size.map(r3), r4(l.yaw ?? 0), colour(l.color), r3(l.level ?? 1)]);
-    const signs = site.signs.map(s => [...s.at.map(r3), ...s.size.map(r3), r4(s.yaw ?? 0), colour(s.color), colour(s.background), textId(s.text ?? ''), s.light ? 1 : 0]);
+    const signs = site.signs.map(s => [...s.at.map(r3), ...s.size.map(r3), r4(s.yaw ?? 0), colour(s.color), colour(s.background), textId(s.text ?? ''), s.light ? 1 : 0,
+      ...(atlas.entries.get(signKey(s))?.uv ?? [0, 0, 0, 0]).map(r6)]);
     const doors = site.doors.map(d => [...d.at.map(r3), ...d.size.map(r3), r4(d.yaw ?? 0), d.kind === 'slide' ? 1 : d.kind === 'roller' ? 2 : 0, colour(d.color ?? '#7d878c'), d.glass ? 1 : 0]);
     const spec = site.facade ?? null;
     return {
@@ -166,7 +177,7 @@ export async function buildStub(opencity) {
     frame: { handedness: 'right', up: 'y', units: 'metres', yaw: 'atan2(x, z); 0 faces +z', unity: 'negate x, yaw -> -yaw' },
     fields: FIELDS, propKinds: PROP_KINDS, roadClasses: ROAD_CLASSES, layers: LAYERS, roomKinds: ROOM_KINDS, flags: FLAGS, schemes: SCHEMES,
     styles: Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.layer])),
-    archetypes, texts,
+    archetypes, texts, signAtlas,
     counts: { sites: sites.length, roads: roads.length, slabs: slabs.length, flats: flats.length, trees: trees.length, props: props.length,
       lamps: lamps.length, poles: poles.length, structures: structures.length, anchors: anchors.length },
     anchors, sites,

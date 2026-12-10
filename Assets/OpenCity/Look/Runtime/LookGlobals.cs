@@ -30,6 +30,8 @@ namespace OpenCity.Look
         static readonly int GroundAlbedo = Shader.PropertyToID("_OC_GroundAlbedo"), GroundNormal = Shader.PropertyToID("_OC_GroundNormal");
         static readonly int Rooms = Shader.PropertyToID("_OC_Rooms");
         static readonly int TreeAlbedo = Shader.PropertyToID("_OC_TreeAlbedo"), TreeNormal = Shader.PropertyToID("_OC_TreeNormal");
+        static readonly int SignAtlas = Shader.PropertyToID("_OC_SignAtlas");
+        public const string SignDir = "OpenCityLook/Signs/";
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
@@ -52,6 +54,9 @@ namespace OpenCity.Look
                 if (tex == null) { Problem = $"{name} is not a Texture2DArray in Resources"; return false; }
                 Shader.SetGlobalTexture(id, tex);
             }
+            var signs = Resources.Load<Texture2D>(SignDir + "signs");
+            if (signs == null) { Problem = SignDir + "signs is not a Texture2D in Resources"; return false; }
+            Shader.SetGlobalTexture(SignAtlas, signs);
             var layers = new Vector4[8];
             var means = new Vector4[8];
             for (int i = 0; i < t.facade.Length && i < 8; i++)

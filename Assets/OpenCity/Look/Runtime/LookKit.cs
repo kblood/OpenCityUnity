@@ -8,7 +8,7 @@ namespace OpenCity.Look
     /// <summary>The look kit's materials (Resources/OpenCityLook/Materials, every one a look Shader Graph).</summary>
     public sealed class KitMaterials
     {
-        public Material Wall, Glass, ClearGlass, Ground, Painted, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves;
+        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves;
         public string Problem;
 
         public static KitMaterials Load()
@@ -20,7 +20,7 @@ namespace OpenCity.Look
                 if (mat == null) m.Problem = (m.Problem == null ? "" : m.Problem + "; ") + $"material {name} missing";
                 return mat;
             }
-            m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted");
+            m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted"); m.Sign = Get("Sign");
             m.MarkingWhite = Get("MarkingWhite"); m.MarkingYellow = Get("MarkingYellow");
             m.TreeBark = Get("TreeBark"); m.TreeLeaves = Get("TreeLeaves");
             return m;
@@ -115,11 +115,24 @@ namespace OpenCity.Look
             for (int i = 0; i < l.Count; i++)
                 painted.Box(new Vector3(l[i, lx], l[i, lx + 1], l[i, lx + 2]), new Vector3(l[i, lw], l[i, lw + 1], l[i, lw + 2]), l[i, lyaw], 0f,
                     new Vector4(0.6f, 0f, l[i, llevel], 2.4f), Vector4.zero, Linear(l[i, lcol]));
+            // Signs: the panel body (painted in its background colour; it does not glow) and, as the browser draws it, a face on
+            // the street side 6 mm proud of the panel carrying the sign's lettering from the sign atlas (SG_Sign).
+            var signFaces = new KitMesh();
             var s = new Rows(site.signs, f.signs);
-            int sx = s.Field("x"), sw = s.Field("width"), syaw = s.Field("yaw"), sbg = s.Field("background"), slit = s.Field("lit");
+            int sx = s.Field("x"), sw = s.Field("width"), syaw = s.Field("yaw"), sbg = s.Field("background"), slit = s.Field("lit"), su = s.Field("u0");
             for (int i = 0; i < s.Count; i++)
-                painted.Box(new Vector3(s[i, sx], s[i, sx + 1], s[i, sx + 2]), new Vector3(s[i, sw], s[i, sw + 1], s[i, sw + 2]), s[i, syaw], 0f,
-                    new Vector4(0.45f, 0f, s[i, slit], 1.7f), Vector4.zero, Linear(s[i, sbg]));
+            {
+                var centre = new Vector3(s[i, sx], s[i, sx + 1], s[i, sx + 2]);
+                var size = new Vector3(s[i, sw], s[i, sw + 1], s[i, sw + 2]);
+                float yaw = s[i, syaw];
+                painted.Box(centre, size, yaw, 0f, new Vector4(0.45f, 0f, 0f, 0f), Vector4.zero, Linear(s[i, sbg]));
+                var rect = new Vector4(s[i, su], s[i, su + 1], s[i, su + 2], s[i, su + 3]);
+                if (rect.z <= rect.x) continue;
+                float out_ = size.z * 0.5f + 0.006f;
+                var face = centre + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * out_;
+                signFaces.Box(face, new Vector3(size.x, size.y, 0f), yaw, 0f, rect, new Vector4(s[i, slit], 1.7f, 0f, 0f), Color.white,
+                    (ref KitMesh.Face fc) => fc.Skip = fc.Index != 4);
+            }
             var o = new Rows(site.doors, f.doors);
             int ox = o.Field("x"), ow = o.Field("width"), oyaw = o.Field("yaw"), okind = o.Field("kind"), ocol = o.Field("colour"), oglass = o.Field("glass");
             for (int i = 0; i < o.Count; i++)
@@ -136,6 +149,7 @@ namespace OpenCity.Look
             Add(root, "glass", glass, mats.Glass, ShadowCastingMode.On, report, "glass");
             Add(root, "clear glass", clear, mats.ClearGlass, ShadowCastingMode.Off, report, "clear");
             var detailRenderer = Add(root, "details", painted, mats.Painted, ShadowCastingMode.On, report, "painted");
+            Add(root, "signs", signFaces, mats.Sign, ShadowCastingMode.Off, report, "signs");
             // Details drop out only far away (a site's fittings under 0.6 % of the screen height).
             if (detailRenderer != null)
             {

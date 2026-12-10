@@ -155,6 +155,29 @@ namespace OpenCity.Tests
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TextureDir + "rooms").depth, Is.EqualTo(table.roomCount));
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TreeDir + "trees_albedo").depth, Is.EqualTo(3));
             Assert.That(Resources.Load<Texture2DArray>(LookGlobals.TreeDir + "trees_nrm").depth, Is.EqualTo(3));
+            var signs = Resources.Load<Texture2D>(LookGlobals.SignDir + "signs");
+            Assert.That(signs, Is.Not.Null, "sign atlas");
+            Assert.That(signs.width, Is.EqualTo(4096));
+        }
+
+        /// <summary>Every sign face has its atlas rectangle (the browser's layoutAtlas left none out), inside the atlas.</summary>
+        [Test]
+        public void EverySignHasItsAtlasRectangle()
+        {
+            int signs = 0;
+            foreach (var site in Stub.sites)
+            {
+                var rows = new Rows(site.signs, Stub.fields.signs);
+                int u = rows.Field("u0");
+                for (int i = 0; i < rows.Count; i++, signs++)
+                {
+                    Assert.That(rows[i, u + 2], Is.GreaterThan(rows[i, u]), site.id);
+                    Assert.That(rows[i, u + 3], Is.GreaterThan(rows[i, u + 1]), site.id);
+                    Assert.That(rows[i, u], Is.InRange(0f, 1f));
+                    Assert.That(rows[i, u + 3], Is.InRange(0f, 1f));
+                }
+            }
+            Assert.That(signs, Is.GreaterThan(0));
         }
 
         [Test]
@@ -214,7 +237,7 @@ namespace OpenCity.Tests
         {
             var mats = KitMaterials.Load();
             Assert.That(mats.Problem, Is.Null);
-            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves })
+            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.Sign, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves })
             {
                 Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
                 Assert.That(m.shader.isSupported, Is.True, m.shader.name);

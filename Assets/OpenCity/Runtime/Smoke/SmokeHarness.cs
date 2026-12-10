@@ -17,7 +17,9 @@ namespace OpenCity.Smoke
     ///     -- --smoke --tier=HIGH --warmup 300 --frames 1200 --out out --shot high
     /// It switches to the tier, warms up, records FrameTimingManager (CPU main, render thread, GPU) and ProfilerRecorder
     /// counters for N frames, writes out/results.json and out/NAME.png, then quits: 0 = pass, 2 = bad arguments,
-    /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time, 1 = exception.
+    /// 3 = black screenshot, 4 = too few frames measured, 5 = timeout, 6 = nothing drawn (hidden window), 7 = no GPU frame time,
+    /// 8 = city route check failed (rebase jump), 9 = city missing from the build, 1 = exception. Routes: test-scene (default) and
+    /// the city routes of OpenCity.City.CityRoute (city-street, city-topdown [--ppm N], city-rebase).
     /// Never run with -batchmode: nothing renders there.
     /// </summary>
     public sealed class SmokeHarness : MonoBehaviour
@@ -88,6 +90,7 @@ namespace OpenCity.Smoke
             QualitySettings.vSyncCount = args.VSync ? 1 : 0;
             Application.targetFrameRate = args.VSync ? -1 : 1000;
 
+            City.CityRoute city = null;
             // A registered route (SmokeRoutes) sets its scene up and takes its own shots before the warm-up.
             if (SmokeRoutes.TryGet(args.Route, out var routeStart))
             {
@@ -106,10 +109,18 @@ namespace OpenCity.Smoke
                 if (route.Problem != null) { Finish(route.FailCode != 0 ? route.FailCode : 1, route.Problem); yield break; }
                 Log($"route {args.Route}: {route.Shots.Count} shots");
             }
+            // City routes (city-street, city-topdown, city-rebase) load the imported city before the warm-up.
+            else if (City.CityRoute.Handles(args.Route))
+            {
+                city = gameObject.AddComponent<City.CityRoute>();
+                yield return city.Prepare(args.Route, outDir, Environment.GetCommandLineArgs());
+                if (city.Code != 0) { Finish(city.Code, city.Problem); yield break; }
+            }
 
             for (int i = 0; i < args.Warmup; i++) { FrameTimingManager.CaptureFrameTimings(); yield return null; }
 
             StartCounters();
+            city?.BeginMeasure();
             Log($"measuring {args.Frames} frames at {Screen.width}x{Screen.height} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
             lastTimingStamp = 0;
             int measured = 0;
@@ -154,6 +165,11 @@ namespace OpenCity.Smoke
             // A player whose window is hidden or minimized keeps its loop running but draws nothing; its timings are void.
             else if (NothingDrawn()) { code = 6; problem = "nothing was drawn while measuring (0 draw calls): the player window is hidden or minimized, so the timings are void"; }
             else if (gpu.Count > 0 && gpu.TrueForAll(ms => ms <= 0)) { code = 7; problem = "no GPU frame time while measuring (FrameTimingManager gave 0 ms for every frame)"; }
+            if (city != null)
+            {
+                yield return city.Finish(args.Shot);
+                if (code == 0 && city.Code != 0) { code = city.Code; problem = city.Problem; }
+            }
             WriteResults(info, code, problem);
             Finish(code, problem);
         }

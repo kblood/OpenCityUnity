@@ -1,0 +1,13 @@
+[u1] city import: 12 tiles + 11 context tiles, 53279 boxes, 1296488 vertices, 648244 triangles in 16,4 s (export 347183d5fa80988d)
+[u1] 57 anchors in scenes: worst position 0,0181 mm, worst yaw 0,000000 deg
+[u1] road widths arterial: 101 samples, 21,299..21,300 m vs 21,3 m, worst 0,006%
+[u1] road widths downtown: 497 samples, 11,494..11,500 m vs 11,5 m, worst 0,054%
+[u1] road widths local: 10 samples, 8,196..8,200 m vs 8,2 m, worst 0,048%
+[u1] downtown:b1_2.0 Bayline Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b1_2.1 Seagrape Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_0.0 Sawgrass Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.0 Ibis Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.1 Mangrove Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_2.0 Egret Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.0 Sunfish Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.1 Wren Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m

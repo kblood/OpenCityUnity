@@ -1,12 +1,12 @@
 // node --test tools/tests   (no Unity, no GPU)
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SlotSemaphore, argProblem, freeGb, normalizeDotnetArgs, normalizeUnityArgs, unityRun } from '../unity-run.mjs';
+import { SlotSemaphore, argProblem, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
 test('unity-run allow-list: tests and Ci methods only', () => {
@@ -56,6 +56,59 @@ test('slot semaphore: FIFO tickets, two slots, dead holders and tickets are reap
     live.delete(1); // a's process died: its slot frees up
     assert.equal(c.tryTake(tc, 'c'), 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('slot semaphore: a preferred free slot goes first; tryHold never jumps a waiting ticket', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unity-slots-'));
+  const t = 1000;
+  try {
+    const a = new SlotSemaphore({ lockDir: dir, slots: 3, now: () => t, pid: 1, isAlive: () => true });
+    const ta = a.ticket('a');
+    assert.equal(a.tryTake(ta, 'a', 3), 3, 'prefer s3 while s1 and s2 are free');
+    a.release(3);
+    const b = new SlotSemaphore({ lockDir: dir, slots: 3, now: () => t, pid: 2, isAlive: () => true });
+    b.ticket('b'); // waiting
+    assert.equal(a.tryHold(2, 'seed'), false, 'a waiting job keeps the queue');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('machine slot count: slots.json, else 3', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unity-slots-'));
+  try {
+    assert.equal(machineSlots(dir), 3);
+    writeFileSync(join(dir, 'slots.json'), JSON.stringify({ slots: 2 }));
+    assert.equal(machineSlots(dir), 2);
+    writeFileSync(join(dir, 'slots.json'), JSON.stringify({ slots: 9 }));
+    assert.equal(machineSlots(dir), 3);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('seed slot: copies an unlocked warm slot, refuses a held donor, a held target and the free-space guard', () => {
+  const root = mkdtempSync(join(tmpdir(), 'unity-seed-'));
+  const copy = (from, to) => { cpSync(from, to, { recursive: true }); return 1; }; // robocopy: 1 = files copied
+  const warm = i => { mkdirSync(join(root, `s${i}`, 'Library', 'ArtifactDB'), { recursive: true }); writeFileSync(join(root, `s${i}`, 'Library', 'big.bin'), Buffer.alloc(1024)); };
+  const hold = (i, pid) => { mkdirSync(join(root, '.locks', `s${i}.held`), { recursive: true }); writeFileSync(join(root, '.locks', `s${i}.held`, 'owner.json'), JSON.stringify({ pid, time: Date.now() })); };
+  const opts = { slotsRoot: root, target: 3, copy, pid: 7, isAlive: () => true, simulatedFree: 400 };
+  try {
+    assert.equal(seedSlot(opts).code, 2, 'no warm slot yet');
+    warm(2);
+    hold(2, 99);
+    const held = seedSlot(opts);
+    assert.equal(held.code, 2);
+    assert.match(held.record.refused, /held/);
+    assert.ok(!existsSync(join(root, 's3', 'Library')), 'nothing copied from a held slot');
+    rmSync(join(root, '.locks', 's2.held'), { recursive: true });
+    assert.equal(seedSlot({ ...opts, simulatedFree: 50 }).code, 2, 'the copy would go under 50 GB');
+    hold(3, 99);
+    assert.equal(seedSlot(opts).code, 2, 'target held');
+    rmSync(join(root, '.locks', 's3.held'), { recursive: true });
+    const done = seedSlot(opts);
+    assert.equal(done.code, 0, JSON.stringify(done.record));
+    assert.equal(done.record.donor, 's2');
+    assert.ok(existsSync(join(root, 's3', 'Library', 'ArtifactDB')));
+    assert.ok(!existsSync(join(root, '.locks', 's2.held')) && !existsSync(join(root, '.locks', 's3.held')), 'both locks released');
+    assert.equal(seedSlot(opts).record.alreadyWarm, true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('asset store check: paths, local manifest, GUID references, size cap', () => {

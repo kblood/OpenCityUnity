@@ -1,6 +1,6 @@
 # OpenCity Unity vertical slice plan
 
-Date: 2026-12-09. **Revised 2026-12-09 to the owner's choices** (URP, browser parity first, public `kblood/OpenCityUnity`, slots on C:, kits in GameSystems `unity/`, Mote/Vireo/Halden cars). Status: plan for owner review. Nothing has been built yet.
+Date: 2026-12-09. **Revised 2026-12-09 to the owner's choices** (URP, browser parity first, public `kblood/OpenCityUnity`, slots on C:, kits in GameSystems `unity/`, Mote/Vireo/Halden cars). Status: U0 and U1 closed on 2026-12-10 (§6.1, §6.2); U2 is running. **Revised 2026-12-10 for the owner's all-in decision** (§1, §4.4, §6).
 Effort is given in parallel AI-agent lane wall-clock (lane-days), not human engineer time.
 
 Sources: three scout reports (tech, port, workflow), the owner decisions of 2026-12-09, and Unity 6.3 docs (URP asset reference, "New in Unity 6.3"). The scouts did not open the Unity editor, run GPU jobs or edit any repo.
@@ -14,7 +14,13 @@ On 2026-12-09 the owner decided that OpenCity gets a desktop client in Unity 600
 
 **The first goal is parity with what works in the browser build:** the city at real scale, walking, driving, traffic, crowd, day/night with a realtime sun and moon plus shadows, sky, street and car lights, and rain. Baked GI, APV lighting scenarios, SSGI, ray tracing and the path tracer are not in the slice; GI is a later goal (section 9).
 
-The browser build (three.js on GameSystems) stays the place to test ideas and concepts, and the city is exported from the JS generator (one source of truth), not ported. Its long-term role after the slice is an open owner question (section 8).
+The city is exported from the JS generator (one source of truth), not ported. Until 2026-12-10 the browser build (three.js on GameSystems) was also the place to test ideas; its role since then is set by the all-in decision below.
+
+**2026-12-10: all in on Unity.** The owner's final decision: OpenCity goes all in on the Unity client.
+- The browser build is **maintenance-only**: no new features. OpenCity `master` stays the source of truth for the goldens, the city export and the parity checks.
+- Scope is unchanged: parity with the browser build first (§7), then beyond it.
+- Pace: **3 editor slots** (§4.4). U2 is split into U2a (kit) and U2b (facade shaders) and U7 into U7a (player locomotion, starts now) and U7b (crowd), and the engine-free cores of traffic (U6-core) and missions (U8-core) start early through `dotnet test` (§6).
+- A **cover system** (the player and police/criminal NPCs taking cover behind boxes, walls and cars) is Unity-only: GameSystems package `com.gamesystems.cover`, designed in OpenCity `docs/COVER_PLAN.md`. Its engine-free core (lane CV) starts now; its Unity integration (CV-U) comes after U7a and U7b. COVER_PLAN's 14 owner questions are still open, so CV builds only the parts that do not depend on them (§6, "Cover and the open questions").
 
 ---
 
@@ -56,7 +62,8 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 - Baked GI of any kind (lightmaps, APV bakes, lighting scenarios), SSGI, ray tracing and path tracing. See section 9.
 - Linux players on the Mint runner (optional, only if the owner installs the module; §8 Q4).
 - Unity Asset Store content in the repo (local-only imports are allowed later, §4.6).
-- VR, multiplayer, any web build of the Unity client, and any change to the JS client's runtime. Allowed in OpenCity: `tools/city-export.mjs`, golden generators under `tools/`, the scripted bench route for the browser perf harness (U9), and the `unity-*` farm job kinds in `scripts/gpu-farm/` (U0; shared farm code, so it lands behind tests and without changing the existing kinds).
+- Cover (lanes CV and CV-U) is beyond parity, so it is not slice work and changes no slice acceptance item. Its core runs alongside the slice; its Unity integration waits for U7a and U7b.
+- VR, multiplayer, any web build of the Unity client, and any change to the JS client's runtime (maintenance-only since 2026-12-10). Allowed in OpenCity: `tools/city-export.mjs`, golden generators and the mission JSON export under `tools/`, the scripted bench route for the browser perf harness (U9), and the `unity-*` farm job kinds in `scripts/gpu-farm/` (U0; shared farm code, so it lands behind tests and without changing the existing kinds).
 
 ---
 
@@ -72,7 +79,7 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 | Local lights | Emissive window, lamp and car-light materials (night-factor driven, bloom does the glow), plus a **capped pool** of realtime point/spot lights nearest the camera (per-tier cap, shadows from the additional-light shadow atlas on HIGH only) | Hundreds of streetlights cannot all be realtime lights; the pool reassigns lights by distance each frame |
 | Post | URP Volumes: Tonemapping (ACES or Neutral, chosen in U2), Bloom (Gaussian on HIGH, Dual/Kawase filter on lower tiers, new in 6.3), Color Adjustments, Vignette off by default, Motion Blur off | All URP Volume overrides; one Volume profile per tier plus time-of-day and weather volumes blended on top |
 | Decals | URP Decal Renderer Feature (DBuffer technique on MEDIUM/HIGH, Screen Space on LOW; off on MINIMAL) with Decal Projectors for road markings, wear and puddles | Exact road paint without extra geometry |
-| Streaming | Additive scenes per 192 m tile, grouped into 768 m cells. Addressables load meshes, materials and prefabs referenced from those scenes | No APV data, so the earlier "Build Settings scenes only" constraint (APV disk streaming vs bundles) no longer forces the choice; U1 picks Build Settings scenes or Addressable scenes by measurement |
+| Streaming | Additive scenes per 192 m tile, grouped into 768 m cells. Addressables load meshes, materials and prefabs referenced from those scenes | No APV data, so the earlier "Build Settings scenes only" constraint (APV disk streaming vs bundles) no longer forces the choice; U1 picks Build Settings scenes or Addressable scenes by measurement. **U1 measured and chose Build Settings scenes (§6.2)** |
 | Precision | A 768 m floating-origin rebase in one frame (transforms, Rigidbodies with `Physics.SyncTransforms`, particles, graph offsets). Absolute positions are stored as doubles | URP has no camera-relative rendering; physics and animation are single precision. Without the rebase they jitter beyond 4 to 8 km from the origin |
 | Draw cost | **GPU Resident Drawer** = Instanced Drawing (URP asset; BatchRendererGroup Variants = Keep All, static batching off, Forward+ required), Small-Mesh Screen-Percentage culling per tier. GPU Occlusion Culling only after an A/B bench shows a gain. 6.3's Renderer Shader User Value (`SetShaderUserValue`) for per-car paint and per-window variation on one material | GRD suits a modular city. GPU occlusion can cost more than it saves in open scenes |
 | LOD | Mesh LOD for props. Authored LOD Groups for buildings, LOD Cross Fade (Blue Noise on HIGH, Bayer below). Our own HLOD (merged block proxies plus octahedral impostors baked in Blender) out to 8 to 12 km | Unity 6.3 has no built-in HLOD |
@@ -174,17 +181,20 @@ Use release builds for frame times and dev builds for the full set of counters. 
 
 ### 4.4 Parallel agents
 
-- **The licence sets the limit, not the number of agents.** Verified from Unity's licence-compliance page: a seat runs on one machine at a time, and "a separate license is required for build machines". The concurrent-instance count per seat is not stated in any Unity source. Whether batchmode test/build jobs on the seat's own PC count as a "build machine" is open (§8 Q1). Until answered, plan for 2 slots and treat the 3rd as optional.
+- **The licence sets the limit, not the number of agents.** Verified from Unity's licence-compliance page: a seat runs on one machine at a time, and "a separate license is required for build machines". The concurrent-instance count per seat is not stated in any Unity source. Whether batchmode test/build jobs on the seat's own PC count as a "build machine" is open (§8 Q1). **Owner decision 2026-12-10: 3 slots.** `unity-run.mjs` defaults to 3; a `C:\UnitySlots\slots.json` with `{ "slots": 2 }` drops the machine back to 2 if the Q1 answer requires it.
 - **Many code lanes, few editor slots.** Agents edit C#, data and YAML in their own git worktrees and never open Unity. A worktree has no `Library/`. No junctions.
 - **`tools/unity-run.mjs`** works like `gpu-run`:
   1. It snapshots the lane to a `gpu/<lane>/<job>` ref.
-  2. It takes a slot from a semaphore of 2 to 3 slots (**`C:\UnitySlots\s1..s3`**, lock under `C:\UnitySlots\.locks\` for every caller, FIFO tickets). Until the U0 close-out the lock lived under `OPENCITY_LOCK_ROOT`, which differs between lanes, so two lanes could each see both slots free.
+  2. It takes a slot from a semaphore of 3 slots (**`C:\UnitySlots\s1..s3`**, lock under `C:\UnitySlots\.locks\` for every caller, FIFO tickets). Until the U0 close-out the lock lived under `OPENCITY_LOCK_ROOT`, which differs between lanes, so two lanes could each see both slots free.
   3. It runs `git checkout --force <sha>` and `git clean -fdx -e Library -e Logs -e Assets/OpenCity/Imported -e Assets/StreamingAssets/Generated -e Assets/AssetStore`, then re-verifies the fetched content by sha256. Without the excludes every job would wipe fetched and local Asset Store content and pay a full reimport.
   4. It runs the argv from the allow-list.
   5. It copies `test-results/` back to the lane.
   - Slots start staggered, because of a known floating-licence loss when several instances start at once.
 - **Warm Library per slot.** A new slot is seeded with `robocopy /MIR` from a warm slot. Expect 20 to 60+ GB per slot as the city grows. U0 measured 1.6 GB for a cold slot on the test scene and 4.5 GB for a slot that has built an IL2CPP player (§6.1); re-measure after the U1 import. **`unity-run.mjs` refuses to start a slot when C: has < 50 GB free.** (C: had about 464 GB free on 2026-12-09.)
-- **Unity Accelerator** (planned): on this PC on localhost (port from local config, not the repo), with namespace `opencity-6000.3.27f1`, shared by the slots and the owner's interactive editor. **Deferred at the U0 close-out**: see D1 in §6.1. Until then the warm Library per slot is the only cache.
+  - Seeding is a `unity-run` command: `node tools/unity-run.mjs --seed-slot=<n> [--from=<m>]`. It copies only from a warm slot that nobody holds, only while no job waits in the queue, holds both slots' locks for the copy, skips `Temp/`, `Logs/`, `Builds/` and `test-results/`, and refuses when the copy would leave < 50 GB free.
+  - **s3, 2026-12-10:** seeded from s2 (1.5 GB, 7.2 s; C: 404.2 GB free before, 402.6 GB after). Its first job was ready 88.3 s after the request, including a full script recompile (the copied Bee graph points at the donor's path), and the next 13.4 s. Evidence: [`docs/evidence/u0-platform/`](evidence/u0-platform/README.md). Seed from the slot whose checkout is nearest the work that will run there.
+  - The farm runner passes its local `unitySlots` (default 2) as `--slots`, so farm editor jobs use s1 and s2 until the licensed PC's runner config says `"unitySlots": 3`. Lanes calling `unity-run` directly get all 3.
+- **Unity Accelerator** (planned): on this PC on localhost (port from local config, not the repo), with namespace `opencity-6000.3.27f1`, shared by the slots and the owner's interactive editor. **Deferred at the U0 close-out**: see D1 in §6.1. Until then the warm Library per slot is the only cache. D1's "third slot" trigger fired on 2026-12-10; it stays deferred because the install needs the owner (a Windows service with administrator rights) and a cold import is still about 1.5 minutes. The platform lane re-checks it after the U1 import.
 - **Collision rules:**
   - Each lane claims the `.unity` scene or prefab files it edits in the agent-db task queue, one lane per file.
   - World content is generated by editor scripts from the city export, so the diffs are C#, not YAML.
@@ -267,7 +277,7 @@ Rules for every port:
 - Constants and catalogs move into versioned `*.data.json` contracts that JS, Godot and C# all read.
 - Goldens are generated from JS and checked in CI on both sides.
 - Presentation is never ported from three.js; it is rebuilt natively.
-- New ideas are tried in the browser build first, then ported.
+- New ideas are tried in the browser build first, then ported. **Since 2026-12-10** new features go straight into Unity (the browser build is maintenance-only); ports of existing JS systems still take their goldens from JS.
 
 ### 5.3 Asset pipeline
 
@@ -294,25 +304,49 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 |---|---|---|---|---|---|
 | **U0** | Repo and CLI skeleton: public `kblood/OpenCityUnity` (MIT), empty URP 17.3 project on Forward+ with GRD on (one test scene: ground plane, sun, procedural sky, a few cubes), 4 tier Pipeline Assets + Volume profiles as stubs, settings from §4.2, `Assets/AssetStore/` ignore + `check-asset-store.mjs` + `ASSET_STORE.md`, asmdefs, `Ci.BuildWindows`, a `--smoke` harness (screenshot, FrameTimingManager, ProfilerRecorder, `results.json`), `unity-run.mjs` with 2 slots on `C:\UnitySlots` and the Accelerator, and the `unity-editor` and `unity-player` farm kinds with an artifact store | — | (1) A `unity-editor` job builds a Windows player headless with exit 0 and a logged build size. (2) A `unity-player` job runs that build on this PC **and** on the 5090: each returns a 2560x1440 PNG that is not black, and a `results.json` with ≥ 1,000 frames, GPU p50/p95, and System and Gfx memory, for each of the 4 tiers. (3) One EditMode test and one `dotnet test` pass through `unity-run`. (4) Records cold-import time, Library size and warm editor start time. (5) A second job on a warm slot starts in ≤ 90 s. (6) Release build is IL2CPP. (7) A tracked dummy file under `Assets/AssetStore/` makes the pre-commit check fail. (8) The slot guard refuses to start with < 50 GB free (simulated) | Sonnet | 5 |
 | **U1** | City export and Unity importer: `tools/city-export.mjs` in OpenCity (pinned commit), plus an editor importer that builds Ledger Heights tiles (roads, kerbs, sidewalks, building massing, colliders, anchors, streetlight sites) as additive scenes, plus floating origin | U0 | Export hash is stable across 2 runs. Anchor round-trip golden passes (error ≤ 1 mm, yaw ≤ 0.01°). A top-down screenshot overlays the browser minimap within 0.5 m. Measured road widths and storey heights match the export within 2%. Crossing a 768 m rebase leaves no position jump > 1 mm on the player or on Rigidbodies | Sonnet | 12 |
-| **U2** | URP look and building kit: CC0 modular towers and podiums per archetype, Shader Graph (URP Lit) facades with interior mapping and window emissives, street furniture, URP decals for road markings, wet-surface layer, tier Pipeline Assets and Volume profiles filled in (MINIMAL, LOW, MEDIUM, HIGH) | U0 (U1 for placement) | Covers 100% of the slice's archetype ids. Chase-cam shots at 6 anchors × 4 tiers. HIGH static-camera GPU p50 ≤ 6 ms on the 3080 Ti before traffic and crowd. Every material is Shader Graph or URP Lit (lint). Every asset has a ledger entry; zero references into `Assets/AssetStore/` | Opus high | 14 |
-| **U3** | Lighting, sky, day/night and rain (URP): realtime sun and moon with cascaded shadows and dusk/dawn hand-over, procedural sky + moon/stars, sky-driven environment light, fog by time of day, time-sliced realtime reflection probes, the capped local light pool for streetlights, emissive night factor for windows, lamps and car lights, Volume blending for time of day and weather, rain VFX, wet-surface hookup and splash decals | U1, U2, U3w | A 24-hour time-lapse of 12 shots per tier with no shadow acne, cascade seams or popping in the light pool (reviewer check, plus numeric: light pool reassignment ≤ 0.3 ms main thread, probe re-render ≤ 0.5 ms GPU per frame on HIGH). Night shots: every streetlight site within 60 m is lit (emissive or pooled light, logged). Rain wets the surfaces and lowers grip (value read from `results.json`). Tier budgets of §3.1 hold with lighting on | Opus xhigh | 7 |
+| **U2** | *(running since 2026-12-10; the split into U2a and U2b below governs follow-up only)* URP look and building kit: CC0 modular towers and podiums per archetype, Shader Graph (URP Lit) facades with interior mapping and window emissives, street furniture, URP decals for road markings, wet-surface layer, tier Pipeline Assets and Volume profiles filled in (MINIMAL, LOW, MEDIUM, HIGH) | U0 (U1 for placement) | Covers 100% of the slice's archetype ids. Chase-cam shots at 6 anchors × 4 tiers. HIGH static-camera GPU p50 ≤ 6 ms on the 3080 Ti before traffic and crowd. Every material is Shader Graph or URP Lit (lint). Every asset has a ledger entry; zero references into `Assets/AssetStore/` | Opus high | 14 |
+| **U2a** | Modular building kit: CC0 modular towers and podiums per archetype, street furniture, URP decals for road markings, tier Pipeline Assets and Volume profiles filled in (MINIMAL, LOW, MEDIUM, HIGH) | U0 (U1 for placement) | U2's acceptance without the facade shader: covers 100% of the slice's archetype ids. Chase-cam shots at 6 anchors × 4 tiers. HIGH static-camera GPU p50 ≤ 6 ms on the 3080 Ti before traffic and crowd. Every material is Shader Graph or URP Lit (lint). Every asset has a ledger entry; zero references into `Assets/AssetStore/` | Opus high | 8 |
+| **U2b** | Facade Shader Graph (URP Lit): interior mapping, window emissives driven by a night-factor input (U3 drives it), wet-surface layer (darker albedo, lower roughness, puddle mask; U3 drives the wet input) | U0 (U2a's kit for the shots) | Every U2a facade uses it, and U2's lint, ledger and HIGH GPU p50 ≤ 6 ms checks still hold with it on. Chase-cam shots at the 6 anchors × 4 tiers at night factor 1 and wet factor 1 | Opus xhigh | 6 |
+| **U3** | Lighting, sky, day/night and rain (URP): realtime sun and moon with cascaded shadows and dusk/dawn hand-over, procedural sky + moon/stars, sky-driven environment light, fog by time of day, time-sliced realtime reflection probes, the capped local light pool for streetlights, emissive night factor for windows, lamps and car lights, Volume blending for time of day and weather, rain VFX, wet-surface hookup and splash decals | U1, U2a (a first archetype subset is enough to start), U2b (for the emissive and wet hookup), U3w | A 24-hour time-lapse of 12 shots per tier with no shadow acne, cascade seams or popping in the light pool (reviewer check, plus numeric: light pool reassignment ≤ 0.3 ms main thread, probe re-render ≤ 0.5 ms GPU per frame on HIGH). Night shots: every streetlight site within 60 m is lit (emissive or pooled light, logged). Rain wets the surfaces and lowers grip (value read from `results.json`). Tier budgets of §3.1 hold with lighting on | Opus xhigh | 7 |
 | **U3w** | Weather core port: `weather/core.js` to engine-free C# with seed goldens, plus the time-of-day clock and sun/moon maths | U0 | Weather and sun/moon goldens match JS for 3 seeds in `dotnet test`. No UnityEngine reference in Core | Sonnet | 2 |
 | **U4** | Vehicle core port: `vehicle-dynamics` solver and tyres plus dent maths to engine-free C# in GameSystems `unity/`, with JS goldens | U0 | `dotnet test`: per-step solver and tyre goldens within 1e-6 relative; 3 scripted runs (launch, brake, slalom) within 1e-4 relative on end state. Dent energy goldens within 1e-6. No UnityEngine reference in Core | Sonnet | 7 |
 | **U5** | Driving in Unity: PhysX rig for Mote, Vireo and Halden, camera, dent deformation, headlights/tail lights (emissive plus pooled lights), engine audio. Timestep choice (§3 Vehicles) | U1, U4 | A scripted drive-loop smoke with real input for each car: lap time within 5% of the browser build on the same route, no pass-through (contact gap ≤ 2 cm), and a 30 mph wall hit gives a dent with max vertex displacement ≥ 3 cm logged in `results.json` plus before and after shots. Physics ≤ 2 ms per frame | Opus high (feel) | 8 |
-| **U5e** | Car entry and exit: seat and anchor JSON on Mecanim plus Animation Rigging | U5, U7 | Enter and exit at all 3 cars; numeric check: character colliders never overlap car body colliders by > 2 cm during the clip (logged), plus shots | Opus high (animation) | 3 |
-| **U6** | Traffic: C# port of IDM, MOBIL, signals and junctions on the exported lane graph, with 3 simulation bands and far instanced cars (GRD, Shader User Value paint) | U1, U4 (U5 for car visuals) | Junction entries and conflicts per seed match `real-traffic-sim.mjs` within 2%. A 10-minute soak with 35 near cars has zero stuck cars and red-light runs equal to the JS sim's count for the same seed (expected 0). CPU cost ≤ 1.5 ms. Tier shots show the far band | Sonnet | 8 |
-| **U7** | Walking and crowd: player locomotion with foot IK, and crowd near, mid and far (VAT) on the sidewalk graph with pairs and idles | U1, U2 | Player-walk smoke: planted-foot world drift during stance ≤ 5 cm (logged). Visible walkers per tier hit the §3.1 counts. Crowd CPU ≤ 3 ms on HIGH. Zero walkers in roads outside crossings over 10 minutes | Opus high | 12 |
-| **U8** | Mission and HUD: missions exported as JSON, anchors re-mapped, C# runner, Corner Courier, speedometer, objective text, minimap | U1 (U5 and U5e for the drive leg) | An end-to-end smoke completes Corner Courier with scripted input, exit 0. Runner goldens match JS. No two UI Toolkit element rects intersect at 1080p and 1440p (PlayMode test), plus shots | Sonnet | 6 |
+| **U5e** | Car entry and exit: seat and anchor JSON on Mecanim plus Animation Rigging | U5, U7a | Enter and exit at all 3 cars; numeric check: character colliders never overlap car body colliders by > 2 cm during the clip (logged), plus shots | Opus high (animation) | 3 |
+| **U6-core** | Engine-free traffic core, started early: GameSystems `com.gamesystems.traffic` with IDM, MOBIL, junction conflict rules and SIG-1's actuated signal controller (GameSystems `extensions/traffic-signals/controller.js`), on a test lane graph (a synthetic 4-way plus a crossing and a short arterial cut from the city export) | U0 (dotnet only, no slot) | `dotnet test`: IDM and MOBIL per-step goldens within 1e-6 relative, from OpenCity's `src/systems/traffic/model.js`. Signal phase timelines (stage, interval, remaining) match JS within 1e-6 for 3 plans × 3 seeds, including pedestrian calls and coordination. Junction entry order and conflict counts on the test graph match the JS sim for 3 seeds. Package layout as `com.gamesystems.core/weather/vehicles`: noEngineReferences asmdef, stable-GUID `.meta`, `unity/dotnet/Traffic(.Tests)`, goldens from a committed node script, tag `com.gamesystems.traffic/v0.1.0`. No UnityEngine reference in Core | Sonnet | 3 |
+| **U6** | Traffic in Unity: the U6-core package on the exported lane graph, with 3 simulation bands and far instanced cars (GRD, Shader User Value paint) | U1, U4, U6-core (U5 for car visuals) | Junction entries and conflicts per seed match `real-traffic-sim.mjs` within 2%. A 10-minute soak with 35 near cars has zero stuck cars and red-light runs equal to the JS sim's count for the same seed (expected 0). CPU cost ≤ 1.5 ms. Tier shots show the far band | Sonnet | 5 |
+| **U7a** | Player locomotion: Humanoid rig, locomotion from our own or CC0 clips, foot IK. Starts now on a stub scene, moves into the city when U1 lands | U0 (U1 for the city walk) | Player-walk smoke: planted-foot world drift during stance ≤ 5 cm (logged) | Opus high | 5 |
+| **U7b** | Crowd: near, mid and far (VAT) on the sidewalk graph with pairs and idles | U1, U2a, U7a (rig and locomotion) | Visible walkers per tier hit the §3.1 counts. Crowd CPU ≤ 3 ms on HIGH. Zero walkers in roads outside crossings over 10 minutes | Opus high | 7 |
+| **U8-core** | Engine-free mission core, started early: GameSystems `com.gamesystems.missions` (the runner of GameSystems `extensions/missions`), a mission JSON export from OpenCity (`tools/`, Corner Courier first, anchors by name, versioned schema) and its goldens | U0 (dotnet only, no slot) | `dotnet test`: runner goldens match JS (state, objective and event sequence per step on recorded inputs, for every exported mission). The JSON export hashes the same across 2 runs. Package layout and tag as U6-core (`com.gamesystems.missions/v0.1.0`). No UnityEngine reference in Core | Sonnet | 2 |
+| **U8** | Mission and HUD in Unity: the U8-core runner on re-mapped anchors, Corner Courier, speedometer, objective text, minimap | U1, U8-core (U5 and U5e for the drive leg) | An end-to-end smoke completes Corner Courier with scripted input, exit 0. No two UI Toolkit element rects intersect at 1080p and 1440p (PlayMode test), plus shots. (The runner goldens moved to U8-core) | Sonnet | 4 |
 | **U9** | Bench and parity acceptance: benchmark route in both clients, parity checklist runner, A/B harness, browser comparison runs per tier, blind review pack | U0, then all lanes | §7 measured on the 3080 Ti for all 4 tiers, the same route in both clients. Report with the parity checklist, p50/p95, memory and review scores. GPU occlusion A/B result recorded | Sonnet (Opus for review prompts) | 6 |
+| **CV** | Cover core, K1 now (beyond parity, not slice work): GameSystems `com.gamesystems.cover`, engine-free C# written fresh from OpenCity `docs/COVER_PLAN.md` §3.1, §4, §5 and §11: config and schema loader, geometry (2D OBB, segment vs OBB, 2.5D lip test, mm rounding), vehicle shape, sources (pole filter, panel merge, interior faces), per-tile rail and slot generation with stable ids, keep ranks and sub-cell caps, sector masks and the exact lip test, spatial and dynamic car grids, store, reservations, the cheapest-first query with a resumable ray budget, provider, exposure, profiles, a debug SVG and a bench over the real tiles. Box-nav and the remaining K2 core follow in the same lane once K1 lands | U0 (dotnet only, no slot); tile box data from the city export | COVER_PLAN §12.3's CV-K1 checks in `dotnet test`: ≥ 40 golden vectors pass. Two generations give the same sha1, six permuted 3×3 load orders give identical bytes, and a tier change keeps every kept slot's id. Over all real tiles: 0 slots inside inflated boxes, on water or off ground; 0 rails from interior faces or pitched boxes; the median rails per tile is reported. `protects` ≤ 2 µs and a K=8 query with stub rays ≤ 0.1 ms (median). A purity test finds no UnityEngine, `System.Random`, `DateTime`, `Math.Atan2/Sin/Cos` or `Math.Round` in Core. Package layout and tag as U6-core (`com.gamesystems.cover/v0.1.0`) | Sonnet (Opus high to review the generator SVGs) | 4 |
+| **CV-U** | Cover in Unity: `CityCoverBuilder` from the city export, `PlayerCoverDriver` (Input System), shoulder camera, `ICoverRaycaster` on the City and Vehicle layers, cover clips on the U7a rig, NPC use once police and criminal NPCs exist, a playable demo through `gpu-run` | CV, U7a, U7b; the owner's answers to COVER_PLAN §14 (below); the NPC part also needs the later AI/police wave | Set when it starts, from the answers. At least: a real-input player cover smoke (enter, slide, pop-up, leave) with chase-cam shots on 4 tiers, and cover cost within COVER_PLAN §10.2 | Opus high (feel, camera, animation) + Sonnet | about 6 (re-set when the questions are answered) |
 
-Total: about 90 lane-days (was 95: U2 −1, U3 −3 with no bakes or scenarios). Wall-clock is set by the critical path, not the total. With the lighting work shrunk, the look path U0 (5) → U2 (14) → U3 (7) → U9 acceptance (about 4 of its 6) is ≈ 30 lane-days, and the **critical path moves to the character/drive chain**: U0 (5) → U1 (12) → U7 (12) → U5e (3) → U8 drive-leg tail (~2) → U9 (~4) ≈ 38 lane-days. Mitigation built into the order: U7 starts player locomotion on a stub scene right after U0 (crowd work waits for U1), so U5e can start when U5 lands (U0 5 + U1 12 + U5 8 = day 25), giving ≈ 25 + 3 + 2 + 4 = **34 lane-days**, plus up to 3 review rounds. About **6 to 7 weeks** of wall-clock including U0. Shortening it means splitting U2 (kit lane plus facade-shader lane) so U3 can start on a first archetype subset, and splitting U7 (player locomotion vs crowd).
+**How the U2 split applies.** The U2 lane that started on 2026-12-10 keeps its whole row, branch and files: it delivers U2a, and U2b as far as it gets (its first increment already has facade, glass and ground Shader Graphs). The split governs only follow-up work. When U2 closes, any U2b item it has not passed becomes its own U2b lane in its own slot, and U3 may start on U2a plus a first archetype subset without waiting for all of U2b.
+
+**Cover and the open questions.** COVER_PLAN was written JS-first; the cover system is now Unity-only, so it has no JS source of truth. The inputs of its goldens (box and car sources of the fixture worlds and the real tiles) come from the OpenCity city export through a committed node script. The expected outputs are hand-checked fixture vectors plus frozen C# outputs, reviewed through the debug SVG. The 14 questions in COVER_PLAN §14 are still open:
+- **CV builds now (no open question):** everything in its row. Three data values that depend on a question go into `cover.data.json` with COVER_PLAN's recommended default, marked pending: glass stops bullets (Q4), hand exposure 0.15 during blind fire (Q7), bins are concealment only (Q11).
+- **Waits for answers:** the player controller's entry and exit rules and bindings (Q1 the Q key, Q2 tap or hold, Q3 auto-crouch) and the HUD prompts (Q14), which all belong to CV-U; whether cars stop police bullets on every tier (Q4, final values); the new box props (Q5, an asset lane; CV's sources already take generic prop boxes); wanted, arrest, armed-criminal and gang behaviour and their profiles (Q6, Q9, Q10); dash, vault and wrap on every tier (Q8).
+- **Overtaken by the 2026-12-10 decision, for the owner to close:** the OpenCity branch (Q12; nothing lands in OpenCity) and when the Unity port starts (Q13; the core starts now).
+
+Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`).
+
+**Critical path, counted from 2026-12-10 (day 0, U1 done):** with U1 closed early, the path moves to the look and crowd chain: U2a (~8, inside the running U2) → U7b (7) → U9 acceptance (~4) ≈ **19 lane-days**, plus up to 3 review rounds: about **4 weeks** of wall-clock from 2026-12-10. The other chains:
+- Drive: U5 (8, from now) → U5e (3; U7a is done by day 5) → U8 drive-leg tail (~2) → U9 ≈ 17 lane-days, close behind.
+- Look: U3 (7) starts on U2a's first archetype subset and finishes with U2b's emissive and wet inputs: about day 15 if the running U2 lane does U2a then U2b (14).
+- Traffic: U6-core (3) now → U6 (5) → about day 8.
+- Missions: U8-core (2) now → U8 (4) → about day 6, plus its drive-leg tail after U5e.
+- Cover: CV (4) now; CV-U (about 6) after U7b → about day 21, off the slice's path.
+- The U2 split is what keeps this short: U7b and U3 start on U2a and do not wait for all of U2b. If U2a slips, the whole path slips day for day; if U2b slips, only U3's hookup does.
+
 Order:
-- U0 first.
-- Then U1, U2, U3w and U4 in parallel (and U7's player locomotion on a stub scene).
-- Then U3, U5, U6, U7 crowd and U8; U5e once U5 and U7 land.
+- Done (2026-12-10): U0 and U1. U3w and U4 have landed.
+- Now: U2 (running), U5, U7a (stub scene first, then the city), and the dotnet-only cores U6-core, U8-core and CV.
+- Next: U3 (on U2a's first subset), U6 and U8 when their cores land, U7b when U2a lands, a U2b follow-up lane if U2 closes without it, and U5e once U5 and U7a land.
+- CV-U after U7a and U7b (its NPC part after the AI/police wave), once the owner has answered the questions it needs.
 - U9 sets up its harness early (including the browser side of the route) and runs acceptance last.
 
-Editor slots (2, maybe 3; see §4.4) are the shared bottleneck. With no lighting bakes, U2 and U7 are the heavy slot users (imports, look-dev shots); U3 is lighter than in the HDRP draft. Lanes U3w, U4, U6 and U8 work mostly through `dotnet test` and need little slot time.
+Editor slots (3 since 2026-12-10; see §4.4) are the shared bottleneck. The heavy slot users are U2 (U2a/U2b), U5 and U7a/U7b (imports, look-dev shots, drive smokes), and three slots let all three run at once; U3 is lighter than in the HDRP draft. Lanes U3w, U4, U6-core, U8-core and CV work only through `dotnet test` and take no slot; U6 and U8 need little slot time.
 
 ### 6.1 U0 acceptance record (close-out, 2026-12-10)
 
@@ -341,6 +375,52 @@ Two findings changed the harness:
 
 - The 5090 runner started players with a hidden window, which gave 0 draw calls and void timings. Runners now show `unity-player` windows, and the smoke exits 6 or 7 on such runs.
 - Release players have no `Gfx Used Memory` counter, so Gfx memory comes from DXGI.
+
+
+### 6.2 U1 acceptance record (2026-12-10)
+
+Evidence: [`docs/evidence/u1/`](evidence/u1/README.md). The export is OpenCity `tools/city-export.mjs` at `6a3255b9`, seed 1704, `exportSha256` `347183d5…2de`, pinned in `opencity.lock.json`. The kits are GameSystems `com.gamesystems.core/v0.2.0`, pinned in `kits.lock.json`. The player is IL2CPP, built from lane `lane/u1-city-import` (`u1build3`), and all 12 smokes ran on the 3080 Ti.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Export hash stable across 2 runs | **PASS** | Two `--out` runs produced byte-identical trees (112 files) with the same `exportSha256`. `--hash`, the lock and every smoke's `city.json` agree |
+| 2 | Anchor round-trip golden, ≤ 1 mm and yaw ≤ 0.01° | **PASS** | 57 anchors in the imported scenes: 0.018 mm worst, 0.000000° worst. The dotnet reader alone, over 72 anchors, gives 0.0036 mm |
+| 3 | Top-down screenshot overlays the browser minimap within 0.5 m | **PASS, 4 tiers** | `tools/minimap-compare.mjs` against OpenCity `tools/city-minimap.mjs` at 4 px/m: 111 of 111 kerb-edge runs within 0.5 m, median offset 0.000 m on x and z. Per pixel, 95.3–96.2% are within 0.5 m; the rest is road paint the minimap does not draw |
+| 4 | Road widths and storey heights within 2% of the export | **PASS** | Raycasts on the imported colliders. Roads: 608 samples, worst 0.054%. Storeys: 3.900 m on all 8 towers, worst 0.000%. Roofs: 0.28% |
+| 5 | Crossing a 768 m rebase: no jump > 1 mm on the player or on Rigidbodies | **PASS, 4 tiers** | PlayMode: body 0.012 mm, player 0.015 mm, resting 0. Player smoke `city-rebase`, a walker driven by real keyboard events: worst 0.111 mm (LOW), resting drift 0, interpolated transform inside its lag window |
+
+**Streaming decision (§3): Build Settings scenes.**
+
+- **Measured:** all 23 tile scenes load in 0.38–0.79 s, 16–34 ms per tile, with no frame over 33 ms in the static routes except one 48 ms frame.
+- **Not measured:** Addressable scenes. They would need `com.unity.addressables` in the manifest, a §4.4 change, and they offer no gain at this size.
+- **Revisit** at about 100 tiles or a 1 GB player, for content shipped apart from the player, or when APV streaming is turned on (§9).
+
+**§4.4 changes:** the asmdefs of Runtime, Editor and both test assemblies now reference `OpenCity.CityData` and `GameSystems.Core`. The PlayMode tests also reference `Unity.InputSystem`. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
+**Open, not acceptance items:**
+
+- One 201 ms frame on `rebase-low`, where the streamer loads and unloads in `Update`. It is handed to streaming (0.4).
+- The tile scenes live in the gitignored `Assets/OpenCity/Generated` folder. A slot whose copy was pruned by another lane's older `unity-run` re-imports on its next job (about 16 s), because the stamp no longer matches.
+
+### 6.3 U8-core acceptance record (2026-12-10)
+
+The export is OpenCity `tools/mission-export.mjs` at `9e43a27b`: seed 1704, schema `opencity.missions-export.v1`, 4 missions, 22 anchors, and `exportSha256` `b1ae2709…a4df`. The runner is GameSystems `com.gamesystems.missions/v0.1.0` at `df2b100`. It is engine-free C# with `noEngineReferences`, built in the same layout as core, weather and vehicles. Its goldens come from the committed `unity/dotnet/GameSystems.Missions.Tests/Goldens/generate.mjs`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Export hash stable across 2 runs | **PASS** | Two separate processes give the same `exportSha256`, and `--check` accepts the tree. There are 5 tests in `tests/mission-export.test.js`, covering Corner Courier, every `data.js` field, and the anchor rules against `index.js` and `runner.js` |
+| 2 | Runner goldens match the JS: objective order, triggers, fail and success, timers, rewards | **PASS, exact** | 58 dotnet tests with tolerance 0 and a worst error of 0. They cover 11 engine scenarios, 1,506 objective cases, 480 failure cases, 32 payouts, and 31 runner runs with 4,904 frames. `check-opencity.mjs` replays the goldens through OpenCity's own runner with 0 differences. Two mutations, `<=` changed to `<` and the 1e-9 hold epsilon dropped, are both caught |
+| 3 | No UnityEngine reference | **PASS** | `PackageTests`: the asmdef has `noEngineReferences`, a purity regex runs over Runtime, and the `.meta` GUIDs are md5-stable |
+| 4 | Package layout and per-package tag | **PASS** | `com.gamesystems.missions/v0.1.0` is pushed |
+
+**Left for U8:**
+
+- Re-map the anchors onto the imported city. Each export anchor carries its legacy-world position and its nearest named city anchor; for Corner Courier the start and pickup are 0.075 m from `downtown-street`.
+- The HUD timer and objective text, and the minimap.
+- Pin the kit in `kits.lock.json` with `tools/fetch-kits.mjs --update com.gamesystems.missions/v0.1.0`.
+- Copy the export in through the OpenCity tool.
+
+**§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
 
 ---
 
@@ -406,7 +486,7 @@ All of the following hold:
 | URP has no camera-relative rendering | Floating-origin rebase at 768 m (U1), tested numerically |
 | Many streetlights vs realtime light cost | Capped light pool per tier plus emissives; pool cost measured in U3 |
 | Realtime reflection probe re-render cost | Time-slicing per tier, sky-probe-only on MINIMAL; cost measured in U3 |
-| The licence limits editor parallelism (one machine at a time; build machines need their own licence; instance count unverified) | Slot semaphore sized 2 by default, code-first lanes, and `dotnet test` for cores; owner Q1 |
+| The licence limits editor parallelism (one machine at a time; build machines need their own licence; instance count unverified) | Slot semaphore sized 3 (owner decision 2026-12-10; `slots.json` drops it to 2), code-first lanes, and `dotnet test` for cores; owner Q1 |
 | Slot Libraries fill C: | Free-space guard (≥ 50 GB) in `unity-run.mjs`, sizes measured in U0 |
 | Asset Store content leaks into the public repo | Ignored `Assets/AssetStore/`, pre-commit and CI check, GUID-reference check, CC0 fallbacks required |
 | Generated scenes and meshes bloat git history | Treated as build outputs keyed by export + generator hash (§4.2) |
@@ -419,10 +499,10 @@ All of the following hold:
 
 ### 8.2 Questions still open for the owner
 
-Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster).
+Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster). Answered on 2026-12-10: the browser client's role (question 2) and the slot count (3; question 1's licence terms stay open). The cover system's own 14 questions are in OpenCity `docs/COVER_PLAN.md` §14 (see §6).
 
 1. **Licence for agent jobs and seat.** Personal or Pro, and does the project meet the $200k rule? Unity says build machines need a separate licence. Is running agent batchmode tests/builds on the seat's own PC acceptable under the terms, or should a Build Server licence be bought before agent lanes start? The allowed number of concurrent instances is not stated in any Unity source.
-2. **Browser client role later.** Once the slice passes: keep developing it in parallel as the concept lab (current default), freeze it as the public demo, or keep it only as the layout authoring tool? This decides how much JS/C# parity is worth paying for.
+2. ~~**Browser client role later.**~~ **Answered 2026-12-10:** maintenance-only. No new features; OpenCity `master` stays the source of truth for goldens, the city export and parity checks (§1).
 3. **Target-hardware proof.** MINIMAL/LOW/MEDIUM claim GTX 1060 / 1660 / RTX 3060 class but the farm has no such card. Buy or borrow one, or accept "3080 Ti proxy only" for the slice?
 4. **Linux module.** Install the Linux build module through Unity Hub so the Mint XTX can run Linux players? (Also: are the MSVC C++ build tools installed for Windows IL2CPP?)
 5. **Absolute realism bar, later.** §7.3 compares Unity against the browser build, which suits parity. When GI and the realism push start, add an absolute bar (reviewers score realism against a written description of the target look, never against screenshots of any existing game)?
@@ -441,6 +521,16 @@ Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`
 ---
 
 ## Review changes
+
+### Revision 2026-12-10 (all in on Unity)
+
+1. §1: the owner's all-in decision. The browser build is maintenance-only; OpenCity `master` stays the source of truth for goldens, the city export and parity. §8.2 Q2 answered; §5.2's "browser first" rule ends.
+2. §4.4: 3 editor slots. s3 was seeded warm from s2 with the new `unity-run --seed-slot` and proven (first job ready in 88.3 s, next in 13.4 s).
+3. §6: U2 split into U2a (kit, street furniture, decals, tier volumes) and U2b (facade Shader Graph: interior mapping, window emissives, wet layer). The running U2 lane keeps its scope; the split governs follow-up only.
+4. §6: U7 split into U7a (player locomotion and foot IK, starts now on a stub scene) and U7b (crowd, after U1 and U2a).
+5. §6: early dotnet-only cores U6-core (IDM, MOBIL, junctions, SIG-1's actuated signals) and U8-core (mission runner and JSON export goldens); U6 and U8 keep their Unity acceptance.
+6. §6: cover lanes CV (`com.gamesystems.cover`, K1 core now) and CV-U (Unity integration after U7a and U7b), with the list of parts that wait for COVER_PLAN's open questions.
+7. §6: critical path re-counted from 2026-12-10 with U0 and U1 done: U2a → U7b → U9, about 19 lane-days, about 4 weeks with review rounds. The slice total stays about 90 lane-days as estimated; cover adds about 10.
 
 ### Revision 2026-12-09 (owner's choices)
 

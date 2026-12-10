@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="2" result="Passed" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4,058068">
+  <test-suite type="TestSuite" id="1011" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.058068" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1005" name="OpenCity.Tests.PlayMode.dll" fullname="C:/UnitySlots/s1/Library/ScriptAssemblies/OpenCity.Tests.PlayMode.dll" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.050489" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="3424" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1006" name="OpenCity" fullname="OpenCity" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.049519" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1007" name="Tests" fullname="OpenCity.Tests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.049052" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="FloatingOriginTests" fullname="OpenCity.Tests.FloatingOriginTests" classname="OpenCity.Tests.FloatingOriginTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.036935" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1002" name="CrossingTheRebaseMovesNothingInWorldSpace" fullname="OpenCity.Tests.FloatingOriginTests.CrossingTheRebaseMovesNothingInWorldSpace" methodname="CrossingTheRebaseMovesNothingInWorldSpace" classname="OpenCity.Tests.FloatingOriginTests" runstate="Runnable" seed="1059174869" result="Passed" start-time="2026-12-10 09:42:38Z" end-time="2026-12-10 09:42:42Z" duration="4.021897" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[u1] rebase: 1 shift(s), origin x -768, body world x -579,999; worst step error body 0,0119 mm (interpolated transform outside its lag window by 0,0000 mm), player 0,0153 mm, resting bodies 0,0000 mm
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1003" name="TierSwitchTests" fullname="OpenCity.Tests.TierSwitchTests" classname="OpenCity.Tests.TierSwitchTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-10 09:42:42Z" end-time="2026-12-10 09:42:42Z" duration="0.010585" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1004" name="EveryTierCanBeApplied" fullname="OpenCity.Tests.TierSwitchTests.EveryTierCanBeApplied" methodname="EveryTierCanBeApplied" classname="OpenCity.Tests.TierSwitchTests" runstate="Runnable" seed="352550359" result="Passed" start-time="2026-12-10 09:42:42Z" end-time="2026-12-10 09:42:42Z" duration="0.008597" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: %USERPROFILE%/AppData/LocalLow/OpenCity/OpenCity\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

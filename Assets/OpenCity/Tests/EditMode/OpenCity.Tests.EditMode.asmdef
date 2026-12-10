@@ -6,7 +6,9 @@
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
         "OpenCity.Look",
-        "OpenCity.Editor"
+        "OpenCity.Editor",
+        "OpenCity.CityData",
+        "GameSystems.Core"
     ],
     "includePlatforms": [
         "Editor"

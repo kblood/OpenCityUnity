@@ -11,12 +11,14 @@
 // Per job:
 //   1. Snapshots the lane checkout (tracked changes plus untracked files under 20 MB, never HEAD, the index or a branch)
 //      into a commit, kept under the local ref refs/unity-run/<job> (nothing is pushed).
-//   2. Takes a slot from a FIFO semaphore of N slots (default 2) under C:/UnitySlots/s1..sN. Lock files live in
+//   2. Takes a slot from a FIFO semaphore of N slots (default 3) under C:/UnitySlots/s1..sN. Lock files live in
 //      <slots root>/.locks, whatever OPENCITY_LOCK_ROOT a lane has set: the slots belong to the machine, so every caller
 //      (a lane, gpu-run, a farm runner) shares one semaphore. Refuses to start with less than 50 GB free there.
 //   3. In the slot: git fetch the ref from the lane, checkout --force, git clean -ffdx keeping Library/, Logs/ and the
-//      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), so a warm
-//      Library survives.
+//      local-only content (Assets/AssetStore, Assets/OpenCity/Imported, Assets/StreamingAssets/Generated), the city import
+//      output (Assets/OpenCity/Generated) and the fetched kits (Packages/com.gamesystems.*), so a warm Library survives.
+//      Then the locked content (tools/locked-content.mjs: kits.lock.json, opencity.lock.json) is copied from the lane and
+//      verified by sha256; a lane without it is refused (run tools/fetch-kits.mjs and tools/fetch-opencity.mjs first).
 //   4. Runs Unity -batchmode -nographics -projectPath <slot> -logFile <...> plus the allow-listed argv. Only the pid it
 //      started is ever stopped (Ctrl+C, the timeout).
 //   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
@@ -26,13 +28,21 @@
 //   --lane=<name>          names the job (default: branch or folder)
 //   --job=<id>             the job id (default: a new one); the record is test-results/unity-run/<id>.json. The GPU farm
 //                          passes its own job id so it can find the record and the build.
-//   --slots=<n>            semaphore size (default 2, max 3; UNITY_RUN_SLOTS)
+//   --slots=<n>            semaphore size (max 3; UNITY_RUN_SLOTS; default: "slots" in <slots root>/slots.json, else 3).
+//                          The farm runner passes its config's unitySlots; a caller with fewer slots only uses s1..sN.
+//   --prefer-slot=<n>      take slot n when it is free at our turn (any free slot otherwise); used to prove a new slot
 //   --slots-root=<dir>     default C:/UnitySlots (UNITY_SLOTS_ROOT)
 //   --min-free-gb=<n>      free-space guard (default 50; UNITY_RUN_MIN_FREE_GB)
 //   --simulate-free-gb=<n> pretend the disk has this much free (to test the guard)
 //   --timeout-min=<n>      stop the editor after this long (default 60)
 //   --measure-library      also record the slot's Library size (slow on a big Library)
 //   --dry-run              check the argv and the guard, print the command, run nothing
+//
+//   node tools/unity-run.mjs --seed-slot=<n> [--from=<m>] [--min-free-gb=50]
+//                          seeds slot n warm: robocopy /MIR of a warm slot (Library/ArtifactDB present) into
+//                          <slots root>/s<n>, holding both slots' locks for the copy. It only takes a donor nobody
+//                          holds, only when no job is waiting in the queue, and refuses when the copy would leave less
+//                          than the free-space guard. Temp/, Logs/, Builds/ and test-results/ are not copied.
 // Exit code: Unity's (0 pass; for -runTests 2 = test failures) or dotnet's, 2 = refused (allow-list, guard), 3 = slot/git
 // failure.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -44,10 +54,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { syncLocked } from './locked-content.mjs';
 
 const UNITY_VERSION_FALLBACK = '6000.3.27f1';
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
-const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated'];
+// Kept by `git clean` in a slot: the warm Library, local-only content, locked content (re-verified by syncLocked) and the city
+// import output (Assets/OpenCity/Generated, which the importer rebuilds when its stamp does not match the export).
+const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated',
+  'Assets/OpenCity/Generated', 'Assets/OpenCity/Generated.meta', 'Packages/com.gamesystems.*'];
 const say = message => console.error(`[unity-run] ${message}`);
 
 /** Why `arg` is refused, or null: no parent dirs, no absolute paths, no shell syntax (same rule as the GPU farm). */
@@ -162,7 +176,7 @@ const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); 
  * slot when r < (number of free slots). A slot is held by an exclusively created directory with owner.json inside.
  */
 export class SlotSemaphore {
-  constructor({ lockDir, slots = 2, now = () => Date.now(), pid = process.pid, isAlive = alive }) {
+  constructor({ lockDir, slots = 3, now = () => Date.now(), pid = process.pid, isAlive = alive }) {
     Object.assign(this, { lockDir, slots, now, pid, isAlive });
     this.ticketDir = join(lockDir, 'tickets');
     mkdirSync(this.ticketDir, { recursive: true });
@@ -202,13 +216,13 @@ export class SlotSemaphore {
     return free;
   }
 
-  /** One attempt: returns the slot index taken, or null (not our turn, or lost a race). */
-  tryTake(ticketName, job) {
+  /** One attempt: returns the slot index taken, or null (not our turn, or lost a race). `prefer` goes first if free. */
+  tryTake(ticketName, job, prefer = null) {
     this.reap();
     const tickets = readdirSync(this.ticketDir).sort();
     const rank = tickets.indexOf(ticketName);
     if (rank < 0) { writeFileSync(join(this.ticketDir, ticketName), JSON.stringify({ pid: this.pid, job, time: this.now() })); return null; }
-    const free = this.freeSlots();
+    const free = this.freeSlots().sort((x, y) => (y === prefer) - (x === prefer));
     if (rank >= free.length) {
       writeFileSync(join(this.ticketDir, ticketName), JSON.stringify({ pid: this.pid, job, time: this.now() })); // refresh
       return null;
@@ -223,19 +237,29 @@ export class SlotSemaphore {
     return null;
   }
 
-  async acquire(job, { pollMs = 1000, timeoutMs = 6 * 3600_000, onWait } = {}) {
+  async acquire(job, { pollMs = 1000, timeoutMs = 6 * 3600_000, onWait, prefer = null } = {}) {
     const name = this.ticket(job);
     const deadline = this.now() + timeoutMs;
     let said = false;
     try {
       for (;;) {
-        const index = this.tryTake(name, job);
+        const index = this.tryTake(name, job, prefer);
         if (index) return index;
         if (!said) { onWait?.(); said = true; }
         if (this.now() > deadline) throw new Error('timed out waiting for a Unity slot');
         await delay(pollMs);
       }
     } finally { rmSync(join(this.ticketDir, name), { force: true }); }
+  }
+
+  /** Takes slot `index` now, outside the queue, only if nobody holds it and no ticket waits. Returns true when held. */
+  tryHold(index, job) {
+    this.reap();
+    if (readdirSync(this.ticketDir).length) return false;
+    try { mkdirSync(this.slotDir(index)); }
+    catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+    writeFileSync(join(this.slotDir(index), 'owner.json'), JSON.stringify({ pid: this.pid, job, time: this.now() }));
+    return true;
   }
 
   release(index) {
@@ -354,6 +378,7 @@ async function dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, 
     git(dir, ['fetch', '--quiet', '--no-tags', root, snap.ref]);
     if (git(dir, ['rev-parse', 'FETCH_HEAD']) !== snap.sha) throw new Error('fetched the wrong commit');
     git(dir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
+    record.locked = syncLocked(root, dir);
     const out = join(dir, 'test-results', 'unity-run', id);
     mkdirSync(out, { recursive: true });
     const args = [...job.dotnet, '--nologo', '--logger', 'trx;LogFileName=results.trx', '--results-directory', out];
@@ -395,12 +420,66 @@ async function dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, 
   return code;
 }
 
+/** The machine's slot count: `slots` in <slots root>/slots.json, else 3 (owner decision 2026-12-10). */
+export function machineSlots(slotsRoot) {
+  const n = Number(readJson(join(slotsRoot, 'slots.json'))?.slots);
+  return Number.isInteger(n) && n >= 1 ? Math.min(3, n) : 3;
+}
+
+const WARM = dir => existsSync(join(dir, 'Library', 'ArtifactDB'));
+const SEED_SKIP = ['Temp', 'Logs', 'Builds', 'test-results'];
+
+/** robocopy /MIR `from` to `to` (skipping SEED_SKIP); returns its exit code (0-7 = success, 8+ = failure). */
+function robocopyMirror(from, to) {
+  const exe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'robocopy.exe');
+  const args = [from, to, '/MIR', '/XD', ...SEED_SKIP.map(name => join(from, name)), '/R:1', '/W:1', '/MT:8', '/NFL', '/NDL', '/NJH', '/NP'];
+  return spawnSync(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 26 }).status ?? 16;
+}
+
+/**
+ * Seeds slot `target` warm from a warm slot nobody holds (both locks held for the copy). Returns { code, record }:
+ * 0 seeded (or already warm), 2 refused (target held, no free warm donor, a job waiting, free-space guard), 3 copy failed.
+ */
+export function seedSlot({ slotsRoot, target, from = null, minFree = 50, simulatedFree = null, copy = robocopyMirror, pid = process.pid, isAlive = alive }) {
+  const slots = Math.max(3, target);
+  const sem = new SlotSemaphore({ lockDir: join(slotsRoot, '.locks'), slots, pid, isAlive });
+  const targetDir = join(slotsRoot, `s${target}`);
+  const record = { target: `s${target}`, freeGbBefore: Math.round(freeGb(slotsRoot, simulatedFree) * 10) / 10 };
+  if (!sem.tryHold(target, `seed-s${target}`)) return { code: 2, record: { ...record, refused: `s${target} is held or a job is waiting` } };
+  let donor = null;
+  try {
+    if (WARM(targetDir)) return { code: 0, record: { ...record, alreadyWarm: true } };
+    const candidates = (from ? [Number(from)] : Array.from({ length: slots }, (_, i) => i + 1))
+      .filter(i => i !== target && WARM(join(slotsRoot, `s${i}`)))
+      .sort((a, b) => statSync(join(slotsRoot, `s${b}`, 'Library', 'ArtifactDB')).mtimeMs - statSync(join(slotsRoot, `s${a}`, 'Library', 'ArtifactDB')).mtimeMs);
+    record.candidates = candidates.map(i => `s${i}`);
+    donor = candidates.find(i => sem.tryHold(i, `seed-s${target}-from-s${i}`)) ?? null;
+    if (!donor) return { code: 2, record: { ...record, refused: candidates.length ? 'every warm slot is held (or a job is waiting)' : 'no warm slot to copy' } };
+    const donorDir = join(slotsRoot, `s${donor}`);
+    const bytes = dirBytes(donorDir) - SEED_SKIP.reduce((sum, name) => sum + dirBytes(join(donorDir, name)), 0);
+    Object.assign(record, { donor: `s${donor}`, donorSha: (() => { try { return git(donorDir, ['rev-parse', 'HEAD']).slice(0, 10); } catch { return null; } })(), bytes });
+    const after = freeGb(slotsRoot, simulatedFree) - bytes / 1024 ** 3;
+    if (!(after >= minFree)) return { code: 2, record: { ...record, refused: `the copy would leave ${after.toFixed(1)} GB free, under the ${minFree} GB guard` } };
+    const started = Date.now();
+    const status = copy(donorDir, targetDir);
+    record.copyS = Math.round((Date.now() - started) / 100) / 10;
+    record.robocopyExit = status;
+    if (status >= 8) return { code: 3, record: { ...record, refused: `robocopy exit ${status}` } };
+    record.warm = WARM(targetDir);
+    record.freeGbAfter = Math.round(freeGb(slotsRoot, simulatedFree === null ? null : simulatedFree - bytes / 1024 ** 3) * 10) / 10;
+    return { code: record.warm ? 0 : 3, record };
+  } finally {
+    if (donor) sem.release(donor);
+    sem.release(target);
+  }
+}
+
 export async function unityRun(command, { root, options = {} }) {
   let job;
   try { job = normalizeUnityArgs(command); }
   catch (error) { say(`refused: ${error.message}`); return 2; }
   const slotsRoot = resolve(options['slots-root'] ?? process.env.UNITY_SLOTS_ROOT ?? (process.platform === 'win32' ? 'C:/UnitySlots' : join(process.env.HOME, 'UnitySlots')));
-  const slots = Math.min(3, Math.max(1, Number(options.slots ?? process.env.UNITY_RUN_SLOTS ?? 2)));
+  const slots = Math.min(3, Math.max(1, Number(options.slots ?? process.env.UNITY_RUN_SLOTS ?? machineSlots(slotsRoot))));
   const minFree = Number(options['min-free-gb'] ?? process.env.UNITY_RUN_MIN_FREE_GB ?? 50);
   mkdirSync(slotsRoot, { recursive: true });
   const free = freeGb(slotsRoot, options['simulate-free-gb']);
@@ -439,7 +518,8 @@ export async function unityRun(command, { root, options = {} }) {
   if (job.kind === 'dotnet') return dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, timeoutMin: Number(options['timeout-min'] ?? 20) });
 
   const requested = Date.now();
-  const slot = await sem.acquire(id, { onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO)`) });
+  const prefer = options['prefer-slot'] === undefined ? null : Number(options['prefer-slot']);
+  const slot = await sem.acquire(id, { prefer, onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO)`) });
   const slotDir = join(slotsRoot, `s${slot}`);
   let child = null;
   let code = 3;
@@ -461,6 +541,9 @@ export async function unityRun(command, { root, options = {} }) {
     if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);
     git(slotDir, ['checkout', '--quiet', '--force', '--detach', snap.sha]);
     git(slotDir, ['clean', '-ffdxq', ...KEEP.flatMap(path => ['-e', path])]);
+    // Locked content (kits.lock.json, opencity.lock.json) is gitignored, so the snapshot lacks it: copy the lane's verified files.
+    record.locked = syncLocked(root, slotDir);
+    if (record.locked.copied || record.locked.pruned) say(`locked content: ${record.locked.copied} copied, ${record.locked.pruned} stale removed, ${record.locked.kept} kept`);
     record.warmLibrary = existsSync(join(slotDir, 'Library', 'ArtifactDB'));
     record.prepS = Math.round((Date.now() - prepStart) / 100) / 10;
     // 4. Unity.
@@ -542,8 +625,21 @@ export async function unityRun(command, { root, options = {} }) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { options, command } = parseArgs(process.argv.slice(2));
-  if (!command.length) {
-    console.error('usage: node tools/unity-run.mjs [--lane=x] [--slots=2] [--min-free-gb=50] [--dry-run] -- -runTests -testPlatform EditMode | -executeMethod OpenCity.EditorTools.Ci.<Name> [-- args]');
+  if (options['seed-slot'] !== undefined) {
+    const target = Number(options['seed-slot']);
+    const slotsRoot = resolve(options['slots-root'] ?? process.env.UNITY_SLOTS_ROOT ?? (process.platform === 'win32' ? 'C:/UnitySlots' : join(process.env.HOME, 'UnitySlots')));
+    if (process.platform !== 'win32' || !Number.isInteger(target) || target < 1 || target > 3 || (options.from !== undefined && !/^[1-3]$/.test(String(options.from)))) {
+      say('refused: --seed-slot=<1..3> [--from=<1..3>] (Windows robocopy)');
+      process.exitCode = 2;
+    } else {
+      const { code, record } = seedSlot({ slotsRoot, target, from: options.from ?? null, minFree: Number(options['min-free-gb'] ?? process.env.UNITY_RUN_MIN_FREE_GB ?? 50), simulatedFree: options['simulate-free-gb'] ?? null });
+      say(`seed s${target}: ${record.refused ?? (record.alreadyWarm ? 'already warm' : `copied ${(record.bytes / 1024 ** 3).toFixed(2)} GB from ${record.donor} in ${record.copyS} s`)}`);
+      console.log(JSON.stringify(record, null, 2));
+      process.exitCode = code;
+    }
+  } else if (!command.length) {
+    console.error('usage: node tools/unity-run.mjs [--lane=x] [--slots=3] [--prefer-slot=n] [--min-free-gb=50] [--dry-run] -- -runTests -testPlatform EditMode | -executeMethod OpenCity.EditorTools.Ci.<Name> [-- args]\n'
+      + '       node tools/unity-run.mjs --seed-slot=<n> [--from=<m>]   (seed a slot warm from an unlocked warm slot)');
     process.exitCode = 2;
   } else {
     let root = resolve(fileURLToPath(new URL('../', import.meta.url)));

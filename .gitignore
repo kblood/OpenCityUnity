@@ -41,6 +41,12 @@ asset-store.local.json
 !/Assets/OpenCity/Imported/**/
 !/Assets/OpenCity/Imported/**/*.meta
 /Assets/StreamingAssets/Generated/
+# The city import output (generated scenes, meshes, the manifest): a build output keyed by the export and the importer
+/Assets/OpenCity/Generated/
+/Assets/OpenCity/Generated.meta
+# GameSystems kits fetched by tools/fetch-kits.mjs (kits.lock.json pins them)
+/Packages/com.gamesystems.*/
+/.cache/
 
 # Tool output
 /test-results/

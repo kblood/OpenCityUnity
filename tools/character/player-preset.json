@@ -1,0 +1,19 @@
+{
+  "schema": "opencity-unity.player-preset.v1",
+  "note": "The browser build's default player look (OpenCity src/game/people/appearance.js PLAYER_PRESETS.default, as of OpenCity 9613a7f5), as CharacterCreator settings. tools/character/export-player.mjs checks it against an OpenCity checkout when one is given.",
+  "opencity": { "file": "src/game/people/appearance.js", "preset": "default", "commit": "9613a7f5" },
+  "settings": {
+    "format": "charactercreator.character",
+    "version": 1,
+    "sex": "male",
+    "values": { "height": 0.12, "muscle": 0.22, "age": 0.15 },
+    "colors": { "skin": "#9e7059", "hairColor": "#302622", "browColor": "#302622" },
+    "hair": "short04",
+    "outfit": ["jacket", "jeans", "boots"],
+    "clothColors": {
+      "jacket": { "primary": "#b3733e", "secondary": "#373e3b" },
+      "jeans": { "primary": "#303b47" },
+      "boots": { "primary": "#33312d" }
+    }
+  }
+}

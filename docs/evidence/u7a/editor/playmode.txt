@@ -1,0 +1,469 @@
+# PlayMode, full suite, at 18fd62b (unity-run job umxhumb5j93b4, slot s3): 43 of 43 passed
+CrossingTheRebaseMovesNothingInWorldSpace	result=Passed	duration=4.024074
+GaitsOnTheFlatKeepFeetPlanted	result=Passed	duration=0.344078
+LongFramesOverTheCourse(Minimal,60,0.19f)	result=Passed	duration=0.343092
+LongFramesOverTheCourse(Minimal,60,0.3333333f)	result=Passed	duration=0.373797
+LongFramesOverTheCourse(Minimal,240,0.19f)	result=Passed	duration=1.119792
+LongFramesOverTheCourse(Minimal,240,0.3333333f)	result=Passed	duration=0.953070
+LongFramesOverTheCourse(Low,60,0.19f)	result=Passed	duration=0.336677
+LongFramesOverTheCourse(Low,60,0.3333333f)	result=Passed	duration=0.282104
+LongFramesOverTheCourse(Low,240,0.19f)	result=Passed	duration=1.065739
+LongFramesOverTheCourse(Low,240,0.3333333f)	result=Passed	duration=0.847162
+LongFramesOverTheCourse(Medium,60,0.19f)	result=Passed	duration=0.328170
+LongFramesOverTheCourse(Medium,60,0.3333333f)	result=Passed	duration=0.336843
+LongFramesOverTheCourse(Medium,240,0.19f)	result=Passed	duration=1.158344
+LongFramesOverTheCourse(Medium,240,0.3333333f)	result=Passed	duration=0.984606
+LongFramesOverTheCourse(High,60,0.19f)	result=Passed	duration=0.332633
+LongFramesOverTheCourse(High,60,0.3333333f)	result=Passed	duration=0.282356
+LongFramesOverTheCourse(High,240,0.19f)	result=Passed	duration=1.081771
+LongFramesOverTheCourse(High,240,0.3333333f)	result=Passed	duration=0.979904
+LongFrameWalkingOutOfATurn(Minimal)	result=Passed	duration=0.123903
+LongFrameWalkingOutOfATurn(Low)	result=Passed	duration=0.118271
+LongFrameWalkingOutOfATurn(Medium)	result=Passed	duration=0.111466
+LongFrameWalkingOutOfATurn(High)	result=Passed	duration=0.122477
+RampsAndStairs(Minimal,60)	result=Passed	duration=0.477242
+RampsAndStairs(Minimal,30)	result=Passed	duration=0.248838
+RampsAndStairs(Low,60)	result=Passed	duration=0.489443
+RampsAndStairs(Low,30)	result=Passed	duration=0.270352
+RampsAndStairs(Medium,60)	result=Passed	duration=0.432177
+RampsAndStairs(Medium,30)	result=Passed	duration=0.252821
+RampsAndStairs(High,60)	result=Passed	duration=0.431864
+RampsAndStairs(High,30)	result=Passed	duration=0.276373
+TurnInPlaceSteps(Minimal,60)	result=Passed	duration=0.204190
+TurnInPlaceSteps(Minimal,15)	result=Passed	duration=0.088366
+TurnInPlaceSteps(Minimal,3)	result=Passed	duration=0.044042
+TurnInPlaceSteps(Low,60)	result=Passed	duration=0.199807
+TurnInPlaceSteps(Low,15)	result=Passed	duration=0.078708
+TurnInPlaceSteps(Low,3)	result=Passed	duration=0.048260
+TurnInPlaceSteps(Medium,60)	result=Passed	duration=0.217660
+TurnInPlaceSteps(Medium,15)	result=Passed	duration=0.081152
+TurnInPlaceSteps(Medium,3)	result=Passed	duration=0.045222
+TurnInPlaceSteps(High,60)	result=Passed	duration=0.203741
+TurnInPlaceSteps(High,15)	result=Passed	duration=0.084126
+TurnInPlaceSteps(High,3)	result=Passed	duration=0.047033
+EveryTierCanBeApplied	result=Passed	duration=0.005445
+
+[drift] High 60 fps walk: 10 stances, worst 0,00 cm (animation alone 10,90 cm), straightest leg 0,970, speed 1,950 m/s
+[contact] High 60 fps walk: 10 windows (0 let go), worst 0,00 cm (animation alone 10,90 cm)
+[drift] High 60 fps jog: 6 stances, worst 0,00 cm (animation alone 19,60 cm), straightest leg 0,951, speed 3,000 m/s
+[contact] High 60 fps jog: 6 windows (0 let go), worst 0,00 cm (animation alone 19,60 cm)
+[drift] High 60 fps sprint: 7 stances, worst 0,00 cm (animation alone 5,93 cm), straightest leg 0,947, speed 4,550 m/s
+[contact] High 60 fps sprint: 7 windows (0 let go), worst 0,00 cm (animation alone 5,93 cm)
+[drift] High 60 fps stop: 4 stances, worst 0,00 cm (animation alone 11,59 cm), straightest leg 0,972, speed 0,000 m/s
+[contact] High 60 fps stop: 5 windows (1 let go), worst 0,00 cm (animation alone 11,68 cm)
+[pelvis] Minimal course-flat: mean -5,9 cm, lowest -32,7 cm
+[pelvis] Minimal slope-up: mean -16,0 cm, lowest -40,0 cm
+[pelvis] Minimal plateau: mean -6,1 cm, lowest -30,3 cm
+[pelvis] Minimal slope-down: mean -14,5 cm, lowest -28,4 cm
+[pelvis] Minimal stairs-up: mean -30,3 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -8,3 cm, lowest -35,3 cm
+[pelvis] Minimal stairs-down: mean -23,1 cm, lowest -38,9 cm
+[pelvis] Minimal releases 7 (straight leg 7), steps 8
+[drift] Minimal 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,04 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Minimal 60 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,31 cm)
+[drift] Minimal 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 3,27 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Minimal 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] Minimal 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,11 cm), straightest leg 1,012, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 2,17 cm)
+[drift] Minimal 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,56 cm), straightest leg 0,956, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,56 cm)
+[pelvis] Minimal course-flat: mean -8,3 cm, lowest -40,0 cm
+[pelvis] Minimal slope-up: mean -17,4 cm, lowest -40,0 cm
+[pelvis] Minimal plateau: mean -7,9 cm, lowest -40,0 cm
+[pelvis] Minimal slope-down: mean -16,9 cm, lowest -40,0 cm
+[pelvis] Minimal stairs-up: mean -31,6 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -12,2 cm, lowest -40,0 cm
+[pelvis] Minimal stairs-down: mean -28,4 cm, lowest -40,0 cm
+[pelvis] Minimal releases 7 (straight leg 7), steps 9
+[drift] Minimal 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,04 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] Minimal 60 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,16 cm)
+[drift] Minimal 60 fps slope-down: 6 stances, worst 0,00 cm (animation alone 1,74 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Minimal 60 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 1,74 cm)
+[drift] Minimal 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,43 cm), straightest leg 0,980, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 11,43 cm)
+[drift] Minimal 60 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,03 cm), straightest leg 1,002, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,03 cm)
+[pelvis] Minimal course-flat: mean -7,6 cm, lowest -40,1 cm
+[pelvis] Minimal slope-up: mean -17,1 cm, lowest -40,2 cm
+[pelvis] Minimal plateau: mean -5,9 cm, lowest -30,7 cm
+[pelvis] Minimal slope-down: mean -12,4 cm, lowest -28,5 cm
+[pelvis] Minimal stairs-up: mean -35,0 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -7,0 cm, lowest -40,0 cm
+[pelvis] Minimal stairs-down: mean -27,2 cm, lowest -40,0 cm
+[pelvis] Minimal releases 17 (straight leg 17), steps 18
+[drift] Minimal 240 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,02 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Minimal 240 fps slope-up: 11 windows (7 let go), worst 0,00 cm (animation alone 3,13 cm)
+[drift] Minimal 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,69 cm), straightest leg 0,963, speed 1,950 m/s
+[contact] Minimal 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,69 cm)
+[drift] Minimal 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,92 cm), straightest leg 1,032, speed 1,950 m/s
+[contact] Minimal 240 fps stairs-up: 4 windows (3 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Minimal 240 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,14 cm), straightest leg 0,891, speed 1,950 m/s
+[contact] Minimal 240 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,14 cm)
+[pelvis] Minimal course-flat: mean -9,8 cm, lowest -40,0 cm
+[pelvis] Minimal slope-up: mean -18,0 cm, lowest -40,0 cm
+[pelvis] Minimal plateau: mean -8,5 cm, lowest -40,0 cm
+[pelvis] Minimal slope-down: mean -18,1 cm, lowest -40,0 cm
+[pelvis] Minimal stairs-up: mean -36,3 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -10,3 cm, lowest -40,0 cm
+[pelvis] Minimal stairs-down: mean -28,7 cm, lowest -40,0 cm
+[pelvis] Minimal releases 13 (straight leg 13), steps 14
+[drift] Minimal 240 fps slope-up: 10 stances, worst 0,00 cm (animation alone 3,09 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Minimal 240 fps slope-up: 10 windows (5 let go), worst 0,00 cm (animation alone 3,20 cm)
+[drift] Minimal 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 1,29 cm), straightest leg 0,923, speed 1,950 m/s
+[contact] Minimal 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 1,29 cm)
+[drift] Minimal 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,04 cm), straightest leg 1,003, speed 1,950 m/s
+[contact] Minimal 240 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 11,04 cm)
+[drift] Minimal 240 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,61 cm), straightest leg 0,933, speed 1,950 m/s
+[contact] Minimal 240 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,61 cm)
+[pelvis] Low course-flat: mean -5,9 cm, lowest -32,7 cm
+[pelvis] Low slope-up: mean -16,2 cm, lowest -40,0 cm
+[pelvis] Low plateau: mean -6,3 cm, lowest -30,3 cm
+[pelvis] Low slope-down: mean -14,2 cm, lowest -28,3 cm
+[pelvis] Low stairs-up: mean -30,3 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -8,3 cm, lowest -35,3 cm
+[pelvis] Low stairs-down: mean -23,1 cm, lowest -38,9 cm
+[pelvis] Low releases 8 (straight leg 8), steps 9
+[drift] Low 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,04 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Low 60 fps slope-up: 11 windows (5 let go), worst 0,00 cm (animation alone 3,31 cm)
+[drift] Low 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 3,27 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Low 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] Low 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,11 cm), straightest leg 1,012, speed 1,950 m/s
+[contact] Low 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 2,17 cm)
+[drift] Low 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,56 cm), straightest leg 0,956, speed 1,950 m/s
+[contact] Low 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,56 cm)
+[pelvis] Low course-flat: mean -8,3 cm, lowest -40,0 cm
+[pelvis] Low slope-up: mean -17,3 cm, lowest -40,0 cm
+[pelvis] Low plateau: mean -8,1 cm, lowest -40,0 cm
+[pelvis] Low slope-down: mean -16,7 cm, lowest -40,0 cm
+[pelvis] Low stairs-up: mean -31,6 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -12,2 cm, lowest -40,0 cm
+[pelvis] Low stairs-down: mean -28,4 cm, lowest -40,0 cm
+[pelvis] Low releases 7 (straight leg 7), steps 9
+[drift] Low 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,04 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] Low 60 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,16 cm)
+[drift] Low 60 fps slope-down: 6 stances, worst 0,00 cm (animation alone 1,74 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Low 60 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 1,74 cm)
+[drift] Low 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,43 cm), straightest leg 0,980, speed 1,950 m/s
+[contact] Low 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 11,43 cm)
+[drift] Low 60 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,03 cm), straightest leg 1,002, speed 1,950 m/s
+[contact] Low 60 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,03 cm)
+[pelvis] Low course-flat: mean -7,4 cm, lowest -40,1 cm
+[pelvis] Low slope-up: mean -17,1 cm, lowest -40,2 cm
+[pelvis] Low plateau: mean -6,0 cm, lowest -30,7 cm
+[pelvis] Low slope-down: mean -12,0 cm, lowest -28,4 cm
+[pelvis] Low stairs-up: mean -35,0 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -7,0 cm, lowest -40,0 cm
+[pelvis] Low stairs-down: mean -27,2 cm, lowest -40,0 cm
+[pelvis] Low releases 18 (straight leg 18), steps 19
+[drift] Low 240 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,97 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Low 240 fps slope-up: 11 windows (7 let go), worst 0,00 cm (animation alone 3,13 cm)
+[drift] Low 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,69 cm), straightest leg 0,963, speed 1,950 m/s
+[contact] Low 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,69 cm)
+[drift] Low 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,92 cm), straightest leg 1,032, speed 1,950 m/s
+[contact] Low 240 fps stairs-up: 4 windows (3 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Low 240 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,14 cm), straightest leg 0,891, speed 1,950 m/s
+[contact] Low 240 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,14 cm)
+[pelvis] Low course-flat: mean -9,8 cm, lowest -40,0 cm
+[pelvis] Low slope-up: mean -17,7 cm, lowest -40,0 cm
+[pelvis] Low plateau: mean -8,6 cm, lowest -40,0 cm
+[pelvis] Low slope-down: mean -17,7 cm, lowest -40,0 cm
+[pelvis] Low stairs-up: mean -36,3 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -10,3 cm, lowest -40,0 cm
+[pelvis] Low stairs-down: mean -28,7 cm, lowest -40,0 cm
+[pelvis] Low releases 14 (straight leg 14), steps 15
+[drift] Low 240 fps slope-up: 10 stances, worst 0,00 cm (animation alone 3,04 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Low 240 fps slope-up: 10 windows (5 let go), worst 0,00 cm (animation alone 3,09 cm)
+[drift] Low 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 1,29 cm), straightest leg 0,923, speed 1,950 m/s
+[contact] Low 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 1,29 cm)
+[drift] Low 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,04 cm), straightest leg 1,003, speed 1,950 m/s
+[contact] Low 240 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 11,04 cm)
+[drift] Low 240 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,61 cm), straightest leg 0,933, speed 1,950 m/s
+[contact] Low 240 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,61 cm)
+[pelvis] Medium course-flat: mean -5,2 cm, lowest -30,4 cm
+[pelvis] Medium slope-up: mean -13,8 cm, lowest -40,0 cm
+[pelvis] Medium plateau: mean -5,7 cm, lowest -28,0 cm
+[pelvis] Medium slope-down: mean -14,2 cm, lowest -28,3 cm
+[pelvis] Medium stairs-up: mean -29,2 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -7,5 cm, lowest -33,0 cm
+[pelvis] Medium stairs-down: mean -23,1 cm, lowest -38,9 cm
+[pelvis] Medium releases 9 (straight leg 9), steps 10
+[drift] Medium 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,90 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Medium 60 fps slope-up: 11 windows (5 let go), worst 0,00 cm (animation alone 2,98 cm)
+[drift] Medium 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 3,27 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Medium 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] Medium 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,11 cm), straightest leg 1,012, speed 1,950 m/s
+[contact] Medium 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 2,17 cm)
+[drift] Medium 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,56 cm), straightest leg 0,956, speed 1,950 m/s
+[contact] Medium 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,56 cm)
+[pelvis] Medium course-flat: mean -7,7 cm, lowest -40,0 cm
+[pelvis] Medium slope-up: mean -14,6 cm, lowest -40,0 cm
+[pelvis] Medium plateau: mean -7,9 cm, lowest -40,0 cm
+[pelvis] Medium slope-down: mean -16,6 cm, lowest -40,0 cm
+[pelvis] Medium stairs-up: mean -29,5 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -11,8 cm, lowest -40,0 cm
+[pelvis] Medium stairs-down: mean -28,4 cm, lowest -40,0 cm
+[pelvis] Medium releases 6 (straight leg 6), steps 8
+[drift] Medium 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,72 cm), straightest leg 0,967, speed 1,950 m/s
+[contact] Medium 60 fps slope-up: 11 windows (2 let go), worst 0,00 cm (animation alone 2,95 cm)
+[drift] Medium 60 fps slope-down: 6 stances, worst 0,00 cm (animation alone 1,74 cm), straightest leg 0,952, speed 1,950 m/s
+[contact] Medium 60 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 1,74 cm)
+[drift] Medium 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,43 cm), straightest leg 1,001, speed 1,950 m/s
+[contact] Medium 60 fps stairs-up: 4 windows (1 let go), worst 0,09 cm (animation alone 11,43 cm)
+[drift] Medium 60 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,03 cm), straightest leg 1,002, speed 1,950 m/s
+[contact] Medium 60 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,03 cm)
+[pelvis] Medium course-flat: mean -6,8 cm, lowest -40,1 cm
+[pelvis] Medium slope-up: mean -15,0 cm, lowest -40,2 cm
+[pelvis] Medium plateau: mean -5,5 cm, lowest -30,7 cm
+[pelvis] Medium slope-down: mean -11,9 cm, lowest -28,4 cm
+[pelvis] Medium stairs-up: mean -34,0 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -6,5 cm, lowest -40,0 cm
+[pelvis] Medium stairs-down: mean -27,1 cm, lowest -40,0 cm
+[pelvis] Medium releases 17 (straight leg 17), steps 18
+[drift] Medium 240 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,84 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] Medium 240 fps slope-up: 11 windows (7 let go), worst 0,00 cm (animation alone 3,13 cm)
+[drift] Medium 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,69 cm), straightest leg 0,963, speed 1,950 m/s
+[contact] Medium 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,69 cm)
+[drift] Medium 240 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,92 cm), straightest leg 1,032, speed 1,950 m/s
+[contact] Medium 240 fps stairs-up: 3 windows (2 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Medium 240 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,14 cm), straightest leg 0,891, speed 1,950 m/s
+[contact] Medium 240 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,14 cm)
+[pelvis] Medium course-flat: mean -9,2 cm, lowest -40,0 cm
+[pelvis] Medium slope-up: mean -15,9 cm, lowest -40,0 cm
+[pelvis] Medium plateau: mean -8,3 cm, lowest -40,0 cm
+[pelvis] Medium slope-down: mean -17,6 cm, lowest -40,0 cm
+[pelvis] Medium stairs-up: mean -34,6 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -9,7 cm, lowest -40,0 cm
+[pelvis] Medium stairs-down: mean -28,7 cm, lowest -40,2 cm
+[pelvis] Medium releases 14 (straight leg 14), steps 15
+[drift] Medium 240 fps slope-up: 10 stances, worst 0,00 cm (animation alone 2,91 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] Medium 240 fps slope-up: 10 windows (5 let go), worst 0,00 cm (animation alone 2,93 cm)
+[drift] Medium 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 1,29 cm), straightest leg 0,923, speed 1,950 m/s
+[contact] Medium 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 1,29 cm)
+[drift] Medium 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 3,34 cm), straightest leg 1,004, speed 1,950 m/s
+[contact] Medium 240 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 11,04 cm)
+[drift] Medium 240 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,61 cm), straightest leg 0,933, speed 1,950 m/s
+[contact] Medium 240 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,61 cm)
+[pelvis] High course-flat: mean -5,2 cm, lowest -30,4 cm
+[pelvis] High slope-up: mean -13,8 cm, lowest -40,0 cm
+[pelvis] High plateau: mean -5,7 cm, lowest -28,0 cm
+[pelvis] High slope-down: mean -14,2 cm, lowest -28,3 cm
+[pelvis] High stairs-up: mean -29,2 cm, lowest -40,0 cm
+[pelvis] High landing: mean -7,5 cm, lowest -33,0 cm
+[pelvis] High stairs-down: mean -23,1 cm, lowest -38,9 cm
+[pelvis] High releases 9 (straight leg 9), steps 10
+[drift] High 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,90 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] High 60 fps slope-up: 11 windows (5 let go), worst 0,00 cm (animation alone 2,98 cm)
+[drift] High 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 3,27 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] High 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] High 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,11 cm), straightest leg 1,012, speed 1,950 m/s
+[contact] High 60 fps stairs-up: 4 windows (1 let go), worst 0,00 cm (animation alone 2,17 cm)
+[drift] High 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,56 cm), straightest leg 0,956, speed 1,950 m/s
+[contact] High 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,56 cm)
+[pelvis] High course-flat: mean -7,7 cm, lowest -40,0 cm
+[pelvis] High slope-up: mean -14,6 cm, lowest -40,0 cm
+[pelvis] High plateau: mean -7,9 cm, lowest -40,0 cm
+[pelvis] High slope-down: mean -16,6 cm, lowest -40,0 cm
+[pelvis] High stairs-up: mean -29,5 cm, lowest -40,0 cm
+[pelvis] High landing: mean -11,8 cm, lowest -40,0 cm
+[pelvis] High stairs-down: mean -28,4 cm, lowest -40,0 cm
+[pelvis] High releases 6 (straight leg 6), steps 8
+[drift] High 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,72 cm), straightest leg 0,967, speed 1,950 m/s
+[contact] High 60 fps slope-up: 11 windows (2 let go), worst 0,00 cm (animation alone 2,95 cm)
+[drift] High 60 fps slope-down: 6 stances, worst 0,00 cm (animation alone 1,74 cm), straightest leg 0,952, speed 1,950 m/s
+[contact] High 60 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 1,74 cm)
+[drift] High 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 11,43 cm), straightest leg 1,001, speed 1,950 m/s
+[contact] High 60 fps stairs-up: 4 windows (1 let go), worst 0,09 cm (animation alone 11,43 cm)
+[drift] High 60 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,03 cm), straightest leg 1,002, speed 1,950 m/s
+[contact] High 60 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,03 cm)
+[pelvis] High course-flat: mean -6,8 cm, lowest -40,1 cm
+[pelvis] High slope-up: mean -15,0 cm, lowest -40,2 cm
+[pelvis] High plateau: mean -5,5 cm, lowest -30,7 cm
+[pelvis] High slope-down: mean -11,9 cm, lowest -28,4 cm
+[pelvis] High stairs-up: mean -34,0 cm, lowest -40,0 cm
+[pelvis] High landing: mean -6,5 cm, lowest -40,0 cm
+[pelvis] High stairs-down: mean -27,1 cm, lowest -40,0 cm
+[pelvis] High releases 17 (straight leg 17), steps 18
+[drift] High 240 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,84 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] High 240 fps slope-up: 11 windows (7 let go), worst 0,00 cm (animation alone 3,13 cm)
+[drift] High 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,69 cm), straightest leg 0,963, speed 1,950 m/s
+[contact] High 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,69 cm)
+[drift] High 240 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,92 cm), straightest leg 1,032, speed 1,950 m/s
+[contact] High 240 fps stairs-up: 3 windows (2 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] High 240 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,14 cm), straightest leg 0,891, speed 1,950 m/s
+[contact] High 240 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,14 cm)
+[pelvis] High course-flat: mean -9,2 cm, lowest -40,0 cm
+[pelvis] High slope-up: mean -15,9 cm, lowest -40,0 cm
+[pelvis] High plateau: mean -8,3 cm, lowest -40,0 cm
+[pelvis] High slope-down: mean -17,6 cm, lowest -40,0 cm
+[pelvis] High stairs-up: mean -34,6 cm, lowest -40,0 cm
+[pelvis] High landing: mean -9,7 cm, lowest -40,0 cm
+[pelvis] High stairs-down: mean -28,7 cm, lowest -40,2 cm
+[pelvis] High releases 14 (straight leg 14), steps 15
+[drift] High 240 fps slope-up: 10 stances, worst 0,00 cm (animation alone 2,91 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] High 240 fps slope-up: 10 windows (5 let go), worst 0,00 cm (animation alone 2,93 cm)
+[drift] High 240 fps slope-down: 7 stances, worst 0,00 cm (animation alone 1,29 cm), straightest leg 0,923, speed 1,950 m/s
+[contact] High 240 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 1,29 cm)
+[drift] High 240 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 3,34 cm), straightest leg 1,004, speed 1,950 m/s
+[contact] High 240 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 11,04 cm)
+[drift] High 240 fps stairs-down: 3 stances, worst 0,00 cm (animation alone 2,61 cm), straightest leg 0,933, speed 1,950 m/s
+[contact] High 240 fps stairs-down: 3 windows (0 let go), worst 0,00 cm (animation alone 2,61 cm)
+[drift] Minimal 60 fps hitch: 11 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,972, speed 0,000 m/s
+[contact] Minimal 60 fps hitch: 9 windows (2 let go), worst 0,00 cm (animation alone 25,88 cm)
+[drift] Low 60 fps hitch: 11 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,972, speed 0,000 m/s
+[contact] Low 60 fps hitch: 9 windows (2 let go), worst 0,00 cm (animation alone 25,88 cm)
+[drift] Medium 60 fps hitch: 11 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,972, speed 0,000 m/s
+[contact] Medium 60 fps hitch: 9 windows (1 let go), worst 0,00 cm (animation alone 25,88 cm)
+[drift] High 60 fps hitch: 11 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,972, speed 0,000 m/s
+[contact] High 60 fps hitch: 9 windows (1 let go), worst 0,00 cm (animation alone 25,88 cm)
+[pelvis] Minimal course-flat: mean -4,3 cm, lowest -23,2 cm
+[pelvis] Minimal slope-up: mean -14,6 cm, lowest -24,2 cm
+[pelvis] Minimal plateau: mean -4,4 cm, lowest -13,6 cm
+[pelvis] Minimal slope-down: mean -13,1 cm, lowest -28,1 cm
+[pelvis] Minimal stairs-up: mean -33,0 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -6,3 cm, lowest -25,7 cm
+[pelvis] Minimal stairs-down: mean -24,4 cm, lowest -39,7 cm
+[pelvis] Minimal releases 18 (straight leg 18), steps 19
+[drift] Minimal 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,10 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Minimal 60 fps slope-up: 11 windows (8 let go), worst 0,00 cm (animation alone 3,23 cm)
+[drift] Minimal 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,44 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Minimal 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,44 cm)
+[drift] Minimal 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,89 cm), straightest leg 1,027, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Minimal 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,15 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Minimal 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,15 cm)
+[pelvis] Minimal course-flat: mean -4,1 cm, lowest -18,6 cm
+[pelvis] Minimal slope-up: mean -13,5 cm, lowest -23,7 cm
+[pelvis] Minimal plateau: mean -4,3 cm, lowest -11,8 cm
+[pelvis] Minimal slope-down: mean -12,9 cm, lowest -24,7 cm
+[pelvis] Minimal stairs-up: mean -33,8 cm, lowest -40,0 cm
+[pelvis] Minimal landing: mean -4,9 cm, lowest -24,0 cm
+[pelvis] Minimal stairs-down: mean -26,3 cm, lowest -40,0 cm
+[pelvis] Minimal releases 6 (straight leg 6), steps 7
+[drift] Minimal 30 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,95 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Minimal 30 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] Minimal 30 fps slope-down: 6 stances, worst 0,00 cm (animation alone 3,42 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Minimal 30 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 3,42 cm)
+[drift] Minimal 30 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,80 cm), straightest leg 0,983, speed 1,950 m/s
+[contact] Minimal 30 fps stairs-up: 3 windows (2 let go), worst 0,25 cm (animation alone 2,94 cm)
+[drift] Minimal 30 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,997, speed 1,950 m/s
+[contact] Minimal 30 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,94 cm)
+[pelvis] Low course-flat: mean -4,3 cm, lowest -23,2 cm
+[pelvis] Low slope-up: mean -14,9 cm, lowest -25,0 cm
+[pelvis] Low plateau: mean -4,5 cm, lowest -13,1 cm
+[pelvis] Low slope-down: mean -12,8 cm, lowest -28,0 cm
+[pelvis] Low stairs-up: mean -33,0 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -6,3 cm, lowest -25,7 cm
+[pelvis] Low stairs-down: mean -24,4 cm, lowest -39,7 cm
+[pelvis] Low releases 19 (straight leg 19), steps 20
+[drift] Low 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 3,09 cm), straightest leg 0,965, speed 1,950 m/s
+[contact] Low 60 fps slope-up: 11 windows (9 let go), worst 0,00 cm (animation alone 3,23 cm)
+[drift] Low 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,44 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Low 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,44 cm)
+[drift] Low 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,89 cm), straightest leg 1,027, speed 1,950 m/s
+[contact] Low 60 fps stairs-up: 4 windows (2 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Low 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,15 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Low 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,15 cm)
+[pelvis] Low course-flat: mean -4,1 cm, lowest -18,6 cm
+[pelvis] Low slope-up: mean -13,5 cm, lowest -25,8 cm
+[pelvis] Low plateau: mean -4,1 cm, lowest -11,1 cm
+[pelvis] Low slope-down: mean -12,6 cm, lowest -24,5 cm
+[pelvis] Low stairs-up: mean -33,8 cm, lowest -40,0 cm
+[pelvis] Low landing: mean -4,9 cm, lowest -24,0 cm
+[pelvis] Low stairs-down: mean -26,3 cm, lowest -40,0 cm
+[pelvis] Low releases 6 (straight leg 6), steps 7
+[drift] Low 30 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,95 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Low 30 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,27 cm)
+[drift] Low 30 fps slope-down: 6 stances, worst 0,00 cm (animation alone 3,42 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Low 30 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 3,42 cm)
+[drift] Low 30 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,80 cm), straightest leg 0,983, speed 1,950 m/s
+[contact] Low 30 fps stairs-up: 3 windows (2 let go), worst 0,25 cm (animation alone 2,94 cm)
+[drift] Low 30 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,997, speed 1,950 m/s
+[contact] Low 30 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,94 cm)
+[pelvis] Medium course-flat: mean -3,8 cm, lowest -23,2 cm
+[pelvis] Medium slope-up: mean -11,0 cm, lowest -19,2 cm
+[pelvis] Medium plateau: mean -4,1 cm, lowest -10,6 cm
+[pelvis] Medium slope-down: mean -12,8 cm, lowest -28,0 cm
+[pelvis] Medium stairs-up: mean -31,7 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -5,4 cm, lowest -23,4 cm
+[pelvis] Medium stairs-down: mean -24,4 cm, lowest -39,7 cm
+[pelvis] Medium releases 14 (straight leg 14), steps 15
+[drift] Medium 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,967, speed 1,950 m/s
+[contact] Medium 60 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,00 cm)
+[drift] Medium 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,44 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Medium 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,44 cm)
+[drift] Medium 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,89 cm), straightest leg 1,027, speed 1,950 m/s
+[contact] Medium 60 fps stairs-up: 4 windows (2 let go), worst 0,37 cm (animation alone 2,94 cm)
+[drift] Medium 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,15 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] Medium 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,15 cm)
+[pelvis] Medium course-flat: mean -3,6 cm, lowest -18,6 cm
+[pelvis] Medium slope-up: mean -11,2 cm, lowest -19,8 cm
+[pelvis] Medium plateau: mean -3,7 cm, lowest -10,3 cm
+[pelvis] Medium slope-down: mean -12,5 cm, lowest -24,5 cm
+[pelvis] Medium stairs-up: mean -31,4 cm, lowest -40,0 cm
+[pelvis] Medium landing: mean -4,2 cm, lowest -21,7 cm
+[pelvis] Medium stairs-down: mean -26,2 cm, lowest -40,0 cm
+[pelvis] Medium releases 7 (straight leg 7), steps 8
+[drift] Medium 30 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,83 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] Medium 30 fps slope-up: 11 windows (5 let go), worst 0,00 cm (animation alone 2,95 cm)
+[drift] Medium 30 fps slope-down: 6 stances, worst 0,00 cm (animation alone 3,42 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] Medium 30 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 3,42 cm)
+[drift] Medium 30 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,07 cm), straightest leg 1,006, speed 1,950 m/s
+[contact] Medium 30 fps stairs-up: 3 windows (2 let go), worst 1,63 cm (animation alone 2,39 cm)
+[drift] Medium 30 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,997, speed 1,950 m/s
+[contact] Medium 30 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,94 cm)
+[pelvis] High course-flat: mean -3,8 cm, lowest -23,2 cm
+[pelvis] High slope-up: mean -11,0 cm, lowest -19,2 cm
+[pelvis] High plateau: mean -4,1 cm, lowest -10,6 cm
+[pelvis] High slope-down: mean -12,8 cm, lowest -28,0 cm
+[pelvis] High stairs-up: mean -31,7 cm, lowest -40,0 cm
+[pelvis] High landing: mean -5,4 cm, lowest -23,4 cm
+[pelvis] High stairs-down: mean -24,4 cm, lowest -39,7 cm
+[pelvis] High releases 14 (straight leg 14), steps 15
+[drift] High 60 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,967, speed 1,950 m/s
+[contact] High 60 fps slope-up: 11 windows (4 let go), worst 0,00 cm (animation alone 3,00 cm)
+[drift] High 60 fps slope-down: 7 stances, worst 0,00 cm (animation alone 2,44 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] High 60 fps slope-down: 7 windows (0 let go), worst 0,00 cm (animation alone 2,44 cm)
+[drift] High 60 fps stairs-up: 4 stances, worst 0,00 cm (animation alone 2,89 cm), straightest leg 1,027, speed 1,950 m/s
+[contact] High 60 fps stairs-up: 4 windows (2 let go), worst 0,37 cm (animation alone 2,94 cm)
+[drift] High 60 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,15 cm), straightest leg 0,961, speed 1,950 m/s
+[contact] High 60 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,15 cm)
+[pelvis] High course-flat: mean -3,6 cm, lowest -18,6 cm
+[pelvis] High slope-up: mean -11,2 cm, lowest -19,8 cm
+[pelvis] High plateau: mean -3,7 cm, lowest -10,3 cm
+[pelvis] High slope-down: mean -12,5 cm, lowest -24,5 cm
+[pelvis] High stairs-up: mean -31,4 cm, lowest -40,0 cm
+[pelvis] High landing: mean -4,2 cm, lowest -21,7 cm
+[pelvis] High stairs-down: mean -26,2 cm, lowest -40,0 cm
+[pelvis] High releases 7 (straight leg 7), steps 8
+[drift] High 30 fps slope-up: 11 stances, worst 0,00 cm (animation alone 2,83 cm), straightest leg 0,966, speed 1,950 m/s
+[contact] High 30 fps slope-up: 11 windows (5 let go), worst 0,00 cm (animation alone 2,95 cm)
+[drift] High 30 fps slope-down: 6 stances, worst 0,00 cm (animation alone 3,42 cm), straightest leg 0,962, speed 1,950 m/s
+[contact] High 30 fps slope-down: 6 windows (0 let go), worst 0,00 cm (animation alone 3,42 cm)
+[drift] High 30 fps stairs-up: 3 stances, worst 0,00 cm (animation alone 2,07 cm), straightest leg 1,006, speed 1,950 m/s
+[contact] High 30 fps stairs-up: 3 windows (2 let go), worst 1,63 cm (animation alone 2,39 cm)
+[drift] High 30 fps stairs-down: 4 stances, worst 0,00 cm (animation alone 2,94 cm), straightest leg 0,997, speed 1,950 m/s
+[contact] High 30 fps stairs-down: 4 windows (0 let go), worst 0,00 cm (animation alone 2,94 cm)
+[drift] Minimal 60 fps turn: 19 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,974, speed 0,000 m/s
+[contact] Minimal 60 fps turn: 17 windows (0 let go), worst 0,00 cm (animation alone 36,15 cm)
+[drift] Minimal 15 fps turn: 17 stances, worst 0,00 cm (animation alone 38,54 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Minimal 15 fps turn: 15 windows (2 let go), worst 0,00 cm (animation alone 38,54 cm)
+[drift] Minimal 3 fps turn: 10 stances, worst 0,00 cm (animation alone 48,82 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Minimal 3 fps turn: 8 windows (1 let go), worst 0,00 cm (animation alone 39,08 cm)
+[drift] Low 60 fps turn: 19 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,974, speed 0,000 m/s
+[contact] Low 60 fps turn: 17 windows (0 let go), worst 0,00 cm (animation alone 36,15 cm)
+[drift] Low 15 fps turn: 17 stances, worst 0,00 cm (animation alone 38,54 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Low 15 fps turn: 15 windows (2 let go), worst 0,00 cm (animation alone 38,54 cm)
+[drift] Low 3 fps turn: 10 stances, worst 0,00 cm (animation alone 48,82 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Low 3 fps turn: 8 windows (1 let go), worst 0,00 cm (animation alone 39,08 cm)
+[drift] Medium 60 fps turn: 19 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,975, speed 0,000 m/s
+[contact] Medium 60 fps turn: 17 windows (0 let go), worst 0,00 cm (animation alone 36,15 cm)
+[drift] Medium 15 fps turn: 17 stances, worst 0,00 cm (animation alone 38,54 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Medium 15 fps turn: 15 windows (1 let go), worst 0,00 cm (animation alone 38,54 cm)
+[drift] Medium 3 fps turn: 10 stances, worst 0,00 cm (animation alone 48,82 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] Medium 3 fps turn: 8 windows (1 let go), worst 0,00 cm (animation alone 39,08 cm)
+[drift] High 60 fps turn: 19 stances, worst 0,00 cm (animation alone 36,15 cm), straightest leg 0,975, speed 0,000 m/s
+[contact] High 60 fps turn: 17 windows (0 let go), worst 0,00 cm (animation alone 36,15 cm)
+[drift] High 15 fps turn: 17 stances, worst 0,00 cm (animation alone 38,54 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] High 15 fps turn: 15 windows (1 let go), worst 0,00 cm (animation alone 38,54 cm)
+[drift] High 3 fps turn: 10 stances, worst 0,00 cm (animation alone 48,82 cm), straightest leg 0,973, speed 0,000 m/s
+[contact] High 3 fps turn: 8 windows (1 let go), worst 0,00 cm (animation alone 39,08 cm)

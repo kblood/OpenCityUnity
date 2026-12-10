@@ -80,8 +80,9 @@ namespace OpenCity.Look
         // Parsed once per player run: a city builds its trees tile by tile, and every tile shares the two models' meshes.
         static readonly Model[] loaded = new Model[Species.Length];
 
+        /// <summary>Forgets the parsed models (the next <see cref="Load"/> parses again: the importer's bake, with readable meshes).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetCache() => Array.Clear(loaded, 0, loaded.Length);
+        public static void ClearCache() => Array.Clear(loaded, 0, loaded.Length);
 
         /// <summary>Loads a species model from Resources (once); null (and <paramref name="problem"/>) when it is missing or damaged.</summary>
         public static Model Load(int species, out string problem)
@@ -145,7 +146,7 @@ namespace OpenCity.Look
                 mesh.SetColors(col);
                 mesh.SetTriangles(tris, 0, true);
                 mesh.RecalculateTangents();
-                mesh.UploadMeshData(true);
+                if (!KitMesh.KeepReadable) mesh.UploadMeshData(true);
                 model.Parts.Add(new Part { Lod = lod, Leaf = leaf, Slice = slice, Mesh = mesh });
             }
             if (reader.BaseStream.Position != reader.BaseStream.Length) throw new InvalidDataException("trailing bytes after the last part");

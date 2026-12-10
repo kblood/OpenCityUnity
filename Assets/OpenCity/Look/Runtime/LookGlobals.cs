@@ -37,7 +37,9 @@ namespace OpenCity.Look
         static readonly int LayerId = Shader.PropertyToID("_OC_Layer"), MeanId = Shader.PropertyToID("_OC_Mean");
         static readonly int GroundLayerId = Shader.PropertyToID("_OC_GroundLayer"), GroundMeanId = Shader.PropertyToID("_OC_GroundMean");
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
-        static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin");
+        static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin"), LampsId = Shader.PropertyToID("_OC_Lamps");
+        static readonly int LampTintId = Shader.PropertyToID("_OC_LampTint");
+        static readonly int TuneId = Shader.PropertyToID("_OC_Tune");
         static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
 
         public static string Problem { get; private set; }
@@ -109,6 +111,8 @@ namespace OpenCity.Look
             Shader.SetGlobalVectorArray(KindId, kinds);
             SetLight(0f);
             SetWet(0f, 0f);
+            SetLamps(0f);
+            SetTune(Tune);
             SetSky(new Color(0.18f, 0.32f, 0.62f), new Color(0.62f, 0.68f, 0.74f), new Color(0.16f, 0.15f, 0.14f));
             return true;
         }
@@ -139,6 +143,45 @@ namespace OpenCity.Look
         public static void SetOrigin(double x, double z) => Shader.SetGlobalVector(OriginId, new Vector4((float)x, 0f, (float)z, 0f));
 
         public static void SetWet(float wetness, float puddles) => Shader.SetGlobalVector(WetId, new Vector4(wetness, puddles, 0f, 0f));
+
+        /// <summary>
+        /// The street lamp pools' level (game/city/view.js setWeather, R7-7b): dark x (0.25 + rain x 0.22), x 1.7 on the tiers
+        /// with dynamic light (MEDIUM, HIGH; the browser's shadow tiers) and x 3 on the others; none by day (dark 0.01 or less).
+        /// </summary>
+        public static float StreetPoolLevel(float night, float rain, int tier) =>
+            night <= 0.01f ? 0f : night * (0.25f + Mathf.Clamp01(rain) * 0.22f) * (tier >= 2 ? 1.7f : 3f);
+
+        /// <summary>
+        /// The street pools' colour (linear): the browser's #ffce80 pool as its frame shows it. The browser adds the pool to the
+        /// display-encoded frame after tone mapping, so it reads a pale cream; added as light before URP's tone mapping, the raw
+        /// colour turns amber. A smoke may override it (look route --pool-tint).
+        /// </summary>
+        public static readonly Color DefaultStreetPoolColour = new Color(1f, 0.85f, 0.55f);
+        public static Color StreetPoolColour = DefaultStreetPoolColour;
+
+        /// <summary>The street pools' level and the radius round the camera where lamp spot lights take over (0: none).</summary>
+        public static void SetLamps(float poolLevel, float spotRadius = 0f)
+        {
+            Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, 0f, 0f));
+            Shader.SetGlobalVector(LampTintId, StreetPoolColour);
+        }
+
+        /// <summary>
+        /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (URP's ACES and the
+        /// browser's ACES fit part ways on a lit window: 1 is the browser shader's own level), y how far a lit room's lamp
+        /// colour moves to grey at night, z the lit panels' glow (fridges, menu boards, ceiling panels), w the street pools'
+        /// gain (the browser adds its pools to the display-encoded frame; the look adds linear light before tone mapping).
+        /// </summary>
+        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 0.3f, 0.8f, 0.25f);
+
+        /// <summary>The calibration in use; a smoke may override it (look route --tune) before the look loads.</summary>
+        public static Vector4 Tune = DefaultTune;
+
+        public static void SetTune(Vector4 tune)
+        {
+            Tune = tune;
+            Shader.SetGlobalVector(TuneId, tune);
+        }
 
         public static void SetSky(Color zenith, Color horizon, Color ground)
         {

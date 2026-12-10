@@ -223,6 +223,21 @@ function shaderGraph(name, spec) {
   spec.outputs.forEach(([param, n], i) => fn.m_Slots.push(slot(`fn.out.${param}`, outBase + i, param, true, n)));
   docs.push(fn);
   nodes.push(fn.m_ObjectId);
+  // An optional vertex stage function (the far lights' camera-facing quads): its one output, an object-space position, goes
+  // to the vertex Position block.
+  let vfn = null;
+  if (spec.vertex) {
+    vfn = nodeBase('CustomFunctionNode', 'vfn', `${spec.vertex.fn} (Custom Function)`, -700, -600, 1,
+      { m_SourceType: 0, m_FunctionName: spec.vertex.fn, m_FunctionSource: guidOf(`${LOOK}/Shaders/OpenCityLook.hlsl`), m_FunctionBody: '' });
+    vfn.synonyms = ['code', 'HLSL'];
+    spec.vertex.inputs.forEach(([param, source], i) => {
+      vfn.m_Slots.push(slot(`vfn.in.${param}`, i, param, false, dims[source], 1));
+      edge(input(source, i), 0, vfn.m_ObjectId, i);
+    });
+    vfn.m_Slots.push(slot('vfn.out.Position', spec.vertex.inputs.length, 'Position', true, 3, 1));
+    docs.push(vfn);
+    nodes.push(vfn.m_ObjectId);
+  }
 
   // Blocks.
   const blockSlot = (key, desc) => {
@@ -261,6 +276,7 @@ function shaderGraph(name, spec) {
     return node.m_ObjectId;
   };
   const vertexBlocks = ['Position', 'Normal', 'Tangent'].map((d, i) => block('v', d, i));
+  if (vfn) edge(vfn.m_ObjectId, spec.vertex.inputs.length, vertexBlocks[0], 0);
   const fragmentDescs = spec.blocks;
   const fragmentBlocks = fragmentDescs.map((d, i) => block('f', d, i));
   spec.outputs.forEach(([param, , blockName], i) => {
@@ -281,7 +297,7 @@ function shaderGraph(name, spec) {
       m_DecalData: { affectsAlbedo: true, affectsNormalBlend: false, affectsNormal: false, affectsMAOS: false, affectsEmission: false, drawOrder: 0,
         supportLodCrossFade: false, angleFade: false } }
     : { m_SGVersion: 2, m_Type: 'UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget', m_ObjectId: subId,
-      m_WorkflowMode: spec.specular ? 0 : 1, m_NormalDropOffSpace: 0, m_ClearCoat: false, m_BlendModePreserveSpecular: true };
+      m_WorkflowMode: spec.specular ? 0 : 1, m_NormalDropOffSpace: 0, m_ClearCoat: false, m_BlendModePreserveSpecular: spec.preserveSpecular !== false };
   docs.push(target, sub);
 
   const category = { m_SGVersion: 0, m_Type: 'UnityEditor.ShaderGraph.CategoryData', m_ObjectId: id('category'), m_Name: '',
@@ -305,11 +321,13 @@ export const GRAPHS = {
   SG_FacadeGlass: { fn: 'OCGlass', specular: true, inputs: [['Face', 'uv0'], ['Room', 'uv2'], ['Pane', 'uv1'], ['Tint', 'color'], ...WORLD, ['ViewWS', 'view']],
     outputs: [['BaseColor', 3], ['NormalTS', 3], ['Specular', 3], ['Smoothness', 1], ['Occlusion', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion'] },
-  SG_ClearGlass: { fn: 'OCClearGlass', surface: 'transparent', inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
+  // Not preserve-specular: like three.js's normal blending, the reflection and the glow are scaled by the opacity too, so
+  // the glass is no grey veil of sky by day.
+  SG_ClearGlass: { fn: 'OCClearGlass', surface: 'transparent', preserveSpecular: false, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Alpha', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
   // Light pools (the browser's additive floor decals): unlit, so the specular workflow with no specular and a black base.
-  SG_Pool: { fn: 'OCPool', surface: 'transparent', blend: 'additive', specular: true, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
+  SG_Pool: { fn: 'OCPool', surface: 'transparent', blend: 'additive', specular: true, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color'], ['PosWS', 'pos']],
     outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
   SG_Ground: { fn: 'OCGround', inputs: [['Mat', 'uv1'], ['Tint', 'color'], ...WORLD],
@@ -331,12 +349,32 @@ export const GRAPHS = {
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_RoadMarking: { fn: 'OCMarking', decal: true, inputs: [['PosWS', 'pos'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['Alpha', 1]], blocks: ['BaseColor', 'Alpha'] },
+  // The cloud layer (a dome round the camera): emission only, plain alpha blending (no preserved specular, which would add
+  // the emission and the fog at full strength where the sky is clear).
+  SG_Clouds: { fn: 'OCClouds', surface: 'transparent', specular: true, preserveSpecular: false, inputs: [['PosWS', 'pos']],
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
+  // The far field (OpenCity.Look.FarField, the browser's horizon): masses, the land ring, the sea and bay, the night lights.
+  SG_FarMass: { fn: 'OCFarMass', inputs: [['Face', 'uv0'], ['Grid', 'uv1'], ['Win', 'uv2'], ['Info', 'uv3'], ['Tint', 'color']],
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  SG_FarLand: { fn: 'OCFarLand', inputs: [['Info', 'uv0'], ['Tint', 'color'], ['PosWS', 'pos']],
+    outputs: [['BaseColor', 3], ['Smoothness', 1]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  // Water: emission only (the specular workflow, black base, no specular) except MINIMAL's flat shaded plane.
+  SG_Water: { fn: 'OCWater', specular: true, inputs: [['Info', 'uv0'], ['PosWS', 'pos']],
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion'] },
+  SG_FarLights: { fn: 'OCFarLight', surface: 'transparent', blend: 'additive', specular: true, faces: 'both', inputs: [['Corner', 'uv0'], ['Centre', 'uv1']],
+    vertex: { fn: 'OCFarLightVertex', inputs: [['PosWS', 'pos'], ['Corner', 'uv0']] },
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
 };
 
 // ---- materials ----------------------------------------------------------------------------------------------------
 // A Shader Graph material, or with `shader` another shader reference (the sky: URP 17 has no Shader Graph skybox target, so
 // the sky uses the built-in Skybox/Procedural; tools/check-materials.mjs lists it as the one exception).
-function material(name, graph, { colors = {}, floats = {}, shader = null } = {}) {
+function material(name, graph, { colors = {}, floats = {}, shader = null, queue = -1 } = {}) {
   const colorLines = Object.entries(colors).map(([k, [r, g, b, a]]) => `    - ${k}: {r: ${r}, g: ${g}, b: ${b}, a: ${a}}`).join('\n');
   const floatLines = Object.entries(floats).map(([k, v]) => `    - ${k}: ${v}`).join('\n');
   return `%YAML 1.1
@@ -357,7 +395,7 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: -1
+  m_CustomRenderQueue: ${queue}
   stringTagMap: {}
   disabledShaderPasses: []
   m_LockedProperties:
@@ -380,6 +418,12 @@ export const MATERIALS = {
   Sign: ['SG_Sign'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
+  // First of the transparent queue: after the opaque city and the skybox, before any glass or pool (the dome sits on the
+  // camera, so sorting by distance would draw it last, over the glass).
+  Clouds: ['SG_Clouds', { queue: 2501 }],
+  FarMass: ['SG_FarMass'], FarLand: ['SG_FarLand'], Water: ['SG_Water'],
+  // After the clouds: a far light low over the horizon shows through the dome's haze, as the browser draws it last.
+  FarLights: ['SG_FarLights', { queue: 2502 }],
 };
 
 // The sky (Skybox/Procedural, a built-in shader: fileID 106 in the built-in extra resources), tuned towards the browser's

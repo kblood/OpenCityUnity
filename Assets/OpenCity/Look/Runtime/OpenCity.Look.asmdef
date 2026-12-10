@@ -3,6 +3,7 @@
     "rootNamespace": "OpenCity.Look",
     "references": [
         "OpenCity.Runtime",
+        "GameSystems.Weather",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

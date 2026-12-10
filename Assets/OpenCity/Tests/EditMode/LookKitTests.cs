@@ -251,6 +251,72 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void CityLookTakesOverABakedTileWithoutBuildingIt()
+        {
+            // The importer's bake on a synthetic tile (one tower's marker on the stub's lot), then CityLook finding it dressed.
+            var site = Stub.sites.First(s => s.archetype == "tower-real");
+            const float size = 192f;
+            int i = Mathf.FloorToInt((site.lot.x - Stub.area[0]) / size), j = Mathf.FloorToInt((site.lot.z - Stub.area[1]) / size);
+            float cx = Stub.area[0] + size * (i + 0.5f), cz = Stub.area[1] + size * (j + 0.5f);
+            var tileGo = new GameObject("Tile (baked test)");
+            var lookGo = new GameObject("CityLook (baked test)");
+            GameObject lookRoot = null;
+            try
+            {
+                var root = tileGo.AddComponent<OpenCity.City.TileRoot>();
+                root.key = "look-baked-test"; root.worldX = -cx; root.worldZ = cz;
+                root.Place(0, 0);
+                var visual = new GameObject("Visual");
+                visual.transform.SetParent(tileGo.transform, false);
+                var flat = visual.AddComponent<MeshRenderer>();
+                var sites = new GameObject("Sites");
+                sites.transform.SetParent(tileGo.transform, false);
+                var markerGo = new GameObject(site.id);
+                markerGo.transform.SetParent(sites.transform, false);
+                markerGo.transform.localPosition = KitMesh.Mirror(new Vector3(site.lot.x, site.lot.y, site.lot.z)) - new Vector3(-cx, 0f, cz);
+                markerGo.transform.localRotation = Quaternion.Euler(0f, -site.lot.yaw * Mathf.Rad2Deg, 0f);
+                var marker = markerGo.AddComponent<OpenCity.City.BuildingSite>();
+                marker.siteId = site.id; marker.archetype = site.archetype;
+
+                var kit = TileDress.Kit.Load(out string problem);
+                Assert.NotNull(kit, problem);
+                var tag = TileDress.Bake(kit, root, cx - size / 2, cz - size / 2, cx + size / 2, cz + size / 2, out problem);
+                Assert.NotNull(tag, problem);
+                Assert.That(tag.baked && tag.dressed, Is.True);
+                Assert.That(tag.holder.activeSelf, Is.True, "the baked look is on");
+                Assert.That(flat.enabled, Is.False, "the importer's flat mesh is off under a baked look");
+                Assert.That(tag.looks.Length, Is.EqualTo(1));
+                Assert.That(tag.looks[0].transform.parent, Is.EqualTo(markerGo.transform));
+                Assert.That(tag.vertexKinds, Does.Contain("wall"));
+
+                var look = lookGo.AddComponent<CityLook>();
+                Assert.That(look.Init(), Is.True, look.Problem);
+                lookRoot = GameObject.Find("City Look");
+                Assert.That(look.TilesBaked, Is.EqualTo(1), "taken over when the look starts");
+                Assert.That(look.TilesDressed, Is.EqualTo(1));
+                Assert.That(look.TilesPending, Is.EqualTo(0));
+                Assert.That(look.DressPending(), Is.EqualTo(0), "nothing left to build");
+                Assert.That(look.SitesPlaced, Is.EqualTo(1));
+                Assert.That(look.SitesMissing, Is.Empty);
+                Assert.That(look.PlacementWorstMm, Is.LessThan(0.01f));
+                Assert.That(look.Report.SitesByArchetype["tower-real"], Is.EqualTo(1));
+                Assert.That(look.Lights.LampCount, Is.EqualTo(tag.lamps.Length));
+                Assert.That(tag.adopted, Is.True);
+
+                // --no-look shows the flat mesh instead (LookTile.Awake on a baked tile).
+                tag.ShowLook(false);
+                Assert.That(flat.enabled, Is.True);
+                Assert.That(tag.holder.activeSelf || tag.looks[0].activeSelf, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(lookGo);
+                Object.DestroyImmediate(tileGo);
+                if (lookRoot != null) Object.DestroyImmediate(lookRoot);
+            }
+        }
+
+        [Test]
         public void LookCityBuildsEveryArchetypeAndTheStreets()
         {
             var go = new GameObject("LookCity (test)");
@@ -465,10 +531,159 @@ namespace OpenCity.Tests
         {
             var mats = KitMaterials.Load();
             Assert.That(mats.Problem, Is.Null);
-            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.Sign, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves })
+            foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.Sign, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves, mats.Clouds,
+                mats.FarMass, mats.FarLand, mats.Water, mats.FarLights })
             {
                 Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
                 Assert.That(m.shader.isSupported, Is.True, m.shader.name);
+            }
+        }
+
+        [Test]
+        public void CloudsFollowTheWeatherCoverAndTheTiersOctaves()
+        {
+            var mats = KitMaterials.Load();
+            var parent = new GameObject("clouds test").transform;
+            var camGo = new GameObject("clouds camera");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.farClipPlane = 3000f;
+                var clouds = new CloudLayer(mats.Clouds, parent, "rain", 0);
+                Assert.That(clouds.Cover, Is.EqualTo(0.92f).Within(1e-4f), "rain's cover");
+                clouds.SetWeather("clear");
+                Assert.That(clouds.Cover, Is.EqualTo(0.06f).Within(1e-4f), "clear's cover, at once");
+                clouds.SetWeather("no such weather");
+                Assert.That(clouds.Weather.Kind, Is.EqualTo("clear"), "an unknown kind reads as clear");
+
+                var dome = parent.GetComponentInChildren<MeshRenderer>();
+                Assert.That(dome.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
+                cam.transform.position = new Vector3(10f, 2f, -5f);
+                clouds.Update(cam, 3, 0f, 12f, 1f, Color.blue, Color.white);
+                Assert.That(dome.enabled, Is.True);
+                Assert.That(dome.transform.position, Is.EqualTo(cam.transform.position), "the dome sits on the camera");
+                Assert.That(dome.transform.lossyScale.x, Is.EqualTo(CloudLayer.FarShare * 3000f).Within(0.01f), "just inside the far plane, behind the far field");
+                var g = Shader.GetGlobalVector("_OC_Clouds");
+                Assert.That(g.x, Is.EqualTo(0.06f).Within(1e-4f));
+                Assert.That(g.w, Is.EqualTo(4f), "HIGH: four octaves, as the browser");
+                Assert.That(g.z, Is.GreaterThan(0.9f), "the noon sun is visible under a clear sky");
+                clouds.Update(cam, 3, 1f, 0f, 1f, Color.blue, Color.white);
+                Assert.That(Shader.GetGlobalVector("_OC_Clouds").z, Is.EqualTo(0f), "no sun at midnight");
+                clouds.SetWeather("rain");
+                clouds.Update(cam, 3, 1f, 0f, 1f, Color.blue, Color.white);
+                var shade = Shader.GetGlobalVector("_OC_CloudShade");
+                Assert.That(shade.z, Is.LessThan(0.4f), "a rainy night's sky dulls to grey (tintSky), so the clouds' base is not blue");
+                Assert.That(shade.x, Is.GreaterThan(0.08f), "the base takes the haze's glow");
+                clouds.Update(cam, 0, 0f, 12f, 1f, Color.blue, Color.white);
+                Assert.That(dome.enabled, Is.False, "MINIMAL has no clouds");
+            }
+            finally { Object.DestroyImmediate(parent.gameObject); Object.DestroyImmediate(camGo); }
+        }
+
+        [Test]
+        public void TileGroundStopsAtTheBaysQuay()
+        {
+            // The browser cuts its ground plane by the city's water holes (view.js); the street kit cuts the tiles' ground the same way.
+            var water = FarData.WaterCells(FarData.LoadDefault());
+            Assert.That(water.Count, Is.GreaterThan(0), "the bay as rectangles");
+            Assert.That(water.Min(r => r.x), Is.EqualTo(612f).Within(0.01f), "the quay line");
+            var left = StreetKit.Cut(new Vector4(528f, -48f, 720f, 144f), water);
+            Assert.That(left.Sum(r => (r.z - r.x) * (r.w - r.y)), Is.EqualTo((612f - 528f) * 192f).Within(1f), "a coast tile keeps its land only");
+            Assert.That(left.All(r => r.z <= 612.01f), Is.True);
+            var inland = StreetKit.Cut(new Vector4(0f, 0f, 192f, 192f), water);
+            Assert.That(inland.Count, Is.EqualTo(1), "an inland tile is whole");
+        }
+
+        [Test]
+        public void FarFieldDrawsTheBrowsersHorizonPerTier()
+        {
+            var data = FarData.LoadDefault();
+            Assert.That(data, Is.Not.Null, "far-field stub in Resources");
+            Assert.That(data.tiers.Select(t => t.name), Is.EqualTo(new[] { "MINIMAL", "LOW", "MEDIUM", "HIGH" }));
+            Assert.That(data.ring.xz.Length, Is.EqualTo(data.ring.heights.Length * 2));
+            Assert.That(data.ring.heights.Length, Is.EqualTo((data.ring.rings + 1) * data.ring.segments));
+            Assert.That(data.ring.water.Count(w => w != 0), Is.GreaterThan(1000), "the sea round the city");
+            var mats = KitMaterials.Load();
+            var parent = new GameObject("far test").transform;
+            var camGo = new GameObject("far camera");
+            float density = RenderSettings.fogDensity;
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                var far = new FarField(data, mats, parent);
+                // Nothing of the far field inside the imported tiles; the bay is water.
+                Assert.That(far.InNear(100f, 100f), Is.True);
+                Assert.That(far.InBay(1000f, 0f), Is.True);
+                Assert.That(far.InBay(0f, 0f), Is.False);
+                int f = data.fields.masses.Length, fx = FarData.Field(data.fields.masses, "x"), fz = FarData.Field(data.fields.masses, "z");
+                for (int o = 0; o < data.masses.Length; o += f)
+                    Assert.That(far.InNear(data.masses[o + fx], data.masses[o + fz]) && data.masses[o + FarData.Field(data.fields.masses, "height")] > 30f, Is.False,
+                        "no tall far mass stands in an imported tile");
+                int[] counts = new int[4];
+                for (int tier = 0; tier < 4; tier++)
+                {
+                    far.SetTier(tier);
+                    counts[tier] = far.MassCount;
+                    var names = parent.GetComponentsInChildren<MeshRenderer>(true).Select(r => r.name).ToArray();
+                    Assert.That(names, Has.Member("far land"), $"tier {tier}");
+                    Assert.That(names, Has.Member("far quay"), $"tier {tier}: the quay where the tiles meet the bay");
+                    Assert.That(names, Has.Member("far ground"), $"tier {tier}");
+                    Assert.That(names, Has.Member("far bay"), $"tier {tier}");
+                    Assert.That(names.Contains("far sea"), Is.EqualTo(tier > 0), $"tier {tier}: MINIMAL paints the sea into the land");
+                    Assert.That(far.LightCount, Is.GreaterThan(20000), $"tier {tier}: the night lights");
+                    Assert.That(far.Far, Is.EqualTo(data.tiers[tier].far));
+                    Assert.That(RenderSettings.fogDensity, Is.EqualTo(1f / data.tiers[tier].aerial).Within(1e-9f), "haze 1 - exp(-d / aerial)");
+                    Assert.That(far.MeshCount, Is.LessThanOrEqualTo(60), $"tier {tier}: draws");
+                }
+                Assert.That(counts[0], Is.LessThan(counts[1]));
+                Assert.That(counts[1], Is.LessThan(counts[2]));
+                Assert.That(counts[2], Is.LessThan(counts[3]));
+                far.Update(cam, 0f, 1f, Color.blue, Color.white, Vector3.up, Color.white, 1f);
+                Assert.That(cam.farClipPlane, Is.EqualTo(data.tiers[3].far), "the camera takes the tier's far plane");
+                var lights = parent.GetComponentsInChildren<MeshRenderer>(true).First(r => r.name == "far lights");
+                Assert.That(lights.enabled, Is.False, "no far lights by day");
+                Assert.That(Shader.GetGlobalVector("_OC_Sea").y, Is.EqualTo(2f), "HIGH: the wave model");
+                far.Update(cam, 1f, 1f, Color.blue, Color.white, Vector3.up, Color.white, 0f);
+                Assert.That(lights.enabled, Is.True, "the far lights at night");
+                far.SetTier(0);
+                far.Update(cam, 1f, 1f, Color.blue, Color.white, Vector3.up, Color.white, 0f);
+                Assert.That(Shader.GetGlobalVector("_OC_Sea").y, Is.EqualTo(0f), "MINIMAL: a flat shaded plane");
+                far.Dispose();
+            }
+            finally
+            {
+                RenderSettings.fogDensity = density;
+                Object.DestroyImmediate(parent.gameObject);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void NightTurnsTheFogNeutralAndTheExposureDownByTheBrowsersShare()
+        {
+            var fog = RenderSettings.fogColor;
+            var light = CityLight.Capture();
+            try
+            {
+                light.SetNight(0f, null);
+                Assert.That(RenderSettings.fogColor, Is.EqualTo(fog), "the day keeps its fog");
+                Assert.That(light.NightExposureWeight, Is.EqualTo(0f));
+                light.SetNight(1f, null);
+                Assert.That(RenderSettings.fogColor, Is.EqualTo(CityLight.NightFog), "the night's neutral haze");
+                var c = RenderSettings.fogColor;
+                Assert.That(Mathf.Abs(c.b - c.r), Is.LessThan(0.02f), "neutral, not blue");
+                Assert.That(light.NightExposureWeight, Is.EqualTo(1f));
+                var volume = Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None).First(v => v.name == "night exposure");
+                Assert.That(volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments adjust), Is.True);
+                Assert.That(adjust.postExposure.overrideState, Is.True);
+                Assert.That(Mathf.Pow(2f, CityLight.NightExposureEv), Is.EqualTo(0.92f / 1.12f).Within(1e-3f), "time-weather.js: 0.92 against 1.12");
+            }
+            finally
+            {
+                light.SetNight(0f, null);
+                foreach (var v in Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
+                    if (v.name == "night exposure") Object.DestroyImmediate(v.gameObject);
+                RenderSettings.fogColor = fog;
             }
         }
     }

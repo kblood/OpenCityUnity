@@ -100,6 +100,18 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/far-field.stub.bytes"
+      ],
+      "licence": "MIT",
+      "author": "OpenCity contributors",
+      "source": "OpenCity (MIT) city generator and far-field layout output (src/game/city/far-field.js with GameSystems extensions/far-field, MIT), https://github.com/kblood/OpenCity.git@2abec90915b93704e71ea04079e16fa6aada23c1, written by tools/look/far-field.mjs",
+      "notes": "The browser's horizon past the imported tiles: the land and sea ring to 16 km (heights, linear colours, sea flags), the city and region masses with their tier masks and facade numbers, the night street and aviation lights, and the bay's shore grid and depths.",
+      "sha256": {
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Stub/far-field.stub.bytes": "9e88a9a2284943b6294fe2658fbe8bb63b2ec7e7024f3f9fbfcd2b4b7cc56375"
+      }
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Look/Resources/OpenCityLook/Signs/signs.png"
       ],
       "licence": "MIT",

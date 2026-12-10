@@ -1,0 +1,153 @@
+using GameSystems.Weather;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace OpenCity.Look
+{
+    /// <summary>
+    /// The browser sky's one cloud layer (GameSystems extensions/sky/three-dome.js, drawn by SG_Clouds): a dome round the
+    /// camera whose density follows the weather's cloud cover (com.gamesystems.weather: clear 0.06 .. rain 0.92) and whose
+    /// colours follow the sky (lit by the sun by day, by the city's haze at night). Cheap: one draw of a 768-triangle dome
+    /// with a 3-4 octave value noise. The browser's tiers: 4 octaves on HIGH, 3 on MEDIUM and LOW, none on MINIMAL.
+    /// </summary>
+    public sealed class CloudLayer
+    {
+        /// <summary>Noise octaves per tier (MINIMAL, LOW, MEDIUM, HIGH): the browser's SKY_CLOUDS.</summary>
+        public static readonly int[] Octaves = { 0, 3, 3, 4 };
+        /// <summary>
+        /// The dome's radius cap. The dome stands just inside the far plane (the browser pins its dome to the far plane), past
+        /// the far field's masses, so the horizon's towers stand in front of the clouds; the fog it takes back out is at most
+        /// about 1 / 16 there (HIGH: 16 km against a 5.2 km haze).
+        /// </summary>
+        public const float MaxRadius = 20000f;
+        /// <summary>The dome's radius as a share of the camera's far plane.</summary>
+        public const float FarShare = 0.98f;
+        /// <summary>The browser's default wind for the dome (uv units a second; skyWind).</summary>
+        public static readonly Vector2 Wind = new Vector2(0.0035f, 0.0012f);
+        /// <summary>
+        /// The night haze's glow the clouds' base takes (far-field fog.js hazeColor: a dull warm grey, mixed in by 0.6 x dark),
+        /// and the grey the night sky turns under cloud and rain (weather three-environment.js tintSky GREY_NIGHT).
+        /// </summary>
+        public static readonly Color NightGlow = new Color(0.072f, 0.05f, 0.03f), NightGrey = new Color(0.012f, 0.016f, 0.026f);
+        /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
+        public static float NightGlowShare = 0.6f;
+        /// <summary>The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).</summary>
+        public static float NightGain = 1f;
+
+        static readonly int CloudsId = Shader.PropertyToID("_OC_Clouds"), LitId = Shader.PropertyToID("_OC_CloudLit"),
+            ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),
+            SunId = Shader.PropertyToID("_OC_CloudSun"), SunColourId = Shader.PropertyToID("_OC_CloudSunColour"), WindId = Shader.PropertyToID("_OC_CloudWind");
+
+        public WeatherSystem Weather { get; }
+        public float Cover => (float)Weather.CloudCover;
+        readonly Transform dome;
+        readonly MeshRenderer renderer;
+        string kind;
+
+        public CloudLayer(Material material, Transform parent, string kind, double hour)
+        {
+            this.kind = Known(kind);
+            // A fixed seed: the browser's real world (1704), so a frozen frame is the same every run.
+            Weather = new WeatherSystem(new WeatherOptions { Seed = 1704, Kind = this.kind, Hour = hour });
+            var go = new GameObject("clouds");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = DomeMesh();
+            renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            renderer.allowOcclusionWhenDynamic = false;
+            dome = go.transform;
+        }
+
+        static string Known(string kind) => string.IsNullOrEmpty(kind) || System.Array.IndexOf(WeatherPresets.Kinds, kind) < 0 ? "clear" : kind;
+
+        /// <summary>Sets the weather kind at once (as the browser's ?weather= does); unknown kinds read as clear.</summary>
+        public void SetWeather(string next)
+        {
+            next = Known(next);
+            if (next == kind) return;
+            kind = next;
+            Weather.SetWeather(kind, 0);
+            Weather.Step(0.001);
+        }
+
+        /// <summary>
+        /// The dome round <paramref name="camera"/> and the layer's globals for this frame. <paramref name="night"/> 0..1,
+        /// <paramref name="hour"/> the sun's hour, <paramref name="time"/> the drift clock (s); sky and horizon linear.
+        /// </summary>
+        public void Update(Camera camera, int tier, float night, float hour, float time, Color sky, Color horizon)
+        {
+            int octaves = Octaves[Mathf.Clamp(tier, 0, Octaves.Length - 1)];
+            bool on = octaves > 0 && camera != null;
+            if (renderer.enabled != on) renderer.enabled = on;
+            if (!on) { Shader.SetGlobalVector(CloudsId, Vector4.zero); return; }
+            dome.SetPositionAndRotation(camera.transform.position, Quaternion.identity);
+            dome.localScale = Vector3.one * Mathf.Min(camera.farClipPlane * FarShare, MaxRadius);
+
+            // three-dome.js update(): the sun as time-weather.js places it; clouds near white by day, the haze's glow at night.
+            Vector3 toSun = LookEnvironment.BrowserSunDirection(hour);
+            float cover = Cover, day = 1f - night;
+            float sunVisible = Smooth(toSun.y, -0.03f, 0.06f) * (float)Weather.Sunlight;
+            var sunColour = Color.Lerp(new Color(1f, 0.62f, 0.38f), LookEnvironment.SunColour, Smooth(toSun.y, 0f, 0.55f));
+            // At night the browser's sky is its clear colour dulled to grey by the cloud and rain (tintSky), and its haze is
+            // the city's glow (hazeColor): the clouds' base reads a lit brown-grey, not the clear night's blue.
+            float rain = (float)Weather.RainIntensity;
+            sky = Color.Lerp(sky, NightGrey, Mathf.Min(0.92f, cover * 0.55f + rain * 0.25f) * night);
+            var haze = Color.Lerp(horizon, NightGlow, NightGlowShare * night);
+            var lit = Color.Lerp(Color.Lerp(new Color(0.92f, 0.92f, 0.94f) * (0.12f + 0.88f * day), haze, 0.25f - 0.1f * night), sky, 0.35f * night);
+            lit *= Color.Lerp(sunColour, Color.white, 0.6f);
+            var shade = Color.Lerp(haze, sky, 0.3f + 0.4f * night) * (0.62f + 0.18f * cover);
+            float gain = Mathf.Lerp(1f, NightGain, night);
+            lit *= gain;
+            shade *= gain;
+            Shader.SetGlobalVector(CloudsId, new Vector4(cover, time % 100000f, sunVisible, octaves));
+            // Linear colours go in as vectors: SetGlobalColor takes a colour for gamma and would linearise it a second time.
+            Shader.SetGlobalVector(LitId, lit);
+            Shader.SetGlobalVector(ShadeId, shade);
+            Shader.SetGlobalVector(HorizonId, horizon);
+            Shader.SetGlobalVector(SunId, KitMesh.Mirror(toSun));
+            Shader.SetGlobalVector(SunColourId, sunColour);
+            Shader.SetGlobalVector(WindId, Wind);
+        }
+
+        static float Smooth(float x, float a, float b)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>A unit dome: 32 segments round, 12 rings from just under the horizon (-0.06 rad) to the zenith, facing in.</summary>
+        static Mesh DomeMesh()
+        {
+            const int Seg = 32, Rings = 12;
+            var v = new Vector3[(Seg + 1) * (Rings + 1)];
+            var tris = new int[Seg * Rings * 6];
+            for (int r = 0; r <= Rings; r++)
+            {
+                float t = r / (float)Rings;
+                float e = Mathf.Lerp(-0.06f, Mathf.PI / 2f, t * t * 0.4f + t * 0.6f); // denser near the horizon
+                for (int s = 0; s <= Seg; s++)
+                {
+                    float a = s / (float)Seg * Mathf.PI * 2f;
+                    v[r * (Seg + 1) + s] = new Vector3(Mathf.Cos(e) * Mathf.Cos(a), Mathf.Sin(e), Mathf.Cos(e) * Mathf.Sin(a));
+                }
+            }
+            int k = 0;
+            for (int r = 0; r < Rings; r++)
+                for (int s = 0; s < Seg; s++)
+                {
+                    int i0 = r * (Seg + 1) + s, i1 = i0 + 1, i2 = i0 + Seg + 1, i3 = i2 + 1;
+                    // Wound to face the centre (Unity: clockwise seen from the camera inside).
+                    tris[k++] = i0; tris[k++] = i1; tris[k++] = i2;
+                    tris[k++] = i1; tris[k++] = i3; tris[k++] = i2;
+                }
+            var mesh = new Mesh { name = "cloud dome", vertices = v, triangles = tris };
+            // Bounds big enough that the dome is never culled (it sits on the camera).
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
+            return mesh;
+        }
+    }
+}

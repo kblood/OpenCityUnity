@@ -75,6 +75,40 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void EveryTileCarriesItsBakedLookOnItsMarkersWithMeshAssetsAndNoStaticBatching()
+        {
+            var roots = UnityEngine.Object.FindObjectsByType<TileRoot>(FindObjectsSortMode.None);
+            Assert.AreEqual(manifest.tiles.Count, roots.Length);
+            int sites = 0, meshes = 0;
+            foreach (var r in roots)
+            {
+                Assert.That(r.TryGetComponent(out OpenCity.Look.LookTile tag) && tag.baked && tag.dressed, r.key);
+                Assert.NotNull(tag.holder, r.key);
+                Assert.That(tag.holder.activeSelf, r.key + ": a baked look is saved on");
+                Assert.That(r.transform.Find("Visual").GetComponent<MeshRenderer>().enabled, Is.False, r.key + ": the flat mesh is off under a baked look");
+                var markers = r.GetComponentsInChildren<BuildingSite>(true);
+                Assert.AreEqual(markers.Length, tag.looks.Length, r.key + ": a look per site marker");
+                foreach (var look in tag.looks) Assert.That(markers.Any(m => look.transform.parent == m.transform), r.key + ": each look hangs under its marker");
+                sites += tag.looks.Length;
+                Assert.That(tag.lamps.Length, Is.GreaterThanOrEqualTo(0));
+                foreach (var part in tag.looks.Append(tag.holder))
+                {
+                    foreach (var mf in part.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        Assert.NotNull(mf.sharedMesh, $"{r.key} {mf.name}");
+                        Assert.That(UnityEditor.EditorUtility.IsPersistent(mf.sharedMesh), $"{r.key} {mf.name}: the mesh is an asset, not in the scene");
+                        meshes++;
+                    }
+                    foreach (var t in part.GetComponentsInChildren<Transform>(true))
+                        Assert.That(UnityEditor.GameObjectUtility.GetStaticEditorFlags(t.gameObject) & UnityEditor.StaticEditorFlags.BatchingStatic, Is.EqualTo((UnityEditor.StaticEditorFlags)0),
+                            $"{r.key} {t.name}: static batching would pin the look while the floating origin moves the tile");
+                }
+            }
+            Debug.Log($"[u1] baked look: {roots.Length} tiles, {sites} sites, {meshes} mesh renderers");
+            Assert.That(sites, Is.GreaterThan(100), "the core's and the ring's buildings");
+        }
+
+        [Test]
         public void AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree()
         {
             var golden = Jn.Obj(MiniJson.Parse(File.ReadAllText(Path.Combine(Root, "tools", "golden", "city-anchors.json"))), "golden");

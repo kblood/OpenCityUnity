@@ -56,6 +56,9 @@ namespace OpenCity.Look
     ///                     GPU) and walk-cpu.csv (<see cref="WalkProbe"/>)
     ///   --profile-dir DIR (with --walk, development player) a Profiler capture of the walk in chunks (--profile-chunk N
     ///                     frames, default 300), only the chunks with a frame of --profile-keep MS (default 12) and the first
+    ///   --markers LIST    (with --walk) each frame's time in these profiler markers, all threads (comma separated, * any
+    ///                     run of characters; "default" for WalkProbe.DefaultMarkers): walk-markers.csv and the markers the
+    ///                     player has (walk-markers-available.txt). A development player has them all.
     ///   --upload-slice MS, --upload-buffer MB, --upload-persistent 0|1   (with --walk) the async upload pipeline for this
     ///                     run (QualitySettings.asyncUploadTimeSlice, asyncUploadBufferSize, asyncUploadPersistentBuffer)
     ///   --load-priority P (with --walk) Application.backgroundLoadingPriority: low, belownormal, normal or high
@@ -359,6 +362,12 @@ namespace OpenCity.Look
                 probe.StartProfile(Path.GetFullPath(profileDir), (int)Float(ctx, "profile-chunk", 300f), Float(ctx, "profile-keep", 12f));
                 if (probe.ProfileProblem != null) ctx.Note("walk.profileProblem", probe.ProfileProblem);
             }
+            string markerSpec = ctx.Option("markers");
+            if (!string.IsNullOrEmpty(markerSpec))
+            {
+                probe.StartMarkers(markerSpec == "default" ? WalkProbe.DefaultMarkers : markerSpec);
+                ctx.Note("walk.markers", string.Join("; ", probe.MarkerNames));
+            }
             int over33FromDress = 0, over33WithDress = 0, over33WithLoad = 0, dressFrames = 0;
             double dressFrameMax = 0;
             float travelled = 0f;
@@ -407,6 +416,7 @@ namespace OpenCity.Look
             }
             FramePhases.Uninstall();
             probe.StopProfile();
+            probe.StopMarkers();
             if (probe.ProfileKept.Count > 0) ctx.Note("walk.profileChunks", string.Join("; ", probe.ProfileKept));
             probe.CpuSummary(out double sysMean, out double sysMax, out double procMean, out double procMax);
             ctx.Note("walk.cpuSystemMeanPct", sysMean.ToString("F1", CultureInfo.InvariantCulture));

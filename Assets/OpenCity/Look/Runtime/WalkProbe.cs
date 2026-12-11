@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Unity.Profiling;
+using Unity.Profiling.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Profiling;
 
@@ -56,6 +58,26 @@ namespace OpenCity.Look
         public string ProfileProblem { get; private set; }
         public bool Profiling { get; private set; }
 
+        // ---- Profiler markers ---------------------------------------------------------------------------------------------
+
+        const int MaxMarkers = 64;
+        /// <summary>
+        /// <c>--markers default</c>: where a frame's main thread and render thread wait (for the present, each other, the job
+        /// workers), what the render loop, culling and the GPU Resident Drawer cost, and the one-off work (shader and pipeline
+        /// state creation, uploads, scene integration, garbage collection).
+        /// </summary>
+        public const string DefaultMarkers = "Main Thread,Render Thread,PostLateUpdate.FinishFrameRendering,PostLateUpdate.PresentAfterDraw," +
+            "EarlyUpdate.PresentBeforeUpdate,EarlyUpdate.UpdatePreloading,PostLateUpdate.ObjectDispatcherPostLateUpdate,ObjectDispatcher.*," +
+            "GPUResidentDrawer,BatchRendererGroup.*,Gfx.Wait*,Gfx.PresentFrame,WaitForJobGroupID,Semaphore.WaitForSignal,CullScriptable," +
+            "Camera.Render,Camera.RenderToCubemap,Shader.CreateGPUProgram,Shader.CompileGPUProgram,CreatePSO.Job,Gfx.UploadTexture," +
+            "Gfx.UploadTextureData,AsyncUploadManager.AsyncResourceUploadBlocking,Application.Integrate Assets in Background," +
+            "Loading.AwakeFromLoad,Mesh.AwakeFromLoad,Texture.AwakeFromLoad,TextureStreamingManager.AddRenderer,GC.Collect," +
+            "main:Semaphore.WaitForSignal,main:WaitForJobGroupID,main:Gfx.Wait*";
+        readonly List<ProfilerRecorder> markers = new List<ProfilerRecorder>();
+        public readonly List<string> MarkerNames = new List<string>();
+        StringBuilder markerCsv;
+        string markersAvailable;
+
         public WalkProbe()
         {
             long freq = (long)FrameTimingManager.GetCpuTimerFrequency();
@@ -75,6 +97,79 @@ namespace OpenCity.Look
             Profiler.maxUsedMemory = 256 * 1024 * 1024;
             OpenChunk();
             Profiling = true;
+        }
+
+        /// <summary>
+        /// Records the markers matching <paramref name="spec"/> (comma separated names; <c>*</c> matches any run of
+        /// characters) each frame from now on: the time-valued markers and counters the player has registered so far.
+        /// A name written <c>main:NAME</c> is recorded on the main thread only (its column is <c>main:NAME</c>): a wait
+        /// marker summed over all threads also counts the idle job workers.
+        /// </summary>
+        public void StartMarkers(string spec)
+        {
+            const string MainOnly = "main:";
+            var patterns = new List<string>();
+            foreach (string p in spec.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+                if (p.Trim().Length > 0) patterns.Add(p.Trim());
+            var handles = new List<ProfilerRecorderHandle>();
+            ProfilerRecorderHandle.GetAvailable(handles);
+            var available = new List<string>();
+            var seen = new HashSet<string>();
+            foreach (var h in handles)
+            {
+                var d = ProfilerRecorderHandle.GetDescription(h);
+                available.Add(d.Category.Name + "\t" + d.Name + "\t" + d.UnitType);
+                if (d.UnitType != ProfilerMarkerDataUnit.TimeNanoseconds) continue;
+                foreach (bool mainOnly in new[] { false, true })
+                {
+                    string column = mainOnly ? MainOnly + d.Name : d.Name;
+                    if (markers.Count >= MaxMarkers || seen.Contains(column)) continue;
+                    if (!patterns.Exists(p => mainOnly == p.StartsWith(MainOnly, StringComparison.Ordinal) &&
+                                              Matches(mainOnly ? p.Substring(MainOnly.Length) : p, d.Name))) continue;
+                    var options = ProfilerRecorderOptions.Default | ProfilerRecorderOptions.StartImmediately;
+                    if (mainOnly) options |= ProfilerRecorderOptions.CollectOnlyOnCurrentThread;
+                    markers.Add(new ProfilerRecorder(h, 1, options));
+                    MarkerNames.Add(column);
+                    seen.Add(column);
+                }
+            }
+            available.Sort(StringComparer.Ordinal);
+            markersAvailable = string.Join("\n", available) + "\n";
+            markerCsv = new StringBuilder("row");
+            foreach (string n in MarkerNames) markerCsv.Append(',').Append(n.Replace(',', ';'));
+            markerCsv.Append('\n');
+        }
+
+        static bool Matches(string pattern, string name)
+        {
+            if (pattern.IndexOf('*') < 0) return string.Equals(pattern, name, StringComparison.Ordinal);
+            string[] parts = pattern.Split('*');
+            int at = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i].Length == 0) continue;
+                int found = name.IndexOf(parts[i], at, StringComparison.Ordinal);
+                if (found < 0 || (i == 0 && found != 0)) return false;
+                at = found + parts[i].Length;
+            }
+            return parts[parts.Length - 1].Length == 0 || name.EndsWith(parts[parts.Length - 1], StringComparison.Ordinal);
+        }
+
+        void RecordMarkers()
+        {
+            if (markerCsv == null) return;
+            markerCsv.Append(++markerRows);
+            foreach (var r in markers) markerCsv.Append(',').Append((r.Valid ? r.LastValue / 1e6 : -1).ToString("0.000", CultureInfo.InvariantCulture));
+            markerCsv.Append('\n');
+        }
+
+        int markerRows;
+
+        /// <summary>Stops the marker recorders.</summary>
+        public void StopMarkers()
+        {
+            foreach (var r in markers) r.Dispose();
+            markers.Clear();
         }
 
         void OpenChunk()
@@ -114,6 +209,7 @@ namespace OpenCity.Look
         {
             CaptureTimings();
             SampleCpu(false);
+            RecordMarkers();
             if (!Profiling) return;
             chunkMaxMs = Math.Max(chunkMaxMs, frameMs);
             if (++framesInChunk < chunkFrames) return;
@@ -177,11 +273,16 @@ namespace OpenCity.Look
         static double Mean(List<double> v) { if (v.Count == 0) return double.NaN; double s = 0; foreach (double x in v) s += x; return s / v.Count; }
         static double Max(List<double> v) { if (v.Count == 0) return double.NaN; double m = double.MinValue; foreach (double x in v) m = Math.Max(m, x); return m; }
 
-        /// <summary>Writes walk-ftm.csv and walk-cpu.csv into <paramref name="dir"/>.</summary>
+        /// <summary>Writes walk-ftm.csv, walk-cpu.csv (and with markers walk-markers.csv, walk-markers-available.txt) into <paramref name="dir"/>.</summary>
         public void Write(string dir)
         {
             File.WriteAllText(Path.Combine(dir, "walk-ftm.csv"), ftm.ToString());
             File.WriteAllText(Path.Combine(dir, "walk-cpu.csv"), cpu.ToString());
+            if (markerCsv != null)
+            {
+                File.WriteAllText(Path.Combine(dir, "walk-markers.csv"), markerCsv.ToString());
+                File.WriteAllText(Path.Combine(dir, "walk-markers-available.txt"), markersAvailable);
+            }
         }
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN

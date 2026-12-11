@@ -24,7 +24,9 @@ namespace OpenCity.EditorTools.Characters
         /// <summary>Contact ramps: the curve goes 0 -> 1 over this many frames at each window edge (centred on the edge).</summary>
         const float RampFrames = 2f;
 
-        static bool Ours(string path) => path.StartsWith(Folder + "/", StringComparison.Ordinal);
+        /// <summary>The crowd's cast rigs (lane U7b, CrowdCastBuilder): mesh-only FBX files imported like Player.fbx.</summary>
+        public const string CrowdFolder = "Assets/OpenCity/Characters/Crowd";
+        static bool Ours(string path) => path.StartsWith(Folder + "/", StringComparison.Ordinal) || path.StartsWith(CrowdFolder + "/", StringComparison.Ordinal);
         static bool IsClipFile(string path) => Path.GetFileName(path).StartsWith("Player@", StringComparison.Ordinal);
 
         void OnPreprocessModel()

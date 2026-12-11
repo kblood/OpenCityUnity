@@ -1,0 +1,194 @@
+{
+  "schema": "opencity-unity.player-materials.v1",
+  "note": "Written by tools/character/extract-textures.mjs --casts from the CharacterCreator export of Cast0. baseColorFactor is linear (glTF); textures are in Textures/.",
+  "playerGlbSha256": "ef3e0743fcb88c1dfae0b63078c7a020c2b2278a2265c3564c28ff2d6c40c112",
+  "materials": [
+    {
+      "name": "Skin",
+      "baseColorFactor": [
+        0.942060080203599,
+        0.5211976819609844,
+        0.3481614006165225,
+        1
+      ],
+      "baseColorTexture": "skin_albedo.jpg",
+      "normalTexture": "skin_normal.jpg",
+      "normalScale": 0.6,
+      "metallic": 0,
+      "roughness": 0.56,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Eyebrow",
+      "baseColorFactor": [
+        0.12450700839695635,
+        0.0579933673230996,
+        0.030559170586330012,
+        1
+      ],
+      "baseColorTexture": "eyebrow.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.6,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.3,
+      "doubleSided": true
+    },
+    {
+      "name": "Eyelash",
+      "baseColorFactor": [
+        0.021113384179515048,
+        0.013634740055965495,
+        0.009421033664052109,
+        1
+      ],
+      "baseColorTexture": "eyelash.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.6,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.3,
+      "doubleSided": true
+    },
+    {
+      "name": "Eye",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "eye.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.25,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": false
+    },
+    {
+      "name": "Iris",
+      "baseColorFactor": [
+        0.1521721890109539,
+        0.06316834497483903,
+        0.021602489122004596,
+        1
+      ],
+      "baseColorTexture": "eye.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.3,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": false
+    },
+    {
+      "name": "Cornea",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        0.08
+      ],
+      "baseColorTexture": null,
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.03,
+      "alphaMode": "BLEND",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Teeth",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "teeth.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.25,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Tongue",
+      "baseColorFactor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "baseColorTexture": "tongue.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.35,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Hair_long01",
+      "baseColorFactor": [
+        0.13695633967325524,
+        0.06379206613474821,
+        0.03361475149744804,
+        1
+      ],
+      "baseColorTexture": "hair_long01.png",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.66,
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.35,
+      "doubleSided": true
+    },
+    {
+      "name": "Cloth_shoes",
+      "baseColorFactor": [
+        0.9128220463413319,
+        0.9128220463413319,
+        0.9128220463413319,
+        1
+      ],
+      "baseColorTexture": "cloth_shoes_albedo_tinted.jpg",
+      "normalTexture": "cloth_shoes_normal.jpg",
+      "normalScale": 0.8,
+      "metallic": 0,
+      "roughness": 0.55,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    },
+    {
+      "name": "Cloth_dress",
+      "baseColorFactor": [
+        0.9128220463413319,
+        0.9128220463413319,
+        0.9128220463413319,
+        1
+      ],
+      "baseColorTexture": "cloth_dress_albedo_tinted.jpg",
+      "normalTexture": null,
+      "normalScale": 1,
+      "metallic": 0,
+      "roughness": 0.8,
+      "alphaMode": "OPAQUE",
+      "alphaCutoff": null,
+      "doubleSided": true
+    }
+  ]
+}

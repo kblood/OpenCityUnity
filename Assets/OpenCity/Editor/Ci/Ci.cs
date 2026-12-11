@@ -81,6 +81,13 @@ namespace OpenCity.EditorTools
             catch (Exception e) { Debug.LogError($"[ci] BuildPlayerAssets failed: {e}"); Exit(1); }
         }
 
+        public static void BuildCrowdCasts()
+        {
+            Debug.Log("[ci] start BuildCrowdCasts");
+            try { Debug.Log("[ci] BuildCrowdCasts: " + Characters.CrowdCastBuilder.Build(export: true)); Exit(0); }
+            catch (Exception e) { Debug.LogError($"[ci] BuildCrowdCasts failed: {e}"); Exit(1); }
+        }
+
         public static void SetupProject()
         {
             Debug.Log("[ci] start SetupProject");
@@ -129,6 +136,7 @@ namespace OpenCity.EditorTools
                 var city = CityImport.CityImporter.EnsureImported();
                 Debug.Log($"[ci] {city}");
                 Debug.Log($"[ci] {Crowd.CrowdStreetBuilder.Ensure()}");
+                Debug.Log($"[ci] {Characters.CrowdCastBuilder.Ensure()}");
                 Debug.Log($"[ci] {Crowd.CrowdRigBuilder.Ensure()}");
                 scenes = scenes.Concat(CityImport.CityImporter.BuildScenes()).ToArray();
                 Debug.Log($"[ci] {scenes.Length} scenes in the build");

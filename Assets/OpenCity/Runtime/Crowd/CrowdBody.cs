@@ -48,14 +48,39 @@ namespace OpenCity.Crowd
         Renderer[] renderers;
         SkinnedMeshRenderer[] skins;
         readonly List<Renderer> faceParts = new List<Renderer>();
-        readonly List<(Material material, string part)> tinted = new List<(Material, string)>();
+        readonly List<(Material material, string part, string garment, float gain, float alpha)> tinted = new List<(Material, string, string, float, float)>();
+        float strideScale = 1f;
+
+        /// <summary>
+        /// The colours the stand-in body (the player prefab, OpenCity PLAYER_PRESETS.default) was exported in, per look part. The
+        /// export puts a gain on some material colours (CharacterCreator's tint gain: its tinted textures are darker), so a look
+        /// colour goes on as colour x (exported factor / export colour), linear, as dress.js does with userData.tint.gain.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> StandInColors = new Dictionary<string, string>
+        {
+            ["skin"] = "#9e7059", ["hair"] = "#302622", ["top"] = "#b3733e", ["bottom"] = "#303b47", ["shoes"] = "#33312d",
+        };
+
+        /// <summary>The cast rigs' export colours (tools/character/crowd-casts.mjs REFERENCE): every garment one light grey.</summary>
+        public static readonly IReadOnlyDictionary<string, string> CastColors = new Dictionary<string, string>
+        {
+            ["skin"] = "#c99a80", ["hair"] = "#4a3223", ["top"] = "#b4b4b4", ["bottom"] = "#b4b4b4", ["shoes"] = "#b4b4b4",
+        };
+
+        /// <summary>The browser cast this rig is (PEDESTRIAN_CAST index), -1 for the stand-in body.</summary>
+        public int Cast { get; private set; } = -1;
         Vector3 lastPosition;
         bool midShadows;
 
         /// <summary>Takes the rig's parts and its own material instances. Call once, after the rig is made.</summary>
-        public void Init(bool midCastsShadows)
+        /// <param name="exportColors">The colours the body was exported in, per look part (<see cref="StandInColors"/>, <see cref="CastColors"/>).</param>
+        /// <param name="stride">The body's stride over the player's (its Humanoid scale over the player's): the player's clips
+        /// cover that much ground per cycle on this body, so the gait is picked and paced for speed / stride.</param>
+        public void Init(bool midCastsShadows, int cast, IReadOnlyDictionary<string, string> exportColors, float stride)
         {
             midShadows = midCastsShadows;
+            Cast = cast;
+            strideScale = stride > 0.5f && stride < 1.5f ? stride : 1f;
             Animator = GetComponentInChildren<Animator>(true);
             Feet = GetComponentInChildren<FootIK>(true);
             renderers = GetComponentsInChildren<Renderer>(true);
@@ -66,12 +91,27 @@ namespace OpenCity.Crowd
                 foreach (var m in mats)
                 {
                     string part = PartOf(m != null ? m.name : "");
-                    if (part != null) tinted.Add((m, part));
+                    if (part == null || !m.HasProperty(BaseColorId)) continue;
+                    Color exported = m.GetColor(BaseColorId);
+                    tinted.Add((m, part, GarmentOf(m.name), Gain(exported.linear, LookColors.Hex(exportColors[part], "#808080").linear), exported.a));
                 }
                 if (IsFacePart(r.name, mats)) faceParts.Add(r);
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = false;
             }
             Unbind();
+        }
+
+        static float Gain(Color exported, Color preset)
+        {
+            float p = Mathf.Max(preset.r, Mathf.Max(preset.g, preset.b)), e = Mathf.Max(exported.r, Mathf.Max(exported.g, exported.b));
+            return p > 1e-4f && e > 1e-4f ? Mathf.Clamp(e / p, 0.25f, 4f) : 1f;
+        }
+
+        /// <summary>The garment id of a CharacterCreator clothing material ("Cloth_tshirt" -> "tshirt"), else null.</summary>
+        public static string GarmentOf(string material)
+        {
+            string m = material.Replace(" (Instance)", "");
+            return m.StartsWith("Cloth_", System.StringComparison.OrdinalIgnoreCase) ? m.Substring(6).ToLowerInvariant() : null;
         }
 
         /// <summary>The look part a material of the body shows: skin, hair, top, bottom, shoes (null: left as it is).</summary>
@@ -169,8 +209,10 @@ namespace OpenCity.Crowd
             Yaw = Mathf.LerpAngle(Yaw, yaw, 1f - Mathf.Exp(-10f * dt));
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, Yaw, 0f));
             lastPosition = position;
-            AnimSpeed = speed;
-            LocoRate = gaits.Valid ? gaits.Rate(Mathf.Max(speed, 0.05f)) : 1f;
+            // The player's clips on this body: a stride of strideScale times the player's, so the gait the player would use at
+            // speed / strideScale, at its playback rate.
+            AnimSpeed = speed / strideScale;
+            LocoRate = gaits.Valid ? gaits.Rate(Mathf.Max(AnimSpeed, 0.05f)) : 1f;
             Animator.SetFloat(SpeedId, AnimSpeed);
             Animator.SetFloat(RateId, LocoRate);
             Animator.SetBool(GroundedId, true);
@@ -187,20 +229,34 @@ namespace OpenCity.Crowd
         {
             if (look == null) return;
             var c = LookColors.Of(look);
-            foreach (var (material, part) in tinted)
-                material.SetColor(BaseColorId, part == "skin" ? c.Skin : part == "hair" ? c.Hair : part == "top" ? c.Top : part == "bottom" ? c.Bottom : c.Shoes);
+            foreach (var (material, part, garment, gain, alpha) in tinted)
+            {
+                // A cast rig wears the look's own garments: each takes its colour; the stand-in maps its garments to parts.
+                Color colour = garment != null && Cast >= 0 && look.Colors != null && look.Colors.TryGetValue(garment, out var g) && g.primary != null
+                    ? LookColors.Hex(g.primary, "#808080")
+                    : part == "skin" ? c.Skin : part == "hair" ? c.Hair : part == "top" ? c.Top : part == "bottom" ? c.Bottom : c.Shoes;
+                Color lin = colour.linear * gain;
+                Color srgb = lin.gamma;
+                srgb.a = alpha;
+                material.SetColor(BaseColorId, srgb);
+            }
         }
     }
 
-    /// <summary>The five colours a crowd body shows for a look (sRGB), as the browser's dress.js sets them on its materials.</summary>
+    /// <summary>The colours a crowd body shows for a look (sRGB), as the browser's dress.js sets them on its materials.</summary>
     public readonly struct LookColors
     {
-        public readonly Color Skin, Hair, Top, Bottom, Shoes;
+        /// <summary><see cref="Top"/> is the outermost upper garment (a jacket or coat over a shirt), <see cref="Inner"/> the
+        /// one under it (the top itself when there is no outer garment).</summary>
+        public readonly Color Skin, Hair, Top, Bottom, Shoes, Inner;
 
-        LookColors(Color skin, Color hair, Color top, Color bottom, Color shoes) { Skin = skin; Hair = hair; Top = top; Bottom = bottom; Shoes = shoes; }
+        LookColors(Color skin, Color hair, Color top, Color bottom, Color shoes, Color inner)
+        {
+            Skin = skin; Hair = hair; Top = top; Bottom = bottom; Shoes = shoes; Inner = inner;
+        }
 
-        /// <summary>0 skin, 1 hair, 2 top, 3 bottom, 4 shoes.</summary>
-        public Color Part(int part) => part == 0 ? Skin : part == 1 ? Hair : part == 2 ? Top : part == 3 ? Bottom : Shoes;
+        /// <summary>The far figure's parts (CrowdFar): 0 skin, 1 hair, 2 top (under any outer garment), 3 bottom, 4 shoes, 5 outer garment.</summary>
+        public Color Part(int part) => part == 0 ? Skin : part == 1 ? Hair : part == 2 ? Inner : part == 3 ? Bottom : part == 4 ? Shoes : Top;
 
         /// <summary>
         /// The stand-in body wears a jacket, jeans and boots: its jacket shows the look's outer garment (or its top), its jeans the
@@ -222,7 +278,7 @@ namespace OpenCity.Crowd
                 }
             return new LookColors(Hex(look.Skin, "#d2a083"), Hex(look.HairColor, "#2b1e16"),
                 Hex(Primary(look, outer ?? top), "#5a4632"), Hex(Primary(look, bottom ?? (top == "dress" ? "dress" : null)), "#2c3f5c"),
-                Hex(Primary(look, shoes), "#1c1b1b"));
+                Hex(Primary(look, shoes), "#1c1b1b"), Hex(Primary(look, top ?? outer), "#5a4632"));
         }
 
         static string Primary(Look look, string garment)

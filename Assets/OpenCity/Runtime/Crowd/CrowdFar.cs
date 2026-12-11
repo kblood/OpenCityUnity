@@ -6,37 +6,42 @@ using UnityEngine.Rendering;
 namespace OpenCity.Crowd
 {
     /// <summary>
-    /// The far band: walkers past the rigs drawn as baked poses of the crowd body, GPU-instanced. At start the body is posed by
-    /// its own Animator at <see cref="WalkFrames"/> points of one walk cycle (at a crowd walking pace) plus one standing frame,
-    /// and each pose is baked (SkinnedMeshRenderer.BakeMesh) into one mesh per part (skin, hair, top, bottom, shoes) on a
-    /// coarse Mesh LOD level, about 2k triangles a figure. A walker steps through the frames by the distance walked, as the
-    /// browser's far people (far-people.js) step through their impostor frames; the parts are drawn with the look Shader Graph
-    /// SG_CrowdFigure, one draw per pose, part and 250 figures, each figure's part colour from the per-draw tint array.
+    /// The far band: walkers past the rigs drawn as baked poses of their own cast's body (the stand-in for a cast the build
+    /// lacks), GPU-instanced, as the browser's far people (far-people.js) are impostors photographed from each cast's rig. At
+    /// start each body is posed by its own Animator at <see cref="WalkFrames"/> points of one walk cycle (at a crowd walking
+    /// pace) plus one standing frame, and each pose is baked (SkinnedMeshRenderer.BakeMesh) on a coarse Mesh LOD level into
+    /// one mesh, about 2k triangles a figure, its part (skin, hair, top, bottom, shoes, outer garment) in uv0.x. A walker steps
+    /// through the frames by the distance walked, as the browser's impostors do. One draw per cast, pose and
+    /// <see cref="Chunk"/> figures with the look Shader Graph SG_CrowdFigure, which takes each figure's part colours from the
+    /// per-draw tint array (_OC_CrowdTint[instance * Parts + part]).
     /// </summary>
     public sealed class CrowdFar
     {
-        public const int Parts = 5; // skin, hair, top, bottom, shoes
-        public const int Chunk = 250;
+        public const int Parts = 6; // skin, hair, top, bottom, shoes, outer garment
+        public const int Chunk = 200; // x Parts = the shader's _OC_CrowdTint length (OpenCityLook.hlsl)
         public const float BakeSpeed = 1.35f;
+        /// <summary>Body sets: one per browser cast, then the stand-in.</summary>
+        public const int Sets = CrowdRigs.Casts + 1;
         static readonly int TintId = Shader.PropertyToID("_OC_CrowdTint");
         static readonly int SpeedId = Animator.StringToHash("Speed"), RateId = Animator.StringToHash("LocoRate"), GroundedId = Animator.StringToHash("Grounded");
-        static readonly int[] TargetTriangles = { 1000, 160, 360, 260, 160 };
-        static readonly float[] Smoothness = { 0.42f, 0.3f, 0.18f, 0.16f, 0.3f };
-        static readonly float[] Albedo = { 0.9f, 0.75f, 0.8f, 0.8f, 0.75f };
+        static readonly int[] TargetTriangles = { 1000, 160, 360, 260, 160, 360 };
+        static readonly float[] Smoothness = { 0.42f, 0.3f, 0.18f, 0.16f, 0.3f, 0.18f };
+        static readonly float[] Albedo = { 0.9f, 0.75f, 0.8f, 0.8f, 0.75f, 0.8f };
 
         public readonly int WalkFrames;
         public int Poses => WalkFrames + 1;
-        /// <summary>Metres walked per walk cycle at the bake pace (a far walker's frame advances by distance).</summary>
-        public float CycleMetres { get; private set; } = 1.4f;
         public int TrianglesPerFigure { get; private set; }
+        public int BodiesBaked { get; private set; }
         public string Report { get; private set; } = "";
         public string Problem { get; private set; }
         public bool Ready => Problem == null;
         public bool CastShadows { get; set; }
 
         readonly Mesh[,] meshes;
+        readonly float[] cycleMetres = new float[Sets];
+        readonly bool[] baked = new bool[Sets];
         readonly Material material;
-        readonly List<Matrix4x4>[] matrices;
+        readonly List<Matrix4x4>[,] matrices;
         readonly List<Vector4>[,] tints;
         readonly List<MaterialPropertyBlock> blocks = new List<MaterialPropertyBlock>();
         readonly List<Vector4[]> arrays = new List<Vector4[]>();
@@ -46,28 +51,54 @@ namespace OpenCity.Crowd
         public CrowdFar(CrowdRigs rigs, int walkFrames)
         {
             WalkFrames = Mathf.Max(2, walkFrames);
-            meshes = new Mesh[Poses, Parts];
-            matrices = new List<Matrix4x4>[Poses];
-            tints = new List<Vector4>[Poses, Parts];
-            for (int p = 0; p < Poses; p++)
+            meshes = new Mesh[Sets, Poses];
+            matrices = new List<Matrix4x4>[Sets, Poses];
+            tints = new List<Vector4>[Sets, Poses];
+            for (int s = 0; s < Sets; s++)
             {
-                matrices[p] = new List<Matrix4x4>(256);
-                for (int k = 0; k < Parts; k++) tints[p, k] = new List<Vector4>(256);
+                cycleMetres[s] = 1.4f;
+                for (int p = 0; p < Poses; p++) { matrices[s, p] = new List<Matrix4x4>(64); tints[s, p] = new List<Vector4>(64 * Parts); }
             }
             material = Resources.Load<Material>("OpenCityLook/Materials/CrowdFigure");
             if (material == null) { Problem = "no OpenCityLook/Materials/CrowdFigure material"; return; }
             if (!material.enableInstancing) material.enableInstancing = true;
             if (rigs == null || !rigs.Ready) { Problem = "no crowd rig to bake"; return; }
-            Bake(rigs);
+            var lines = new List<string>();
+            string standIn = Bake(rigs, -1, Sets - 1);
+            if (standIn == null) { Problem ??= "the stand-in body did not bake"; return; }
+            lines.Add(standIn);
+            var skipped = new List<string>();
+            for (int c = 0; c < CrowdRigs.Casts; c++)
+            {
+                if (!rigs.HasCast(c)) continue;
+                string line = Bake(rigs, c, c);
+                if (line != null) lines.Add(line);
+                else skipped.Add($"{CrowdRigs.CastResource(c)} ({Problem})");
+            }
+            Problem = null; // a cast that did not bake is drawn with the stand-in
+            Report = $"far figures: {BodiesBaked} bodies x {Poses} poses ({WalkFrames} walk + standing): " + string.Join("; ", lines) +
+                (skipped.Count > 0 ? "; not baked (drawn as the stand-in): " + string.Join(", ", skipped) : "");
         }
 
-        /// <summary>0 skin, 1 hair, 2 top, 3 bottom, 4 shoes; -1 for parts the far figure leaves out (eyes, brows, mouth).</summary>
+        /// <summary>The body set a walker of cast <paramref name="cast"/> is drawn with.</summary>
+        int SetOf(int cast) => cast >= 0 && cast < CrowdRigs.Casts && baked[cast] ? cast : Sets - 1;
+
+        /// <summary>Metres walked per walk cycle of cast <paramref name="cast"/>'s far figure (a frame advances by distance).</summary>
+        public float CycleMetres(int cast) => cycleMetres[SetOf(cast)];
+
+        /// <summary>
+        /// The figure part a renderer shows: 0 skin, 1 hair and brows, 2 top, 3 bottom, 4 shoes, 5 outer garment (jacket, coat);
+        /// -1 for parts the far figure leaves out (eyes, brows, lashes, teeth, tongue).
+        /// </summary>
         static int PartIndex(SkinnedMeshRenderer smr)
         {
             string n = smr.name.ToLowerInvariant();
             if (n.StartsWith("eye") || n.StartsWith("teeth") || n.StartsWith("tongue")) return -1;
             var m = smr.sharedMaterial;
-            switch (CrowdBody.PartOf(m != null ? m.name : ""))
+            string name = m != null ? m.name : "";
+            string garment = CrowdBody.GarmentOf(name);
+            if (garment == "jacket" || garment == "trenchcoat") return 5;
+            switch (CrowdBody.PartOf(name))
             {
                 case "skin": return 0;
                 case "hair": return 1;
@@ -86,9 +117,10 @@ namespace OpenCity.Crowd
             public int[] Triangles; // figure vertex indices
         }
 
-        void Bake(CrowdRigs rigs)
+        /// <summary>Bakes one body's poses into set <paramref name="set"/>; its report line, or null (<see cref="Problem"/> says why).</summary>
+        string Bake(CrowdRigs rigs, int cast, int set)
         {
-            var body = rigs.Make("Crowd far bake");
+            var body = rigs.Make("Crowd far bake " + set, cast);
             try
             {
                 var feet = body.GetComponentInChildren<FootIK>(true);
@@ -105,34 +137,40 @@ namespace OpenCity.Crowd
                     var s = Coarse(smr, part);
                     if (s != null) sources.Add(s);
                 }
-                if (sources.Count == 0) { Problem = "no readable crowd body meshes to bake"; return; }
+                if (sources.Count == 0) { Problem = "no readable body meshes to bake"; return null; }
+                // The player's clips on this body cover stride times the player's ground per cycle (CrowdBody.Drive): the
+                // gait is the one for BakeSpeed / stride.
                 var gaits = rigs.Gaits;
-                float rate = gaits.Valid ? gaits.Rate(BakeSpeed) : 1f;
-                float cycle = (gaits.Valid ? gaits.Duration(BakeSpeed) : 1.1f) / rate;
-                CycleMetres = BakeSpeed * cycle;
-                anim.SetFloat(SpeedId, BakeSpeed);
+                float stride = cast >= 0 ? rigs.StrideOf(cast) : 1f;
+                float animSpeed = BakeSpeed / stride;
+                float rate = gaits.Valid ? gaits.Rate(animSpeed) : 1f;
+                float cycle = (gaits.Valid ? gaits.Duration(animSpeed) : 1.1f) / rate;
+                cycleMetres[set] = BakeSpeed * cycle;
+                anim.SetFloat(SpeedId, animSpeed);
                 anim.SetFloat(RateId, rate);
                 anim.SetBool(GroundedId, true);
                 for (int i = 0; i < 90; i++) anim.Update(1f / 30f); // into the walk
                 var state = anim.GetCurrentAnimatorStateInfo(0);
                 float frac = state.normalizedTime - Mathf.Floor(state.normalizedTime);
                 anim.Update((1f - frac) * cycle); // to the start of a cycle
-                var baked = new Mesh();
+                var scratch = new Mesh();
                 for (int f = 0; f < WalkFrames; f++)
                 {
-                    BakePose(f, root, sources, baked);
+                    meshes[set, f] = BakePose(set, f, root, sources, scratch);
                     anim.Update(cycle / WalkFrames);
                 }
                 anim.SetFloat(SpeedId, 0f);
                 anim.SetFloat(RateId, 1f);
                 for (int i = 0; i < 60; i++) anim.Update(1f / 30f);
-                BakePose(WalkFrames, root, sources, baked);
-                Object.Destroy(baked);
+                meshes[set, WalkFrames] = BakePose(set, WalkFrames, root, sources, scratch);
+                Object.Destroy(scratch);
                 int tris = 0;
                 foreach (var s in sources) tris += s.Triangles.Length / 3;
-                TrianglesPerFigure = tris;
-                Report = $"far figures: {Poses} poses ({WalkFrames} walk + standing), {tris} triangles, cycle {CycleMetres:0.00} m; parts " +
-                    string.Join(", ", sources.ConvertAll(s => $"{s.Renderer.name} L{s.Level} {s.Triangles.Length / 3}"));
+                TrianglesPerFigure = Mathf.Max(TrianglesPerFigure, tris);
+                baked[set] = true;
+                BodiesBaked++;
+                string name = cast >= 0 ? CrowdRigs.CastResource(cast) : CrowdRigs.StandInName;
+                return $"{name} {tris} tris, cycle {cycleMetres[set]:0.00} m";
             }
             finally
             {
@@ -186,38 +224,38 @@ namespace OpenCity.Crowd
 
         readonly List<Vector3> bakedVertices = new List<Vector3>(), bakedNormals = new List<Vector3>();
 
-        void BakePose(int pose, Transform root, List<Source> sources, Mesh baked)
+        /// <summary>One pose of a body as one mesh: every part's coarse triangles, the part index in uv0.x.</summary>
+        Mesh BakePose(int set, int pose, Transform root, List<Source> sources, Mesh scratch)
         {
-            for (int part = 0; part < Parts; part++)
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var parts = new List<Vector2>();
+            var triangles = new List<int>();
+            foreach (var s in sources)
             {
-                var vertices = new List<Vector3>();
-                var normals = new List<Vector3>();
-                var triangles = new List<int>();
-                foreach (var s in sources)
+                s.Renderer.BakeMesh(scratch, true);
+                scratch.GetVertices(bakedVertices);
+                scratch.GetNormals(bakedNormals);
+                var t = s.Renderer.transform;
+                var m = root.worldToLocalMatrix * Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                int first = vertices.Count;
+                var part = new Vector2(s.Part, 0f);
+                foreach (int u in s.Used)
                 {
-                    if (s.Part != part) continue;
-                    s.Renderer.BakeMesh(baked, true);
-                    baked.GetVertices(bakedVertices);
-                    baked.GetNormals(bakedNormals);
-                    var t = s.Renderer.transform;
-                    var m = root.worldToLocalMatrix * Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
-                    int first = vertices.Count;
-                    foreach (int u in s.Used)
-                    {
-                        vertices.Add(m.MultiplyPoint3x4(bakedVertices[u]));
-                        normals.Add(u < bakedNormals.Count ? m.MultiplyVector(bakedNormals[u]).normalized : Vector3.up);
-                    }
-                    foreach (int i in s.Triangles) triangles.Add(first + i);
+                    vertices.Add(m.MultiplyPoint3x4(bakedVertices[u]));
+                    normals.Add(u < bakedNormals.Count ? m.MultiplyVector(bakedNormals[u]).normalized : Vector3.up);
+                    parts.Add(part);
                 }
-                if (vertices.Count == 0) continue;
-                var mesh = new Mesh { name = $"Crowd far pose {pose} part {part}" };
-                if (vertices.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetTriangles(triangles, 0, true);
-                mesh.UploadMeshData(true);
-                meshes[pose, part] = mesh;
+                foreach (int i in s.Triangles) triangles.Add(first + i);
             }
+            var mesh = new Mesh { name = $"Crowd far body {set} pose {pose}" };
+            if (vertices.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, parts);
+            mesh.SetTriangles(triangles, 0, true);
+            mesh.UploadMeshData(true);
+            return mesh;
         }
 
         /// <summary>The pose for a walker: a walk frame by the distance walked (cycles), or the standing frame.</summary>
@@ -231,18 +269,18 @@ namespace OpenCity.Crowd
         public void Begin()
         {
             Count = 0;
-            for (int p = 0; p < Poses; p++)
-            {
-                matrices[p].Clear();
-                for (int k = 0; k < Parts; k++) tints[p, k].Clear();
-            }
+            for (int s = 0; s < Sets; s++)
+                for (int p = 0; p < Poses; p++) { matrices[s, p].Clear(); tints[s, p].Clear(); }
         }
 
-        /// <summary>One far walker: feet at <paramref name="position"/>, facing <paramref name="yaw"/> (degrees), its five linear tints.</summary>
-        public void Add(Vector3 position, float yaw, int pose, Vector4[] partTints)
+        /// <summary>One far walker of cast <paramref name="cast"/>: feet at <paramref name="position"/>, facing
+        /// <paramref name="yaw"/> (degrees), its <see cref="Parts"/> linear tints.</summary>
+        public void Add(Vector3 position, float yaw, int cast, int pose, Vector4[] partTints)
         {
-            matrices[pose].Add(Matrix4x4.TRS(position, Quaternion.Euler(0f, yaw, 0f), Vector3.one));
-            for (int k = 0; k < Parts; k++) tints[pose, k].Add(partTints[k]);
+            int set = SetOf(cast);
+            matrices[set, pose].Add(Matrix4x4.TRS(position, Quaternion.Euler(0f, yaw, 0f), Vector3.one));
+            var list = tints[set, pose];
+            for (int k = 0; k < Parts; k++) list.Add(partTints[k]);
             Count++;
         }
 
@@ -261,26 +299,24 @@ namespace OpenCity.Crowd
             Draws = 0;
             if (!Ready) return;
             int block = 0;
-            for (int p = 0; p < Poses; p++)
-            {
-                var list = matrices[p];
-                for (int start = 0; start < list.Count; start += Chunk)
+            for (int s = 0; s < Sets; s++)
+                for (int p = 0; p < Poses; p++)
                 {
-                    int n = Mathf.Min(Chunk, list.Count - start);
-                    var bounds = BoundsOf(list, start, n);
-                    for (int k = 0; k < Parts; k++)
+                    var list = matrices[s, p];
+                    var mesh = meshes[s, p];
+                    if (list.Count == 0 || mesh == null) continue;
+                    var src = tints[s, p];
+                    for (int start = 0; start < list.Count; start += Chunk)
                     {
-                        var mesh = meshes[p, k];
-                        if (mesh == null) continue;
-                        if (block == blocks.Count) { blocks.Add(new MaterialPropertyBlock()); arrays.Add(new Vector4[256]); }
+                        int n = Mathf.Min(Chunk, list.Count - start);
+                        if (block == blocks.Count) { blocks.Add(new MaterialPropertyBlock()); arrays.Add(new Vector4[Chunk * Parts]); }
                         var arr = arrays[block];
-                        var src = tints[p, k];
-                        for (int i = 0; i < n; i++) arr[i] = src[start + i];
+                        src.CopyTo(start * Parts, arr, 0, n * Parts);
                         var mpb = blocks[block++];
                         mpb.SetVectorArray(TintId, arr);
                         var rp = new RenderParams(material)
                         {
-                            layer = layer, matProps = mpb, worldBounds = bounds, receiveShadows = true,
+                            layer = layer, matProps = mpb, worldBounds = BoundsOf(list, start, n), receiveShadows = true,
                             shadowCastingMode = CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
                             lightProbeUsage = LightProbeUsage.Off, motionVectorMode = MotionVectorGenerationMode.Camera,
                         };
@@ -288,7 +324,6 @@ namespace OpenCity.Crowd
                         Draws++;
                     }
                 }
-            }
         }
 
         static Bounds BoundsOf(List<Matrix4x4> list, int start, int n)

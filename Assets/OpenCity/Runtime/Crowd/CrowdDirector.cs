@@ -46,7 +46,7 @@ namespace OpenCity.Crowd
 
         struct Walker
         {
-            public int Slot, Generation, Band, Rank;
+            public int Slot, Generation, Band, Rank, Cast;
             public double X, Y, Z, SX, SY, SZ, SampleStart, SampleDuration;
             public bool HasSample, Moving, OnCrossing;
             public float Yaw, GroundSpeed;
@@ -152,7 +152,7 @@ namespace OpenCity.Crowd
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
-                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}");
+                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}");
         }
 
         static int Margin(int boundary) => Math.Max(2, (int)(boundary * 0.05));
@@ -216,7 +216,32 @@ namespace OpenCity.Crowd
                 ticking = Task.Run(() => Step(now, x, y, z));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
-            if (record) MainSamples.Add((float)MainMs);
+            if (record)
+            {
+                MainSamples.Add((float)MainMs);
+                LogPace();
+            }
+        }
+
+        // A smoke's running record (every 5 s of real time): a run that times out still says where its frames went.
+        float paceStart = -1f, paceFrameMs, paceMainMs;
+        int paceFrames;
+
+        void LogPace()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (paceStart < 0f) paceStart = now;
+            paceFrames++;
+            paceFrameMs += Time.unscaledDeltaTime * 1000f;
+            paceMainMs += (float)MainMs;
+            if (now - paceStart < 5f) return;
+            Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "[crowd] pace: {0} frames, frame {1:0.0} ms, director {2:0.00} ms, worker {3:0.00} ms; drawn {4} (near {5}, mid {6}, far {7}, unrigged {8}), rigs {9} ({10} bound)",
+                paceFrames, paceFrameMs / paceFrames, paceMainMs / paceFrames, SimMs, Visible, NearShown, MidShown, FarShown, Unrigged,
+                Rigs?.All.Count ?? 0, Rigs?.Bound ?? 0));
+            paceStart = now;
+            paceFrames = 0;
+            paceFrameMs = paceMainMs = 0f;
         }
 
         // ---- worker -----------------------------------------------------------------------------------------------------------------
@@ -237,7 +262,7 @@ namespace OpenCity.Crowd
                 var a = visible[rank];
                 back[rank] = new Walker
                 {
-                    Slot = a.Index, Generation = a.Generation, Band = BandOf(a, rank), Rank = rank,
+                    Slot = a.Index, Generation = a.Generation, Band = BandOf(a, rank), Rank = rank, Cast = a.CastIndex,
                     X = a.X, Y = a.Y, Z = a.Z, SX = a.SampleX, SY = a.SampleY, SZ = a.SampleZ, SampleStart = a.SampleStart,
                     SampleDuration = a.SampleDuration, HasSample = a.HasSample, Yaw = (float)a.Yaw, GroundSpeed = (float)a.GroundSpeed,
                     Moving = a.IntentMoving, OnCrossing = a.Edge != null && a.Edge.IsCrossing, Mode = a.Mode, Look = a.Look,
@@ -309,7 +334,7 @@ namespace OpenCity.Crowd
                 float yaw = CityPlacement.YawDegrees(w.Yaw);
                 if (w.Band <= CrowdBody.MidBand && Rigs != null && Rigs.Ready)
                 {
-                    var rig = Rigs.For(w.Slot);
+                    var rig = Rigs.For(w.Slot, w.Cast);
                     if (rig != null)
                     {
                         rig.Bind(w.Slot, w.Generation, w.Band, w.Look, position, yaw, w.GroundSpeed);
@@ -329,8 +354,8 @@ namespace OpenCity.Crowd
                     else for (int k = 0; k < CrowdFar.Parts; k++) tints[slot][k] = new Vector4(0.3f, 0.3f, 0.3f, 0.2f);
                 }
                 bool moving = w.GroundSpeed > 0.15f;
-                if (moving) phase[slot] += w.GroundSpeed * dt / Far.CycleMetres;
-                Far.Add(position, yaw, Far.PoseFor(phase[slot], moving), tints[slot]);
+                if (moving) phase[slot] += w.GroundSpeed * dt / Far.CycleMetres(w.Cast);
+                Far.Add(position, yaw, w.Cast, Far.PoseFor(phase[slot], moving), tints[slot]);
                 farCount++;
             }
             Rigs?.ReleaseUndriven();

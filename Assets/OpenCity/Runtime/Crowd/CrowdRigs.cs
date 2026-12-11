@@ -5,30 +5,51 @@ using UnityEngine;
 namespace OpenCity.Crowd
 {
     /// <summary>
-    /// The crowd's rigs: a template made once from the player prefab (Resources/OpenCityPlayer, the CharacterCreator body of
-    /// lane U7a) with the motor, the input and the capsule taken off and a <see cref="CrowdBody"/> put on, its meshes swapped for
-    /// the crowd copies with Mesh LODs (Generated/Resources/Crowd, CrowdRigBuilder) when the build has them; and a pool of rigs
-    /// made from it a few per frame, bound to walkers by slot. Rigs live on the Ignore Raycast layer, so no foot ray, stair
-    /// probe or camera ray lands on a passer-by.
+    /// The crowd's rigs: one template per browser cast (Resources/CrowdCast&lt;n&gt;, the eight ambient PEDESTRIAN_CAST rigs
+    /// exported from CharacterCreator by CrowdCastBuilder) or, for a cast the build lacks, the stand-in made from the player
+    /// prefab (Resources/OpenCityPlayer, lane U7a) with the motor, the input and the capsule taken off. Each template gets a
+    /// <see cref="CrowdBody"/>, its meshes swapped for the crowd copies with Mesh LODs (Generated/Resources/Crowd,
+    /// CrowdRigBuilder) when the build has them; rigs are made from it a few per frame and bound to walkers by slot. Rigs
+    /// live on the Ignore Raycast layer, so no foot ray, stair probe or camera ray lands on a passer-by.
     /// </summary>
     public sealed class CrowdRigs
     {
         public const string MeshFolder = "Crowd";
         public const int RigLayer = 2; // Ignore Raycast
+        public const int Casts = 8;
+        public const string StandInName = "StandIn";
+
+        /// <summary>The Resources name of cast <paramref name="cast"/>'s prefab.</summary>
+        public static string CastResource(int cast) => "CrowdCast" + cast;
+
+        /// <summary>The Resources name (under <see cref="MeshFolder"/>) of the crowd copy of a mesh of a template.</summary>
+        public static string MeshResource(string template, string mesh) => $"{template}_{mesh}";
+
+        sealed class Template
+        {
+            public GameObject Rig;
+            public int Cast;
+            public string Name;
+            public float Stride = 1f;
+            public readonly Stack<CrowdBody> Free = new Stack<CrowdBody>();
+        }
 
         readonly Transform parent;
-        readonly GameObject template;
+        readonly Template standIn;
+        readonly Template[] casts = new Template[Casts];
         readonly FootIK.Quality footQuality;
         readonly bool midShadows;
+        readonly GameObject holder;
         public readonly List<CrowdBody> All = new List<CrowdBody>();
-        readonly Stack<CrowdBody> free = new Stack<CrowdBody>();
         readonly Dictionary<int, CrowdBody> bySlot = new Dictionary<int, CrowdBody>();
+        readonly Dictionary<CrowdBody, Template> templateOf = new Dictionary<CrowdBody, Template>();
         readonly List<int> releaseBuffer = new List<int>();
 
         public int Capacity { get; set; }
         /// <summary>Rigs made per frame at most (a rig is a prefab instance: ten skinned meshes and their materials).</summary>
         public int MakePerFrame { get; set; } = 6;
         public int MeshesSwapped { get; private set; }
+        public int CastTemplates { get; private set; }
         public GaitTable Gaits { get; private set; }
         public string Problem { get; private set; }
         int madeThisFrame, frame = -1;
@@ -39,26 +60,42 @@ namespace OpenCity.Crowd
             Capacity = capacity;
             this.midShadows = midShadows;
             footQuality = FootIK.QualityForTier(tier);
-            template = MakeTemplate(parent, out var problem);
-            Problem = problem;
+            // Templates are made under an inactive holder: no Awake runs (the motor, FootIK) until a rig is made from one.
+            holder = new GameObject("Crowd rig templates");
+            holder.SetActive(false);
+            holder.transform.SetParent(parent, false);
+            var player = Resources.Load<GameObject>(PlayerRoute.PrefabResource);
+            if (player == null) { Problem = $"no Resources/{PlayerRoute.PrefabResource}"; return; }
+            var motor = player.GetComponent<PlayerMotor>();
+            Gaits = motor != null ? motor.gaits : new GaitTable();
+            standIn = new Template { Rig = MakeTemplate(player, StandInName), Cast = -1, Name = StandInName };
+            for (int i = 0; i < Casts; i++)
+            {
+                var prefab = Resources.Load<GameObject>(CastResource(i));
+                if (prefab == null) continue;
+                casts[i] = new Template { Rig = MakeTemplate(prefab, CastResource(i)), Cast = i, Name = CastResource(i) };
+                CastTemplates++;
+            }
+            float reference = HumanScale(standIn);
+            foreach (var t in casts)
+                if (t != null && reference > 0f) t.Stride = HumanScale(t) / reference;
         }
 
-        public bool Ready => template != null;
+        public bool Ready => standIn?.Rig != null;
         public int Bound => bySlot.Count;
 
-        GameObject MakeTemplate(Transform owner, out string problem)
+        /// <summary>Each cast's stride over the player's (1 for a cast the build lacks), for the record.</summary>
+        public string StrideReport()
         {
-            problem = null;
-            var prefab = Resources.Load<GameObject>(PlayerRoute.PrefabResource);
-            if (prefab == null) { problem = $"no Resources/{PlayerRoute.PrefabResource}"; return null; }
-            // Made under an inactive holder: no Awake runs (the motor, FootIK) until a rig is made from it.
-            var holder = new GameObject("Crowd rig template");
-            holder.SetActive(false);
-            holder.transform.SetParent(owner, false);
+            var parts = new List<string>();
+            for (int i = 0; i < Casts; i++) parts.Add(casts[i] != null ? casts[i].Stride.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "-");
+            return string.Join(" ", parts);
+        }
+
+        GameObject MakeTemplate(GameObject prefab, string name)
+        {
             var rig = Object.Instantiate(prefab, holder.transform);
-            rig.name = "Crowd rig";
-            var motor = rig.GetComponent<PlayerMotor>();
-            Gaits = motor != null ? motor.gaits : new GaitTable();
+            rig.name = "Crowd rig " + name;
             // Everything on the root but the transform, last added first (a component is added after the ones it requires:
             // the motor after its capsule).
             var parts = rig.GetComponents<Component>();
@@ -78,7 +115,7 @@ namespace OpenCity.Crowd
             foreach (var smr in rig.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (smr.sharedMesh == null) continue;
-                var lods = Resources.Load<Mesh>($"{MeshFolder}/{smr.sharedMesh.name}");
+                var lods = Resources.Load<Mesh>($"{MeshFolder}/{MeshResource(name, smr.sharedMesh.name)}");
                 if (lods == null || lods.vertexCount != smr.sharedMesh.vertexCount) continue;
                 smr.sharedMesh = lods;
                 MeshesSwapped++;
@@ -87,33 +124,85 @@ namespace OpenCity.Crowd
             return rig;
         }
 
-        /// <summary>A rig made from the template, active, under the crowd (for the far figures' bake too).</summary>
-        public CrowdBody Make(string name)
+        /// <summary>The Humanoid scale of a template's body (an active copy, made and dropped at once).</summary>
+        float HumanScale(Template t)
         {
-            var go = Object.Instantiate(template, parent);
+            if (t?.Rig == null) return 0f;
+            var go = Object.Instantiate(t.Rig, parent);
+            try
+            {
+                var anim = go.GetComponentInChildren<Animator>(true);
+                return anim != null && anim.isHuman ? anim.humanScale : 0f;
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        Template TemplateFor(int cast) => cast >= 0 && cast < Casts && casts[cast] != null ? casts[cast] : standIn;
+
+        /// <summary>Whether the build has cast <paramref name="cast"/>'s own rig (else its walkers wear the stand-in).</summary>
+        public bool HasCast(int cast) => cast >= 0 && cast < Casts && casts[cast] != null;
+
+        /// <summary>The stride of the rig cast <paramref name="cast"/> is drawn with, over the player's.</summary>
+        public float StrideOf(int cast) => TemplateFor(cast)?.Stride ?? 1f;
+
+        /// <summary>A rig of cast <paramref name="cast"/> (the stand-in when the build lacks it), active, under the crowd.</summary>
+        public CrowdBody Make(string name, int cast = -1)
+        {
+            var t = TemplateFor(cast);
+            var go = Object.Instantiate(t.Rig, parent);
             go.name = name;
             var body = go.GetComponent<CrowdBody>();
             body.gaits = Gaits;
             return body;
         }
 
-        /// <summary>The rig bound to <paramref name="slot"/>, or a free one (made if the frame's budget allows), or null.</summary>
-        public CrowdBody For(int slot)
+        /// <summary>
+        /// The rig bound to <paramref name="slot"/>, or a free one of the walker's cast (made if the frame's budget allows), or
+        /// null.
+        /// </summary>
+        public CrowdBody For(int slot, int cast)
         {
-            if (bySlot.TryGetValue(slot, out var body)) return body;
-            if (frame != Time.frameCount) { frame = Time.frameCount; madeThisFrame = 0; }
-            if (free.Count == 0)
+            var t = TemplateFor(cast);
+            if (bySlot.TryGetValue(slot, out var body))
             {
-                if (!Ready || All.Count >= Capacity || madeThisFrame >= MakePerFrame) return null;
-                madeThisFrame++;
-                var made = Make($"Crowd rig {All.Count}");
-                made.Init(midShadows);
-                All.Add(made);
-                free.Push(made);
+                if (templateOf[body] == t) return body;
+                Release(slot, body); // the slot holds another person now, of another cast
             }
-            body = free.Pop();
+            if (frame != Time.frameCount) { frame = Time.frameCount; madeThisFrame = 0; }
+            if (t.Free.Count == 0)
+            {
+                if (!Ready || madeThisFrame >= MakePerFrame) return null;
+                // At capacity: a free rig of another cast is dropped to make room for one of this cast.
+                if (All.Count >= Capacity && !Reclaim()) return null;
+                madeThisFrame++;
+                var made = Make($"Crowd rig {All.Count} ({t.Name})", t.Cast);
+                made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
+                All.Add(made);
+                templateOf[made] = t;
+                t.Free.Push(made);
+            }
+            body = t.Free.Pop();
             bySlot[slot] = body;
             return body;
+        }
+
+        bool Reclaim()
+        {
+            Template richest = standIn;
+            foreach (var t in casts) if (t != null && t.Free.Count > richest.Free.Count) richest = t;
+            if (richest.Free.Count == 0) return false;
+            var body = richest.Free.Pop();
+            All.Remove(body);
+            templateOf.Remove(body);
+            Object.Destroy(body.gameObject);
+            return true;
+        }
+
+        void Release(int slot, CrowdBody body)
+        {
+            bySlot.Remove(slot);
+            body.Unbind();
+            templateOf[body].Free.Push(body);
         }
 
         /// <summary>Frees every rig that was not driven this frame (its walker left the near and mid bands or the crowd).</summary>
@@ -121,20 +210,15 @@ namespace OpenCity.Crowd
         {
             releaseBuffer.Clear();
             foreach (var kv in bySlot) if (kv.Value.DrivenFrame != Time.frameCount) releaseBuffer.Add(kv.Key);
-            foreach (int slot in releaseBuffer)
-            {
-                var body = bySlot[slot];
-                bySlot.Remove(slot);
-                body.Unbind();
-                free.Push(body);
-            }
+            foreach (int slot in releaseBuffer) Release(slot, bySlot[slot]);
         }
 
         /// <summary>Frees every bound rig (the crowd is paused or hidden).</summary>
         public void ReleaseAll()
         {
-            foreach (var body in bySlot.Values) { body.Unbind(); free.Push(body); }
-            bySlot.Clear();
+            releaseBuffer.Clear();
+            releaseBuffer.AddRange(bySlot.Keys);
+            foreach (int slot in releaseBuffer) Release(slot, bySlot[slot]);
         }
 
         public void Shift(Vector3 delta)

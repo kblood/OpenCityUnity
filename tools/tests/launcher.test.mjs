@@ -85,3 +85,21 @@ test('slot guard: a slot refuses to check out a snapshot without the private-des
     assert.match(readFileSync(hook, 'utf8'), /guard v99/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('unity-yaml-merge: the project editor tool, run on a private desktop on Windows only', async () => {
+  const { mergeTool, mergeCommand } = await import('../unity-yaml-merge.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'ocu-merge-'));
+  try {
+    mkdirSync(join(root, 'ProjectSettings'));
+    writeFileSync(join(root, 'ProjectSettings', 'ProjectVersion.txt'), 'm_EditorVersion: 6000.3.27f1\n');
+    const tool = mergeTool({ env: {}, root, platform: 'win32', exists: () => true });
+    assert.equal(tool, 'C:/Program Files/Unity/Hub/Editor/6000.3.27f1/Editor/Data/Tools/UnityYAMLMerge.exe');
+    assert.equal(mergeTool({ env: {}, root, platform: 'win32', exists: () => false }), null);
+    assert.equal(mergeTool({ env: { UNITY_YAML_MERGE: 'X' }, root, exists: path => path === 'X' }), 'X');
+    const win = mergeCommand(tool, ['merge', '-p', 'o', 'b', 'a', 'a'], { platform: 'win32', env: {} });
+    assert.equal(win.file, 'powershell.exe');
+    assert.match(win.args.at(-1), /private-desktop\.ps1$/);
+    assert.deepEqual(JSON.parse(win.env.OPENCITY_DESKTOP_ARGV), [tool, 'merge', '-p', 'o', 'b', 'a', 'a']);
+    assert.equal(mergeCommand('/u/merge', ['x'], { platform: 'linux', env: {} }).file, '/u/merge');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

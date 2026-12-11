@@ -46,11 +46,16 @@ docs/SLICE_PLAN.md    the vertical-slice plan
 
 ```sh
 git config core.hooksPath tools/hooks
-# Unity's smart merge for scenes, prefabs and assets (.gitattributes names the driver; the path is per machine):
+# Unity's smart merge for scenes, prefabs and assets (.gitattributes names the driver). The wrapper finds the
+# project's UnityYAMLMerge and runs it on a private desktop with a time limit: on a merge it cannot resolve,
+# UnityYAMLMerge shows an error dialog, which must never land on the user's desktop (an agent's rebase did that).
 git config merge.unityyamlmerge.name "Unity SmartMerge"
-git config merge.unityyamlmerge.driver "'C:/Program Files/Unity/Hub/Editor/6000.3.27f1/Editor/Data/Tools/UnityYAMLMerge.exe' merge -p %O %B %A %A"
+git config merge.unityyamlmerge.driver "node tools/unity-yaml-merge.mjs %O %B %A %A"
 git config merge.unityyamlmerge.recursive binary
 ```
+
+Never point the driver at UnityYAMLMerge.exe directly. A merge it cannot resolve leaves the file conflicted after
+`UNITY_YAML_MERGE_TIMEOUT_S` (60 s); resolve it by hand.
 
 The driver lives in each clone's local git config, never in the repo.
 

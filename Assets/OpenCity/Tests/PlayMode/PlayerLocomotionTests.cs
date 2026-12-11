@@ -195,6 +195,62 @@ namespace OpenCity.Tests
             yield return Course(FootIK.Quality.High, 60, 0, 0f, "-stepto");
         }
 
+        /// <summary>Turning round halfway down the flight and walking back up it, along the flight and at 40 degrees to it (the
+        /// camera swung round on the stairs; a MEDIUM player smoke once did this when a focus change jumped the mouse): the
+        /// pinned feet hold, no stance leg is longer than the leg, and a foot left behind does not pull the hips down to the
+        /// drop limit.</summary>
+        [UnityTest]
+        public IEnumerator StairsTurnBack([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(0f, 40f)] float angle)
+        {
+            Time.captureFramerate = 30;
+            feet.quality = quality;
+            motor.Teleport(new Vector3(0f, LocomotionStub.Steps * LocomotionStub.Rise + 0.02f, LocomotionStub.StairsDownStart - 1.5f), 0f);
+            feet.ResetFeet();
+            for (int i = 0; i < 10; i++) yield return null;
+            feet.FlushStances();
+            feet.Segment = "down";
+            motor.Intent = new PlayerIntent { Move = Vector2.up, Speed = PlayerInputReader.WalkSpeed };
+            float turnAt = LocomotionStub.StairsDownStart + 4.5f * LocomotionStub.Run;
+            for (int i = 0; i < 30 * 8 && motor.transform.position.z < turnAt; i++) yield return null;
+            Assert.GreaterOrEqual(motor.transform.position.z, turnAt, "walked down to the middle of the flight");
+            feet.FlushStances();
+            feet.Segment = "turn-back";
+            float a = angle * Mathf.Deg2Rad, lowest = 0f;
+            feet.StairTrace = new System.Collections.Generic.List<string>();
+            motor.Intent = new PlayerIntent { Move = new Vector2(-Mathf.Sin(a), -Mathf.Cos(a)), Speed = PlayerInputReader.WalkSpeed };
+            for (int i = 0; i < 30 * 8 && motor.transform.position.z > LocomotionStub.StairsDownStart - 0.5f; i++)
+            {
+                yield return null;
+                lowest = Mathf.Min(lowest, feet.PelvisOffset);
+            }
+            string traceFile = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"stair-trace-turnback-{quality}-{angle:0}.csv");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(traceFile));
+            System.IO.File.WriteAllText(traceFile, FootIK.StairTraceHeader + "\n" + string.Join("\n", feet.StairTrace) + "\n");
+            if (lowest <= -feet.pelvisMaxDrop + 0.05f)
+            {
+                // Which feet held the hips down: the trace rows from just before the hips first went that low.
+                int first = feet.StairTrace.FindIndex(r => float.Parse(r.Split(',')[10], System.Globalization.CultureInfo.InvariantCulture) <= -feet.pelvisMaxDrop + 0.05f);
+                for (int k = Mathf.Max(0, first - 4); k < Mathf.Min(feet.StairTrace.Count, first + 8); k++) TestContext.WriteLine("[turn-back] trace " + feet.StairTrace[k]);
+            }
+            feet.StairTrace = null;
+            Assert.Less(motor.transform.position.z, LocomotionStub.StairsDownStart - 0.4f, "walked back up the flight");
+            motor.Intent = default;
+            for (int i = 0; i < 30; i++) yield return null;
+            feet.FlushStances();
+            foreach (var seg in new[] { "down", "turn-back" })
+            {
+                var s = feet.Drift.Stances.Where(x => x.Segment == seg).ToList();
+                var c = feet.ContactDrift.Stances.Where(x => x.Segment == seg).ToList();
+                float worst = s.Count > 0 ? s.Max(x => x.FinalM) : 0f, cworst = c.Count > 0 ? c.Max(x => x.FinalM) : 0f;
+                float leg = s.Concat(c).Select(x => x.Stretch).DefaultIfEmpty(0f).Max();
+                TestContext.WriteLine($"[turn-back] {quality} {angle:0} deg {seg}: {s.Count} stances, worst drift {worst * 100:0.00} cm, contact {cworst * 100:0.00} cm ({c.Count(x => x.LetGo)} let go), straightest leg {leg:0.000}; lowest hips turning back {lowest * 100:0.0} cm");
+                Assert.LessOrEqual(worst, PlayerRoute.DriftLimit, $"{seg}: planted-foot drift");
+                Assert.LessOrEqual(cworst, PlayerRoute.DriftLimit, $"{seg}: contact-window drift");
+                Assert.LessOrEqual(leg, PlayerRoute.StairLegLimit, $"{seg}: a stance leg reached {leg:0.000} of the leg");
+            }
+            Assert.Greater(lowest, -feet.pelvisMaxDrop + 0.05f, "turning back: a foot left behind pulled the hips down to the drop limit");
+        }
+
         IEnumerator Course(FootIK.Quality quality, int fps, int hitchEvery, float hitch, string tag = "")
         {
             Time.captureFramerate = fps;

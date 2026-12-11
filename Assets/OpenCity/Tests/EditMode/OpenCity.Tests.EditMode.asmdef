@@ -10,6 +10,7 @@
         "OpenCity.CityData",
         "GameSystems.Core",
         "GameSystems.Weather",
+        "GameSystems.Weather.Unity",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

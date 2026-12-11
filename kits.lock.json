@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "9e8c5e438d25dbd86fa7ba8dd372fc307cd61f44",
+  "commit": "cf2224623f9e560b01976977b449aa5f606a4936",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,10 +25,10 @@
       }
     },
     "com.gamesystems.weather": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.weather/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.weather/v0.2.0",
       "files": {
-        "LICENSE-NOTES.md": "48e05f9412ab100c51e1febe6f57e9f845f4a8543b968aacbdce068b6a72cd41",
+        "LICENSE-NOTES.md": "70f9c7f4622dac7f507df97663cb72cb5464a65c8aad738bccbc7eda6ee48eb0",
         "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
         "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
         "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
@@ -38,7 +38,7 @@
         "Runtime/Core/SkyClock.cs.meta": "af3e44ab1ca4341725236d0a44cd8efdff5a6cdae245974c8dca2241c0c7ccf5",
         "Runtime/Core/SkyLighting.cs": "21e560aaad257c785c45a4d4853d2b30c35d270e71b81edff9390339c88e260c",
         "Runtime/Core/SkyLighting.cs.meta": "44f04ae1078a2ccfdb3c92940d325b7c6592520e684056cb540821ae7988a1e4",
-        "Runtime/Core/WeatherData.cs": "77e3299ce17325ec0e98e170c6f4ecee96d40708a9550dd94d00459f80013398",
+        "Runtime/Core/WeatherData.cs": "050eae45ad054af03652090367b07cd3401a884d798fe6909f2cfae45b53e557",
         "Runtime/Core/WeatherData.cs.meta": "9f30fd2da0c0f2c2aa25680cb537fcbbe7b400252c58665708de63425ffca886",
         "Runtime/Core/WeatherRng.cs": "74fa290b8ddf2d33aecde3969f7b6c63674695b542b242d69f436ab6abb41ed2",
         "Runtime/Core/WeatherRng.cs.meta": "0a03b0fd1f9176da536f4aad179c273db0fc8bbfe2950630629b033f3cde8197",
@@ -46,7 +46,17 @@
         "Runtime/Core/WeatherSystem.cs.meta": "5e45b2006ae1c3f7719ff9074f9685fdfcb6729e8811e60bd281eb4bbb6e06df",
         "Runtime/Core/WeatherTypes.cs": "09569854e3e246b05d3454c84618feb307272e16426b70849947bf9a6234f90f",
         "Runtime/Core/WeatherTypes.cs.meta": "59f79eaaef81afd22f7bdac1deb07ba1746bc395c4283da64e567d4222b458d9",
-        "package.json": "78d596dcfc796e500692dcfdb94279b97edea9eff34694ff27dcd7322b389773",
+        "Runtime/Unity.meta": "80a284213ee664c4808e33d01f57d890471de8fc24a430fe988e0c6f140d31ea",
+        "Runtime/Unity/GameSystems.Weather.Unity.asmdef": "a1d94deb7f900514b08a2ca4d073be1df2cf77776ca0a5ee258e2214fdae694c",
+        "Runtime/Unity/GameSystems.Weather.Unity.asmdef.meta": "a0ae5397e0bf55652f0a415231805afec121febc4146b6445eea7102a72a0466",
+        "Runtime/Unity/PrecipitationLayer.cs": "e545c57fb63e3cd84e754f2ea078e19609aa9b21f5d3c009bbcfb5e98641ed9a",
+        "Runtime/Unity/PrecipitationLayer.cs.meta": "810675c7dfdbce647a76d03437edf53196f998be7b09605dfaab26a24f80c4cc",
+        "Runtime/Unity/Shaders.meta": "eafdbad28d89314541154dc7b36f9c602dc0ec6bb260e70c88a7b357ffc65969",
+        "Runtime/Unity/Shaders/GSPrecipitation.hlsl": "12269952bc1f3f8df2597deff7d6ae626f79a0350c32f4fa561082af38733096",
+        "Runtime/Unity/Shaders/GSPrecipitation.hlsl.meta": "574805074a896c2db2bb11877d77a376a0da10e03fa6dbfcbc1f8b38d1f1dd21",
+        "Runtime/Unity/Shaders/SG_Precipitation.shadergraph": "9176f6ef6f470c49bc0e91f325ad6e76bcdd3a6350ed7da3ea090ada8705ddb5",
+        "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
+        "package.json": "1b5aef7da740fded7e899f098d1d02806995923d846e8e42e6e9d73001caa519",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
     }

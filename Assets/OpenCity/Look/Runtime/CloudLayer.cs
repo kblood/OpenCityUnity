@@ -35,22 +35,27 @@ namespace OpenCity.Look
         /// and the grey the night sky turns under cloud and rain (weather three-environment.js tintSky GREY_NIGHT).
         /// </summary>
         public static readonly Color NightGlow = new Color(0.072f, 0.05f, 0.03f), NightGrey = new Color(0.012f, 0.016f, 0.026f);
-        /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
-        public static float NightGlowShare = 0.6f;
+        /// <summary>
+        /// How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser; 0.45 since follow-up 4, with the
+        /// night fog's own warmth, CityLight.NightFog); a smoke may override it (--cloud-glow).
+        /// </summary>
+        public static float NightGlowShare = 0.45f;
         /// <summary>
         /// The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).
         /// 1.4 since follow-up 3: the sky between the clouds now shows brighter (CityLight.NightSkyDisplay), and at 1.8 the rainy
-        /// night's clouds read 56,47,50 over the wide anchor against the browser's 36,33,38.
+        /// night's clouds read 56,47,50 over the wide anchor against the browser's 36,33,38. 1.2 since follow-up 4, with the
+        /// darker night fog (54,45,40 at 1.4 before it).
         /// </summary>
-        public static float NightGain = 1.4f;
+        public static float NightGain = 1.2f;
         /// <summary>How opaque MINIMAL's night haze band is at the horizon (times the night share; 0 draws none).</summary>
         public static float MinimalDeck = 1f;
         /// <summary>
         /// MINIMAL's night haze band against the browser's frames (a smoke's --deck A,B,H): it fades out from the horizon to
-        /// <see cref="DeckBand"/> radians up (3 degrees: the browser's thin MINIMAL haze strip), in the haze's glow times
-        /// <see cref="DeckHorizon"/>.
+        /// <see cref="DeckBand"/> radians up, in the haze's glow times <see cref="DeckHorizon"/>. Follow-up 4: 0.12 rad (7
+        /// degrees) at 0.9 with the warmer night fog, where the browser's low sky turns from its night blue to a warm grey
+        /// (0.05 left a blue strip under the band, 0.16 lifts the sky above it).
         /// </summary>
-        public static float DeckBand = 0.05f, DeckHorizon = 1f;
+        public static float DeckBand = 0.12f, DeckHorizon = 0.9f;
 
         static readonly int CloudsId = Shader.PropertyToID("_OC_Clouds"), LitId = Shader.PropertyToID("_OC_CloudLit"),
             ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),

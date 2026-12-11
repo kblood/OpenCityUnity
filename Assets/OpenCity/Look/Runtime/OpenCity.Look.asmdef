@@ -4,7 +4,9 @@
     "references": [
         "OpenCity.Runtime",
         "GameSystems.Weather",
+        "GameSystems.Weather.Unity",
         "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.GPUDriven.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],

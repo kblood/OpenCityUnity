@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Rain
-  m_Shader: {fileID: -6465566751694194690, guid: c0778ec8126fed86b69c72305f8c4bea, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 6606f5fbe7d0485e9b989b20a42f237e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

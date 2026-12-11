@@ -20,6 +20,10 @@ namespace OpenCity.Crowd
         /// held the coat a stiff tube the back leg stepped out of at full stride; the near thigh's half carries the panel
         /// with that leg's swing (the shin's share, under <see cref="Strength"/>, stays too small to kick it out).</summary>
         const float HipsShare = 0.35f, NearThigh = 0.5f, FarThigh = 0.15f;
+        /// <summary>The skirt's share at the knees and below behind the legs (build 9: at <see cref="Strength"/> all round the
+        /// back panel hung still while a trailing leg's bent shin stepped out through it). Behind a leg the panel keeps more
+        /// of that leg's own weights, so the calf carries it back as it lifts.</summary>
+        public const float BackStrength = 0.45f;
 
         /// <summary>A garment that hangs past the hips: a coat, a dress, a robe (by its materials' or renderer's name).</summary>
         public static bool IsLong(SkinnedMeshRenderer smr)
@@ -61,6 +65,11 @@ namespace OpenCity.Crowd
                 if (thigh < 1e-4f || half < 1e-4f) continue;
                 up /= thigh;
                 side /= half * 2f;
+                // The body's forward in mesh space, level: the back panel is what lies behind the legs.
+                Vector3 fwd = smr.transform.InverseTransformDirection(anim.transform.forward);
+                fwd -= up * Vector3.Dot(fwd, up);
+                bool hasFwd = fwd.sqrMagnitude > 1e-6f;
+                if (hasFwd) fwd.Normalize();
                 var copy = Object.Instantiate(mesh);
                 copy.name = mesh.name;
                 var vertices = copy.vertices;
@@ -75,7 +84,9 @@ namespace OpenCity.Crowd
                     int n = perVertex[v];
                     // 1 at the hip joints, 0 at the knees: the skirt's share grows downward from the hips.
                     float h = Vector3.Dot(vertices[v] - kneeMid, up) / thigh;
-                    float t = Mathf.Clamp01(1f - h) * Strength;
+                    // 0 on the legs' line or in front of it, 1 a hip's half-width behind it.
+                    float back = hasFwd ? Mathf.SmoothStep(0f, 1f, -Vector3.Dot(vertices[v] - kneeMid, fwd) / half) : 0f;
+                    float t = Mathf.Clamp01(1f - h) * Mathf.Lerp(Strength, BackStrength, back);
                     if (t <= 0f)
                     {
                         for (int k = 0; k < n; k++) outWeights.Add(weights[at + k]);

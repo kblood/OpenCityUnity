@@ -53,8 +53,22 @@ namespace OpenCity.Crowd
         public GaitTable Gaits => gaits;
         public StairSense Stairs { get; } = new StairSense();
         public float StairWeight => 0f;
-        /// <summary>Sidewalks are flat enough that walkers keep the clip's stride (the follower warps it by speed instead).</summary>
-        public float StrideScale => 1f;
+        /// <summary>A near walker's stride over the clip's (GaitFollower.StrideWarp: shorter steps below the slowest walk's
+        /// speed; FootIK warps the feet by it); 1 for mid rigs and the glide.</summary>
+        public float StrideScale => Band == NearBand && Gait != null && Gait.Walking ? (float)Gait.StrideWarp : 1f;
+        /// <summary>The shortest stride (share of the clip's) a slow near walker takes (GaitFollower.MinStrideWarp; 1 off).</summary>
+        public static double MinStrideWarp = 0.6;
+        /// <summary>A start begins the walk with the foot the walker stands on (its anchor) in stance, and the foot the walk
+        /// lifts lets go of its standing pin (FootIK.BeginWalk); off (--crowd-start=plain) starts at the left foot's
+        /// mid-stance with the pins left to the IK, as before.</summary>
+        public static bool StartOnAnchor = true;
+
+        // What happened to the walker this frame (FootIK.WindowTags): the pre-IK slide's windows filed by cause.
+        public const int TagStanding = 1, TagWalking = 2, TagStarted = 4, TagStopping = 8, TagPulled = 16, TagAnchorRefused = 32,
+            TagPushed = 64, TagStandTurn = 128, TagNoAnchor = 256, TagWarped = 512, TagBlend = 1024, TagSnapped = 2048;
+        public static readonly string[] TagNames =
+            { "standing", "walking", "started", "stopping", "pulled", "anchorRefused", "pushed", "standTurn", "noAnchor", "warped", "blend", "snapped" };
+        int tags;
         public float Grade => 0f;
         public bool StairStepTo => false;
 
@@ -153,6 +167,39 @@ namespace OpenCity.Crowd
             }
             Unbind();
         }
+
+        /// <summary>
+        /// Drops the rig's bone GameObjects (AnimatorUtility.OptimizeTransformHierarchy): the Animator poses its own skeleton and
+        /// the skinned meshes read it there, so a frame writes no bone transforms and sends no transform changes, except for the
+        /// eight leg bones the foot IK reads, which stay exposed. Call before <see cref="Init"/>. False (left as it was) for a
+        /// rig that is not Humanoid or lacks a leg bone.
+        /// </summary>
+        public bool OptimizeSkeleton()
+        {
+            var anim = GetComponentInChildren<Animator>(true);
+            if (anim == null || !anim.isHuman) return false;
+            var bones = FootIK.LegBones;
+            var names = new string[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var t = anim.GetBoneTransform(bones[i]);
+                if (t == null) return false;
+                names[i] = t.name;
+            }
+            AnimatorUtility.OptimizeTransformHierarchy(anim.gameObject, names);
+            var feet = GetComponentInChildren<FootIK>(true);
+            if (feet != null)
+                feet.RebindBones(b =>
+                {
+                    int i = System.Array.IndexOf(bones, b);
+                    return i >= 0 ? anim.transform.Find(names[i]) : null;
+                });
+            SkeletonOptimized = true;
+            return true;
+        }
+
+        /// <summary>The rig's bone GameObjects were dropped (<see cref="OptimizeSkeleton"/>).</summary>
+        public bool SkeletonOptimized { get; private set; }
 
         /// <summary>
         /// The rig's renderers sample light probes and reflection probes (<paramref name="probes"/>) and write skinned motion
@@ -302,8 +349,13 @@ namespace OpenCity.Crowd
             simY = target.y;
             if (Gait == null) Gait = new GaitFollower(CurveOf(gaits));
             Gait.BodyStride = strideScale;
+            Gait.MinStrideWarp = MinStrideWarp;
+            if (Feet != null) Feet.AnchorOnPlanted = StartOnAnchor;
             AnchorShift = PushedNow = 0f;
             Anchored = false;
+            tags = 0;
+            double yaw0 = Gait.Yaw, param0 = Gait.Param;
+            if (gaitReset) tags |= TagSnapped;
             if (gaitReset)
             {
                 Vector3 at = gaitFromSim ? target : transform.position;
@@ -321,6 +373,7 @@ namespace OpenCity.Crowd
                 c.y = 0f;
                 float m = c.magnitude;
                 if (m < MaxAnchorShift) { Gait.Shift(c.x, c.z); AnchorShift = m; }
+                else tags |= TagAnchorRefused;
                 Gait.HasPivot = true;
                 Gait.PivotX = pin.x + pushed.x;
                 Gait.PivotZ = pin.z + pushed.z;
@@ -333,9 +386,32 @@ namespace OpenCity.Crowd
                 anchorFoot = anchorLock = -1;
             }
             bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
+            bool wasWalking = Gait.Walking;
+            double x0 = Gait.X, z0 = Gait.Z;
             Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(), both);
-            if (Gait.Started && Animator.isActiveAndEnabled) Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[0]);
+            StoppedNow = wasWalking && !Gait.Walking;
+            if (Gait.Started && Animator.isActiveAndEnabled)
+            {
+                // The foot the walker stands on (pinned first) stays down: the walk starts at its mid-stance, the other foot
+                // swinging; that foot's standing pin lets go into the swing.
+                int stance = StartOnAnchor && Anchored && anchorFoot == 1 ? 1 : 0;
+                Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[stance]);
+                if (StartOnAnchor && Feet != null && Feet.isActiveAndEnabled) Feet.BeginWalk();
+            }
+            if (!Gait.Walking) tags |= TagStanding;
+            else tags |= TagWalking;
+            if (Gait.Started) tags |= TagStarted;
+            if (Gait.Stopping || StoppedNow) tags |= TagStopping;
+            if (Gait.Pulled > 1e-4) tags |= TagPulled;
+            if ((Gait.X - x0) * (Gait.X - x0) + (Gait.Z - z0) * (Gait.Z - z0) > 1.0) tags |= TagSnapped;
+            if (!Gait.Walking && System.Math.Abs(GaitFollower.Delta(yaw0, Gait.Yaw)) > 0.01) tags |= TagStandTurn;
+            if (Gait.Walking && !Anchored) tags |= TagNoAnchor;
+            if (Gait.Walking && Gait.StrideWarp < 0.99) tags |= TagWarped;
+            if (Gait.Walking && System.Math.Abs(Gait.Param - param0) > 0.002) tags |= TagBlend;
         }
+
+        /// <summary>This frame's step ended a walk (the feet came together).</summary>
+        public bool StoppedNow { get; private set; }
 
         /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state.</summary>
         double LocoPhase()
@@ -355,6 +431,7 @@ namespace OpenCity.Crowd
             Gait.Shift(d.x, d.z);
             pushed += d;
             PushedNow = d.magnitude;
+            if (PushedNow > 0.01f) tags |= TagPushed;
         }
 
         /// <summary>A near walker's step, second of two: the body where its feet carried it, on the street's ground there.</summary>
@@ -371,6 +448,7 @@ namespace OpenCity.Crowd
             lastPosition = position;
             AnimSpeed = (float)Gait.Param;
             LocoRate = (float)Gait.Rate;
+            if (Feet != null) Feet.WindowTags = tags;
             Cull();
             if (!Pose(dt)) return;
             Animator.SetFloat(SpeedId, AnimSpeed);

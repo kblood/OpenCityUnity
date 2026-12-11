@@ -39,11 +39,11 @@ namespace OpenCity.Crowd.Tests
 
         /// <summary>A foot of the blend at parameter <paramref name="p"/> and clip phase <paramref name="phase"/> on a root at
         /// (x, z) facing <paramref name="yawDeg"/>: where it is and how planted (1 in stance, 0 swinging; idle counts planted).</summary>
-        static void Foot(GaitCurve g, double p, double phase, int foot, double x, double z, double yawDeg, double bodyStride,
+        static void Foot(GaitCurve g, double p, double phase, int foot, double x, double z, double yawDeg, double bodyStride, double warp,
             out double wx, out double wz, out double contact)
         {
             double stand = g.StandWeight(p), walkP = Math.Max(p, g.SlowestWalk);
-            double stride = g.AnimatedSpeed(walkP) * g.CycleDuration(walkP) * bodyStride, c = StanceFraction(walkP);
+            double stride = g.AnimatedSpeed(walkP) * g.CycleDuration(walkP) * bodyStride * warp, c = StanceFraction(walkP);
             double f = (phase + (foot == 0 ? 0 : 0.5)) % 1;
             bool stance = f < c;
             double lz = (stance ? stride * (c / 2 - f) : -stride * c / 2 + stride * c * (f - c) / (1 - c)) * (1 - stand);
@@ -116,7 +116,7 @@ namespace OpenCity.Crowd.Tests
                         {
                             if (rig != null) Flush(rig, r.Windows);
                             rigs[w.slot] = rig = new Rig { Slot = w.slot, Generation = w.gen, Phase = rng.NextDouble(),
-                                Gait = new GaitFollower(g) { BodyStride = 0.92 + 0.16 * rng.NextDouble() } };
+                                Gait = new GaitFollower(g) { BodyStride = 0.92 + 0.16 * rng.NextDouble(), MinStrideWarp = 0.6 } };
                             rig.Gait.Reset(rx, rz, w.yaw * 180 / Math.PI, w.gs);
                         }
                         rig.Seen = true;
@@ -132,7 +132,8 @@ namespace OpenCity.Crowd.Tests
                         f.PivotX = rig.AX;
                         f.PivotZ = rig.AZ;
                         f.Step(rx, rz, tvx, tvz, w.yaw * 180 / Math.PI, dt, rig.Phase, both);
-                        if (f.Started) rig.Phase = GaitFollower.MidStance[0];
+                        // CrowdBody: the walk starts at the mid-stance of the foot the walker stands on.
+                        if (f.Started) rig.Phase = GaitFollower.MidStance[rig.Anchor == 1 ? 1 : 0];
                         rig.Phase = (rig.Phase + (f.Param > 0.02 ? f.Rate / g.CycleDuration(f.Param) : 1 / g.CycleDuration(0)) * dt) % 1;
                         steered.Add(rig);
                     }
@@ -183,8 +184,9 @@ namespace OpenCity.Crowd.Tests
         /// frame (FootIK's Anchor: the foot pinned first of those planted; its drift since it was planted shifts the root).</summary>
         static void Measure(Rig rig, GaitCurve g, GaitFollower f, List<double> windows)
         {
-            Foot(g, f.Param, rig.Phase, 0, f.X, f.Z, f.Yaw, f.BodyStride, out double lx, out double lz, out double lc);
-            Foot(g, f.Param, rig.Phase, 1, f.X, f.Z, f.Yaw, f.BodyStride, out double qx, out double qz, out double qc);
+            double warp = f.Walking ? f.StrideWarp : 1; // FootIK's stride warp: the feet's reach along the walk
+            Foot(g, f.Param, rig.Phase, 0, f.X, f.Z, f.Yaw, f.BodyStride, warp, out double lx, out double lz, out double lc);
+            Foot(g, f.Param, rig.Phase, 1, f.X, f.Z, f.Yaw, f.BodyStride, warp, out double qx, out double qz, out double qc);
             for (int k = 0; k < 2; k++)
             {
                 double wx = k == 0 ? lx : qx, wz = k == 0 ? lz : qz;

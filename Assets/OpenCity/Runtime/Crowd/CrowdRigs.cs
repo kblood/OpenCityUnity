@@ -65,6 +65,10 @@ namespace OpenCity.Crowd
         /// <summary>Rigs sample light and reflection probes, and write skinned motion vectors (<see cref="CrowdBody.RenderOptions"/>).</summary>
         public bool LightProbes { get; set; } = true;
         public bool SkinnedMotionVectors { get; set; } = true;
+        /// <summary>Rigs drop their bone GameObjects but the leg bones the foot IK reads (<see cref="CrowdBody.OptimizeSkeleton"/>;
+        /// on by default, --crowd-optimize-bones=off for an A/B smoke), and how many rigs were made so.</summary>
+        public bool OptimizeSkeletons { get; set; } = true;
+        public int Optimized { get; private set; }
         public int MeshesSwapped { get; private set; }
         /// <summary>Long garments whose hems were eased toward a skirt's weights (<see cref="CrowdCloth"/>), and what was done.</summary>
         public int HemsSoftened { get; private set; }
@@ -228,6 +232,7 @@ namespace OpenCity.Crowd
                 if (All.Count >= Capacity && !Reclaim()) return null;
                 madeThisFrame++;
                 var made = Make($"Crowd rig {All.Count} ({t.Name})", t.Cast);
+                if (OptimizeSkeletons && made.OptimizeSkeleton()) Optimized++;
                 made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
                 made.NearShadows = NearShadows;
                 made.NearCull = NearCull;

@@ -156,6 +156,26 @@ namespace OpenCity.Player
         public readonly List<KeyValuePair<string, float>> LetGoLead = new List<KeyValuePair<string, float>>();
         public const float LetGoLeadCap = 1.5f;
         public int Releases { get; private set; }
+        /// <summary>
+        /// Lane U7b crowd: what happened to the walker this frame, as bits its motor sets (CrowdBody.Tag*), ORed into each open
+        /// contact window with FootIK's own (<see cref="TagHeldLifted"/>), so <see cref="ContactDrift"/>'s pre-IK slide can be filed
+        /// by cause (<see cref="DriftLog.Stance.Tags"/>).
+        /// </summary>
+        public int WindowTags;
+        /// <summary>A window's foot stayed pinned while walking with the clip's contact curve under 0.5 (the clip lifted it).</summary>
+        public const int TagHeldLifted = 1 << 16;
+        /// <summary>
+        /// <see cref="Anchor"/> stands only on a foot the clip has planted while walking (crowd walkers, whose root moves by
+        /// it): a pin the clip has lifted out of (a standing pin as the walk starts) would carry the root back with the swing.
+        /// </summary>
+        public bool AnchorOnPlanted;
+        bool walkStart;
+        /// <summary>
+        /// The walker starts walking this frame at a mid-stance (CrowdBody: the walk clip played from there, no blend out of the
+        /// idle pose): from this frame the feet are walking ones (no idle blend), and a standing pin the clip now has in the air
+        /// lets go into its swing instead of holding until the pose leaves it <see cref="releaseDistance"/> behind.
+        /// </summary>
+        public void BeginWalk() => walkStart = true;
         /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
         public List<string> ReachTrace;
         /// <summary>Debug: when set, every frame near a flight is described here (CSV, see StairTraceHeader).</summary>
@@ -277,7 +297,7 @@ namespace OpenCity.Player
             public int ContactLockId;
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
-            public int ContactFrames;
+            public int ContactFrames, ContactTags;
         }
 
         void Awake()
@@ -298,6 +318,23 @@ namespace OpenCity.Player
                 FootBone = anim.GetBoneTransform(HumanBodyBones.RightFoot),
             };
             feet = new[] { left, right };
+        }
+
+        /// <summary>The leg bones the feet read (hip, knee, ankle, ball), left then right: what a rig with an optimized skeleton
+        /// (AnimatorUtility.OptimizeTransformHierarchy) has to expose.</summary>
+        public static readonly HumanBodyBones[] LegBones =
+        {
+            HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
+            HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes,
+        };
+
+        /// <summary>The rig's skeleton was optimized with <see cref="LegBones"/> exposed: the feet read the exposed transforms.</summary>
+        public void RebindBones(System.Func<HumanBodyBones, Transform> bone)
+        {
+            left.UpperLeg = bone(HumanBodyBones.LeftUpperLeg); left.LowerLeg = bone(HumanBodyBones.LeftLowerLeg);
+            left.FootBone = bone(HumanBodyBones.LeftFoot); left.Toes = bone(HumanBodyBones.LeftToes);
+            right.UpperLeg = bone(HumanBodyBones.RightUpperLeg); right.LowerLeg = bone(HumanBodyBones.RightLowerLeg);
+            right.FootBone = bone(HumanBodyBones.RightFoot); right.Toes = bone(HumanBodyBones.RightToes);
         }
 
         /// <summary>Forgets pins and steps (after a teleport).</summary>
@@ -376,7 +413,8 @@ namespace OpenCity.Player
             Foot best = null;
             if (Calibrated && feet != null)
                 foreach (var f in feet)
-                    if (f.Locked && !f.Stepping && !f.Swinging && (best == null || f.LockFrame < best.LockFrame)) best = f;
+                    if (f.Locked && !f.Stepping && !f.Swinging && (!AnchorOnPlanted || idleBlend > 0.5f || f.Contact > 0.5f) &&
+                        (best == null || f.LockFrame < best.LockFrame)) best = f;
             if (best == null) { pin = raw = default; foot = lockId = -1; return false; }
             pin = best.LockBall;
             raw = best.AnimPos + best.AnimRot * best.BallLocal;
@@ -411,6 +449,13 @@ namespace OpenCity.Player
             {
                 f.Contact = anim.GetFloat(f.ContactId);
                 Ground(f, rootY);
+            }
+            if (walkStart)
+            {
+                walkStart = false;
+                idleBlend = 0f;
+                foreach (var f in feet)
+                    if (f.Locked && !f.Stepping && f.Contact <= 0.5f) { Release(f, f.OutPos); f.Planted = false; }
             }
 
             bool wasStairs = StairMode;
@@ -1615,9 +1660,11 @@ namespace OpenCity.Player
                     f.ContactStartRaw = raw;
                     f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
                     f.ContactFrames = 0;
+                    f.ContactTags = 0;
                 }
                 if (contact)
                 {
+                    f.ContactTags |= WindowTags | (f.Locked && f.Contact <= 0.5f && idleBlend <= 0.5f ? TagHeldLifted : 0);
                     if (!f.ContactLetGo && !f.Locked) f.ContactLetGoTime = Time.time;
                     f.ContactLetGo |= !f.Locked;
                     f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
@@ -1698,7 +1745,7 @@ namespace OpenCity.Player
         {
             if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
-            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo);
+            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags);
         }
 
         /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment). With
@@ -1721,14 +1768,15 @@ namespace OpenCity.Player
     {
         /// <summary>One stance: worst final and animation-only drift (m), frames, and the straightest the leg got (hip to ankle
         /// over the leg length; 1 is a straight leg).</summary>
-        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; }
+        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; public int Tags; }
 
         public readonly List<Stance> Stances = new List<Stance>();
 
-        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false)
+        /// <param name="tags">What happened in the window (<see cref="FootIK.WindowTags"/>), 0 when nobody tags it.</param>
+        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false, int tags = 0)
         {
             if (frames < 2) return; // a one-frame touch is not a stance
-            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo });
+            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo, Tags = tags });
         }
 
         public struct Summary { public int Count; public float P50, P95, Max; }

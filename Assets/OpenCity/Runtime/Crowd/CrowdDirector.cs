@@ -172,6 +172,12 @@ namespace OpenCity.Crowd
         public readonly CrowdHistogram HipHeightPct = new CrowdHistogram(0, 150, 0.5);
         public long GaitStarts, GaitStops, GaitFrames;
         readonly DrawnSpacing spacing = new DrawnSpacing();
+        /// <summary>
+        /// The simulation's nearest walkers at their latest tick (fixed): the player's step is cut against these too. A near rig
+        /// is drawn up to GaitFollower.MaxError from its walker, and the simulation keeps its own capsules off the player (a
+        /// walker never steps toward the player, so a player kept off the last tick's capsules stays off the next tick's).
+        /// </summary>
+        readonly DrawnSpacing simBodies = new DrawnSpacing();
         readonly List<CrowdBody> steering = new List<CrowdBody>();
         readonly List<(double x, double z, double y)> fixedNear = new List<(double, double, double)>();
         PlayerMotor playerMotor;
@@ -232,12 +238,15 @@ namespace OpenCity.Crowd
             SubmitFigures = Switch("--crowd-figures", true);
             FigureCull = Switch("--crowd-figure-cull", true);
             FollowGait = Text("--crowd-gait", "follow") != "glide";
+            CrowdBody.MinStrideWarp = Mathf.Clamp(Number("--crowd-stride-warp", 0.6f), 0.3f, 1f);
+            CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             Spacing = Switch("--crowd-spacing", true);
             spacing.Solids = City.Solids;
             if (Spacing) PlayerMotor.Blockers = this;
             CrowdBody.GroundAt = GroundAt;
             Rigs.LightProbes = Switch("--crowd-probes", true);
             Rigs.SkinnedMotionVectors = Switch("--crowd-skin-mv", true);
+            Rigs.OptimizeSkeletons = Switch("--crowd-optimize-bones", true);
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -254,9 +263,11 @@ namespace OpenCity.Crowd
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
-                $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}, drawn spacing {(Spacing ? "on" : "off")}" +
+                $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}" +
+                (FollowGait ? $" (stride warped down to {CrowdBody.MinStrideWarp:0.00} when slow, starts {(CrowdBody.StartOnAnchor ? "on the standing foot" : "plain")})" : "") +
+                $", drawn spacing {(Spacing ? "on" : "off")}" +
                 $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}" +
-                $", figures placed by {(FigureJobs ? "Burst jobs" : "the main thread")}; " +
+                $", figures placed by {(FigureJobs ? "Burst jobs" : "the main thread")}, rig skeletons {(Rigs.OptimizeSkeletons ? "optimized (leg bones exposed)" : "as GameObjects")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}, {Rigs.ClothReport()}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
         }
@@ -344,10 +355,11 @@ namespace OpenCity.Crowd
         /// <summary>The player's step cut against the walkers as last drawn (PlayerMotor, before it moves).</summary>
         void PlayerMotor.IBlockers.Clip(Vector3 from, ref Vector3 step)
         {
-            if (!Spacing || Paused || spacing.Count == 0) return;
+            if (!Spacing || Paused || spacing.Count + simBodies.Count == 0) return;
             Browser(from, out double x, out double z);
             double dx = -step.x, dz = step.z;
             spacing.ClipPlayer(x, z, ref dx, ref dz);
+            if (simBodies.Count > 0) simBodies.ClipPlayer(x, z, ref dx, ref dz, 0.03);
             step.x = (float)-dx;
             step.z = (float)dz;
         }
@@ -489,6 +501,7 @@ namespace OpenCity.Crowd
             backCount = visible.Count;
             PeopleCap = Sim.PeopleCap;
             if (audit) Audit(now, visible);
+            if (CensusWanted) TakeCensus(visible, px, pz);
             workerMs = clock.Elapsed.TotalMilliseconds;
             if (audit && Sim.Body != null)
             {
@@ -517,6 +530,31 @@ namespace OpenCity.Crowd
             lastBand[slot] = want;
             lastGeneration[slot] = a.Generation;
             return want;
+        }
+
+        /// <summary>A smoke's shot asks for the walkers round the player (<see cref="Census"/>, JSON objects) on the next tick.</summary>
+        public volatile bool CensusWanted;
+        public volatile string Census;
+
+        /// <summary>The walkers within 9 m of the player: where (simulation frame, ground height), on the carriageway or not and on
+        /// what edge (a crossing?), walking or held, and why (crossing wait, spot, a body in the way).</summary>
+        void TakeCensus(List<CrowdActor> visible, double px, double pz)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var parts = new List<string>();
+            foreach (var a in visible)
+            {
+                double dx = a.X - px, dz = a.Z - pz, d = Math.Sqrt(dx * dx + dz * dz);
+                if (d > 9) continue;
+                var e = a.Edge;
+                parts.Add(string.Format(inv, "{{\"id\":\"{0}#{1}\",\"mode\":\"{2}\",\"x\":{3:0.00},\"y\":{4:0.00},\"z\":{5:0.00},\"fromPlayerM\":{6:0.00},\"speed\":{7:0.00}," +
+                    "\"onRoad\":{8},\"edge\":\"{9}\",\"crossing\":\"{10}\",\"crossingWait\":{11},\"spot\":{12},\"held\":{13:0.0}}}",
+                    a.Id, a.Generation, a.Mode, a.X, a.Y, a.Z, d, a.GroundSpeed, City.OnRoad(a.X, a.Z) ? "true" : "false",
+                    e != null ? e.Kind : "", e != null && e.IsCrossing ? e.Crossing : "", a.CrossingWait.HasValue ? a.CrossingWait.Value.ToString("0.0", inv) : "null",
+                    a.HasSpot ? a.SpotKind : -1, a.BodyBlocked));
+            }
+            Census = "[" + string.Join(",", parts) + "]";
+            CensusWanted = false;
         }
 
         void Audit(double now, List<CrowdActor> visible)
@@ -557,6 +595,7 @@ namespace OpenCity.Crowd
             if (farReady) Far.Begin();
             if (midFigures) Mid.Begin();
             steering.Clear();
+            CollectSimBodies(Math.Min(frontCount, Tier.Near + 2 * Margin(Tier.Near)));
             fixedNear.Clear();
             int nearEdge = Tier.Near + 2 * Margin(Tier.Near), figuresCulled = 0;
             var view = FigureCull ? Camera.main : null;
@@ -725,6 +764,7 @@ namespace OpenCity.Crowd
                 if (w.Rank < nearEdge) fixedNear.Add((rx, rz, ry));
                 if (w.Band == 2) farCount++; else if (w.Band == CrowdBody.MidBand) mid++;
             }
+            CollectSimBodies(managedEnd);
             var origin = FloatingOrigin.Active;
             jobs.Schedule(frontCount, managedEnd, now, dt, origin != null ? origin.OriginX : 0, origin != null ? origin.OriginZ : 0,
                 view != null ? viewPlanes : null, midReach, farReach);
@@ -754,6 +794,20 @@ namespace OpenCity.Crowd
             float r = -(1.2f + reach);
             for (int k = 0; k < 5; k++) if (viewPlanes[k].GetDistanceToPoint(c) < r) return false;
             return true;
+        }
+
+        /// <summary>The first <paramref name="end"/> walkers (the nearest ranks) at their latest tick, for the player's step.</summary>
+        void CollectSimBodies(int end)
+        {
+            simBodies.Clear();
+            if (Sim == null) return;
+            simBodies.Radius = CrowdCity.BodyRadius;
+            simBodies.PlayerRadius = Sim.Body != null ? Sim.Body.Options.PlayerRadius : simBodies.PlayerRadius;
+            for (int i = 0; i < end; i++)
+            {
+                ref var w = ref front[i];
+                if (w.Band <= 2) simBodies.Add(w.X, w.Z, true, w.Y);
+            }
         }
 
         /// <summary>
@@ -795,9 +849,8 @@ namespace OpenCity.Crowd
                 }
                 rig.Push(new Vector3((float)-spacing.DX[i], 0f, (float)spacing.DZ[i]));
                 if (record && rig.PushedNow > 0) PushCm.Add(rig.PushedNow * 100);
-                bool walking = rig.Gait.Walking;
                 rig.Place(dt);
-                if (record && walking && !rig.Gait.Walking) GaitStops++;
+                if (record && rig.StoppedNow) GaitStops++;
                 if (rig.Culled) culled++;
             }
             if (audit) AuditDrawn(player, px, pz);

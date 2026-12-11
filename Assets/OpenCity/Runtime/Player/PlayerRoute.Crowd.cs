@@ -145,6 +145,18 @@ namespace OpenCity.Player
             crowdWindow = null;
         }
 
+        readonly List<string> censuses = new List<string>();
+
+        /// <summary>The walkers round the player at a shot (CrowdDirector.TakeCensus), for the results' "census".</summary>
+        IEnumerator TakeCensus(string shot)
+        {
+            crowd.Census = null;
+            crowd.CensusWanted = true;
+            float until = Time.realtimeSinceStartup + 2f;
+            while (crowd.Census == null && Time.realtimeSinceStartup < until) yield return null;
+            censuses.Add($"\"{shot}\":{crowd.Census ?? "null"}");
+        }
+
         IEnumerator CrowdScript()
         {
             Segment("downtown");
@@ -164,6 +176,7 @@ namespace OpenCity.Player
             Release();
             yield return UntilStopped(s => stopSeconds = s);
             yield return Shot("crowd-downtown-stop");
+            yield return TakeCensus("downtown-stop");
             yield return CrowdSequence("downtown-near-walker");
             yield return CrowdSequence("downtown-coat-walker", CrowdSequenceFrames, CoatCast);
 
@@ -185,6 +198,7 @@ namespace OpenCity.Player
             Release();
             yield return UntilStopped(s => plazaStopSeconds = s);
             yield return Shot("crowd-plaza-stop");
+            yield return TakeCensus("plaza-stop");
             yield return CrowdSequence("plaza-near-walker");
             yield return CrowdSequence("plaza-coat-walker", CrowdSequenceFrames, CoatCast);
 
@@ -437,6 +451,34 @@ namespace OpenCity.Player
                 crowd.FollowGait ? "follow" : "glide", crowd.Spacing ? "true" : "false", crowd.GaitFrames, crowd.GaitStarts, crowd.GaitStops));
             sb.Append(string.Format(inv, ",\"preIkSlideCm\":{{\"n\":{0},\"p50\":{1:0.00},\"p95\":{2:0.00},\"p99\":{3:0.00},\"max\":{4:0.00},\"limit\":{5:0.0}}}",
                 raw.Count, Q(raw, 0.5) * 100, Q(raw, 0.95) * 100, Q(raw, 0.99) * 100, raw.Count == 0 ? 0 : raw[raw.Count - 1] * 100, CrowdPreIkLimit * 100));
+            // The windows by what happened in them (CrowdBody.Tag*, FootIK.TagHeldLifted): how many, p50 / p95 (cm), how many over
+            // the limit; and the worst windows with their tags.
+            sb.Append(",\"preIkByTag\":{");
+            bool firstTag = true;
+            void TagStat(string name, Func<int, bool> has)
+            {
+                var l = stances.Where(st => has(st.Tags)).Select(st => (double)st.RawM).OrderBy(v => v).ToList();
+                sb.Append(firstTag ? "" : ",").Append(string.Format(inv, "\"{0}\":{{\"n\":{1},\"p50\":{2:0.00},\"p95\":{3:0.00},\"over\":{4}}}",
+                    name, l.Count, Q(l, 0.5) * 100, Q(l, 0.95) * 100, l.Count(v => v >= CrowdPreIkLimit)));
+                firstTag = false;
+            }
+            for (int b = 0; b < CrowdBody.TagNames.Length; b++) { int bit = 1 << b; TagStat(CrowdBody.TagNames[b], t => (t & bit) != 0); }
+            TagStat("heldLifted", t => (t & FootIK.TagHeldLifted) != 0);
+            const int Plain = CrowdBody.TagWalking | CrowdBody.TagWarped | CrowdBody.TagBlend;
+            TagStat("walkingOnly", t => t != 0 && (t & ~Plain) == 0);
+            TagStat("standingOnly", t => t == CrowdBody.TagStanding);
+            TagStat("untagged", t => t == 0);
+            sb.Append('}');
+            string TagList(int t)
+            {
+                var names = new List<string>();
+                for (int b = 0; b < CrowdBody.TagNames.Length; b++) if ((t & (1 << b)) != 0) names.Add(CrowdBody.TagNames[b]);
+                if ((t & FootIK.TagHeldLifted) != 0) names.Add("heldLifted");
+                return string.Join("|", names);
+            }
+            sb.Append(",\"preIkWorst\":[").Append(string.Join(",", stances.OrderByDescending(st => st.RawM).Take(12).Select(st =>
+                string.Format(inv, "{{\"cm\":{0:0.0},\"frames\":{1},\"foot\":\"{2}\",\"letGo\":{3},\"tags\":\"{4}\"}}", st.RawM * 100, st.Frames, st.Foot,
+                    st.LetGo ? "true" : "false", TagList(st.Tags))))).Append(']');
             sb.Append(",\"pelvisDropCm\":").Append(crowd.PelvisDropCm.Json());
             sb.Append(",\"hipHeightPctOfLeg\":").Append(crowd.HipHeightPct.Json())
               .Append(string.Format(inv, ",\"hipHeightUnder90Pct\":{0:0.000}", crowd.HipHeightPct.ShareBelow(90) * 100));
@@ -459,8 +501,11 @@ namespace OpenCity.Player
             lock (crowd.StandingNotes) standing = crowd.StandingNotes.ToList();
             sb.Append(string.Format(inv, ",\"standingOnCarriageway\":{{\"checks\":{0},\"first\":[{1}]}}", crowd.AuditStandingOnRoad,
                 string.Join(",", standing.Select(f => "\"" + f.Replace("\"", "'") + "\""))));
+            sb.Append(",\"census\":{").Append(string.Join(",", censuses)).Append('}');
             sb.Append(string.Format(inv, ",\"figureCull\":{{\"on\":{0},\"culledMean\":{1:0.0},\"jobs\":{2}}}", crowd.FigureCull ? "true" : "false",
                 crowd.FiguresCulledSum / Math.Max(1, crowd.SplitFrames), crowd.FigureJobs ? "true" : "false"));
+            sb.Append(string.Format(inv, ",\"skeletons\":{{\"optimize\":{0},\"optimizedRigs\":{1},\"rigs\":{2}}}",
+                crowd.Rigs.OptimizeSkeletons ? "true" : "false", crowd.Rigs.Optimized, crowd.Rigs.All.Count));
             sb.Append(",\"loopMs\":{").Append(string.Join(",", crowdLoops.Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(kv.Value, 0.01)))).Append('}');
             sb.Append(",\"loopCostMs\":{").Append(string.Join(",", crowdLoops.Where(kv => !kv.Key.EndsWith("-off") && crowdLoops.ContainsKey(kv.Key + "-off"))
                 .Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(LoopTimer.Difference(kv.Value, crowdLoops[kv.Key + "-off"]), 0.01)))).Append('}');

@@ -44,6 +44,7 @@ namespace OpenCity.Crowd
         public GaitTable Gaits => gaits;
         public StairSense Stairs { get; } = new StairSense();
         public float StairWeight => 0f;
+        public bool StairStepTo => false;
 
         Renderer[] renderers;
         SkinnedMeshRenderer[] skins;

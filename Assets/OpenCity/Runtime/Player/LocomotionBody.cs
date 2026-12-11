@@ -24,5 +24,7 @@ namespace OpenCity.Player
         /// <summary>Steps in the ground on the way; an empty sense (no flight) for a body that never takes stairs.</summary>
         StairSense Stairs { get; }
         float StairWeight { get; }
+        /// <summary>Going down a flight one tread per footfall, the trailing foot stepping to the leading one's tread.</summary>
+        bool StairStepTo { get; }
     }
 }

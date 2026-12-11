@@ -294,7 +294,17 @@ namespace OpenCity.Player
             }
         }
 
+        /// <summary>Main-thread time of every FootIK's IK pass and late update so far (Stopwatch ticks): the crowd's pace log.</summary>
+        public static long MainTicks;
+
         void OnAnimatorIK(int layer)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            AnimatorIK(layer);
+            MainTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        void AnimatorIK(int layer)
         {
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             bodyPos = anim.bodyPosition;
@@ -1164,6 +1174,13 @@ namespace OpenCity.Player
         }
 
         void LateUpdate()
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            Late();
+            MainTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        void Late()
         {
             if (left.Toes == null || right.Toes == null) return;
             if (!Calibrated)

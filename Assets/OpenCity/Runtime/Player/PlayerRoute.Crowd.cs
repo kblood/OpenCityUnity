@@ -280,7 +280,7 @@ namespace OpenCity.Player
             var sim = crowd.Sim.Stats;
             sb.Append(string.Format(inv,
                 ",\"crowd\":{{\"tier\":\"{0}\",\"bands\":[{1},{2},{3}],\"simRadius\":{4},\"drawRadius\":{5},\"hz\":{6},\"settled\":{{{7}}}" +
-                ",\"cpu\":{{\"workerSimMs\":{{\"mean\":{8:0.000},\"p50\":{9:0.000},\"p99\":{10:0.000},\"max\":{11:0.000}}},\"mainThreadMs\":{{\"mean\":{12:0.000},\"p50\":{13:0.000},\"p99\":{14:0.000},\"max\":{15:0.000}}},\"ticks\":{16}}}" +
+                ",\"cpu\":{{\"workerSimMs\":{{\"mean\":{8:0.000},\"p50\":{9:0.000},\"p99\":{10:0.000},\"max\":{11:0.000}}},\"mainThreadMs\":{{\"mean\":{12:0.000},\"p50\":{13:0.000},\"p99\":{14:0.000},\"max\":{15:0.000}}},\"ticks\":{16},\"mainSplitMs\":{44}}}" +
                 ",\"frameMs\":{{{17}}}" +
                 ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
                 ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
@@ -305,7 +305,9 @@ namespace OpenCity.Player
                 CrowdDriftLimit, stances.Count, sliding, drift.P50, drift.P95, drift.Max, anim.P50, anim.P95, anim.Max,
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
-                crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws)));
+                crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"frames\":{3}}}",
+                    crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames)));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");

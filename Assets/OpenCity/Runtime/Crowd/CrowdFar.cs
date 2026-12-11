@@ -12,8 +12,9 @@ namespace OpenCity.Crowd
     /// pace) plus one standing frame, and each pose is baked (SkinnedMeshRenderer.BakeMesh) on a coarse Mesh LOD level into
     /// one mesh, about 2k triangles a figure, its part (skin, hair, top, bottom, shoes, outer garment) in uv0.x. A walker steps
     /// through the frames by the distance walked, as the browser's impostors do. One draw per cast, pose and
-    /// <see cref="Chunk"/> figures with the look Shader Graph SG_CrowdFigure, which takes each figure's part colours from the
-    /// per-draw tint array (_OC_CrowdTint[instance * Parts + part]).
+    /// <see cref="Chunk"/> figures with the look Shader Graph SG_CrowdFigure, which takes each figure's part colours from one
+    /// structured buffer uploaded once a frame (_OC_CrowdTints[(_OC_CrowdBase + instance) * Parts + part], the draw's first
+    /// figure in _OC_CrowdBase). A per-draw tint array (1200 entries) cost a 19 KB copy and constant buffer per draw.
     /// The mid band is the same kind of figure, baked finer: <see cref="Detail"/> times the far triangle targets and more walk
     /// frames (CrowdDirector). Rigs for the mid band cost the main thread a skinned mesh per garment and an Animator each:
     /// 300 of them took 6.5 ms of a HIGH frame (U7b smokes, 2026-12-11).
@@ -21,11 +22,11 @@ namespace OpenCity.Crowd
     public sealed class CrowdFar
     {
         public const int Parts = 6; // skin, hair, top, bottom, shoes, outer garment
-        public const int Chunk = 200; // x Parts = the shader's _OC_CrowdTint length (OpenCityCrowd.hlsl)
+        public const int Chunk = 200; // figures per draw: under Unity's instanced constant-buffer limit, so a draw is never split
         public const float BakeSpeed = 1.35f;
         /// <summary>Body sets: one per browser cast, then the stand-in.</summary>
         public const int Sets = CrowdRigs.Casts + 1;
-        static readonly int TintId = Shader.PropertyToID("_OC_CrowdTint");
+        static readonly int TintsId = Shader.PropertyToID("_OC_CrowdTints"), BaseId = Shader.PropertyToID("_OC_CrowdBase");
         static readonly int SpeedId = Animator.StringToHash("Speed"), RateId = Animator.StringToHash("LocoRate"), GroundedId = Animator.StringToHash("Grounded");
         static readonly int[] TargetTriangles = { 1000, 160, 360, 260, 160, 360 };
         static readonly float[] Smoothness = { 0.42f, 0.3f, 0.18f, 0.16f, 0.3f, 0.18f };
@@ -51,7 +52,8 @@ namespace OpenCity.Crowd
         readonly List<Matrix4x4>[,] matrices;
         readonly List<Vector4>[,] tints;
         readonly List<MaterialPropertyBlock> blocks = new List<MaterialPropertyBlock>();
-        readonly List<Vector4[]> arrays = new List<Vector4[]>();
+        Vector4[] staged = new Vector4[0];
+        GraphicsBuffer tintBuffer;
         public int Count { get; private set; }
         public int Draws { get; private set; }
 
@@ -307,23 +309,39 @@ namespace OpenCity.Crowd
         public void Draw(int layer)
         {
             Draws = 0;
-            if (!Ready) return;
-            int block = 0;
+            if (!Ready || Count == 0) return;
+            // Every figure's part tints in draw order, uploaded once.
+            int need = Count * Parts, at = 0;
+            if (staged.Length < need) staged = new Vector4[Mathf.NextPowerOfTwo(need)];
+            for (int s = 0; s < Sets; s++)
+                for (int p = 0; p < Poses; p++)
+                {
+                    var src = tints[s, p];
+                    src.CopyTo(0, staged, at, src.Count);
+                    at += src.Count;
+                }
+            if (tintBuffer == null || tintBuffer.count < staged.Length)
+            {
+                tintBuffer?.Release();
+                tintBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, staged.Length, 16) { name = $"Crowd {Label} tints" };
+            }
+            tintBuffer.SetData(staged, 0, 0, at);
+            int block = 0, first = 0;
             for (int s = 0; s < Sets; s++)
                 for (int p = 0; p < Poses; p++)
                 {
                     var list = matrices[s, p];
                     var mesh = meshes[s, p];
+                    int setFirst = first;
+                    first += list.Count;
                     if (list.Count == 0 || mesh == null) continue;
-                    var src = tints[s, p];
                     for (int start = 0; start < list.Count; start += Chunk)
                     {
                         int n = Mathf.Min(Chunk, list.Count - start);
-                        if (block == blocks.Count) { blocks.Add(new MaterialPropertyBlock()); arrays.Add(new Vector4[Chunk * Parts]); }
-                        var arr = arrays[block];
-                        src.CopyTo(start * Parts, arr, 0, n * Parts);
+                        if (block == blocks.Count) blocks.Add(new MaterialPropertyBlock());
                         var mpb = blocks[block++];
-                        mpb.SetVectorArray(TintId, arr);
+                        mpb.SetBuffer(TintsId, tintBuffer);
+                        mpb.SetFloat(BaseId, setFirst + start);
                         var rp = new RenderParams(material)
                         {
                             layer = layer, matProps = mpb, worldBounds = BoundsOf(list, start, n), receiveShadows = true,
@@ -354,6 +372,8 @@ namespace OpenCity.Crowd
         public void Dispose()
         {
             foreach (var m in meshes) if (m != null) Object.Destroy(m);
+            tintBuffer?.Release();
+            tintBuffer = null;
         }
     }
 }

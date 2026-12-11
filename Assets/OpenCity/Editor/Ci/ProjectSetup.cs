@@ -117,6 +117,9 @@ namespace OpenCity.EditorTools
             var player = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
             SetInt(player, "activeInputHandler", 1);                  // Input System only
             SetInt(player, "gpuSkinning", 1);
+            // Unity 6 reads the skinning mode from meshDeformation (0 CPU, 1 GPU, 2 GPU batched) and rewrites gpuSkinning from
+            // it, so gpuSkinning alone left the players skinning on the CPU (U7b: 360 crowd rigs at 1 fps).
+            SetInt(player, "meshDeformation", 2);
             player.ApplyModifiedPropertiesWithoutUndo();
             StaticBatching(false);
 

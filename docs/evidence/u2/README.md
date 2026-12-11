@@ -215,3 +215,86 @@ Left: the house pools glow cyan where the browser's are dim pale blue (the wide 
 station's day glass and interior read greyer than the browser's bluish skylight indoors; the fridge row is as bright as the
 browser's but cooler; the night towers' lit windows reach about 80% of the browser's (`towers` p99 115-125 against 143);
 the plaza walls and flats read a little brighter at night (22,19,17 against 19,15,14).
+
+## Follow-up 3: lamp pools, clean paving, rain, light levels, police by day, MINIMAL night sky, walk spike (`followup3/`)
+
+Player: IL2CPP, built from `lane/u2` at `497d632` (unity-run snapshot `1043e51`, the same tree). Rig as before: 2560x1440,
+D3D12, 300 warm-up + 1200 timed frames, `--smoke look --city --wide` (hour 12, clear) and `--city --wide --night 1
+--wet 1` (hour 0, rain). The 8 static smokes and a HIGH walk ran on the farm's 5090 through gpu-run (OpenCity
+`3fd635ec`, launcher v3); the HIGH walk and HIGH day and night + wet ran again on this PC's 3080 Ti, the machine of
+the earlier numbers. The "before" column of the sheets is follow-up 2's player (`26d1ac7`). The browser column is new: the
+same anchors on all 4 tiers, by day and at hour 0 in rain, shot on the 5090 through gpu-run with OpenCity's
+`scripts/u2-anchor-shots.mjs` at `3fd635ec` (plus a boot wait, see Left). Numbers are means over fixed regions of the
+frames at 1920x1080 (browser / before / after), HIGH unless a tier is named.
+
+| # | Item | Change (commit) | Sheet |
+|---|---|---|---|
+| 1 | Street lamp pools | The near pools' share inside the spot lights' radius 0.6 -> 1.7 (`_OC_Tune2.y`), pool gain 1.6 -> 2.0 (`_OC_Tune2.z`). MINIMAL and LOW light no lamps, so their pools within 50 m of the camera take their own share, 2.4 (`LookGlobals.UnlitNearPoolShare`). Fixture-yard ground under the lamp: HIGH 169,144,112 / 88,65,43 / 162,146,116; MEDIUM 170,145,112 / 88,65,43 / 162,146,116; LOW 184,170,141 / 136,127,104 / 192,183,160; MINIMAL 198,187,156 / 136,127,103 / 192,183,160. The wide view does not blow out: its brightest 2% 121,115,99 / 130,129,114 / 132,124,103 (`0bf2bb6`, `497d632`) | `followup3/f3-item1-lamp-pools.jpg` |
+| 2 | Clean pale paving | With grime off (`_OC_Tier.w` 0 on every tier) the asphalt and sidewalks are the block's plain colour at roughness 0.93, as the browser's `city` and `asphalt` materials; grime is the per-tier toggle that blends the textured, worn paving back. Plaza paving by day 205,199,190 / 198,189,174 / 205,196,180, fine grain (std of the frame minus a 6 px blur) 0.00 / 6.29 / 0.00; MINIMAL 206,197,181 / 199,190,174 / 205,196,181; wet plaza at night grain 0.50 / 2.37 / 0.08 (`0bf2bb6`) | `followup3/f3-item2-pavement.jpg` |
+| 3 | Rain streaks | `RainLayer`: the browser's streaks (GameSystems `extensions/weather/three-precip.js`) from one static mesh placed in `SG_Rain`'s vertex stage, the weather kit's budget per tier (`WeatherBudget`: 0 / 520 / 1100 / 2000) scaled by the rain's intensity as the browser does: 0 / 342 / 724 / 1316 streaks at intensity 0.55 on MINIMAL / LOW / MEDIUM / HIGH. Gain 0.6 against the browser's downtown street; streaks fade in over 2-6 m from the lens. One draw, no per-frame CPU work but four globals (`0bf2bb6`) | `followup3/f3-item3-rain.jpg` |
+| 4 | Light levels | House pools: the water light dimmed and desaturated (`_OC_Tune2.w` 0.15, `SG_Pool` too): pale blue pixels over the house rows 673 / 3537 / 52, mean 94,110,112 / 57,115,126 / 90,115,117 (no longer cyan; fewer than the browser's). Forecourt pools up with the pool gain: garage-ledger ground 16,17,21 / 14,16,19 / 15,16,19; bus-stop-2 35,34,34 / 15,16,19 / 48,46,41 (over). Fuel canopy fascia and pools 0.04 (`_OC_Tune3.x`, `.z`): canopy's brightest 5% 40,43,55 / 157,162,158 / 77,82,81 (the rest is its teal sign). Island tower: far window glow 0.6 -> 0.2 (`FarField.DefaultTune.x`), mean / brightest 10% 43,38,37 / 83,74,68 against 59,51,42 / 133,114,86 before and 51,46,40 / 80,66,50 after (`0bf2bb6`) | `followup3/f3-item4-light-levels.jpg` |
+| 5 | Police station by day | The site glass keeps no sky reflection by day (`_OC_Tune3.y` 0): the clear pane of the browser. Through the glass 91,93,86 / 101,98,91 / 97,91,79. The floor 96,109,118 / 80,85,87 / 87,91,91 and the ceiling 128,139,144 / 109,111,110 / 109,111,110 stay greyer than the browser's: its indoor light is the sky's blue irradiance, Unity's ambient is a trilight with a warm ground colour (Left) (`0bf2bb6`) | `followup3/f3-item5-police-day.jpg` |
+| 6 | MINIMAL night sky | MINIMAL draws no cloud dome, only a haze band at the horizon (`CloudLayer.DeckBand` 0.05 rad); above it the skybox's night blue shows. `CityLight.NightSkyDisplay` 1.8 shows the night sky brighter than it lights the city; the sky probe takes the inverse, so reflections keep their level. MINIMAL wide anchor, top / middle / low sky / horizon: 8,15,32 / 12,17,32 / 30,28,33 / 40,36,35 against 2,6,15 / 5,11,22 / 14,22,32 / 26,32,36 before and 6,14,29 / 12,22,38 / 26,38,51 / 47,45,42 after. On HIGH the rainy night's clouds are dimmer (`CloudLayer.NightGain` 1.8 -> 1.4): median 36,33,38 / 56,47,49 / 54,45,40, gaps between clouds (10th percentile luminance) 17 / 10 / 17 (`0bf2bb6`, `497d632`) | `followup3/f3-item6-minimal-sky.jpg` |
+| 7 | Walk spike | `FramePhases` times every player-loop system; `walk-frames.csv` names each frame's two slowest systems, and `tools/look/walk_plot.py` plots the walks. A streamed tile activates in `EarlyUpdate.UpdatePreloading` the frame before `tile_loads` ticks; follow-up 2's 79.7 ms frame at x 276 m is that frame for tile 3_2. Its main-thread work was cooking the tile's mesh colliders: 5.9 ms at x 276 on the 5090 with them cooked at load (build 1). `PlayerSettings.bakeCollisionMeshes` cooks them at build time: 0.9 ms there on the 5090, 1.9 ms on the 3080 Ti. Walks below (`0bf2bb6`) | `followup3/f3-item7-walk.jpg` |
+
+Calibration (`0bf2bb6`, `497d632`), from flag runs on the anchors against the browser frames: `_OC_Tune2` (0.6, 1.7,
+2.0, 0.15), `_OC_Tune3` (0.04, 0, 0.04, 0), `FarField.DefaultTune` (0.2, 1, 0.85), `RainLayer.Gain` 0.6,
+`LookGlobals.UnlitNearPoolShare` 2.4 within `UnlitPoolRadius` 50 m, `CityLight.NightSkyDisplay` 1.8,
+`CloudLayer.DeckBand` 0.05 rad, `CloudLayer.NightGain` 1.4. New flags: `--tune2`, `--tune3`, `--rain-gain`,
+`--unlit-pool-share`, `--night-sky-display`, `--deck A,B,H`.
+
+Static runs (`followup3/smoke/summary.json`, per tier `followup3/smoke/{day,nightwet}-<tier>.results.json`, 5090): all 8
+pass. The 5090 numbers do not compare with the follow-up 2 table's; the two 3080 Ti rows at the end do.
+
+| Run | Tier | GPU p50 / p95 ms | Frame p50 ms | Rain streaks |
+|---|---|---|---|---|
+| day | HIGH | **0.80** / 0.80 | 1.26 | 0 |
+| day | MEDIUM | 0.51 / 0.52 | 1.04 | 0 |
+| day | LOW | 0.27 / 0.27 | 1.00 | 0 |
+| day | MINIMAL | 0.16 / 0.16 | 1.00 | 0 |
+| night 1, wet 1, rain | HIGH | **0.86** / 0.87 | 1.33 | 1316 |
+| night 1, wet 1, rain | MEDIUM | 0.56 / 0.56 | 1.08 | 724 |
+| night 1, wet 1, rain | LOW | 0.28 / 0.29 | 1.04 | 342 |
+| night 1, wet 1, rain | MINIMAL | 0.16 / 0.17 | 1.00 | 0 |
+| day, 3080 Ti | HIGH | **2.23** / 2.61 (follow-up 2: 2.30) | 4.29 | 0 |
+| night 1, wet 1, rain, 3080 Ti | HIGH | **2.42** / 2.78 (follow-up 2: 2.50) | 5.43 | 1316 |
+
+The 3080 Ti pair (`followup3/smoke/{day,nightwet}-3080ti-high.results.json`) ran once no editor was running on this PC.
+A first pair ran while another lane's IL2CPP build compiled shaders here (frame p50 26.9 and 13.1 ms, GPU p50 9.81 and
+3.44 ms); it is not used.
+
+Every run: 23 of 23 tiles, all 23 baked; 160 of 160 site markers, 0 missing; 11.5 M vertices, 479 lamps, 570 light
+groups, 22 719 far masses on HIGH. Cloud cover 0.06 (clear) and 0.92 (rain, intensity 0.55).
+
+Walking across tile borders on HIGH (item 7): 9 tile loads, one floating-origin shift. `UpdatePreloading` is the tile
+activation step at the x 276 load; "dispatcher" is the GPU Resident Drawer's `ObjectDispatcherPostLateUpdate`, the
+largest near any load. Files: `followup3/smoke/walk-*.results.json`.
+
+| Player | Machine | Frames | Frame p50 / p95 / p99 / max ms | Frames > 33 ms | `UpdatePreloading` at x 276 | Dispatcher near a load |
+|---|---|---|---|---|---|---|
+| `26d1ac7` (follow-up 2) | 3080 Ti | 9 913 | 4.06 / 5.85 / 7.13 / 79.67 | 1 | (not timed) | (not timed) |
+| `d0dc4a5` (build 1: colliders cooked at load) | 5090 | 27 758 | 1.41 / 2.26 / 2.57 / 8.61 | 0 | 5.9 ms | 2.8 ms |
+| `d0dc4a5` (build 1) | 3080 Ti | 6 922 | 5.66 / 10.87 / 14.09 / 25.97 | 0 | 3.5 ms | 21.0 ms |
+| `0bf2bb6` (colliders baked) | 5090 | 27 669 | 1.43 / 2.25 / 2.53 / 9.20 | 0 | **1.0 ms** | 2.8 ms |
+| `497d632` | 5090 | 27 517 | 1.42 / 2.27 / 2.55 / 8.37 | **0** | **0.9 ms** | 2.5 ms |
+| `497d632` | 3080 Ti | 7 016 | 5.65 / 10.33 / 13.64 / 24.05 | **0** | **1.9 ms** | 12.9 ms |
+
+The 3080 Ti walks of this follow-up run noisier than follow-up 2's (p99 about 14 ms against 7): launcher v3 runs the
+job tree at Idle priority under its 50% CPU cap (follow-up 2's ran at BelowNormal), so other lanes' work on this PC
+preempts the player; build 1 and `497d632` ran under the same conditions. Their frames over 16.7 ms are the GPU
+Resident Drawer's dispatcher (14 of 19 on `497d632`) and the frame's end, at no particular load; the 5090 walks have no
+frame over 16.7 ms. The 79.7 ms frame itself did not come back in any walk since (`a117027`'s max 27.5 ms, build 1's
+26.0 ms); what was left of it at the tile activation is now 0.9-1.9 ms.
+
+Checks: EditMode 45 of 45 at `497d632` (unity-run `umxiphdul5f54`; 44 of 44 at `0bf2bb6`, `umxinv473ed7c`), including
+the new `UnlitTiersGiveTheNearStreetPoolsTheirOwnShare` and the MINIMAL deck band in
+`CloudsFollowTheWeatherCoverAndTheTiersOctaves`; the six CI steps (node tests 28 of 28).
+
+Left: the police station's interior (the browser lights it with the sky's blue irradiance; URP's trilight ambient has a
+warm ground colour); the downtown paving has no joint pattern yet (fine grain 4.83 against the browser's 9.13); bus-stop-2's
+forecourt pool overshoots (48,46,41 against 35,34,34) while the garage-ledger's is right; the rainy HIGH night's clouds
+still read brighter than the browser's (median 54,45,40 against 36,33,38) and MINIMAL's horizon a little bluer, both
+held by the night fog colour; the house pools now show fewer pale pixels than the browser's (52 against 673); the GPU
+Resident Drawer's dispatcher costs up to 13-21 ms in a frame on the 3080 Ti under load; `RainLayer` is to move upstream
+into the GameSystems weather kit; the browser shots need OpenCity's `u2-anchor-shots.mjs` boot wait (a still MINIMAL
+day scene draws no frames until something wakes the loop), kept as a patch in this lane's OpenCity worktree.

@@ -75,11 +75,18 @@ namespace OpenCity.Player
         public float flatHeelRise = 25f;
 
         [Header("Up a slope")]
-        [Tooltip("Up a slope the swing foot's sole (heel and ball) is kept this far (m) above the ground under it at a grade of uphillLeanGrade (scaled by the grade, from early in the swing until uphillLandTime before the clip lands it), and never in it. The clip's swing is made for flat ground: up a 15 degree ramp the landing foot skimmed the rising ground for its last 5 or 6 frames before the clip landed it, so both feet looked down for a third of the stride.")]
-        public float uphillSwingClear = 0.04f;
+        [Tooltip("Up a slope the swing foot's sole (heel and ball) is kept this far (m) above the ground under it at a grade of uphillLeanGrade (scaled by the grade, from early in the swing until uphillLandTime before the clip lands it), and never in it. The clip's swing is made for flat ground: up a 15 degree ramp the landing foot skimmed the rising ground for its last 5 or 6 frames before the clip landed it, so both feet looked down for a third of the stride. With 4 cm the far foot (seen from the side) still hung 3 to 6 cm over the ramp for its last 5 frames at 30 fps and read as down.")]
+        public float uphillSwingClear = 0.07f;
         public float uphillLandTime = 0.1f;
         [Tooltip("Up a slope a foot lands heel first: it is pinned where the swing left it and the ball comes down as the clip rolls the foot flat, the heel kept on the ground, until the ball is on the ground (it was pinned where the clip's ball was, in the air or in the ramp, and the heel went into the ramp).")]
         public bool uphillHeelLanding = true;
+
+        [Header("Down a slope")]
+        [Tooltip("Down a slope the knees stay soft: the hips are at least this far (m) below the walk's height at a grade of downhillGrade (scaled by the grade). Down the stub's 25 degree ramp the hips went from 3 cm to 26 cm below it at every footfall: the body straightened over the stance foot, then fell onto the next one.")]
+        public float downhillCrouch = 0.12f;
+        public float downhillGrade = 0.47f;
+        [Tooltip("Down a slope the hips climb in the world at most this fast (m/s) at downhillGrade (they still drop at once to keep a foot in reach). Between footfalls down the 25 degree ramp they rose 6 cm while the body went down.")]
+        public float downhillRiseRate = 0f;
 
         [Header("Stairs down")]
         [Tooltip("Going down a flight the hips follow the feet, not the tread line: they sit as high as the lowest planted leg at this length allows (hip to ankle over the leg), so a stance leg straightens as the weight comes onto it.")]
@@ -153,7 +160,9 @@ namespace OpenCity.Player
         public List<string> StairTrace;
         public const string StairTraceHeader = "frame,t,rootZ,rootY,weight,mode,phase,speed,rate,animSpeed,pelvis,target,reach,L.state,L.z,L.y,L.rise,L.contact,L.stretch,L.u,R.state,R.z,R.y,R.rise,R.contact,R.stretch,R.u,descend,idle,turning,yaw";
         /// <summary>Debug: when set, every frame's final pose (world bone positions after IK) is described here (CSV, see
-        /// <see cref="PoseTraceHeader"/>); tools/character/pose-sheet.py draws side-view stick figures from it.</summary>
+        /// <see cref="PoseTraceHeader"/>); tools/character/pose-sheet.py draws side-view stick figures from it. After the bones:
+        /// the Locomotion phase, each foot's lift up a slope (m), its swing fade and uphill weight, how far KeepInReach pulled
+        /// it in (m), PlayerMotor.StrideScale and the downhill weight.</summary>
         public List<string> PoseTrace;
         static readonly HumanBodyBones[] TraceBones =
         {
@@ -169,6 +178,7 @@ namespace OpenCity.Player
             {
                 var sb = new System.Text.StringBuilder("frame,t,segment,rootX,rootY,rootZ,yaw,pelvis,stairMode,lean,L.state,R.state,L.stretch,R.stretch,L.contact,R.contact");
                 foreach (var b in TraceBones) sb.Append($",{b}.x,{b}.y,{b}.z");
+                sb.Append(",phase,L.lift,R.lift,L.fade,R.fade,L.uphill,R.uphill,L.cut,R.cut,stride,downhill");
                 return sb.ToString();
             }
         }
@@ -202,6 +212,7 @@ namespace OpenCity.Player
         // Stairs down: 1 walking down a flight, 0 up (eased); the hips' world height (smoothed there, not against the root,
         // which rides the nosings); the ground's normal under the root (for the lean up a ramp).
         float descend, hipWorldVel, hipWorldY, look;
+        int hipWorldFrame = -1;
         // Stairs up: 1 walking up a flight with the hips following the feet (eased); this frame's locomotion phase.
         float ascend, phaseNow = -1f;
         Vector3 lookAt;
@@ -229,8 +240,9 @@ namespace OpenCity.Player
             public Vector3 GroundAt; // the ground point under the animated ankle (with GroundN, the plane the foot is on)
             // the sole under the ball and at the back of the heel, in the IK goal frame (from the idle pose)
             public Vector3 BallSole, HeelSole, BallSoleSum, HeelSoleSum;
-            // up a slope: when the foot left the ground (s), and this frame's lift of the free foot off the ground
-            public float FreeTime = -1f, Lift;
+            // up a slope: when the foot left the ground (s), and this frame's lift of the free foot off the ground; how far
+            // KeepInReach pulled it in this frame (m, for the pose trace)
+            public float FreeTime = -1f, Lift, ReachCut;
             // up a slope: a pin that landed above the ground settles onto it (the plane it landed on; the ball's height there)
             public bool Settle;
             public Vector3 PinAt, PinN = Vector3.up;
@@ -293,6 +305,7 @@ namespace OpenCity.Player
                 f.LetGoTime = f.FreeTime = -1f;
             }
             PelvisOffset = pelvisVel = hipWorldVel = descend = ascend = Lean = look = 0f;
+            hipWorldFrame = -1;
             StairMode = false;
             rootTracked = false;
             motor?.Stairs.Clear();
@@ -333,6 +346,7 @@ namespace OpenCity.Player
             bodyRot = anim.bodyRotation;
             left.AnimPos = anim.GetIKPosition(left.Goal); left.AnimRot = anim.GetIKRotation(left.Goal);
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
+            if (Calibrated) { WarpStride(left); WarpStride(right); }
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
                 foreach (var f in new[] { left, right }) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
@@ -449,7 +463,10 @@ namespace OpenCity.Player
             // The hips keep their height in the world while the capsule rides over a kerb edge (see RootStep), then ease
             // to what the feet ask for from there.
             PelvisOffset = Mathf.Clamp(PelvisOffset - rootStep, -pelvisMaxDrop, pelvisMaxDrop);
-            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(drop, reach), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            // Down a slope the knees stay soft and the hips do not climb between footfalls (DownhillHips).
+            float down = grounded ? Downhill() : 0f;
+            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(Mathf.Min(drop, reach), -downhillCrouch * down), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            DownhillHips(down, dt);
             PelvisOffset = Mathf.Min(PelvisOffset, reach);
             lastReach = reach; lastDrop = drop;
             HipsAboveGround = bodyPos.y + PelvisOffset - rootY;
@@ -462,6 +479,7 @@ namespace OpenCity.Player
             anim.bodyPosition += Vector3.up * PelvisOffset;
             anim.bodyRotation = bodyRot;
             hipWorldY = bodyPos.y + PelvisOffset;
+            hipWorldFrame = Time.frameCount;
             anim.SetLookAtWeight(look, 0.1f, 0.9f, 0f, 0.6f);
             if (look > 0f) anim.SetLookAtPosition(lookAt);
             foreach (var f in new[] { left, right })
@@ -487,6 +505,7 @@ namespace OpenCity.Player
                 if (f.Locked || f.StepFrame == Time.frameCount) continue; // pinned (or still on its pin this frame)
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * PelvisOffset, d = f.OutPos - hip;
                 float r = f.LegLength * swingReach;
+                f.ReachCut = Mathf.Max(0f, d.magnitude - r);
                 if (d.sqrMagnitude > r * r) f.OutPos = hip + d.normalized * r;
             }
         }
@@ -1177,6 +1196,44 @@ namespace OpenCity.Player
             return Mathf.Clamp01((grade - 0.02f) / Mathf.Max(0.01f, uphillLeanGrade - 0.02f));
         }
 
+        /// <summary>
+        /// On a slope the walk's steps are shortened to PlayerMotor.StrideScale of the clip's (the walk plays faster by as much,
+        /// so a foot still keeps pace with the ground): the animated foot is put that much nearer the root along the way the
+        /// body walks, before anything is grounded or pinned. Its height and the swing's arc are the clip's.
+        /// </summary>
+        void WarpStride(Foot f)
+        {
+            float s = motor != null ? motor.StrideScale : 1f;
+            if (s >= 0.999f) return;
+            Vector3 d = Flat(motor.WalkVelocity);
+            if (d.sqrMagnitude < 0.01f) return;
+            d.Normalize();
+            f.AnimPos -= d * (Vector3.Dot(f.AnimPos - root.position, d) * (1f - s));
+        }
+
+        /// <summary>0 on the flat, going up, on a flight or standing; up to 1 at a downhill grade of downhillGrade or more (the
+        /// motor's grade along the way the body walks, smoothed).</summary>
+        float Downhill()
+        {
+            if (StairMode || motor == null || idleBlend >= 0.5f) return 0f;
+            return Mathf.Clamp01((-motor.Grade - 0.03f) / Mathf.Max(0.01f, downhillGrade - 0.03f));
+        }
+
+        /// <summary>
+        /// Down a slope the hips climb in the world at most downhillRiseRate (from last frame's height, when there was one), so
+        /// they come down the slope in steps that only fall: before, the body straightened over each stance foot (the hips 6 cm
+        /// higher in the world) and then fell onto the next footfall. Never below pelvisMaxDrop; the reach clamp after it still
+        /// holds.
+        /// </summary>
+        void DownhillHips(float down, float dt)
+        {
+            if (down <= 0f || hipWorldFrame != Time.frameCount - 1) return;
+            float cap = Mathf.Max(hipWorldY + Mathf.Lerp(2f, downhillRiseRate, down) * dt - bodyPos.y, -pelvisMaxDrop);
+            if (PelvisOffset <= cap) return;
+            PelvisOffset = cap;
+            pelvisVel = Mathf.Min(pelvisVel, 0f);
+        }
+
         /// <summary>How far (m) the lowest of the sole's heel, ball and toe tip is above the plane under the foot (negative: in
         /// it); <paramref name="front"/>: the lower of the ball and toe tip alone.</summary>
         float SoleClearance(Foot f, Vector3 ankle, Quaternion rot, Vector3 planeAt, Vector3 n, out float front)
@@ -1574,6 +1631,10 @@ namespace OpenCity.Player
                 Vector3 q = t != null ? t.position : Vector3.zero;
                 sb.Append(string.Format(inv, ",{0:0.0000},{1:0.0000},{2:0.0000}", q.x, q.y, q.z));
             }
+            sb.Append(string.Format(inv, ",{0:0.000},{1:0.0000},{2:0.0000},{3:0.00},{4:0.00},{5:0.00},{6:0.00}", phaseNow, left.Lift, right.Lift,
+                SwingClearFade(left), SwingClearFade(right), Uphill(left), Uphill(right)));
+            sb.Append(string.Format(inv, ",{0:0.0000},{1:0.0000},{2:0.000},{3:0.00}", left.ReachCut, right.ReachCut,
+                motor != null ? motor.StrideScale : 1f, Downhill()));
             PoseTrace.Add(sb.ToString());
         }
 

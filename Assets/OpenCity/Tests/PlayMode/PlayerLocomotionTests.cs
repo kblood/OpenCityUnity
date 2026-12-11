@@ -319,6 +319,8 @@ namespace OpenCity.Tests
             var pelvis = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
             var hips = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
             var reach = new System.Collections.Generic.Dictionary<string, (float max, int over, int n)>();
+            // Down the ramp, once on it: how far the hips climbed in the world from the lowest they had been.
+            float downSince = -1f, downLowest = float.PositiveInfinity, downClimb = 0f;
             for (int i = 0; i < fps * 34 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
@@ -335,6 +337,12 @@ namespace OpenCity.Tests
                 float leg = LegReach();
                 reach.TryGetValue(seg, out var r);
                 reach[seg] = (Mathf.Max(r.max, leg), r.over + (leg > PlayerRoute.StairLegLimit ? 1 : 0), r.n + 1);
+                if (seg == "slope-down")
+                {
+                    if (downSince < 0f) downSince = Time.time;
+                    float hip = motor.transform.position.y + feet.HipsAboveGround;
+                    if (Time.time - downSince > 0.6f) { downLowest = Mathf.Min(downLowest, hip); downClimb = Mathf.Max(downClimb, hip - downLowest); }
+                }
             }
             foreach (var kv in reach) TestContext.WriteLine($"[reach] {quality} {fps} fps {kv.Key}: longest leg (either foot, every frame) {kv.Value.max:0.000}, {kv.Value.over} of {kv.Value.n} frames over {PlayerRoute.StairLegLimit:0.00}");
             foreach (var kv in pelvis) TestContext.WriteLine($"[pelvis] {quality} {kv.Key}: mean {kv.Value.sum / kv.Value.n * 100:0.0} cm, lowest {kv.Value.min * 100:0.0} cm; hips over the ground mean {hips[kv.Key].sum / hips[kv.Key].n * 100:0.0} cm, lowest {hips[kv.Key].min * 100:0.0} cm");
@@ -357,6 +365,12 @@ namespace OpenCity.Tests
                 TestContext.WriteLine($"[pose] trace {file}");
             }
             foreach (var seg in new[] { "slope-up", "slope-down", "stairs-up", "stairs-down" }) AssertDrift(seg, 1);
+            // Down the 25 degree ramp the steps are short and the knees soft: the hips do not climb between footfalls (they
+            // rose 6 cm and then fell onto the next foot) and drop no more than 22 cm under the walk's height (26 cm, with the
+            // rear knee folded past a right angle, at the slowest gait's full step).
+            TestContext.WriteLine($"[downhill] {quality} {fps} fps: the hips climbed at most {downClimb * 100f:0.0} cm in the world, pelvis lowest {pelvis["slope-down"].min * 100f:0.0} cm");
+            Assert.LessOrEqual(downClimb, 0.01f, "down the ramp the hips climbed between footfalls");
+            if (hitchEvery == 0) Assert.Greater(pelvis["slope-down"].min, -0.22f, "down the ramp the hips dropped into a lunge");
             // Up the ramp and on the flights no leg, pinned or in the air, is longer than the leg (up the ramp the rear leg
             // lifting off was 1.01; on the flights a swing after a long frame was 1.04).
             foreach (var seg in new[] { "slope-up", "stairs-up", "stairs-down" })

@@ -190,22 +190,24 @@ namespace OpenCity.Player
             // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
             // crossing), so it crosses the side camera's view instead of walking at it.
             var watched = new List<(CrowdBody Rig, int Slot, int Generation, Vector3 Heading, Vector3 From)>();
+            // The heading is the rig's (smoothed) facing and the speed the simulation's: one frame's step can be zero for every
+            // walker (a frame that outran the simulation's samples holds them all where they were).
             foreach (var rig in crowd.NearRigs())
-                if (rig.PlanarSpeed >= 0.8f && rig.WalkVelocity.sqrMagnitude > 0.25f)
-                    watched.Add((rig, rig.Slot, rig.Generation, rig.WalkVelocity.normalized, rig.transform.position));
+                if (rig.PlanarSpeed >= 0.8f)
+                    watched.Add((rig, rig.Slot, rig.Generation, rig.transform.forward, rig.transform.position));
             yield return new WaitForSeconds(0.4f);
             CrowdBody walker = null, anyWalker = null;
             float best = float.MaxValue, bestAny = float.MaxValue;
             foreach (var w in watched)
             {
                 var rig = w.Rig;
-                if (rig == null || rig.Slot != w.Slot || rig.Generation != w.Generation || rig.PlanarSpeed < 0.8f || rig.WalkVelocity.sqrMagnitude < 0.25f) continue;
+                if (rig == null || rig.Slot != w.Slot || rig.Generation != w.Generation || rig.PlanarSpeed < 0.8f) continue;
                 float d = (rig.transform.position - motor.transform.position).sqrMagnitude;
                 if (d < bestAny) { bestAny = d; anyWalker = rig; }
                 // Straight: it went the way it was heading (within ~18 degrees) and still heads that way (within ~25 degrees).
                 Vector3 went = rig.transform.position - w.From;
                 went.y = 0f;
-                if (went.sqrMagnitude < 0.2f * 0.2f || Vector3.Dot(went.normalized, w.Heading) < 0.95f || Vector3.Dot(rig.WalkVelocity.normalized, w.Heading) < 0.9f) continue;
+                if (went.sqrMagnitude < 0.2f * 0.2f || Vector3.Dot(went.normalized, w.Heading) < 0.95f || Vector3.Dot(rig.transform.forward, w.Heading) < 0.9f) continue;
                 if (d < best) { best = d; walker = rig; }
             }
             if (walker == null && anyWalker != null) Debug.LogWarning($"[player] {name}: no near walker went straight for 0.4 s; filming the nearest walking one");
@@ -225,11 +227,12 @@ namespace OpenCity.Player
             side.nearClipPlane = 0.05f;
             side.farClipPlane = 300f;
             Transform t = walker.transform;
-            Vector3 way = walker.WalkVelocity * (frames / (float)SequenceFps * 0.5f);
+            Vector3 velocity = walker.transform.forward * walker.PlanarSpeed;
+            Vector3 way = velocity * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = t.position + way + Vector3.up * 0.85f;
             // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers (or the player)
             // in between, at the start, middle and end of the filmed walk.
-            Vector3 across = Vector3.Cross(Vector3.up, walker.WalkVelocity.normalized);
+            Vector3 across = Vector3.Cross(Vector3.up, walker.transform.forward);
             Vector3 eye = focus + across * 3.4f;
             int fewest = int.MaxValue;
             var targets = new[] { focus - way, focus, focus + way };
@@ -251,7 +254,7 @@ namespace OpenCity.Player
                     {
                         if (other == walker) continue;
                         foreach (float ahead in new[] { 0f, 0.5f })
-                            if (Blocks(other.transform.position + other.WalkVelocity * ahead + Vector3.up * 0.85f)) { crowded++; break; }
+                            if (Blocks(other.transform.position + other.transform.forward * (other.PlanarSpeed * ahead) + Vector3.up * 0.85f)) { crowded++; break; }
                     }
                 }
                 if (crowded < fewest) { fewest = crowded; eye = at; }
@@ -264,6 +267,7 @@ namespace OpenCity.Player
             int slot = walker.Slot, generation = walker.Generation;
             var start = t.position;
             int kept = 0;
+            walker.KeepAnimated = true;
             try
             {
                 for (int i = 0; i < frames; i++)
@@ -285,6 +289,7 @@ namespace OpenCity.Player
             finally
             {
                 Time.captureDeltaTime = before;
+                walker.KeepAnimated = false;
                 Destroy(tex);
                 Destroy(go);
                 rt.Release();
@@ -356,9 +361,10 @@ namespace OpenCity.Player
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
                 crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
-                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false}}",
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false,\"nearCull\":{8},\"nearCulledMean\":{9:0.0}}}",
                     crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames,
-                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false"),
+                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false",
+                    crowd.Rigs != null && crowd.Rigs.NearCull ? "true" : "false", crowd.NearCulledSum / Math.Max(1, crowd.SplitFrames)),
                 crowd.Rigs?.MergeReport().Replace("\"", "'") ?? ""));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");

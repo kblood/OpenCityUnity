@@ -82,6 +82,17 @@ namespace OpenCity.Crowd
         bool midShadows;
         /// <summary>Near rigs cast shadows (on by default; off only for an A/B smoke, --crowd-near-shadows=off).</summary>
         public bool NearShadows { get; set; } = true;
+        /// <summary>
+        /// A near rig that no camera drew last frame (neither the body nor its shadow) skips the Animator's retarget, IK and
+        /// transform write and its foot IK, as mid rigs do; its feet re-plant when it comes back into view (on by default;
+        /// --crowd-near-cull=off keeps every near rig animated).
+        /// </summary>
+        public bool NearCull { get; set; } = true;
+        /// <summary>The near rig was off screen this frame: not posed, its foot IK off.</summary>
+        public bool Culled { get; private set; }
+        /// <summary>Posed and its feet planted on or off screen (a smoke's side camera filming it).</summary>
+        public bool KeepAnimated { get; set; }
+        int animateUntilFrame = -1;
 
         /// <summary>Takes the rig's parts and its own material instances. Call once, after the rig is made.</summary>
         /// <param name="exportColors">The colours the body was exported in, per look part (<see cref="StandInColors"/>, <see cref="CastColors"/>).</param>
@@ -190,7 +201,11 @@ namespace OpenCity.Crowd
             Animator.enabled = true;
             Animator.speed = 1f;
             poseClock = 0f;
-            Animator.cullingMode = near ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
+            // A rig just bound was hidden last frame, so a culling Animator would not pose it: it would draw one frame in the
+            // last person's pose (or the bind pose). It animates regardless on its first frame in a band.
+            animateUntilFrame = Time.frameCount;
+            Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Culled = false;
             if (Feet != null)
             {
                 // Leaving the near band ends the open contact windows where the last IK frame left them (logged, not dropped).
@@ -229,10 +244,37 @@ namespace OpenCity.Crowd
             // speed / strideScale, at its playback rate.
             AnimSpeed = speed / strideScale;
             LocoRate = gaits.Valid ? gaits.Rate(Mathf.Max(AnimSpeed, 0.05f)) : 1f;
+            Cull();
             if (!Pose(dt)) return;
             Animator.SetFloat(SpeedId, AnimSpeed);
             Animator.SetFloat(RateId, LocoRate);
             Animator.SetBool(GroundedId, true);
+        }
+
+        /// <summary>
+        /// This frame's Animator culling and, for a near rig, whether its foot IK runs: both follow the renderers' visibility from
+        /// the last frame's culling, as the Animator's own cull does, so the IK runs exactly on the frames the Animator poses.
+        /// </summary>
+        void Cull()
+        {
+            bool always = Time.frameCount <= animateUntilFrame || KeepAnimated || (Band == NearBand && !NearCull);
+            var mode = always ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
+            if (Animator.cullingMode != mode) Animator.cullingMode = mode;
+            if (Band != NearBand || Feet == null) return;
+            bool culled = !always && !Seen();
+            if (culled == Culled) return;
+            Culled = culled;
+            // Off screen: the open contact windows end where the last posed frame left them. Back on: the feet start over from
+            // the animation (a pin from before would be metres behind).
+            if (culled) Feet.FlushStances(); else Feet.ResetFeet();
+            Feet.enabled = !culled;
+        }
+
+        bool Seen()
+        {
+            foreach (var s in skins)
+                if (s != null && !s.forceRenderingOff && s.isVisible) return true;
+            return false;
         }
 
         /// <summary>Whether the rig is posed this frame (its Animator on, covering the time since its last pose).</summary>

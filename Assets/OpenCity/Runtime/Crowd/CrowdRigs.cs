@@ -59,6 +59,8 @@ namespace OpenCity.Crowd
         public float MidPoseHz { get; set; }
         /// <summary>Near rigs cast shadows (<see cref="CrowdBody.NearShadows"/>).</summary>
         public bool NearShadows { get; set; } = true;
+        /// <summary>Near rigs off screen skip their pose and foot IK (<see cref="CrowdBody.NearCull"/>).</summary>
+        public bool NearCull { get; set; } = true;
         public int MeshesSwapped { get; private set; }
         /// <summary>Templates whose skinned meshes were merged, and the skinned renderers per rig before and after.</summary>
         public int Merged { get; private set; }
@@ -217,6 +219,7 @@ namespace OpenCity.Crowd
                 var made = Make($"Crowd rig {All.Count} ({t.Name})", t.Cast);
                 made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
                 made.NearShadows = NearShadows;
+                made.NearCull = NearCull;
                 made.MidPoseHz = MidPoseHz;
                 All.Add(made);
                 templateOf[made] = t;

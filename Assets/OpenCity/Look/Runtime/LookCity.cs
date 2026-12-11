@@ -135,6 +135,7 @@ namespace OpenCity.Look
             Apply();
             var cam = Camera.main;
             if (cam != null) Lights?.UpdateLamps(cam.transform.position, tierIndex);
+            LookDoor.StepAll(Time.deltaTime);
         }
 
         /// <summary>Pushes tier, light and wet state to the look globals when they changed.</summary>
@@ -148,6 +149,7 @@ namespace OpenCity.Look
                 if (tier < 0) tier = 2;
                 tierIndex = tier;
                 LookGlobals.SetTier(tier);
+                Lights?.SetDaySkylight(tier, RefreshSky);
                 // Decals need the tier's decal renderer feature: LOW (screen space), MEDIUM and HIGH (DBuffer); MINIMAL has
                 // none and draws the markings as a painted mesh just above the road instead.
                 DecalsOn = tier >= 1;

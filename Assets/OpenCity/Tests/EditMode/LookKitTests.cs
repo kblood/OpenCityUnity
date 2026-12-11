@@ -532,11 +532,109 @@ namespace OpenCity.Tests
             var mats = KitMaterials.Load();
             Assert.That(mats.Problem, Is.Null);
             foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.Sign, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves, mats.Clouds,
-                mats.FarMass, mats.FarLand, mats.Water, mats.FarLights, mats.Rain })
+                mats.FarMass, mats.FarLand, mats.Water, mats.FarLights })
             {
                 Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
                 Assert.That(m.shader.isSupported, Is.True, m.shader.name);
             }
+            // The rain streaks are the GameSystems weather kit's graph (com.gamesystems.weather Runtime/Unity).
+            Assert.That(mats.Rain.shader.name, Is.EqualTo("GameSystems/SG_Precipitation"));
+            Assert.That(mats.Rain.shader.isSupported, Is.True);
+        }
+
+        [Test]
+        public void RainIsTheWeatherKitsPrecipitationLayerInTheBrowsersFrame()
+        {
+            var mats = KitMaterials.Load();
+            var parent = new GameObject("rain test").transform;
+            var camGo = new GameObject("rain camera");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                var rain = new GameSystems.Weather.Unity.PrecipitationLayer(mats.Rain, parent, "rain") { MirrorX = true, Gain = CityLook.DefaultRainGain };
+                var budgets = new[] { 0, 1, 2, 3 }.Select(GameSystems.Weather.Unity.PrecipitationLayer.BudgetForTier).ToArray();
+                Assert.That(budgets, Is.EqualTo(new[] { 0, 520, 1100, 2000 }));
+                var drawn = budgets.Select(b => { rain.Update(cam, b, 0.55f, new Vector2(2f, 1f), 1f, 1f, 0.016f); return rain.Drawn; }).ToArray();
+                Assert.That(drawn, Is.EqualTo(new[] { 0, 342, 724, 1316 }), "three-precip.js: budget x min(1, rain / 0.9)^0.85");
+                var vel = Shader.GetGlobalVector("_GS_PrecipVel");
+                Assert.That(vel.x, Is.EqualTo(-1f).Within(1e-5f), "the weather's wind x is the browser's: mirrored into Unity's frame");
+                Assert.That(vel.z, Is.EqualTo(0.5f).Within(1e-5f));
+                Assert.That(Shader.GetGlobalVector("_GS_PrecipVolume"), Is.EqualTo(new Vector4(38f, 26f, 38f, 6f)));
+                Assert.That(parent.GetComponentInChildren<MeshRenderer>().enabled, Is.True);
+                rain.Update(cam, 2000, 0f, Vector2.zero, 1f, 1f, 0.016f);
+                Assert.That(rain.Drawn, Is.EqualTo(0));
+                Assert.That(parent.GetComponentInChildren<MeshRenderer>(true).enabled, Is.False, "no rain, no draw");
+            }
+            finally
+            {
+                foreach (var f in parent.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh != null) Object.DestroyImmediate(f.sharedMesh);
+                Object.DestroyImmediate(parent.gameObject);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void GlassDoorsOpenAsTheViewerComesNear()
+        {
+            var mats = KitMaterials.Load();
+            var root = new GameObject("doors test").transform;
+            try
+            {
+                // Browser frame: a hinged door at (10, 1.2, 5) and a sliding door at (20, 1.2, 5), both facing +z (yaw 0).
+                var leaves = new List<BuildingKit.DoorLeaf>();
+                leaves.AddRange(BuildingKit.DoorLeaves(new Vector3(10f, 1.2f, 5f), new Vector3(1.2f, 2.4f, 0.06f), 0f, LookDoor.Hinge, Color.white));
+                leaves.AddRange(BuildingKit.DoorLeaves(new Vector3(20f, 1.2f, 5f), new Vector3(2f, 2.4f, 0.06f), 0f, LookDoor.Slide, Color.white));
+                Assert.That(leaves.Count, Is.EqualTo(3), "one hinged leaf, two sliding leaves");
+                BuildingKit.AddDoors(root, leaves, mats.ClearGlass, new KitReport());
+                var doors = root.GetComponentsInChildren<LookDoor>();
+                Assert.That(doors.Length, Is.EqualTo(3));
+                var hinge = doors.Single(d => d.kind == LookDoor.Hinge);
+                var slides = doors.Where(d => d.kind == LookDoor.Slide).ToArray();
+                Assert.That(hinge.centre, Is.EqualTo(new Vector3(-10f, 1.2f, 5f)), "the door's centre in Unity's mirrored frame");
+                Assert.That(hinge.closed.x, Is.EqualTo(-9.4f).Within(1e-4f), "the hinge is the leaf's left edge in the browser's frame");
+                var shut = slides.Select(d => d.transform.localPosition).ToArray();
+
+                LookDoor.Viewer = new Vector3(-10f, 0.1f, 40f);
+                LookDoor.StepAll(0f, true);
+                Assert.That(doors.All(d => d.openness == 0f), "far away every door stays shut");
+                LookDoor.Viewer = new Vector3(-10f, 0.1f, 6.5f);
+                LookDoor.StepAll(0.25f);
+                Assert.That(hinge.openness, Is.EqualTo(0.4f).Within(1e-4f), "the browser's hinge speed, 1.6 a second");
+                Assert.That(slides.All(d => d.openness == 0f), "the sliding door is 10 m away");
+                LookDoor.StepAll(1f);
+                Assert.That(hinge.openness, Is.EqualTo(1f));
+                Assert.That(Quaternion.Angle(hinge.transform.localRotation, Quaternion.identity), Is.EqualTo(LookDoor.OpenAngle * Mathf.Rad2Deg).Within(0.01f));
+                LookDoor.Viewer = new Vector3(-20f, 0.1f, 6f);
+                LookDoor.StepAll(0f, true);
+                Assert.That(hinge.openness, Is.EqualTo(0f));
+                Assert.That(slides.All(d => d.openness == 1f));
+                for (int i = 0; i < slides.Length; i++)
+                {
+                    float moved = (slides[i].transform.localPosition - shut[i]).magnitude;
+                    Assert.That(moved, Is.EqualTo(0.92f).Within(1e-4f), "a leaf slides by 0.92 of its width");
+                }
+                Assert.That(Vector3.Dot(slides[0].transform.localPosition - shut[0], slides[1].transform.localPosition - shut[1]), Is.LessThan(0f), "the leaves part");
+                LookDoor.Viewer = new Vector3(-20f, 4.5f, 6f);
+                LookDoor.StepAll(0f, true);
+                Assert.That(slides.All(d => d.openness == 0f), "a viewer on the floor above does not open it");
+            }
+            finally
+            {
+                LookDoor.Viewer = null;
+                foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh != null) Object.DestroyImmediate(f.sharedMesh);
+                Object.DestroyImmediate(root.gameObject);
+            }
+        }
+
+        [Test]
+        public void DaySkylightIsTheBrowsersSkyBlueInside()
+        {
+            LookEnvironment.DaySkylight(3, out var sky, out var equator, out var ground);
+            Assert.That(sky.b, Is.GreaterThan(sky.r * 1.2f), "the environment map's sky blue lights an interior from above");
+            Assert.That(ground.grayscale, Is.LessThan(sky.grayscale), "the ground's bounce is darker");
+            LookEnvironment.DaySkylight(0, out var minSky, out _, out var minGround);
+            Assert.That(minSky.b, Is.GreaterThan(minSky.r), "MINIMAL: the hemisphere's pale sky (#e0eef0)");
+            Assert.That(minGround.r, Is.GreaterThan(minGround.b), "over its warm ground (#8f7e68)");
         }
 
         [Test]

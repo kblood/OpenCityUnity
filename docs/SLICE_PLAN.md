@@ -160,7 +160,7 @@ Lanes work in their own GameSystems worktrees from `origin/main` under `C:/Devst
 
 ### 4.3 Headless commands
 
-`U="C:\Program Files\Unity\Hub\Editor\6000.3.27f1\Editor\Unity.exe"`. Agents never run it directly; they go through `tools/unity-run.mjs`.
+`U="C:\Program Files\Unity\Hub\Editor\6000.3.27f1\Editor\Unity.exe"`. Agents never run it directly; they go through `tools/unity-run.mjs`, which on Windows starts every editor (EditMode, PlayMode, builds) on a private desktop (`tools/private-desktop.ps1`, the same launcher as OpenCity's `scripts/lib/private-desktop.ps1`): a PlayMode run's hidden `UnityContainerWndClass` window once took the user's foreground on the Default desktop. `UNITY_RUN_PRIVATE_DESKTOP=0` needs `OPENCITY_ALLOW_VISIBLE=1`.
 
 | Job | Command (inside a slot) | Exit codes |
 |---|---|---|

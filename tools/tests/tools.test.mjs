@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SlotSemaphore, argProblem, clearTree, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { readFileSync } from 'node:fs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
 test('unity-run allow-list: tests and Ci methods only', () => {
@@ -24,6 +25,26 @@ test('unity-run allow-list: tests and Ci methods only', () => {
   for (const argv of refused) assert.throws(() => normalizeUnityArgs(argv), undefined, argv.join(' '));
   assert.equal(argProblem('Builds/win64'), null);
   assert.match(argProblem('/etc'), /absolute/);
+});
+
+test("unity-run: the editor starts on a private desktop on Windows, never on the user's desktop without the opt-in", () => {
+  const exe = 'C:/Unity/Editor/Unity.exe';
+  const args = ['-batchmode', '-nographics', '-projectPath', 'C:/UnitySlots/s1', '-runTests', '-testPlatform', 'PlayMode'];
+  const [file, fileArgs, env, where] = editorLaunch(exe, args, { platform: 'win32', env: {}, pidFile: 'C:/t/u.pid', exists: () => true });
+  assert.equal(file, 'powershell.exe');
+  assert.equal(where, 'private desktop');
+  assert.equal(fileArgs.at(-1), PRIVATE_DESKTOP_SCRIPT);
+  assert.deepEqual(JSON.parse(env.OPENCITY_DESKTOP_ARGV), [exe, ...args]);
+  assert.equal(env.OPENCITY_DESKTOP_BREAKAWAY, '1', 'the shared licensing client must outlive the run');
+  assert.equal(env.OPENCITY_DESKTOP_PIDFILE, 'C:/t/u.pid');
+  assert.throws(() => editorLaunch(exe, args, { platform: 'win32', env: { UNITY_RUN_PRIVATE_DESKTOP: '0' }, exists: () => true }), /OPENCITY_ALLOW_VISIBLE=1/);
+  assert.equal(editorLaunch(exe, args, { platform: 'win32', env: { UNITY_RUN_PRIVATE_DESKTOP: '0', OPENCITY_ALLOW_VISIBLE: '1' } })[3], 'USER DESKTOP');
+  assert.throws(() => editorLaunch(exe, args, { platform: 'win32', env: {}, exists: () => false }), /missing/);
+  assert.deepEqual(editorLaunch('/u/Unity', ['-batchmode'], { platform: 'linux', env: {} }), ['/u/Unity', ['-batchmode'], {}, 'direct']);
+  // The launcher is OpenCity's scripts/lib/private-desktop.ps1, kept identical (desktop prefix, breakaway and pid file options).
+  const text = readFileSync(PRIVATE_DESKTOP_SCRIPT, 'utf8');
+  assert.match(text, /OPENCITY_DESKTOP_BREAKAWAY/);
+  assert.match(text, /lpDesktop/);
 });
 
 test('unity-run free-space guard refuses under the limit (simulated)', async () => {

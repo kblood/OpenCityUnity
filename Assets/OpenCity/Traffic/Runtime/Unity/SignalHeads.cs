@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GameSystems.Traffic;
 using OpenCity.City;
+using OpenCity.CityData;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -20,7 +21,7 @@ namespace OpenCity.Traffic
         {
             public string Id;
             public double X, Z;
-            public Renderer[] XFaces, ZFaces;
+            public MeshRenderer[] XFaces, ZFaces;
             public SignalLamp LastX = (SignalLamp)(-1), LastZ = (SignalLamp)(-1);
         }
 
@@ -43,8 +44,8 @@ namespace OpenCity.Traffic
                 foreach (var id in j.Incoming) if (byId.TryGetValue(id, out var e) && e.Class != null && !cls.Contains(e.Class)) cls.Add(e.Class);
                 var heads = SignalHeadLayout.Heads(j, cls);
                 var junction = new Junction { Id = j.Id, X = j.X, Z = j.Z };
-                var xs = new List<Renderer>();
-                var zs = new List<Renderer>();
+                var xs = new List<MeshRenderer>();
+                var zs = new List<MeshRenderer>();
                 foreach (var h in heads)
                 {
                     var go = new GameObject("Signal " + j.Id + " " + h.Axis);
@@ -91,7 +92,7 @@ namespace OpenCity.Traffic
             }
         }
 
-        void Set(Renderer[] faces, SignalLamp lamp)
+        void Set(MeshRenderer[] faces, SignalLamp lamp)
         {
             uint value = CarCatalog.PackLamp(lamp);
             foreach (var r in faces) r.SetShaderUserValue(value);

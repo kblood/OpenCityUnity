@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using GameSystems.Traffic;
 using OpenCity.City;
+using OpenCity.CityData;
 using UnityEngine;
 using UnityEngine.Rendering;
 

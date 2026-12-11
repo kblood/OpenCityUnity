@@ -60,6 +60,11 @@ namespace OpenCity.Player
         /// </summary>
         IEnumerator UntilCrowd(float seconds, string where)
         {
+            // The drawn crowd is the last tick's: after a teleport it still shows the old street until the crowd has ticked and
+            // ranked its people round the new spot (CrowdSim reseeds on the jump; its rank runs at the tier's rate).
+            int ticks = crowd.Ticks;
+            float ranked = Time.time + (crowd.Tier != null ? 2.5f / (float)crowd.Tier.Hz : 0.5f);
+            while ((crowd.Ticks < ticks + 3 || Time.time < ranked) && Time.time < ranked + seconds) yield return null;
             float end = Time.time + seconds;
             while (Time.time < end && !CrowdFull) yield return null;
             if (!crowd.Running) { Fail(FailCode, $"the crowd did not start ({crowd.Problem ?? "still loading"})"); yield break; }
@@ -280,7 +285,7 @@ namespace OpenCity.Player
                 ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
                 ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
                 ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}}" +
-                ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40}}},\"sequences\":{41}}}",
+                ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40},\"reseeds\":{42}}},\"sequences\":{41}}}",
                 t.Name, t.Near, t.Mid, t.Far, t.SimRadius, t.DrawRadius, t.Hz, string.Join(",", crowdSettled),
                 sims.Count == 0 ? 0 : sims.Average(), P(sims, 0.5), P(sims, 0.99), sims.Count == 0 ? 0 : sims[sims.Count - 1],
                 mains.Count == 0 ? 0 : mains.Average(), P(mains, 0.5), P(mains, 0.99), mains.Count == 0 ? 0 : mains[mains.Count - 1], crowd.Ticks,
@@ -299,7 +304,7 @@ namespace OpenCity.Player
                 crowd.AuditChecks, crowd.AuditRoad, crowd.AuditSolid, string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
                 CrowdDriftLimit, stances.Count, sliding, drift.P50, drift.P95, drift.Max, anim.P50, anim.P95, anim.Max,
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
-                sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount));
+                sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");

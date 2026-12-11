@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "d79239a41862a14156428e7bd623c3d08e102c1a",
+  "commit": "5cfde583af0c8ddd81c96bcb5dc3f8c867bc478e",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,8 +25,8 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.crowd/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.crowd/v0.2.0",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
@@ -36,7 +36,7 @@
         "Runtime/Core/Conversations.cs.meta": "6e15876b28fd6a04361ba0c977458a6c097006c06cf60b489e032aa26f754be9",
         "Runtime/Core/CrowdActor.cs": "824149954292ffcf5db02b1b46c262389382b33dad8d9ca101a6a8eb923f8f84",
         "Runtime/Core/CrowdActor.cs.meta": "d5dd28cfadb5d408ae933da8cf1d4fcbc99528754b40cb22e9f3a29d3cb0ea90",
-        "Runtime/Core/CrowdSim.cs": "79d72c865dc67083cab1ab9723ed9514409f2a9164772eec7a57c9048cd16094",
+        "Runtime/Core/CrowdSim.cs": "21b2b1ce3806bdfd50b0355fbfc4803b484b931defdadec6c9d75e0742b04f2e",
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
@@ -58,7 +58,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "218aaa5e4efd54aab4c9edce077a691f4bd36302d2a9223ad2782876b31224ed",
+        "package.json": "62518442173009fec74e08464559bd17572ce0b888d963741e53f41bc456e75a",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },

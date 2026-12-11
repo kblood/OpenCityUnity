@@ -69,7 +69,7 @@ try {
     page.on('console', message => { if (message.type() === 'error') run.errors.push(message.text()); });
     try {
     const url = new URL(server.resolvedUrls.local[0]);
-    url.search = new URLSearchParams({ test: '1', world: 'real', quality: tier, hour: '12', daySeconds: '1e15', tips: 'off',
+    url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, hour: '12', daySeconds: '1e15', tips: 'off',
       social: 'off', weather: 'clear', animals: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
     // Polled every 100 ms, not per animation frame: the game draws on demand, so a page with nothing moving yet calls back no

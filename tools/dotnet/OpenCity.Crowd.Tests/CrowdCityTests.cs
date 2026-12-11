@@ -126,6 +126,50 @@ namespace OpenCity.Crowd.Tests
         /// <summary>The crowd the game builds for a tier (Runtime/Crowd/CrowdDirector does the same).</summary>
         public static CrowdSim Build(CrowdCity city, CrowdTier tier, double ox, double oz) => city.CreateSim(tier, ox, oz);
 
+        /// <summary>
+        /// The player-crowd smoke's jump from the downtown street to the plaza (PlayerRoute.Crowd.cs): within half a second the
+        /// tier is drawn round the plaza, everyone off the carriageways and out of solids, and it holds for ten seconds.
+        /// </summary>
+        [TestCase("MINIMAL")]
+        [TestCase("HIGH")]
+        public void ATeleportToThePlazaDrawsTheTierWithinHalfASecond(string name)
+        {
+            var city = Project.City;
+            var tier = CrowdTier.For(name);
+            const double DowntownX = 295.598, DowntownZ = 277.679, PlazaX = 72.97, PlazaZ = 90.791;
+            var sim = Build(city, tier, DowntownX, DowntownZ);
+            const int Fps = 60;
+            int frame = 0, fewest = int.MaxValue, road = 0, inside = 0, at = 0;
+            double nextSignals = 0;
+            void Tick(double ox, double oz)
+            {
+                double now = frame++ / (double)Fps;
+                if (now >= nextSignals) { city.Signals.Update(now, ox, oz, tier.DrawRadius + 60); nextSignals = now + 0.1; }
+                sim.Tick(now, ox, city.Curb, oz, true);
+            }
+            while (frame < Fps * 20) Tick(DowntownX, DowntownZ);
+            int downtown = sim.Visible.Count;
+            for (int i = 0; i < Fps / 2; i++) Tick(PlazaX, PlazaZ);
+            at = sim.Visible.Count;
+            for (int i = 0; i < Fps * 10; i++)
+            {
+                Tick(PlazaX, PlazaZ);
+                fewest = Math.Min(fewest, sim.Visible.Count);
+                if (i % 15 != 0) continue;
+                foreach (var a in sim.Visible)
+                {
+                    if (city.OnRoad(a.X, a.Z) && !(a.Edge != null && a.Edge.IsCrossing)) road++;
+                    if (city.InSolid(a.X, a.Y, a.Z, 0)) inside++;
+                }
+            }
+            TestContext.Progress.WriteLine($"{tier.Name}: {downtown} drawn downtown; at the plaza {at} of {sim.PeopleCap} half a second after the jump, " +
+                $"fewest {fewest} over the next 10 s; {sim.Stats.Reseeds} reseeds; road {road}, solid {inside}");
+            Assert.That(sim.Stats.Reseeds, Is.EqualTo(1));
+            Assert.That(at, Is.GreaterThanOrEqualTo(sim.PeopleCap * 0.95));
+            Assert.That(fewest, Is.GreaterThanOrEqualTo(sim.PeopleCap * 0.9));
+            Assert.That(road + inside, Is.Zero);
+        }
+
         [TestCase("MINIMAL")]
         [TestCase("LOW")]
         [TestCase("MEDIUM")]

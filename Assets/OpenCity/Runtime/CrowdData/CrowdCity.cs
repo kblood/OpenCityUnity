@@ -101,15 +101,22 @@ namespace OpenCity.CrowdData
         /// <summary>The crowd's street straight from the export (the soak; the editor bakes the same two texts for the build).</summary>
         /// <summary>
         /// The crowd of a tier on this street, as the game and the soak run it: the tier's people, radii and rate, the district
-        /// densities, the actuated walk signals at the crossings, the solids to steer round, and spawns kept out of solids and off
-        /// the carriageways.
+        /// densities, the actuated walk signals at the crossings, the solids to steer round, spawns kept out of solids and off
+        /// the carriageways, and a teleport (a jump of over <see cref="ReseedJump"/> between two ticks) seeding the tier round the
+        /// new spot.
         /// </summary>
+        /// <summary>
+        /// Metres the player moves between two crowd ticks that count as a teleport (a respawn, a fast travel, a smoke's jump to the
+        /// plaza). Driving never comes near: 60 m/s over a frame capped at a third of a second is 20 m.
+        /// </summary>
+        public const double ReseedJump = 50;
+
         public CrowdSim CreateSim(CrowdTier tier, double originX, double originZ, double seed = 1704)
         {
             var options = new CrowdOptions
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
-                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true,
+                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, ReseedJump = ReseedJump,
                 SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
             };
             var sim = new CrowdSim(Graph, options);

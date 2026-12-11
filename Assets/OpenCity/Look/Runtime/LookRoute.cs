@@ -9,6 +9,8 @@ using OpenCity.City;
 using OpenCity.Smoke;
 using OpenCity.Tiers;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace OpenCity.Look
@@ -30,10 +32,12 @@ namespace OpenCity.Look
     ///                     0-255) the same for CityLight; --haze-gain F (FarField.HazeGain); --glass-glow F (LookGlobals.Tune2.x);
     ///                     --tune2 X,Y,Z,W (LookGlobals.Tune2: glass glow, near street pool share, light pool gain, water
     ///                     panel glow); --tune3 X,Y,Z,W (LookGlobals.Tune3: fuel canopy glow, site glass day sky reflection,
-    ///                     fuel canopy pool gain);
-    ///                     --rain-gain F (RainLayer.Gain); --unlit-pool-share F (LookGlobals.UnlitNearPoolShare); --deck A,B,H (CloudLayer.MinimalDeck, DeckBand, DeckHorizon);
+    ///                     fuel canopy pool gain, street pool ground level); --tune4 X,Y,Z,W (LookGlobals.Tune4: site glass
+    ///                     day glow); --day-ambient R,G,B,R,G,B,R,G,B (the day skylight's sky, equator and ground, linear
+    ///                     before the 1 / pi, LookEnvironment.EnvironmentSkylight and HemisphereSkylight: the tier's own);
+    ///                     --rain-gain F (CityLook.RainGain); --unlit-pool-share F (LookGlobals.UnlitNearPoolShare); --unlit-pool-level F (LookGlobals.UnlitPoolLevel); --deck A,B,H (CloudLayer.MinimalDeck, DeckBand, DeckHorizon);
     ///                     --far-tune X,Y,Z (FarField.Tune: far window glow, far light gain, sea gain); --pool-tint R,G,B
-    ///                     (linear, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
+    ///                     (display-encoded 0..1, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
     ///                     buildings stand on U1's site markers; fails (8) when a marker has no building or an archetype none
     ///   --anchors none    (with --city) no anchor shots
@@ -48,6 +52,8 @@ namespace OpenCity.Look
     ///                     times and its two slowest systems (<see cref="FramePhases"/>), the garbage collections, the managed
     ///                     heap and the tiles in flight)
     ///   --load-priority P (with --walk) Application.backgroundLoadingPriority: low, belownormal, normal or high
+    ///   --grd on|off      the GPU Resident Drawer for this run (the tier asset's mode otherwise)
+    ///   --job-workers N   the job system's worker threads for this run (Unity's default: logical cores - 1)
     /// </summary>
     public static class LookRoute
     {
@@ -111,6 +117,8 @@ namespace OpenCity.Look
                 var anchor = city.Stub.anchors.FirstOrDefault(a => a.name == name);
                 if (anchor == null) { ctx.Fail(2, $"no anchor named {name}"); yield break; }
                 Chase(cam, anchor, solids);
+                LookDoor.Viewer = KitMesh.Mirror(new Vector3(anchor.position[0], anchor.position[1], anchor.position[2]));
+                LookDoor.StepAll(0f, true);
                 for (int i = 0; i < settle; i++) yield return null;
                 yield return new WaitForEndOfFrame();
                 var shot = ctx.Shot($"{tier}-{name}");
@@ -182,6 +190,7 @@ namespace OpenCity.Look
             ctx.Note("cloudCover", (look.Clouds?.Cover ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("rainIntensity", (look.Clouds != null ? (float)look.Clouds.Weather.RainIntensity : 0f).ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("rainStreaks", (look.Rain?.Drawn ?? 0).ToString(CultureInfo.InvariantCulture));
+            ctx.Note("grdActive", GpuResidentDrawerActive());
             ctx.Note("nightExposureWeight", (look.Lights?.NightExposureWeight ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
             if (look.Far != null)
             {
@@ -222,9 +231,14 @@ namespace OpenCity.Look
                 var anchor = stub.anchors.FirstOrDefault(a => a.name == name);
                 if (anchor == null) { ctx.Fail(2, $"no anchor named {name}"); yield break; }
                 Chase(cam, anchor, solids, Shift());
+                // The browser's player stands at the anchor: its doors open round them (LookDoor), already open in its shots.
+                LookDoor.Viewer = KitMesh.Mirror(new Vector3(anchor.position[0], anchor.position[1], anchor.position[2])) + Shift();
+                LookDoor.StepAll(0f, true);
                 for (int i = 0; i < settle; i++) yield return null;
                 // A rebase during the settle moved the camera with the city; place it again in the current frame.
                 Chase(cam, anchor, solids, Shift());
+                LookDoor.Viewer = KitMesh.Mirror(new Vector3(anchor.position[0], anchor.position[1], anchor.position[2])) + Shift();
+                LookDoor.StepAll(0f, true);
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 var shot = ctx.Shot($"{tier}-{name}");
@@ -300,6 +314,7 @@ namespace OpenCity.Look
                 else ctx.Note("walk.loadPriorityProblem", $"unknown priority {priority}");
             }
             ctx.Note("walk.loadPriority", Application.backgroundLoadingPriority.ToString());
+            ctx.Note("grdActive", GpuResidentDrawerActive());
             streamer.streamInUpdate = true;
             Place(0f);
 
@@ -405,7 +420,7 @@ namespace OpenCity.Look
             else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
         }
 
-        /// <summary>The calibration overrides (--tune, --tune2, --tune3, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --night-sky-display, --haze-gain, --glass-glow, --rain-gain, --unlit-pool-share, --deck, --night-fog), noted when given.</summary>
+        /// <summary>The calibration overrides (--tune, --tune2, --tune3, --tune4, --day-ambient, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --night-sky-display, --haze-gain, --glass-glow, --rain-gain, --unlit-pool-share, --unlit-pool-level, --deck, --night-fog), noted when given.</summary>
         static void Calibrate(SmokeRouteContext ctx)
         {
             var tune = Floats(ctx, "tune", 4);
@@ -440,6 +455,16 @@ namespace OpenCity.Look
             if (tune2 != null) { LookGlobals.Tune2 = new Vector4(tune2[0], tune2[1], tune2[2], tune2[3]); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("tune2", ctx.Option("tune2")); }
             var tune3 = Floats(ctx, "tune3", 4);
             if (tune3 != null) { LookGlobals.Tune3 = new Vector4(tune3[0], tune3[1], tune3[2], tune3[3]); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("tune3", ctx.Option("tune3")); }
+            var tune4 = Floats(ctx, "tune4", 4);
+            if (tune4 != null) { LookGlobals.Tune4 = new Vector4(tune4[0], tune4[1], tune4[2], tune4[3]); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("tune4", ctx.Option("tune4")); }
+            var ambient = Floats(ctx, "day-ambient", 9);
+            if (ambient != null)
+            {
+                var c = new[] { new Color(ambient[0], ambient[1], ambient[2]), new Color(ambient[3], ambient[4], ambient[5]), new Color(ambient[6], ambient[7], ambient[8]) };
+                LookEnvironment.EnvironmentSkylight = c;
+                LookEnvironment.HemisphereSkylight = c;
+                ctx.Note("dayAmbient", ctx.Option("day-ambient"));
+            }
             if (ctx.Option("glass-glow") != null)
             {
                 var t2 = LookGlobals.Tune2;
@@ -448,7 +473,12 @@ namespace OpenCity.Look
                 LookGlobals.SetTune(LookGlobals.Tune);
                 ctx.Note("glassGlow", ctx.Option("glass-glow"));
             }
-            if (ctx.Option("rain-gain") != null) { RainLayer.Gain = Float(ctx, "rain-gain", 1f); ctx.Note("rainGain", ctx.Option("rain-gain")); }
+            if (ctx.Option("rain-gain") != null) { CityLook.RainGain = Float(ctx, "rain-gain", CityLook.RainGain); ctx.Note("rainGain", ctx.Option("rain-gain")); }
+            if (ctx.Option("unlit-pool-level") != null)
+            {
+                LookGlobals.UnlitPoolLevel = Float(ctx, "unlit-pool-level", LookGlobals.UnlitPoolLevel);
+                ctx.Note("unlitPoolLevel", ctx.Option("unlit-pool-level"));
+            }
             if (ctx.Option("unlit-pool-share") != null)
             {
                 LookGlobals.UnlitNearPoolShare = Float(ctx, "unlit-pool-share", LookGlobals.UnlitNearPoolShare);
@@ -461,12 +491,44 @@ namespace OpenCity.Look
                 ctx.Note("deck", ctx.Option("deck"));
             }
             if (ctx.Option("haze-gain") != null) { FarField.HazeGain = Float(ctx, "haze-gain", 1f); ctx.Note("hazeGain", ctx.Option("haze-gain")); }
+            // The GPU Resident Drawer for this run (on: the tier asset's instanced drawing; off: the SRP Batcher alone). Set on the
+            // tier's asset before the city loads; the asset recreates the pipeline, and the drawer with it.
+            string grd = ctx.Option("grd");
+            if ((grd == "on" || grd == "off") && QualitySettings.renderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.gpuResidentDrawerMode = grd == "on" ? GPUResidentDrawerMode.InstancedDrawing : GPUResidentDrawerMode.Disabled;
+                // A player does not rebuild the drawer when the asset changes (the editor checks every frame): rebuild it now from
+                // the asset's settings (off: disposed with its object dispatcher; on: made).
+                typeof(GPUResidentDrawerMode).Assembly.GetType("UnityEngine.Rendering.GPUResidentDrawer")?.GetMethod("Reinitialize",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+                    null, System.Type.EmptyTypes, null)?.Invoke(null, null);
+                ctx.Note("grd", grd);
+            }
+            // The job system's worker threads for this run (Unity starts one per logical core but one). A capped job tree
+            // (gpu-run's CPU governor: a hard rate cap at half the cores) stalls every thread once a burst of parallel jobs
+            // spends its share of the interval; fewer workers keep the bursts inside it.
+            if (ctx.Option("job-workers") != null)
+            {
+                int workers = Mathf.Clamp(Mathf.RoundToInt(Float(ctx, "job-workers", Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount)), 0,
+                    Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerMaximumCount);
+                Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount = workers;
+                ctx.Note("jobWorkers", workers.ToString(CultureInfo.InvariantCulture));
+            }
+            ctx.Note("jobWorkersActive", Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount.ToString(CultureInfo.InvariantCulture));
             var fog = Floats(ctx, "night-fog", 3);
             if (fog != null)
             {
                 CityLight.NightFog = new Color(fog[0] / 255f, fog[1] / 255f, fog[2] / 255f);
                 ctx.Note("nightFog", ctx.Option("night-fog"));
             }
+        }
+
+        /// <summary>Whether the GPU Resident Drawer draws this frame ("on", "off"; "unknown" when URP's internal check is not there).</summary>
+        static string GpuResidentDrawerActive()
+        {
+            var method = typeof(GPUResidentDrawerMode).Assembly.GetType("UnityEngine.Rendering.GPUResidentDrawer")?.GetMethod("IsEnabled",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, System.Type.EmptyTypes, null);
+            return method == null ? "unknown" : (bool)method.Invoke(null, null) ? "on" : "off";
         }
 
         /// <summary>A comma list of exactly <paramref name="count"/> floats, or null.</summary>

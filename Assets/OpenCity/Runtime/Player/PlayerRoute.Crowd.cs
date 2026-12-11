@@ -57,6 +57,8 @@ namespace OpenCity.Player
         /// Waits for the crowd to fill around the player (its drawn count at 95 % of its cap), at most <paramref name="seconds"/>;
         /// then a settled window with the crowd (counts, bands, frame times) and the same window with the crowd paused (nothing
         /// drawn, animated or ticked): the difference is what the crowd costs the frame at this anchor. Then the crowd again.
+        /// Both windows run the game as it ships: the near rigs' drift logs (this smoke's foot-slide measure, about 2 ms of main
+        /// thread on HIGH, off outside a smoke) are off in them, and on again for the walks and sequences after.
         /// </summary>
         IEnumerator UntilCrowd(float seconds, string where)
         {
@@ -71,6 +73,9 @@ namespace OpenCity.Player
             int min = int.MaxValue, near = int.MaxValue, mid = int.MaxValue, far = int.MaxValue;
             double sum = 0;
             int n = 0;
+            bool driftLogs = crowd.MeasureFeet;
+            crowd.MeasureFeet = false;
+            yield return null; // the rigs take the switch as the director binds them
             BeginCrowdWindow(where);
             float until = Time.time + CrowdWindowSeconds;
             while (Time.time < until)
@@ -91,6 +96,7 @@ namespace OpenCity.Player
             yield return Wait(CrowdWindowSeconds);
             crowdWindow = null;
             crowd.Pause(false);
+            crowd.MeasureFeet = driftLogs;
             float back = Time.time + 10f;
             while (Time.time < back && !CrowdFull) yield return null;
             var t = crowd.Tier;
@@ -221,24 +227,31 @@ namespace OpenCity.Player
             Transform t = walker.transform;
             Vector3 way = walker.WalkVelocity * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = t.position + way + Vector3.up * 0.85f;
-            // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers in between now
-            // or half a second on.
+            // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers (or the player)
+            // in between, at the start, middle and end of the filmed walk.
             Vector3 across = Vector3.Cross(Vector3.up, walker.WalkVelocity.normalized);
             Vector3 eye = focus + across * 3.4f;
             int fewest = int.MaxValue;
+            var targets = new[] { focus - way, focus, focus + way };
             foreach (float sideSign in new[] { 1f, -1f })
             {
                 Vector3 at = focus + across * (3.4f * sideSign) + Vector3.up * 0.15f;
-                int crowded = Physics.Linecast(focus, at, ~0, QueryTriggerInteraction.Ignore) ? 1000 : 0;
-                foreach (var other in crowd.NearRigs())
+                int crowded = 0;
+                foreach (var target in targets)
                 {
-                    if (other == walker) continue;
-                    foreach (float ahead in new[] { 0f, 0.5f })
+                    if (Physics.Linecast(target, at, ~0, QueryTriggerInteraction.Ignore)) crowded += 1000;
+                    Vector3 seg = at - target;
+                    bool Blocks(Vector3 p)
                     {
-                        Vector3 p = other.transform.position + other.WalkVelocity * ahead + Vector3.up * 0.85f;
-                        Vector3 seg = at - focus;
-                        float u = Mathf.Clamp01(Vector3.Dot(p - focus, seg) / seg.sqrMagnitude);
-                        if ((focus + seg * u - p).sqrMagnitude < 0.8f * 0.8f) { crowded++; break; }
+                        float u = Mathf.Clamp01(Vector3.Dot(p - target, seg) / seg.sqrMagnitude);
+                        return (target + seg * u - p).sqrMagnitude < 0.8f * 0.8f;
+                    }
+                    if (Blocks(motor.transform.position + Vector3.up * 0.85f)) crowded += 100;
+                    foreach (var other in crowd.NearRigs())
+                    {
+                        if (other == walker) continue;
+                        foreach (float ahead in new[] { 0f, 0.5f })
+                            if (Blocks(other.transform.position + other.WalkVelocity * ahead + Vector3.up * 0.85f)) { crowded++; break; }
                     }
                 }
                 if (crowded < fewest) { fewest = crowded; eye = at; }
@@ -321,7 +334,7 @@ namespace OpenCity.Player
                 ",\"frameMs\":{{{17}}}" +
                 ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
                 ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
-                ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}},\"mid\":{43}" +
+                ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"rigMerge\":\"{45}\",\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}},\"mid\":{43}" +
                 ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40},\"reseeds\":{42}}},\"sequences\":{41}}}",
                 t.Name, t.Near, t.Mid, t.Far, t.SimRadius, t.DrawRadius, t.Hz, string.Join(",", crowdSettled),
                 sims.Count == 0 ? 0 : sims.Average(), P(sims, 0.5), P(sims, 0.99), sims.Count == 0 ? 0 : sims[sims.Count - 1],
@@ -343,9 +356,10 @@ namespace OpenCity.Player
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
                 crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
-                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7}}}",
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false}}",
                     crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames,
-                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false")));
+                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false"),
+                crowd.Rigs?.MergeReport().Replace("\"", "'") ?? ""));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");

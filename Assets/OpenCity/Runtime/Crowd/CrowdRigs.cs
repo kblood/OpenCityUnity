@@ -27,7 +27,11 @@ namespace OpenCity.Crowd
 
         sealed class Template
         {
+            /// <summary>What rigs are made of: <see cref="Parts"/> with its skinned meshes merged (<see cref="CrowdMerge"/>), or
+            /// <see cref="Parts"/> itself.</summary>
             public GameObject Rig;
+            /// <summary>The export's own skinned meshes, one per part (the far and mid figures bake from these).</summary>
+            public GameObject Parts;
             public int Cast;
             public string Name;
             public float Stride = 1f;
@@ -39,30 +43,38 @@ namespace OpenCity.Crowd
         readonly Template[] casts = new Template[Casts];
         readonly FootIK.Quality footQuality;
         readonly bool midShadows;
+        readonly bool merge;
         readonly GameObject holder;
+        readonly List<string> mergeNotes = new List<string>();
         public readonly List<CrowdBody> All = new List<CrowdBody>();
         readonly Dictionary<int, CrowdBody> bySlot = new Dictionary<int, CrowdBody>();
         readonly Dictionary<CrowdBody, Template> templateOf = new Dictionary<CrowdBody, Template>();
         readonly List<int> releaseBuffer = new List<int>();
 
         public int Capacity { get; set; }
-        /// <summary>Rigs made per frame at most (a rig is a prefab instance: ten skinned meshes and their materials).</summary>
+        /// <summary>Rigs made per frame at most (a rig is a prefab instance: two merged skinned meshes, or the export's ten, and
+        /// their materials).</summary>
         public int MakePerFrame { get; set; } = 6;
         /// <summary>The mid rigs' pose rate (<see cref="CrowdBody.MidPoseHz"/>; 0: every frame).</summary>
         public float MidPoseHz { get; set; }
         /// <summary>Near rigs cast shadows (<see cref="CrowdBody.NearShadows"/>).</summary>
         public bool NearShadows { get; set; } = true;
         public int MeshesSwapped { get; private set; }
+        /// <summary>Templates whose skinned meshes were merged, and the skinned renderers per rig before and after.</summary>
+        public int Merged { get; private set; }
+        public int SkinsBefore { get; private set; }
+        public int SkinsAfter { get; private set; }
         public int CastTemplates { get; private set; }
         public GaitTable Gaits { get; private set; }
         public string Problem { get; private set; }
         int madeThisFrame, frame = -1;
 
-        public CrowdRigs(Transform parent, string tier, int capacity, bool midShadows)
+        public CrowdRigs(Transform parent, string tier, int capacity, bool midShadows, bool merge = true)
         {
             this.parent = parent;
             Capacity = capacity;
             this.midShadows = midShadows;
+            this.merge = merge;
             footQuality = FootIK.QualityForTier(tier);
             // Templates are made under an inactive holder: no Awake runs (the motor, FootIK) until a rig is made from one.
             holder = new GameObject("Crowd rig templates");
@@ -72,12 +84,12 @@ namespace OpenCity.Crowd
             if (player == null) { Problem = $"no Resources/{PlayerRoute.PrefabResource}"; return; }
             var motor = player.GetComponent<PlayerMotor>();
             Gaits = motor != null ? motor.gaits : new GaitTable();
-            standIn = new Template { Rig = MakeTemplate(player, StandInName), Cast = -1, Name = StandInName };
+            standIn = Templated(player, StandInName, -1);
             for (int i = 0; i < Casts; i++)
             {
                 var prefab = Resources.Load<GameObject>(CastResource(i));
                 if (prefab == null) continue;
-                casts[i] = new Template { Rig = MakeTemplate(prefab, CastResource(i)), Cast = i, Name = CastResource(i) };
+                casts[i] = Templated(prefab, CastResource(i), i);
                 CastTemplates++;
             }
             float reference = HumanScale(standIn);
@@ -94,6 +106,28 @@ namespace OpenCity.Crowd
             var parts = new List<string>();
             for (int i = 0; i < Casts; i++) parts.Add(casts[i] != null ? casts[i].Stride.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "-");
             return string.Join(" ", parts);
+        }
+
+        /// <summary>How the rigs' skinned meshes were merged, for the record.</summary>
+        public string MergeReport()
+        {
+            if (!merge) return "skinned meshes not merged (--crowd-merge=off)";
+            string s = $"skinned meshes merged on {Merged} of {CastTemplates + 1} bodies, {SkinsBefore} to {SkinsAfter} renderers per rig";
+            return mergeNotes.Count == 0 ? s : s + " (" + string.Join("; ", mergeNotes) + ")";
+        }
+
+        Template Templated(GameObject prefab, string name, int cast)
+        {
+            var parts = MakeTemplate(prefab, name);
+            var t = new Template { Rig = parts, Parts = parts, Cast = cast, Name = name };
+            if (!merge) return t;
+            var merged = CrowdMerge.Merge(parts, name, out string problem, out int before, out int after);
+            if (merged == null) { mergeNotes.Add($"{name}: {problem}"); return t; }
+            t.Rig = merged;
+            Merged++;
+            SkinsBefore = Mathf.Max(SkinsBefore, before);
+            SkinsAfter = Mathf.Max(SkinsAfter, after);
+            return t;
         }
 
         GameObject MakeTemplate(GameObject prefab, string name)
@@ -149,11 +183,12 @@ namespace OpenCity.Crowd
         /// <summary>The stride of the rig cast <paramref name="cast"/> is drawn with, over the player's.</summary>
         public float StrideOf(int cast) => TemplateFor(cast)?.Stride ?? 1f;
 
-        /// <summary>A rig of cast <paramref name="cast"/> (the stand-in when the build lacks it), active, under the crowd.</summary>
-        public CrowdBody Make(string name, int cast = -1)
+        /// <summary>A rig of cast <paramref name="cast"/> (the stand-in when the build lacks it), active, under the crowd; with
+        /// <paramref name="parts"/>, one with the export's own skinned meshes (unmerged).</summary>
+        public CrowdBody Make(string name, int cast = -1, bool parts = false)
         {
             var t = TemplateFor(cast);
-            var go = Object.Instantiate(t.Rig, parent);
+            var go = Object.Instantiate(parts ? t.Parts : t.Rig, parent);
             go.name = name;
             var body = go.GetComponent<CrowdBody>();
             body.gaits = Gaits;

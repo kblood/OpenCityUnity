@@ -131,7 +131,7 @@ namespace OpenCity.Crowd
         /// <summary>Bakes one body's poses into set <paramref name="set"/>; its report line, or null (<see cref="Problem"/> says why).</summary>
         string Bake(CrowdRigs rigs, int cast, int set)
         {
-            var body = rigs.Make($"Crowd {Label} bake {set}", cast);
+            var body = rigs.Make($"Crowd {Label} bake {set}", cast, parts: true);
             try
             {
                 var feet = body.GetComponentInChildren<FootIK>(true);

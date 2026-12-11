@@ -113,8 +113,9 @@ namespace OpenCity.Crowd
         /// ground tilt; the feet stay pinned) for the rest of the near band.</summary>
         public FootIK.Quality IkQuality { get; private set; }
         public int IkFull { get; private set; }
-        /// <summary>Near rigs keep FootIK's drift logs (a smoke's measure; --crowd-measure=on|off, on when recording).</summary>
-        public bool MeasureFeet { get; private set; }
+        /// <summary>Near rigs keep FootIK's drift logs (a smoke's measure; --crowd-measure=on|off, on when recording; the crowd
+        /// route turns them off for its cost windows). A rig takes a change when the director next binds it.</summary>
+        public bool MeasureFeet { get; set; }
         /// <summary>The mid and far figures are submitted (--crowd-figures=off for an A/B smoke of their engine cost).</summary>
         public bool SubmitFigures { get; private set; } = true;
         public long AuditChecks { get; private set; }
@@ -168,7 +169,7 @@ namespace OpenCity.Crowd
             bool midShadows = Switch("--crowd-mid-shadows", Tier.Name == "HIGH");
             bool midRigs = Text("--crowd-mid", "figures") == "rigs";
             float poseHz = Number("--crowd-pose-hz", 0f);
-            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows)
+            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows, Switch("--crowd-merge", true))
                 { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true) };
             IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
             IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
@@ -189,7 +190,7 @@ namespace OpenCity.Crowd
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}" +
                 $", mid shadows {(midShadows ? "on" : "off")}; " +
-                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}" +
+                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
         }
 

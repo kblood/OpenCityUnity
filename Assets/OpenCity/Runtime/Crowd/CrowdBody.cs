@@ -141,7 +141,7 @@ namespace OpenCity.Crowd
         }
 
         /// <summary>Eyes, brows, lashes, teeth and tongue: a few pixels past the near band (the browser's rig-lod.js NEAR_ONLY).</summary>
-        static bool IsFacePart(string rendererName, Material[] mats)
+        internal static bool IsFacePart(string rendererName, Material[] mats)
         {
             string n = rendererName.ToLowerInvariant();
             if (n.StartsWith("eye") || n.StartsWith("teeth") || n.StartsWith("tongue")) return true;

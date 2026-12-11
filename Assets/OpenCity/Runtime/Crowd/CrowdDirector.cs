@@ -6,6 +6,7 @@ using GameSystems.Crowd;
 using OpenCity.City;
 using OpenCity.CityData;
 using OpenCity.CrowdData;
+using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -104,10 +105,14 @@ namespace OpenCity.Crowd
         public readonly List<float> SimSamples = new List<float>(), MainSamples = new List<float>();
         /// <summary>Recorded frames' main-thread split (ms summed): the walker loop (rigs bound and driven, figures placed), the
         /// figure draws' submission, and every FootIK (the near rigs' and the player's).</summary>
-        public double LoopMsSum, SubmitMsSum, FootIkMsSum;
+        public double LoopMsSum, SubmitMsSum, FootIkMsSum, FootIkPassMsSum;
         public int SplitFrames;
         double loopMs, submitMs;
-        long footIkMark = -1;
+        long footIkMark = -1, footIkPassMark = -1;
+        /// <summary>Near walkers' foot IK: the tier's quality for the <see cref="IkFull"/> nearest, Minimal (one ray a foot, no
+        /// ground tilt; the feet stay pinned) for the rest of the near band.</summary>
+        public FootIK.Quality IkQuality { get; private set; }
+        public int IkFull { get; private set; }
         public long AuditChecks { get; private set; }
         public long AuditRoad { get; private set; }
         public long AuditSolid { get; private set; }
@@ -161,6 +166,8 @@ namespace OpenCity.Crowd
             float poseHz = Number("--crowd-pose-hz", 0f);
             Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows)
                 { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true) };
+            IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
+            IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -174,6 +181,7 @@ namespace OpenCity.Crowd
             if (Mid != null) Rigs.Capacity = Tier.Near + Margin(Tier.Near) + CrowdRigs.Casts;
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
+                $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond)" +
                 $", mid shadows {(midShadows ? "on" : "off")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
@@ -249,7 +257,7 @@ namespace OpenCity.Crowd
                 City = loading.Result;
                 Init();
             }
-            if (Paused) { footIkMark = OpenCity.Player.FootIK.MainTicks; return; }
+            if (Paused) { footIkMark = FootIK.MainTicks; footIkPassMark = FootIK.IkTicks; return; }
             if (!shiftHooked && FloatingOrigin.Active != null)
             {
                 FloatingOrigin.Active.Shifted += OnShifted;
@@ -279,25 +287,28 @@ namespace OpenCity.Crowd
                 ticking = Task.Run(() => Step(now, x, y, z));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
-            long ik = OpenCity.Player.FootIK.MainTicks;
+            long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks;
             double footIkMs = footIkMark < 0 ? 0 : (ik - footIkMark) * 1000.0 / Stopwatch.Frequency;
+            double footIkPassMs = footIkPassMark < 0 ? 0 : (ikPass - footIkPassMark) * 1000.0 / Stopwatch.Frequency;
             footIkMark = ik;
+            footIkPassMark = ikPass;
             if (record)
             {
                 MainSamples.Add((float)MainMs);
                 LoopMsSum += loopMs;
                 SubmitMsSum += submitMs;
                 FootIkMsSum += footIkMs;
+                FootIkPassMsSum += footIkPassMs;
                 SplitFrames++;
-                LogPace(footIkMs);
+                LogPace(footIkMs, footIkPassMs);
             }
         }
 
         // A smoke's running record (every 5 s of real time): a run that times out still says where its frames went.
-        float paceStart = -1f, paceFrameMs, paceMainMs, paceLoopMs, paceSubmitMs, paceIkMs;
+        float paceStart = -1f, paceFrameMs, paceMainMs, paceLoopMs, paceSubmitMs, paceIkMs, paceIkPassMs;
         int paceFrames;
 
-        void LogPace(double footIkMs)
+        void LogPace(double footIkMs, double footIkPassMs)
         {
             float now = Time.realtimeSinceStartup;
             if (paceStart < 0f) paceStart = now;
@@ -307,16 +318,17 @@ namespace OpenCity.Crowd
             paceLoopMs += (float)loopMs;
             paceSubmitMs += (float)submitMs;
             paceIkMs += (float)footIkMs;
+            paceIkPassMs += (float)footIkPassMs;
             if (now - paceStart < 5f) return;
             Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "[crowd] pace: {0} frames, frame {1:0.0} ms, director {2:0.00} ms (loop {11:0.00}, figure draws {12:0.00}), foot IK {13:0.00} ms, worker {3:0.00} ms; " +
+                "[crowd] pace: {0} frames, frame {1:0.0} ms, director {2:0.00} ms (loop {11:0.00}, figure draws {12:0.00}), foot IK {13:0.00} ms (IK pass {16:0.00}), worker {3:0.00} ms; " +
                 "drawn {4} (near {5}, mid {6}, far {7}, unrigged {8}), rigs {9} ({10} bound), figure draws {14} far + {15} mid",
                 paceFrames, paceFrameMs / paceFrames, paceMainMs / paceFrames, SimMs, Visible, NearShown, MidShown, FarShown, Unrigged,
                 Rigs?.All.Count ?? 0, Rigs?.Bound ?? 0, paceLoopMs / paceFrames, paceSubmitMs / paceFrames, paceIkMs / paceFrames,
-                Far?.Draws ?? 0, Mid?.Draws ?? 0));
+                Far?.Draws ?? 0, Mid?.Draws ?? 0, paceIkPassMs / paceFrames));
             paceStart = now;
             paceFrames = 0;
-            paceFrameMs = paceMainMs = paceLoopMs = paceSubmitMs = paceIkMs = 0f;
+            paceFrameMs = paceMainMs = paceLoopMs = paceSubmitMs = paceIkMs = paceIkPassMs = 0f;
         }
 
         // ---- worker -----------------------------------------------------------------------------------------------------------------
@@ -415,6 +427,7 @@ namespace OpenCity.Crowd
                     if (rig != null)
                     {
                         rig.Bind(w.Slot, w.Generation, w.Band, w.Look, position, yaw, w.GroundSpeed);
+                        if (rig.Feet != null) rig.Feet.quality = w.Rank < IkFull ? IkQuality : FootIK.Quality.Minimal;
                         rig.Drive(position, yaw, w.GroundSpeed, dt);
                         if (w.Band == CrowdBody.NearBand) near++; else mid++;
                         continue;

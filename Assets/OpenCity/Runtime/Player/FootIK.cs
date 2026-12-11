@@ -172,6 +172,7 @@ namespace OpenCity.Player
         ILocomotionBody motor;
         Transform root;
         Foot left, right;
+        Foot[] feet; // { left, right }, not a new array per loop (60 crowd rigs a frame)
         int calibrated;
         float pelvisVel, idleBlend;
         // The root's height and the ground's under it last frame (for RootStep).
@@ -250,12 +251,13 @@ namespace OpenCity.Player
                 UpperLeg = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg),
                 FootBone = anim.GetBoneTransform(HumanBodyBones.RightFoot),
             };
+            feet = new[] { left, right };
         }
 
         /// <summary>Forgets pins and steps (after a teleport).</summary>
         public void ResetFeet()
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = false;
                 f.ReleaseWeight = f.HeelRise = f.FlatRise = 0f;
@@ -270,7 +272,7 @@ namespace OpenCity.Player
         /// <summary>The floating origin moved the world by <paramref name="delta"/>: pins, steps and drift starts move with it.</summary>
         public void Shift(Vector3 delta)
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.LockBall += delta; f.StepFrom += delta; f.PlanFrom += delta; f.PlanTo += delta;
                 f.StartFinal += delta; f.StartRaw += delta; f.ContactStartFinal += delta; f.ContactStartRaw += delta;
@@ -294,14 +296,17 @@ namespace OpenCity.Player
             }
         }
 
-        /// <summary>Main-thread time of every FootIK's IK pass and late update so far (Stopwatch ticks): the crowd's pace log.</summary>
-        public static long MainTicks;
+        /// <summary>Main-thread time of every FootIK so far (Stopwatch ticks), for the crowd's pace log: <see cref="MainTicks"/>
+        /// in all, <see cref="IkTicks"/> of it in the IK pass (the rest is the late update: the drift measures).</summary>
+        public static long MainTicks, IkTicks;
 
         void OnAnimatorIK(int layer)
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             AnimatorIK(layer);
-            MainTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            long t = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            MainTicks += t;
+            IkTicks += t;
         }
 
         void AnimatorIK(int layer)
@@ -313,7 +318,7 @@ namespace OpenCity.Player
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
-                foreach (var f in new[] { left, right }) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
+                foreach (var f in feet) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
                 anim.SetLookAtWeight(0f);
                 return;
             }
@@ -324,7 +329,7 @@ namespace OpenCity.Player
             float rootY = root.position.y;
             float rootStep = RootStep(rootY, grounded);
 
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.Contact = anim.GetFloat(f.ContactId);
                 Ground(f, rootY);
@@ -333,7 +338,7 @@ namespace OpenCity.Player
             bool wasStairs = StairMode;
             StairMode = stairSteps && lockFeet && grounded && motor != null && motor.Stairs.HasFlight && motor.StairWeight > (StairMode ? 0.35f : 0.5f);
             if (StairMode && !wasStairs)
-                foreach (var f in new[] { left, right }) if (f.Locked) { f.LockFlat = FlatOf(f, f.OutRot); f.HeelRise = HeelRiseOf(f, f.OutRot, f.LockFlat); }
+                foreach (var f in feet) if (f.Locked) { f.LockFlat = FlatOf(f, f.OutRot); f.HeelRise = HeelRiseOf(f, f.OutRot, f.LockFlat); }
             float travel = StairTravel();
             float wasDescend = descend;
             descend = Mathf.MoveTowards(descend, StairMode && stairDownFollowsFeet && travel < 0f ? 1f : 0f, dt / 0.2f);
@@ -347,7 +352,7 @@ namespace OpenCity.Player
             {
                 if (StairMode)
                 {
-                    foreach (var f in new[] { left, right })
+                    foreach (var f in feet)
                     {
                         // Turned round on the flight: a step still on its way to a tread the other way is planned again from
                         // where it is, toward the way the body now goes, so it does not land behind the body out of reach.
@@ -360,18 +365,18 @@ namespace OpenCity.Player
                         if (f.Swinging) AdvanceSwing(f, phase, dt); else StairPin(f, phase);
                     }
                     if (idleBlend > 0.5f) StairStepIfNeeded();
-                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                    foreach (var f in feet) Advance(f, dt);
                 }
                 else
                 {
-                    foreach (var f in new[] { left, right }) { if (f.Swinging) AdvanceSwing(f, phase, dt); else Pin(f, dt); }
+                    foreach (var f in feet) { if (f.Swinging) AdvanceSwing(f, phase, dt); else Pin(f, dt); }
                     if (idleBlend > 0.5f) StepIfNeeded();
-                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                    foreach (var f in feet) Advance(f, dt);
                 }
             }
             else
             {
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     if (f.Locked || f.Stepping || f.Swinging) Release(f, f.OutPos);
                     f.Planted = f.Locked = f.Stepping = f.Swinging = false;
@@ -384,7 +389,7 @@ namespace OpenCity.Player
                 StairPelvisAndFeet(rootY, dt);
                 return;
             }
-            foreach (var f in new[] { left, right }) { if (f.Swinging) StairOutput(f); else Output(f, dt, grounded); }
+            foreach (var f in feet) { if (f.Swinging) StairOutput(f); else Output(f, dt, grounded); }
 
             // Pelvis: drop by the lowest ground correction under the animated planted feet (smoothed, weighted by the contact
             // curve), so a stance leg reaches the downhill side or a lower step; a swinging foot just stays higher. A pinned foot
@@ -392,10 +397,10 @@ namespace OpenCity.Player
             // stair where the stride spans several treads); the others get the drop they need at once, so a straight leg never
             // pulls a planted foot along.
             float drop = grounded ? Mathf.Max(Mathf.Min(PlantedCorrection(left), PlantedCorrection(right)), -pelvisMaxDrop) : 0f;
-            foreach (var f in new[] { left, right }) HeelUp(f, drop, dt, grounded);
+            foreach (var f in feet) HeelUp(f, drop, dt, grounded);
             float reach = 0f;
             if (grounded)
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     if (f.Stepping || f.Swinging || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
                     float need = ReachDrop(f);
@@ -434,7 +439,7 @@ namespace OpenCity.Player
             hipWorldY = bodyPos.y + PelvisOffset;
             anim.SetLookAtWeight(look, 0.1f, 0.9f, 0f, 0.6f);
             if (look > 0f) anim.SetLookAtPosition(lookAt);
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 anim.SetIKPositionWeight(f.Goal, w);
                 anim.SetIKRotationWeight(f.Goal, w);
@@ -783,7 +788,7 @@ namespace OpenCity.Player
             Foot worst = null;
             float worstE = 1f;
             Vector3 worstTarget = default;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked) continue;
                 Vector3 target = Foothold(f, TargetBall(f), Flat(f.TargetRot * f.BallLocal), 0, out _);
@@ -837,7 +842,7 @@ namespace OpenCity.Player
             float w = Mathf.Clamp01(motor.StairWeight);
             float line = st.LineHeight(st.S(bodyPos));
             float target = line - rootY - stairCrouch * w;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked || f.Stepping) continue;
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * target;
@@ -852,7 +857,7 @@ namespace OpenCity.Player
                 }
                 f.HeelRise = Mathf.MoveTowards(f.HeelRise, need, rate * dt);
             }
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.Swinging) StairOutput(f);
                 else if (f.Locked && !f.Stepping)
@@ -870,7 +875,7 @@ namespace OpenCity.Player
                 return;
             }
             float reach = float.PositiveInfinity;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked || f.Stepping) continue;
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal;
@@ -900,7 +905,7 @@ namespace OpenCity.Player
         void StairDownPelvis(float line, float rootY, float lineTarget, float dt)
         {
             float des = float.PositiveInfinity, cap = float.PositiveInfinity, top = float.NegativeInfinity, floor = float.PositiveInfinity;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.Locked && !f.Stepping)
                 {
@@ -1188,7 +1193,7 @@ namespace OpenCity.Player
                 // The ball of the foot in the IK goal frame and the hip joint in the body frame, from frames with the IK off (the
                 // goal is the animated foot); the leg length from the bones.
                 if (left.UpperLeg == null || right.UpperLeg == null) return;
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     f.BallSum += Quaternion.Inverse(f.AnimRot) * (f.Toes.position - f.AnimPos);
                     f.HipSum += Quaternion.Inverse(bodyRot) * (f.UpperLeg.position - bodyPos);
@@ -1202,7 +1207,7 @@ namespace OpenCity.Player
                 }
                 calibrated++;
                 if (Calibrated)
-                    foreach (var f in new[] { left, right })
+                    foreach (var f in feet)
                     {
                         f.BallLocal = f.BallSum / CalibrationFrames;
                         f.HipLocal = f.HipSum / CalibrationFrames;
@@ -1214,7 +1219,7 @@ namespace OpenCity.Player
             bool grounded = motor == null || motor.Grounded;
             TraceStairs();
             TracePose();
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
                 Vector3 fin = f.Toes.position;
@@ -1361,7 +1366,7 @@ namespace OpenCity.Player
         /// in), so a route's segment marks never cut a window short.</summary>
         public void FlushStances(bool contactWindows = true)
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.InStance) { f.InStance = false; Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch); }
                 if (contactWindows && f.InContact) CloseContact(f);

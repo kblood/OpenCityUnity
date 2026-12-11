@@ -39,7 +39,7 @@ namespace OpenCity.Look
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
         static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin"), LampsId = Shader.PropertyToID("_OC_Lamps");
         static readonly int LampTintId = Shader.PropertyToID("_OC_LampTint");
-        static readonly int TuneId = Shader.PropertyToID("_OC_Tune");
+        static readonly int TuneId = Shader.PropertyToID("_OC_Tune"), Tune2Id = Shader.PropertyToID("_OC_Tune2");
         static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
 
         public static string Problem { get; private set; }
@@ -181,7 +181,17 @@ namespace OpenCity.Look
         {
             Tune = tune;
             Shader.SetGlobalVector(TuneId, tune);
+            Shader.SetGlobalVector(Tune2Id, Tune2);
         }
+
+        /// <summary>
+        /// More calibration (_OC_Tune2): x the site glass's glow after dark (upper-floor windows, shop glass: the browser's
+        /// glass glows by its group, blended by its opacity, in its display frame); y, z, w unused.
+        /// </summary>
+        public static readonly Vector4 DefaultTune2 = new Vector4(1f, 0f, 0f, 0f);
+
+        /// <summary>The second calibration in use; a smoke may override it (look route --glass-glow) before the look loads.</summary>
+        public static Vector4 Tune2 = DefaultTune2;
 
         public static void SetSky(Color zenith, Color horizon, Color ground)
         {

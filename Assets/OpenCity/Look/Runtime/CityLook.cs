@@ -389,6 +389,11 @@ namespace OpenCity.Look
             Lights?.SetCover(Clouds.Cover, RefreshSky);
             if (Far != null)
             {
+                // The haze follows the weather's fog and the camera's height (the browser's applyFarFog, once a frame).
+                float density = FarField.HazeDensity(Far.Aerial, (float)Clouds.Weather.FogDensity, cam != null ? cam.transform.position.y : 2f,
+                    FarField.ViewDistance[Mathf.Clamp(tierIndex, 0, FarField.ViewDistance.Length - 1)], out float share);
+                Far.Weather = share;
+                if (Mathf.Abs(density - RenderSettings.fogDensity) > 0.002f * density) RenderSettings.fogDensity = density;
                 // The far sea's light as the game's water gets it (main.js setSeaLighting): the sun's share of its noon.
                 float noon = LookEnvironment.BrowserSun / Mathf.PI;
                 float strength = sun != null && sun.isActiveAndEnabled ? sun.intensity / noon : 0f;

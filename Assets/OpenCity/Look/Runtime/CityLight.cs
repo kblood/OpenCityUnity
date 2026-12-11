@@ -8,9 +8,10 @@ namespace OpenCity.Look
     /// <summary>
     /// Day to night for the look scene and the street lamps, after the browser (src/game/time-weather.js with the GameSystems
     /// sky kit's 'realistic' preset, src/game/city/view.js). By day the scene keeps its own calibration (sun, trilight ambient,
-    /// sky); by night the sun becomes the moon (0.45 against the sun's 3.8, less 0.3 x the cloud cover, #a5bdff), the skylight drops to 0.2 of the day's
-    /// plus the preset's 0.08 ambient (#a6b6d5), and the sky, its reflection and the glass skyline go dark. Every night value is
-    /// derived from the day state captured once, so the day calibration stays the single source. After dark the fog turns from
+    /// sky); by night the sun becomes the moon (0.45 against the sun's 3.8, less 0.3 x the cloud cover, #a5bdff), the skylight
+    /// becomes the browser's hemisphere light at 0.2 plus the preset's 0.08 ambient (#a6b6d5), near neutral, and the sky, its
+    /// reflection and the glass skyline go dark. The other night values are derived from the day state captured once, so the
+    /// day calibration stays their single source. After dark the fog turns from
     /// the day's blue haze to the browser's neutral night haze (its horizon band over the wet street reads dark grey, not
     /// blue), and the exposure follows time-weather.js (0.92 + 0.2 x daylight: a fifth of a stop under the day's 1.12) through
     /// one global volume of the look's own, weighted by the night level.
@@ -30,8 +31,18 @@ namespace OpenCity.Look
         /// 0.3 x the cover, sun 3.8): a rainy night's moonlight is a third of a clear one's, so the street does not turn blue.</summary>
         public static float MoonShare(float cover) => Mathf.Max(0f, 0.45f - 0.3f * Mathf.Clamp01(cover)) / 3.8f;
         static readonly Color MoonColour = new Color(0xa5 / 255f, 0xbd / 255f, 1f);
-        // The preset's night ambient (0.08 x #a6b6d5) against its day skylight (1.0 x #e0eef0), on the scene's trilight scale.
-        static readonly Color NightAmbient = new Color(0.030f, 0.037f, 0.053f) * (1f / 0.84f);
+        // The browser's night skylight (sky core.js 'realistic'): the 0.2 skylight on the hemisphere light (main.js #e0eef0 over
+        // #8f7e68), which carries it once the night sky's environment is dark, plus the 0.08 ambient (#a6b6d5). Linear, in
+        // Unity's units (three's diffuse is albedo / pi * E): a white floor under the open night sky reads 0.057, 0.066, 0.072,
+        // near neutral. The day's trilight is the blue sky environment's, so scaling it down would leave the night street blue.
+        const float AmbientNight = 0.08f;
+        static readonly Color HemiSky = new Color(0.745f, 0.855f, 0.871f), HemiGround = new Color(0.275f, 0.209f, 0.138f),
+            AmbientColour = new Color(0.381f, 0.468f, 0.665f);
+        /// <summary>Scales the night skylight (a smoke's calibration override; 1 in the game).</summary>
+        public static float NightSkyGain = 1f;
+        /// <summary>The night skylight (linear, Unity units) on a surface facing <paramref name="up"/> (1 up .. 0 down).</summary>
+        public static Color NightSkylight(float up) =>
+            (SkyNight * Color.Lerp(HemiGround, HemiSky, up) + AmbientNight * AmbientColour) * (NightSkyGain / Mathf.PI);
         // Night sky for the glass skyline band: the browser's night sky #14213e, a city-glow horizon, the unlit street.
         static readonly Color NightZenith = new Color(0.007f, 0.015f, 0.048f), NightHorizon = new Color(0.03f, 0.03f, 0.04f),
             NightGround = new Color(0.012f, 0.010f, 0.008f);
@@ -210,11 +221,10 @@ namespace OpenCity.Look
                 sun.intensity = sunIntensity * Mathf.Lerp(1f, MoonShare(cover), k);
                 sun.color = Color.Lerp(sunColour, MoonColour, k);
             }
-            float sky = Mathf.Lerp(1f, SkyNight, k);
-            var add = NightAmbient * k;
-            RenderSettings.ambientSkyColor = ambientSky * sky + add;
-            RenderSettings.ambientEquatorColor = ambientEquator * sky + add;
-            RenderSettings.ambientGroundColor = ambientGround * sky + add;
+            // The trilight colours are gamma (as the Lighting window takes them): blend day to night in linear.
+            RenderSettings.ambientSkyColor = Color.Lerp(ambientSky.linear, NightSkylight(1f), k).gamma;
+            RenderSettings.ambientEquatorColor = Color.Lerp(ambientEquator.linear, NightSkylight(0.5f), k).gamma;
+            RenderSettings.ambientGroundColor = Color.Lerp(ambientGround.linear, NightSkylight(0f), k).gamma;
             // The default reflection (what MINIMAL, which renders no realtime probe, reflects) is the day sky: dim it with the sky.
             RenderSettings.reflectionIntensity = reflection * Mathf.Lerp(1f, ReflectionNight, k);
             if (skybox != null && skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(1f, SkyExposureNight, k));

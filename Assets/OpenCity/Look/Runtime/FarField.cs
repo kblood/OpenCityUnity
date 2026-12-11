@@ -110,7 +110,8 @@ namespace OpenCity.Look
     /// land ring to 16 km with its colours, the sea and the bay (SG_Water: waves on MEDIUM and HIGH, an even tilt on LOW, a flat
     /// shaded plane on MINIMAL, where the land mesh carries the open sea), the night street and aviation lights (one mesh of
     /// pixel-sized quads) and the ground between the tiles and the ring. Per tier the browser's masses (tierMasses), camera far
-    /// plane and haze length (fog density 1 / aerial). A tier change rebuilds from the data held (tens of ms).
+    /// plane and haze length (fog density 1 / aerial; CityLook then follows the weather and the camera height with
+    /// <see cref="HazeDensity"/>). A tier change rebuilds from the data held (tens of ms).
     /// </summary>
     public sealed class FarField
     {
@@ -146,6 +147,47 @@ namespace OpenCity.Look
         /// <summary>The current tier's camera far plane (m) and haze length (m).</summary>
         public float Far { get; private set; }
         public float Aerial { get; private set; }
+        /// <summary>The weather's share of the haze length (far-field.js: fog.far / clearFar, 1 when clear): the far lights' reach.</summary>
+        public float Weather { get; set; } = 1f;
+
+        /// <summary>The browser's view distance per tier (quality.js distance; MINIMAL .. HIGH): the weather's fog wall scales from it.</summary>
+        public static readonly float[] ViewDistance = { 56f, 88f, 135f, 205f };
+        /// <summary>The distance (m) where <see cref="HazeDensity"/> matches the browser's haze when the weather has no fog bank.</summary>
+        public const float HazeReference = 800f;
+        /// <summary>Scales <see cref="HazeDensity"/> (a smoke's calibration override; 1 in the game).</summary>
+        public static float HazeGain = 1f;
+
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// The scene fog's exponential density that gives the browser's haze (far-field.js applyFarFog over the weather kit's
+        /// fogRange, with fog.js farGround) at <see cref="HazeReference"/>: the clear haze length <paramref name="aerial"/>,
+        /// shortened by the weather's fog (0..1; rain 0.08), blended towards the fog wall at the tier's
+        /// <paramref name="viewDistance"/> as the fog thickens (the reference distance moves in with it), plus the street-level
+        /// layer a low camera looks through (1.6 x the first 600 m at 45 m height scale). <paramref name="weather"/> gets the
+        /// haze length's share (the far lights' reach). Pure; a few dozen flops a frame.
+        /// </summary>
+        public static float HazeDensity(float aerial, float fog, float cameraY, float viewDistance, out float weather)
+        {
+            fog = Mathf.Clamp01(fog);
+            float clearFar = 0.75f * aerial;
+            float nearScale = 1f - 0.97f * Mathf.Sqrt(fog), farScale = 1f - 0.84f * Mathf.Pow(fog, 0.7f);
+            float wallNear = 0.46f * viewDistance * nearScale, wall = Mathf.Max(wallNear + 1f, viewDistance * farScale);
+            float w = Smooth(0f, 0.35f, fog);
+            float hazeFar = Mathf.Max(1f, clearFar * farScale + (wall - clearFar * farScale) * w);
+            weather = Mathf.Clamp(hazeFar / clearFar, 0.02f, 1f);
+            float length = aerial * weather;
+            float d = Mathf.Lerp(HazeReference, 0.75f * wall, w);
+            float ground = 1.6f * Mathf.Min(d, 600f) * Mathf.Exp(-Mathf.Max(cameraY, 0f) / 45f);
+            float mist = 1f - Mathf.Exp(-(d + ground) / length);
+            float share = w >= 0.995f ? Smooth(wallNear, wall, d) : 1f - (1f - Smooth(0.46f * wall, wall, d) * w) * (1f - mist * (1f - w));
+            share = Mathf.Clamp(share, 1e-4f, 0.995f);
+            return HazeGain * -Mathf.Log(1f - share) / d;
+        }
 
         public FarField(FarData data, KitMaterials mats, Transform parent)
         {
@@ -224,7 +266,7 @@ namespace OpenCity.Look
                 camera.farClipPlane = Far;
             }
             float pixels = cam != null ? cam.pixelHeight / (2f * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2f)) : 900f;
-            Shader.SetGlobalVector(FarId, new Vector4(night, time % 3600f, pixels, Aerial * 1.6f));
+            Shader.SetGlobalVector(FarId, new Vector4(night, time % 3600f, pixels, Aerial * Weather * 1.6f));
             Shader.SetGlobalVector(FarTuneId, Tune);
             float model = Tier <= 0 ? 0f : Tier == 1 ? 1f : 2f;
             Shader.SetGlobalVector(SeaId, new Vector4(Data.sea?.shallowShare ?? 0f, model, Mathf.Clamp01(sunStrength), 0f));

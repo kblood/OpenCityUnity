@@ -659,6 +659,27 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void HazeFollowsTheWeatherAndTheCameraHeightAsTheBrowsers()
+        {
+            float aerial = 5200f, view = FarField.ViewDistance[3];
+            // From a roof on a clear day: close to the far field's own haze, 1 - exp(-d / aerial), plus the thin street layer.
+            float roof = FarField.HazeDensity(aerial, 0f, 70f, view, out float clearShare);
+            Assert.That(clearShare, Is.EqualTo(1f));
+            Assert.That(roof * aerial, Is.InRange(1f, 1.4f));
+            // At street level the city's low layer of dust and exhaust thickens the first 600 m (fog.js farGround).
+            float street = FarField.HazeDensity(aerial, 0f, 2f, view, out _);
+            Assert.That(street, Is.GreaterThan(1.5f * roof));
+            // Rain (fog 0.08) shortens the haze and pulls in some of the fog wall: denser, and the far lights reach less far.
+            float rain = FarField.HazeDensity(aerial, 0.08f, 70f, view, out float rainShare);
+            Assert.That(rain, Is.GreaterThan(1.5f * roof));
+            Assert.That(rainShare, Is.InRange(0.6f, 0.9f));
+            // A fog bank (fog 1) closes the view to tens of metres, still finite.
+            float bank = FarField.HazeDensity(aerial, 1f, 2f, view, out _);
+            Assert.That(1f - Mathf.Exp(-bank * 30f), Is.InRange(0.4f, 0.995f), "a fog bank hides most of 30 m");
+            Assert.That(float.IsNaN(bank) || float.IsInfinity(bank), Is.False);
+        }
+
+        [Test]
         public void NightTurnsTheFogNeutralAndTheExposureDownByTheBrowsersShare()
         {
             var fog = RenderSettings.fogColor;
@@ -677,6 +698,11 @@ namespace OpenCity.Tests
                 Assert.That(volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments adjust), Is.True);
                 Assert.That(adjust.postExposure.overrideState, Is.True);
                 Assert.That(Mathf.Pow(2f, CityLight.NightExposureEv), Is.EqualTo(0.92f / 1.12f).Within(1e-3f), "time-weather.js: 0.92 against 1.12");
+                // The skylight is the browser's hemisphere at 0.2 plus its 0.08 ambient: near neutral, not the day sky's blue.
+                var up = RenderSettings.ambientSkyColor.linear;
+                Assert.That(up.r, Is.EqualTo(CityLight.NightSkylight(1f).r).Within(2e-3f));
+                Assert.That(up.b / up.r, Is.LessThan(1.35f), "a neutral night street, not a blue one");
+                Assert.That(RenderSettings.ambientGroundColor.linear.grayscale, Is.LessThan(up.grayscale), "the ground's bounce is darker than the sky");
             }
             finally
             {

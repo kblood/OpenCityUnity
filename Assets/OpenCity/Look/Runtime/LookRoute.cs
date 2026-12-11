@@ -26,7 +26,8 @@ namespace OpenCity.Look
     ///   --weather KIND    (with --city) the cloud layer's weather (GameSystems weather kinds; default rain when --wet is over
     ///                     0.5, else clear, as the browser's shots)
     ///   --tune X,Y,Z,W    calibration override (LookGlobals.Tune: lit room night level, its grey share, lit panel glow, street
-    ///                     pool gain); --lamp-gain F, --night-ev F, --night-fog R,G,B (sRGB 0-255) the same for CityLight;
+    ///                     pool gain); --lamp-gain F, --night-ev F, --night-sky F, --night-fog R,G,B (sRGB 0-255) the same
+    ///                     for CityLight; --haze-gain F (FarField.HazeGain); --glass-glow F (LookGlobals.Tune2.x);
     ///                     --far-tune X,Y,Z (FarField.Tune: far window glow, far light gain, sea gain); --pool-tint R,G,B
     ///                     (linear, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
@@ -183,6 +184,7 @@ namespace OpenCity.Look
                 ctx.Note("farBuildMs", look.Far.BuildMs.ToString("F0", CultureInfo.InvariantCulture));
                 ctx.Note("farPlane", look.Far.Far.ToString("F0", CultureInfo.InvariantCulture));
                 ctx.Note("fogDensity", RenderSettings.fogDensity.ToString("G4", CultureInfo.InvariantCulture));
+                ctx.Note("hazeWeather", look.Far.Weather.ToString("F3", CultureInfo.InvariantCulture));
             }
             ctx.Note("lamps", (look.Lights?.LampCount ?? 0).ToString(CultureInfo.InvariantCulture));
             ctx.Note("lightGroups", (look.Groups?.Count ?? 0).ToString(CultureInfo.InvariantCulture));
@@ -371,7 +373,7 @@ namespace OpenCity.Look
             else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
         }
 
-        /// <summary>The calibration overrides (--tune, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-fog), noted when given.</summary>
+        /// <summary>The calibration overrides (--tune, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --haze-gain, --glass-glow, --night-fog), noted when given.</summary>
         static void Calibrate(SmokeRouteContext ctx)
         {
             var tune = Floats(ctx, "tune", 4);
@@ -396,6 +398,9 @@ namespace OpenCity.Look
             if (ctx.Option("cloud-gain") != null) { CloudLayer.NightGain = Float(ctx, "cloud-gain", 1f); ctx.Note("cloudGain", ctx.Option("cloud-gain")); }
             if (ctx.Option("lamp-gain") != null) { CityLight.LampGain = Float(ctx, "lamp-gain", 1f); ctx.Note("lampGain", ctx.Option("lamp-gain")); }
             if (ctx.Option("night-ev") != null) { CityLight.NightExposureEv = Float(ctx, "night-ev", CityLight.NightExposureEv); ctx.Note("nightEv", ctx.Option("night-ev")); }
+            if (ctx.Option("night-sky") != null) { CityLight.NightSkyGain = Float(ctx, "night-sky", 1f); ctx.Note("nightSky", ctx.Option("night-sky")); }
+            if (ctx.Option("glass-glow") != null) { LookGlobals.Tune2 = new Vector4(Float(ctx, "glass-glow", 1f), 0f, 0f, 0f); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("glassGlow", ctx.Option("glass-glow")); }
+            if (ctx.Option("haze-gain") != null) { FarField.HazeGain = Float(ctx, "haze-gain", 1f); ctx.Note("hazeGain", ctx.Option("haze-gain")); }
             var fog = Floats(ctx, "night-fog", 3);
             if (fog != null)
             {

@@ -29,6 +29,7 @@
 //   _OC_LampTint   the street pools' colour (linear; the browser's pool as its display frame shows it)
 //   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
 //                  glow, street pool gain (LookGlobals.DefaultTune)
+//   _OC_Tune2      more calibration: x the site glass's night glow (LookGlobals.DefaultTune2), y, z, w unused
 //   _OC_Origin     the floating origin (Unity frame, metres; xyz added to engine positions), 0 without one
 //   _OC_SkyZenith / _OC_SkyHorizon / _OC_SkyGround   linear sky colours for the glass skyline band
 //   _OC_Clouds     cloud cover 0..1 (the weather's cloudCover), drift time (s), sun visible 0..1, fbm octaves (0: none)
@@ -65,6 +66,7 @@ float4 _OC_Wet;
 float4 _OC_Lamps;
 float4 _OC_LampTint;
 float4 _OC_Tune;
+float4 _OC_Tune2;
 float4 _OC_Origin;
 float4 _OC_SkyZenith;
 float4 _OC_SkyHorizon;
@@ -511,7 +513,7 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
     Metallic = Light.z;
     Smoothness = 0.92;
     Alpha = Tint.a;
-    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7;
+    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * lerp(1.0, _OC_Tune2.x, _OC_Light.x);
 }
 
 // ---- light pools (game/buildings/view.js poolMaterial; game/city/view.js street lamp pools) ---------------------------------

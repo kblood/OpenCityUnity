@@ -17,15 +17,17 @@ namespace OpenCity.EditorTools.CityImport
     /// Builds the pinned OpenCity city export (Assets/OpenCity/Imported/CityExport~, opencity.lock.json) into additive scenes:
     /// one per 192 m tile under Generated/Scenes/cell_CI_CJ/ (the 768 m cell it belongs to), holding the tile's ground, road
     /// surfaces, kerbed sidewalks and medians, painted flats and building massing as tile-local meshes; MeshColliders tagged by
-    /// surface; anchors, street light sites and building sites as marker objects. The district's tiles are built whole; a ring
-    /// of context tiles around it gets streets only. Also writes the CityBoot scene, the CityManifest and an import stamp: a
-    /// second run with the same export and importer version does nothing.
+    /// surface; anchors, street light sites and building sites as marker objects. The district's tiles and a ring of context
+    /// tiles around them are built the same way (the ring's buildings too, since v4). Each tile is dressed with the look kit
+    /// before it is saved (<see cref="LookBaker"/>, since v5), so the player streams dressed tiles. Also writes the CityBoot
+    /// scene, the CityManifest and an import stamp: a second run with the same export, importer version and look inputs
+    /// (<see cref="LookBaker.InputsHash"/>) does nothing.
     /// Generated/ is gitignored (a build output keyed by the export hash and <see cref="Version"/>).
     /// </summary>
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 3; // 3: CityBoot carries the look kit (CityLook)
+        public const int Version = 5; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";
@@ -40,6 +42,8 @@ namespace OpenCity.EditorTools.CityImport
             public string District = "downtown";
             public int ContextRing = 1;
             public bool Force;
+            /// <summary>Bake the look into the tiles (off: the tiles as U1 imports them; CityLook dresses them at runtime).</summary>
+            public bool BakeLook = true;
         }
 
         public sealed class Result
@@ -47,10 +51,11 @@ namespace OpenCity.EditorTools.CityImport
             public bool Skipped;
             public string ExportSha256;
             public int Tiles, ContextTiles, Vertices, Triangles, Boxes;
+            public int LookTiles, LookMeshes, LookVertices, LookSites;
             public double Seconds;
             public override string ToString() => Skipped
                 ? $"city import up to date (export {ExportSha256.Substring(0, 16)}, importer v{Version})"
-                : $"city import: {Tiles} tiles + {ContextTiles} context tiles, {Boxes} boxes, {Vertices} vertices, {Triangles} triangles in {Seconds:0.0} s (export {ExportSha256.Substring(0, 16)})";
+                : $"city import: {Tiles} tiles + {ContextTiles} context tiles, {Boxes} boxes, {Vertices} vertices, {Triangles} triangles; look baked into {LookTiles} tiles ({LookSites} sites, {LookMeshes} meshes, {LookVertices} vertices) in {Seconds:0.0} s (export {ExportSha256.Substring(0, 16)})";
         }
 
         static string ProjectRoot => Path.GetDirectoryName(Application.dataPath);
@@ -64,7 +69,7 @@ namespace OpenCity.EditorTools.CityImport
         }
 
         static string StampText(string sha, Options o) =>
-            $"{{\"exportSha256\":\"{sha}\",\"importerVersion\":{Version},\"district\":\"{o.District}\",\"contextRing\":{o.ContextRing}}}";
+            $"{{\"exportSha256\":\"{sha}\",\"importerVersion\":{Version},\"district\":\"{o.District}\",\"contextRing\":{o.ContextRing},\"look\":\"{(o.BakeLook ? LookBaker.InputsHash(ProjectRoot) : "none")}\"}}";
 
         /// <summary>True when the generated content matches the pinned export and this importer.</summary>
         public static bool UpToDate(Options o = null)
@@ -104,6 +109,7 @@ namespace OpenCity.EditorTools.CityImport
 
             var materials = new Materials();
             var entries = new List<CityManifest.Tile>();
+            using var baker = o.BakeLook ? new LookBaker() : null;
 
             var result = new Result { ExportSha256 = export.Lock.ExportSha256 };
             var anchors = export.Anchors.ToDictionary(a => a.Name);
@@ -116,13 +122,16 @@ namespace OpenCity.EditorTools.CityImport
                     n++;
                     if (!Application.isBatchMode) EditorUtility.DisplayProgressBar("City import", $"tile {tref.Key}", n / (float)total);
                     var tile = export.LoadTile(tref.Key);
-                    if (isContext) tile.Boxes = Array.Empty<BoxRow>();
-                    var built = BuildTileScene(export, tile, isContext, anchors, materials, out var entry);
+                    var built = BuildTileScene(export, tile, isContext, anchors, materials, baker, out var entry);
                     entries.Add(entry);
                     result.Vertices += built.Visual.VertexCount;
                     result.Triangles += built.Visual.TriangleCount;
                     result.Boxes += built.BoxesDrawn;
                     if (isContext) result.ContextTiles++; else result.Tiles++;
+                }
+                if (baker != null)
+                {
+                    result.LookTiles = baker.Tiles; result.LookMeshes = baker.Meshes; result.LookVertices = baker.Vertices; result.LookSites = baker.Sites;
                 }
                 // Created last: opening each tile scene in Single mode unloads unused in-memory objects.
                 var manifest = ScriptableObject.CreateInstance<CityManifest>();
@@ -158,7 +167,8 @@ namespace OpenCity.EditorTools.CityImport
 
         public static string ScenePath(string cell, string key) => $"{ScenesDir}/cell_{cell}/tile_{key}.unity";
 
-        static TileMeshes BuildTileScene(CityExport export, CityTile tile, bool isContext, Dictionary<string, CityAnchor> anchors, Materials materials, out CityManifest.Tile entry)
+        static TileMeshes BuildTileScene(CityExport export, CityTile tile, bool isContext, Dictionary<string, CityAnchor> anchors, Materials materials, LookBaker baker,
+            out CityManifest.Tile entry)
         {
             var layout = export.Layout;
             var grid = layout.Grid;
@@ -223,23 +233,23 @@ namespace OpenCity.EditorTools.CityImport
                 s.bulbLocal = new Vector3(bx, by, bz);
             }
 
-            // Building sites.
-            if (!isContext)
+            // Building sites (the context ring's too: the look dresses every marker).
+            var siteParent = Child(rootGo.transform, "Sites");
+            foreach (var site in tile.Sites)
             {
-                var siteParent = Child(rootGo.transform, "Sites");
-                foreach (var site in tile.Sites)
-                {
-                    var go = Child(siteParent.transform, site.Id);
-                    CityPlacement.ToTileLocal(grid, tile.I, tile.J, site.LotX, site.LotY, site.LotZ, out float x, out float y, out float z);
-                    go.transform.localPosition = new Vector3(x, y, z);
-                    go.transform.localRotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(site.LotYaw), 0f);
-                    var b = go.AddComponent<BuildingSite>();
-                    b.siteId = site.Id; b.archetype = site.Archetype; b.siteName = site.Name; b.district = site.District;
-                    b.height = (float)site.Height; b.baseY = (float)site.LotY;
-                    b.storeys = site.Storeys.Select(h => (float)h).ToArray();
-                    b.minX = site.Bounds.MinX; b.minZ = site.Bounds.MinZ; b.maxX = site.Bounds.MaxX; b.maxZ = site.Bounds.MaxZ;
-                }
+                var go = Child(siteParent.transform, site.Id);
+                CityPlacement.ToTileLocal(grid, tile.I, tile.J, site.LotX, site.LotY, site.LotZ, out float x, out float y, out float z);
+                go.transform.localPosition = new Vector3(x, y, z);
+                go.transform.localRotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(site.LotYaw), 0f);
+                var b = go.AddComponent<BuildingSite>();
+                b.siteId = site.Id; b.archetype = site.Archetype; b.siteName = site.Name; b.district = site.District;
+                b.height = (float)site.Height; b.baseY = (float)site.LotY;
+                b.storeys = site.Storeys.Select(h => (float)h).ToArray();
+                b.minX = site.Bounds.MinX; b.minZ = site.Bounds.MinZ; b.maxX = site.Bounds.MaxX; b.maxZ = site.Bounds.MaxZ;
             }
+
+            // The look, dressed now and saved with the scene (the importer's flat mesh stays for --no-look).
+            baker?.Bake(root, tile.Bounds.MinX, tile.Bounds.MinZ, tile.Bounds.MaxX, tile.Bounds.MaxZ);
 
             string path = ScenePath(tile.Cell, tile.Key);
             Directory.CreateDirectory(Path.GetDirectoryName(Abs(path)));

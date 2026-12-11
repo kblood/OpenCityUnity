@@ -8,7 +8,8 @@ namespace OpenCity.Look
     /// <summary>The look kit's materials (Resources/OpenCityLook/Materials, every one a look Shader Graph).</summary>
     public sealed class KitMaterials
     {
-        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, Pool, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves;
+        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, Pool, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves, Clouds;
+        public Material FarMass, FarLand, Water, FarLights;
         public string Problem;
 
         public static KitMaterials Load()
@@ -23,6 +24,8 @@ namespace OpenCity.Look
             m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted"); m.Sign = Get("Sign"); m.Pool = Get("Pool");
             m.MarkingWhite = Get("MarkingWhite"); m.MarkingYellow = Get("MarkingYellow");
             m.TreeBark = Get("TreeBark"); m.TreeLeaves = Get("TreeLeaves");
+            m.Clouds = Get("Clouds");
+            m.FarMass = Get("FarMass"); m.FarLand = Get("FarLand"); m.Water = Get("Water"); m.FarLights = Get("FarLights");
             return m;
         }
     }
@@ -301,6 +304,50 @@ namespace OpenCity.Look
         // and the district pavement; the rest is the texture's own colour variation.
         const float AsphaltShare = 0.75f, PavementShare = 0.85f;
         static readonly Color AsphaltColour = new Color(0x36 / 255f, 0x3e / 255f, 0x44 / 255f).linear;
+        /// <summary>The browser's ground plane (city/view.js 'Ground', #858b7b): what shows where no road or block lies.</summary>
+        static readonly Color GroundColour = new Color(0x85 / 255f, 0x8b / 255f, 0x7b / 255f).linear;
+
+        static List<Vector4> water;
+        /// <summary>
+        /// The water the ground stops at (view.js cuts its ground plane by the city's water holes): rectangles x0, z0, x1, z1
+        /// (browser frame), the far field's bay (<see cref="FarData.WaterCells"/>). Loaded once from the shipped far-field stub
+        /// unless <see cref="SetWater"/> gave it; empty without one.
+        /// </summary>
+        public static List<Vector4> Water
+        {
+            get
+            {
+                if (water != null) return water;
+                FarData far = null;
+                try { far = FarData.LoadDefault(); }
+                catch (System.Exception e) { Debug.LogWarning($"[look] far-field stub unreadable, the ground runs under the bay: {e.Message}"); }
+                return water = FarData.WaterCells(far);
+            }
+        }
+
+        /// <summary>Takes the water from a far field already loaded (saves reading its stub twice).</summary>
+        public static void SetWater(FarData far) => water = FarData.WaterCells(far);
+
+        /// <summary>Rectangle <paramref name="area"/> less <paramref name="holes"/> (x0, z0, x1, z1 each), as rectangles (water/layout.js subtractRects).</summary>
+        public static List<Vector4> Cut(Vector4 area, List<Vector4> holes)
+        {
+            var rects = new List<Vector4> { area };
+            foreach (var h in holes)
+            {
+                var next = new List<Vector4>();
+                foreach (var r in rects)
+                {
+                    if (h.x >= r.z || h.z <= r.x || h.y >= r.w || h.w <= r.y) { next.Add(r); continue; }
+                    if (h.x > r.x) next.Add(new Vector4(r.x, r.y, h.x, r.w));
+                    if (h.z < r.z) next.Add(new Vector4(h.z, r.y, r.z, r.w));
+                    float cx0 = Mathf.Max(r.x, h.x), cx1 = Mathf.Min(r.z, h.z);
+                    if (h.y > r.y) next.Add(new Vector4(cx0, r.y, cx1, h.y));
+                    if (h.w < r.w) next.Add(new Vector4(cx0, h.w, cx1, r.w));
+                }
+                rects = next;
+            }
+            return rects;
+        }
 
         public sealed class Markings
         {
@@ -340,7 +387,10 @@ namespace OpenCity.Look
             var ground = new KitMesh();
             // The surroundings out to the horizon (the stub covers the downtown area only), then the area's base asphalt.
             if (horizon) Horizon(ground, (x0 + x1) / 2, (z0 + z1) / 2);
-            ground.Flat(new Vector3((x0 + x1) / 2, -0.02f, (z0 + z1) / 2), x1 - x0, z1 - z0, new Vector4(Asphalt, AsphaltShare, 0.7f, 1f), Vector4.zero, AsphaltColour);
+            // The browser's ground plane under the roads and blocks, stopping at the bay's quay.
+            foreach (var r in Cut(new Vector4(x0, z0, x1, z1), Water))
+                ground.Flat(new Vector3((r.x + r.z) / 2, -0.02f, (r.y + r.w) / 2), r.z - r.x, r.w - r.y, new Vector4(Sidewalk, PavementShare, 0.7f, 1f), Vector4.zero,
+                    GroundColour);
             var roads = new Rows(stub.roads, f.roads);
             int rx0 = roads.Field("x0"), rcls = roads.Field("class");
             for (int i = 0; i < roads.Count; i++)
@@ -501,6 +551,7 @@ namespace OpenCity.Look
 
             var steel = new Vector4(0.45f, 0.8f, 0f, 0f);
             var steelCol = new Color(0.16f, 0.17f, 0.18f);
+            var pools = new KitMesh();
             var lamps = new Rows(stub.lamps, f.lamps);
             int lx = lamps.Field("x"), lz = lamps.Field("z"), lb = lamps.Field("bulbX");
             for (int i = 0; i < lamps.Count; i++)
@@ -513,6 +564,7 @@ namespace OpenCity.Look
                 metal.Box(new Vector3((foot.x + bulb.x) / 2, bulb.y + 0.12f, (foot.z + bulb.z) / 2), new Vector3(0.07f, 0.07f, arm.magnitude), yaw, 0f, steel, Vector4.zero, steelCol);
                 metal.Box(bulb + Vector3.up * 0.05f, new Vector3(0.3f, 0.12f, 0.6f), yaw, 0f, steel, Vector4.zero, steelCol);
                 metal.Box(bulb - Vector3.up * 0.02f, new Vector3(0.24f, 0.02f, 0.5f), yaw, 0f, new Vector4(0.3f, 0f, 1f, 6f), Vector4.zero, new Color(1f, 0.82f, 0.6f));
+                LampPools(pools, foot.x, foot.z, bulb.x, bulb.z, curb);
             }
             var poles = new Rows(stub.poles, f.poles);
             int px = poles.Field("x"), pz = poles.Field("z"), pdx = poles.Field("dx"), pdz = poles.Field("dz");
@@ -555,6 +607,33 @@ namespace OpenCity.Look
             BuildingKit.Add(root, "tree trunks", bark, mats.Painted, ShadowCastingMode.On, report, "trees");
             BuildingKit.Add(root, "tree crowns", crowns, mats.Painted, ShadowCastingMode.On, report, "trees");
             BuildingKit.Add(root, "street furniture", metal, mats.Painted, ShadowCastingMode.On, report, "furniture");
+            BuildingKit.Add(root, "lamp pools", pools, mats.Pool, ShadowCastingMode.Off, report, "lamp pools");
+        }
+
+        static readonly Color PoolColour = BuildingKit.Linear(0xffce80);
+        static readonly Vector4 StreetPool = new Vector4(0f, 1f, 1f, 0f);
+
+        /// <summary>
+        /// A street lamp's two light pools (game/city/view.js, R7-7b): the lamp stands on the sidewalk with its arm over the
+        /// road (f: 1 when the arm reaches toward -x / -z, -1 on the far kerb); one 15 x 17 m pool lies on the asphalt 3 m out
+        /// under the arm, a 9 x 26 m strip along the sidewalk at kerb height, so the pools of poles 30 m apart meet. Browser frame.
+        /// </summary>
+        public static void LampPools(KitMesh pools, float x, float z, float bulbX, float bulbZ, float curb)
+        {
+            float dx = bulbX - x, dz = bulbZ - z;
+            if (Mathf.Abs(dx) >= Mathf.Abs(dz))
+            {
+                // axis 'x': the bulb at x - f
+                float f = dx > 0f ? -1f : 1f;
+                pools.Flat(new Vector3(x - 3f * f, 0.011f, z), 15f, 17f, Vector4.zero, StreetPool, PoolColour);
+                pools.Flat(new Vector3(x - 0.6f * f, curb + 0.012f, z), 9f, 26f, Vector4.zero, StreetPool, PoolColour);
+            }
+            else
+            {
+                float f = dz > 0f ? -1f : 1f;
+                pools.Flat(new Vector3(x, 0.011f, z - 3f * f), 17f, 15f, Vector4.zero, StreetPool, PoolColour);
+                pools.Flat(new Vector3(x, curb + 0.012f, z - 0.6f * f), 26f, 9f, Vector4.zero, StreetPool, PoolColour);
+            }
         }
     }
 }

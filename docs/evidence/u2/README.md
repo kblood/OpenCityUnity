@@ -148,3 +148,70 @@ Fresh worktree (item 9 and acceptance): a new `git worktree add` of `lane/u2` at
 `node tools/fetch-kits.mjs` and `node tools/fetch-opencity.mjs` (a cold OpenCity cache: shallow checkout, `npm ci`, vendor,
 export). All six CI steps of `.github/workflows/checks.yml` pass there (node tests 26 of 26), as do `fetch-kits --check` and
 `fetch-opencity --check`. EditMode through unity-run (`u2ffresh1`, clean tree): 36 of 36 pass.
+
+## Follow-up 2: ring buildings, sea and horizon, lamp pools, night tune, dressing at import, clouds (`followup2/`)
+
+Player: IL2CPP, built from `lane/u2` at `26d1ac7` (unity-run job `umxig227l3b60`; its snapshot `4c0a7d7` is `26d1ac7` plus
+these sheets). Same machine, rig and anchors as the follow-up: 2560x1440, D3D12, 300 warm-up + 1200 timed frames,
+`--smoke look --city --wide` (hour 12, clear) and `--city --wide --night 1 --wet 1` (hour 0, rain). The "before" column of
+the sheets is the follow-up's player (`bb396dc`); the browser column is the follow-up's browser shots (OpenCity
+`2abec909`). No OpenCity change this time. Numbers below are means over fixed regions of the HIGH frames at 1920x1080
+(browser / before / after); they only compare where the frames share the camera (the wide anchor, the plaza).
+
+| # | Item | Change (commit) | Sheet |
+|---|---|---|---|
+| 1 | Context-ring buildings | The look stub carries every ledger site and structure over the whole street area (importer v4), so the 11 context tiles get their houses, petrol station and flats: 160 sites placed on HIGH, 0 missing, worst 0.52 mm off (`7df9fd4`) | `followup2/f2-item1-ring-buildings.jpg` |
+| 2 | Sea, coastline, horizon | `tools/look/far-field.mjs` dumps the browser's far field (GameSystems `extensions/far-field`) into `far-field.stub`; `FarField` builds it per tier: region masses with the facade window grid, the land ring to 16 km, the sea and the bay (`SG_Water`: waves on MEDIUM and HIGH, a calm tilt on LOW, a flat shaded plane on MINIMAL), the night street and aviation lights, the tier's far plane and haze length. The tiles' ground stops at the bay's quay. Builds keep the exponential fog variants (stripping had dropped `FOG_EXP`, so players had no haze). The haze follows the weather's fog and the camera height like the browser's `applyFarFog` (`FarField.HazeDensity`); the night haze is the browser's warm grey (`CityLight.NightFog`). Day horizon band 165,182,194 / 192,203,207 / 172,189,199; day sea 111,148,158 / 156,157,143 (the ground plane) / 116,152,163; night band 45,41,39 / 26,36,42 / 46,43,39; night sea 26,25,27 / 22,30,35 / 31,30,27 (`133604c`, `5c67e29`, `a117027`) | `followup2/f2-item2-horizon.jpg` (wide anchor, hour 12 and hour 0) |
+| 3 | Night lamp pools | Every lamp paints the browser's two additive pools at its level and tint, on every tier and at any distance (the browser's one pool batch, one draw). MEDIUM and HIGH light the lamps near the camera with spot lights and fade the pools in as the spots fade out, so no lamp is lit twice; MINIMAL and LOW have pools only, like the browser. Wide anchor, brightest 2% of the city: 111,99,81 / 70,72,71 / 116,109,91 (`133604c`) | `followup2/f2-item3-lamp-pools.jpg` |
+| 4 | Tune toward the browser | Wet night ground: the night skylight is the browser's hemisphere at 0.2 plus its 0.08 ambient, blended from the day in linear (the old blend kept the day sky's blue); plaza ground 17,18,23 / 23,27,41 / 18,20,24. Plaza upper windows: the site glass's night glow x 0.6 (`_OC_Tune2.x`); brightest 20% 89,78,64 / 147,125,92 / 101,82,58. Fridge row: lit panels x 0.6; 99th percentile 198,190,178 / 222,227,229 / 189,198,200 (the browser's reads warmer). Police station glass by day: reflections scale with the glass's opacity; the view through the pane is 89,92,85 / 104,104,101 / 100,98,92, still greyer than the browser's (`133604c`, `5c67e29`, `a117027`, `26d1ac7`) | `followup2/f2-item4-tune.jpg` |
+| 5 | Dressing baked at import | `CityImporter` v5 bakes each tile's dressing into its scene (`LookBaker`); run-time dressing stays only as the fallback for a tile with no bake. Walk table below (`133604c`) | `followup2/f2-item5-baked-dressing.jpg` (same look as run-time dressing) |
+| 6 | Clouds from the weather kit | `CloudLayer`: the browser's one cloud layer (`three-dome.js`) on a dome round the camera, density from `com.gamesystems.weather` `CloudCover` (clear 0.06, rain 0.92), 4 octaves on HIGH, 3 on MEDIUM and LOW, none on MINIMAL, as the browser's tiers. Night clouds take the browser's `tintSky` grey and haze glow; the moon dims under cover. The dome stays where the haze leaves 1/16 of it, so the fog it takes back out stays invertible in rain (`133604c`, `a117027`). Night sky over the wide anchor 40,37,39 / 6,13,25 / 50,44,45 | `followup2/f2-item6-clouds.jpg` |
+
+Calibration (`a117027`, `26d1ac7`), from flag runs on the wide anchor and the plaza against the browser frames:
+`CityLight.NightFog` 80,69,60 (sRGB: URP fogs before the tone mapping, the browser after), `NightSkyGain` 0.9,
+`LookGlobals.DefaultTune` (1, 0.3, 0.6, 0.25), `DefaultTune2.x` 0.6, `FarField.DefaultTune` (0.6, 1, 0.85),
+`CloudLayer.NightGain` 1.8, day fog 0.68,0.775,0.85. The look route's flags (`--tune`, `--far-tune`, `--glass-glow`,
+`--night-fog`, `--night-sky`, `--haze-gain`, `--cloud-gain`) override each one for a run.
+
+Static runs (`followup2/smoke/summary.json`, per tier `followup2/smoke/{day,nightwet}-<tier>.results.json`): all 8 pass.
+
+| Run | Tier | GPU p50 / p95 ms | Frame p50 ms | Before (follow-up) GPU p50 | Far masses | Far plane m | Haze density (street) |
+|---|---|---|---|---|---|---|---|
+| day | HIGH | **2.30** / 2.36 | 4.06 | 2.21 | 22 719 | 16 000 | 0.00041 |
+| day | MEDIUM | 1.51 / 1.55 | 3.02 | 1.42 | 15 566 | 12 000 | 0.00051 |
+| day | LOW | 0.87 / 0.91 | 2.31 | 0.84 | 5 160 | 8 000 | 0.00051 |
+| day | MINIMAL | 0.62 / 0.66 | 1.80 | 0.58 | 3 741 | 7 000 | 0.00049 |
+| night 1, wet 1, rain | HIGH | **2.50** / 2.57 | 4.57 | 2.43 | 22 719 | 16 000 | 0.00070 |
+| night 1, wet 1, rain | MEDIUM | 1.62 / 1.75 | 4.58 | 1.55 | 15 566 | 12 000 | 0.00081 |
+| night 1, wet 1, rain | LOW | 0.90 / 0.95 | 2.40 | 1.01 | 5 160 | 8 000 | 0.00082 |
+| night 1, wet 1, rain | MINIMAL | 0.65 / 0.71 | 1.78 | 0.79 | 3 741 | 7 000 | 0.00080 |
+
+Every run: 23 of 23 tiles, all 23 baked; 160 of 160 site markers, 0 missing; 11.5 M vertices, 479 lamps, 570 light
+groups; about 25 600 far lights. Cloud cover 0.06 (clear) and 0.92 (rain). The haze density is the one the last shot's
+camera (street level) gets; the wide anchor at 70 m gets less (the browser's `farGround` term).
+
+Walking across tile borders on HIGH (item 5), as in the follow-up: 9 tile loads, one floating-origin shift. With the
+dressing baked, a tile's dressing is one step of about 0.2 ms (`baked`).
+
+| Player | Load | Frame p50 / p95 / p99 / max ms | Frames > 33 ms (from dressing) | Worst dressing in one frame |
+|---|---|---|---|---|
+| `bb396dc` (follow-up) | quiet | 3.64 / 5.50 / 8.69 / 31.70 | 0 (0) | 9.7 ms (time-sliced) |
+| `26d1ac7` | quiet | 4.06 / 5.85 / 7.13 / 79.67 | 1 (**0**) | **0.15 ms** (baked) |
+| `a117027` | quiet | 3.98 / 5.66 / 7.13 / 27.49 | 0 (**0**) | 0.22 ms |
+| `a117027` | an EditMode run in another Unity editor | 4.50 / 7.04 / 9.24 / 26.90 | 0 (**0**) | 0.19 ms |
+| `e588fc6` (unity-run snapshot of the item 2-6 work before `133604c`) | two other Unity jobs running | 36.28 / 113.09 / 253.91 / 1296.56 | 533 (**0**) | 0.98 ms |
+
+`a117027` differs from `26d1ac7` only in the lit-room level, a shader global; the dressing is the same. The one slow frame
+of the `26d1ac7` walk (79.7 ms at x 276 m) is the frame before a tile load, with no dressing in it; the same walk on
+`a117027` had none. The last row (`followup2/smoke/walk-contended2-b2-high.results.json`) ran while two other Unity jobs
+shared the CPU: hundreds of slow frames, none from dressing. Files: `followup2/smoke/walk-*.results.json`.
+
+Fresh worktree (acceptance): `git worktree add --detach` of `lane/u2`, then the six CI steps of
+`.github/workflows/checks.yml` (node tests 28 of 28) and EditMode through unity-run: 44 of 44 at `26d1ac7` (job
+`umxig276s265b`). The first run, at `94a4a05`, failed 1 of 44 (`CloudsFollowTheWeatherCoverAndTheTiersOctaves` read the
+night cloud gain as colour); `26d1ac7` fixes the test.
+
+Left: the house pools glow cyan where the browser's are dim pale blue (the wide anchor's brightest pixels); the police
+station's day glass and interior read greyer than the browser's bluish skylight indoors; the fridge row is as bright as the
+browser's but cooler; the night towers' lit windows reach about 80% of the browser's (`towers` p99 115-125 against 143);
+the plaza walls and flats read a little brighter at night (22,19,17 against 19,15,14).

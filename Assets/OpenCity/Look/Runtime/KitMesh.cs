@@ -246,6 +246,12 @@ namespace OpenCity.Look
 
         static ushort H(float v) => Mathf.FloatToHalf(v);
 
+        /// <summary>
+        /// Keep the built meshes readable (the city importer's bake saves them into the tile scenes, marked unreadable there);
+        /// otherwise a mesh's CPU copy is freed once it is on the GPU.
+        /// </summary>
+        public static bool KeepReadable;
+
         /// <summary>Vertices packed in one step of <see cref="BuildSteps"/> (about 5 ms; a tower's glass is 33,000).</summary>
         public const int StepVertices = 8192;
 
@@ -317,7 +323,7 @@ namespace OpenCity.Look
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tris.Length) { bounds = bounds, vertexCount = count }, quiet);
             mesh.bounds = bounds;
-            mesh.UploadMeshData(true);
+            if (!KeepReadable) mesh.UploadMeshData(true);
             built.Mesh = mesh;
         }
     }

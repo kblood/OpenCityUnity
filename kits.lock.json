@@ -95,6 +95,32 @@
         "package.json": "dc96928ed1656f2550eae4d9f72d549ec00bacb333b3b1514759fea8a728bc7d",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
+    },
+    "com.gamesystems.weather": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.weather/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "48e05f9412ab100c51e1febe6f57e9f845f4a8543b968aacbdce068b6a72cd41",
+        "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
+        "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
+        "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
+        "Runtime/Core/GameSystems.Weather.asmdef": "c371db6af3f45f79e1823aaf78224794854ccc3188ec53eff63b4309ffcf2859",
+        "Runtime/Core/GameSystems.Weather.asmdef.meta": "347e10eb8de7250b1d5c6e6eaef58f1fd605a3cd7cb336c27523dab9cafebe82",
+        "Runtime/Core/SkyClock.cs": "c8f7d4cdd5400063dce706cff6623ec32ee482382cddecea3c6756d4567ceb2f",
+        "Runtime/Core/SkyClock.cs.meta": "af3e44ab1ca4341725236d0a44cd8efdff5a6cdae245974c8dca2241c0c7ccf5",
+        "Runtime/Core/SkyLighting.cs": "21e560aaad257c785c45a4d4853d2b30c35d270e71b81edff9390339c88e260c",
+        "Runtime/Core/SkyLighting.cs.meta": "44f04ae1078a2ccfdb3c92940d325b7c6592520e684056cb540821ae7988a1e4",
+        "Runtime/Core/WeatherData.cs": "77e3299ce17325ec0e98e170c6f4ecee96d40708a9550dd94d00459f80013398",
+        "Runtime/Core/WeatherData.cs.meta": "9f30fd2da0c0f2c2aa25680cb537fcbbe7b400252c58665708de63425ffca886",
+        "Runtime/Core/WeatherRng.cs": "74fa290b8ddf2d33aecde3969f7b6c63674695b542b242d69f436ab6abb41ed2",
+        "Runtime/Core/WeatherRng.cs.meta": "0a03b0fd1f9176da536f4aad179c273db0fc8bbfe2950630629b033f3cde8197",
+        "Runtime/Core/WeatherSystem.cs": "1aaad08bd52d1fef84fb355f3a06e374e2abd9883ebe7252af134eb170d0155f",
+        "Runtime/Core/WeatherSystem.cs.meta": "5e45b2006ae1c3f7719ff9074f9685fdfcb6729e8811e60bd281eb4bbb6e06df",
+        "Runtime/Core/WeatherTypes.cs": "09569854e3e246b05d3454c84618feb307272e16426b70849947bf9a6234f90f",
+        "Runtime/Core/WeatherTypes.cs.meta": "59f79eaaef81afd22f7bdac1deb07ba1746bc395c4283da64e567d4222b458d9",
+        "package.json": "78d596dcfc796e500692dcfdb94279b97edea9eff34694ff27dcd7322b389773",
+        "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
+      }
     }
   }
 }

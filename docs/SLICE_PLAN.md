@@ -519,7 +519,6 @@ The stub record's three left items are closed: the stair gait (F4–F6), the cit
 
 **Left (U7b's shared locomotion, or a U7a follow-up):**
 
-- **Stairs-down look.** The descent is crouched: the straightest stance leg is 0.85. Fix it by letting the stance leg straighten on the upper tread while the swing foot reaches down, and with one tread per step going down.
 - **Ramp let-gos at high frame rates:** 3 to 6 of 10 ramp stances let go 2 or 3 frames before the clip lifts the foot. It does not show; a pin whose clip contact is already falling could wait for the lift instead.
 - **Camera parity:** the browser's chase camera closes in on a standing player.
 

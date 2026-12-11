@@ -340,7 +340,7 @@ PlayMode 47 of 47 and EditMode 37 of 37 pass at `e6b1fa0` ([editor/playmode.txt]
 
 ### Left
 
-- **Stairs-down look.** The descent is crouched (above). The likely fix is to let the stance leg straighten on the
+- **Stairs-down look** (done in [Follow-up 2](#follow-up-2-walking-down-stairs-ramp-stride-kerb-framing-2026-12-11)). The descent is crouched (above). The likely fix is to let the stance leg straighten on the
   upper tread while the swing foot reaches down (a stance-side hip target instead of the tread-middle line), and to
   take one tread per step going down.
 - **Ramp let-go count.** 3 to 6 of 10 ramp stances let go 5 to 9 ms before the clip's lift. It does not show, but the

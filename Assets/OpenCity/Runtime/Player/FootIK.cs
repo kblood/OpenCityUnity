@@ -223,6 +223,7 @@ namespace OpenCity.Player
             // drift
             public bool InStance;
             public int LockId, StanceLockId; // a new pin is a new stance, even when it comes within one frame (a 1-frame step)
+            public int LockFrame; // the frame the foot was pinned
             public Vector3 StartFinal, StartRaw;
             public float MaxFinal, MaxRaw, MaxStretch;
             public int Frames;
@@ -311,8 +312,37 @@ namespace OpenCity.Player
             IkTicks += t;
         }
 
+        /// <summary>The legs' mean length (hip to ankle, m) once calibrated, else 0: the hips' height above the ground in leg
+        /// lengths (<see cref="HipsAboveGround"/> over it) says whether a walker stands tall or crouches.</summary>
+        public float LegSpan => Calibrated && left != null && right != null ? (left.LegLength + right.LegLength) * 0.5f : 0f;
+
+        /// <summary>The frame of the last IK pass (the one <see cref="Anchor"/> reads).</summary>
+        public int IkFrame { get; private set; } = -1;
+
+        /// <summary>
+        /// The foot the body stands on after the last IK pass (lane U7b: a crowd walker's root moves by it, so its feet carry it):
+        /// of the pinned feet (not stepping) the one pinned first, as a foot rolling off its ball still holds the body until it
+        /// lets go. <paramref name="pin"/>: where the IK holds its ball; <paramref name="raw"/>: where the animation alone put the
+        /// ball (the pose before IK); <paramref name="foot"/> 0 left, 1 right; <paramref name="lockId"/> changes with every new pin.
+        /// False when no foot is pinned (or before calibration).
+        /// </summary>
+        public bool Anchor(out Vector3 pin, out Vector3 raw, out int foot, out int lockId)
+        {
+            Foot best = null;
+            if (Calibrated && feet != null)
+                foreach (var f in feet)
+                    if (f.Locked && !f.Stepping && !f.Swinging && (best == null || f.LockFrame < best.LockFrame)) best = f;
+            if (best == null) { pin = raw = default; foot = lockId = -1; return false; }
+            pin = best.LockBall;
+            raw = best.AnimPos + best.AnimRot * best.BallLocal;
+            foot = best == left ? 0 : 1;
+            lockId = best.LockId;
+            return true;
+        }
+
         void AnimatorIK(int layer)
         {
+            IkFrame = Time.frameCount;
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             bodyPos = anim.bodyPosition;
             bodyRot = anim.bodyRotation;
@@ -1072,6 +1102,7 @@ namespace OpenCity.Player
         {
             f.Locked = true;
             f.LockId++;
+            f.LockFrame = Time.frameCount;
             f.LockBall = TargetBall(f);
             f.LockRot = f.TargetRot;
             f.ReleaseWeight = 0f;

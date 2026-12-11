@@ -51,6 +51,18 @@ namespace OpenCity.Player
         public bool readDevices = true;
 
         public PlayerIntent Intent;
+
+        /// <summary>Bodies the player's capsule may not walk into that are no colliders (the crowd's walkers, lane U7b).</summary>
+        public interface IBlockers
+        {
+            /// <summary>Cuts the flat <paramref name="step"/> from <paramref name="from"/> (engine frame) so the capsule slides
+            /// round the bodies instead of into them.</summary>
+            void Clip(Vector3 from, ref Vector3 step);
+        }
+
+        /// <summary>The crowd director while a crowd is up (null: nothing but colliders blocks the player).</summary>
+        public static IBlockers Blockers;
+
         public Vector3 Velocity { get; private set; }
         public float Yaw { get; private set; }
         public bool Grounded { get; private set; }
@@ -196,7 +208,15 @@ namespace OpenCity.Player
             if (Grounded && vy < 0f) vy = -2f; // keep the capsule pressed to the ground
 
             Vector3 before = transform.position;
-            Controller.Move(new Vector3(planar.x, vy, planar.z) * dt);
+            Vector3 move = new Vector3(planar.x, vy, planar.z) * dt;
+            if (Blockers != null)
+            {
+                Vector3 flat = new Vector3(move.x, 0f, move.z);
+                Blockers.Clip(before, ref flat);
+                move.x = flat.x;
+                move.z = flat.z;
+            }
+            Controller.Move(move);
             bool hitGround = Controller.isGrounded;
             if (!hitGround && Grounded && !jumped && vy <= 0f) hitGround = Snap();
             if (hitGround)

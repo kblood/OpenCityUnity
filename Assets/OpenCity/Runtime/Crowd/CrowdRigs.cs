@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using OpenCity.Player;
 using UnityEngine;
 
@@ -61,7 +62,14 @@ namespace OpenCity.Crowd
         public bool NearShadows { get; set; } = true;
         /// <summary>Near rigs off screen skip their pose and foot IK (<see cref="CrowdBody.NearCull"/>).</summary>
         public bool NearCull { get; set; } = true;
+        /// <summary>Rigs sample light and reflection probes, and write skinned motion vectors (<see cref="CrowdBody.RenderOptions"/>).</summary>
+        public bool LightProbes { get; set; } = true;
+        public bool SkinnedMotionVectors { get; set; } = true;
         public int MeshesSwapped { get; private set; }
+        /// <summary>Long garments whose hems were eased toward a skirt's weights (<see cref="CrowdCloth"/>), and what was done.</summary>
+        public int HemsSoftened { get; private set; }
+        readonly List<string> clothNotes = new List<string>();
+        public string ClothReport() => HemsSoftened == 0 ? "no long garment" : $"{HemsSoftened} long garment hems eased ({string.Join("; ", clothNotes.Distinct())})";
         /// <summary>Templates whose skinned meshes were merged, and the skinned renderers per rig before and after.</summary>
         public int Merged { get; private set; }
         public int SkinsBefore { get; private set; }
@@ -160,6 +168,9 @@ namespace OpenCity.Crowd
                 smr.sharedMesh = lods;
                 MeshesSwapped++;
             }
+            // Long garments' hems hang from the hips instead of swinging with one leg (cast 7's trenchcoat).
+            int softened = CrowdCloth.SoftenHems(rig, anim, clothNotes);
+            if (softened > 0) HemsSoftened += softened;
             foreach (var t in rig.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = RigLayer;
             return rig;
         }
@@ -220,6 +231,7 @@ namespace OpenCity.Crowd
                 made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
                 made.NearShadows = NearShadows;
                 made.NearCull = NearCull;
+                if (!LightProbes || !SkinnedMotionVectors) made.RenderOptions(LightProbes, SkinnedMotionVectors);
                 made.MidPoseHz = MidPoseHz;
                 All.Add(made);
                 templateOf[made] = t;

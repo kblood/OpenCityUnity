@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GameSystems.Crowd;
+using OpenCity.CrowdData;
 using OpenCity.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -14,11 +15,19 @@ namespace OpenCity.Crowd
     /// speed through the gait table's rate, so the stride covers the ground walked (as the player's does).
     /// A look recolours the rig's own material instances (skin, hair and brows, top, bottom, shoes), as the browser's
     /// dress.js sets material colours: no property blocks, so the rigs stay on the SRP Batcher.
+    /// A near rig walks where its own feet carry it (lane U7b, <see cref="Steer"/>, <see cref="Place"/>): a
+    /// <see cref="GaitFollower"/> follows the simulation's glide along its facing at the speed the planted feet travel (the
+    /// blend parameter for the stride, the playback rate for the cadence), turns only on one planted foot and about it,
+    /// starts and stops with the feet together, and its root moves by the drift of the foot FootIK holds (the pose before IK
+    /// put back on the pin): the animation's planted foot stays where it was put down, so the IK has nothing to hide.
     /// </summary>
     public sealed class CrowdBody : MonoBehaviour, ILocomotionBody
     {
         static readonly int SpeedId = Animator.StringToHash("Speed"), RateId = Animator.StringToHash("LocoRate"), GroundedId = Animator.StringToHash("Grounded");
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int LocomotionId = Animator.StringToHash("Locomotion"), FootLId = Animator.StringToHash("FootL"), FootRId = Animator.StringToHash("FootR");
+        /// <summary>A planted foot's drift this far (m) or more is not taken back by the root (the pin lets go and steps).</summary>
+        public const float MaxAnchorShift = 0.25f;
         public const int NearBand = 0, MidBand = 1;
         /// <summary>The Mesh LOD level mid rigs draw (each level about half the triangles of the one before).</summary>
         public const int MidMeshLod = 2;
@@ -79,6 +88,22 @@ namespace OpenCity.Crowd
         /// <summary>The browser cast this rig is (PEDESTRIAN_CAST index), -1 for the stand-in body.</summary>
         public int Cast { get; private set; } = -1;
         Vector3 lastPosition;
+
+        /// <summary>The near walker's root (null until it first walks near).</summary>
+        public GaitFollower Gait { get; private set; }
+        /// <summary>The ground's height at an engine (x, z) for a walker the simulation has at height y (the director's street;
+        /// null keeps the simulation's height).</summary>
+        public static System.Func<float, float, float, float> GroundAt;
+        /// <summary>This frame: how far the planted foot's drift moved the root back (m), how far a body pushed it (m).</summary>
+        public float AnchorShift { get; private set; }
+        public float PushedNow { get; private set; }
+        /// <summary>The root has a planted foot to move by this frame.</summary>
+        public bool Anchored { get; private set; }
+        static readonly Dictionary<GaitTable, GaitCurve> curves = new Dictionary<GaitTable, GaitCurve>();
+        bool gaitReset = true, gaitFromSim = true;
+        Vector3 pushed;
+        int anchorFoot = -1, anchorLock = -1;
+        float simY;
         bool midShadows;
         /// <summary>Near rigs cast shadows (on by default; off only for an A/B smoke, --crowd-near-shadows=off).</summary>
         public bool NearShadows { get; set; } = true;
@@ -124,6 +149,24 @@ namespace OpenCity.Crowd
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = false;
             }
             Unbind();
+        }
+
+        /// <summary>
+        /// The rig's renderers sample light probes and reflection probes (<paramref name="probes"/>) and write skinned motion
+        /// vectors (<paramref name="motionVectors"/>): both on by default; off only for an A/B smoke of their cost
+        /// (--crowd-probes, --crowd-skin-mv).
+        /// </summary>
+        public void RenderOptions(bool probes, bool motionVectors)
+        {
+            foreach (var r in renderers)
+            {
+                if (!probes)
+                {
+                    r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                }
+                if (r is SkinnedMeshRenderer smr) smr.skinnedMotionVectors = motionVectors;
+            }
         }
 
         static float Gain(Color exported, Color preset)
@@ -173,6 +216,7 @@ namespace OpenCity.Crowd
             Generation = generation;
             if (person)
             {
+                gaitReset = gaitFromSim = true;
                 transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
                 lastPosition = position;
                 Yaw = yaw;
@@ -188,6 +232,8 @@ namespace OpenCity.Crowd
             int was = Band;
             Band = band;
             bool near = band == NearBand;
+            // Into the near band: the root starts walking from where the rig was drawn (a new person: the simulation's place).
+            if (near && was != NearBand) gaitReset = true;
             foreach (var r in renderers) r.forceRenderingOff = false;
             foreach (var r in faceParts) r.forceRenderingOff = !near;
             var shadows = (near ? NearShadows : midShadows) ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -223,6 +269,110 @@ namespace OpenCity.Crowd
             if (renderers != null) foreach (var r in renderers) r.forceRenderingOff = true;
             if (Animator != null) Animator.enabled = false;
             if (Feet != null) Feet.enabled = false;
+        }
+
+        /// <summary>The player's clips as a <see cref="GaitCurve"/> (one per gait table).</summary>
+        public static GaitCurve CurveOf(GaitTable t)
+        {
+            if (t == null || !t.Valid) return GaitCurve.Player();
+            if (curves.TryGetValue(t, out var c)) return c;
+            int n = t.gaits.Length;
+            var speed = new double[n];
+            var stride = new double[n];
+            var duration = new double[n];
+            for (int i = 0; i < n; i++) { speed[i] = t.gaits[i].speed; stride[i] = t.gaits[i].stride; duration[i] = t.gaits[i].duration; }
+            c = new GaitCurve(speed, stride, duration) { MinRate = t.minRate, MaxRate = t.maxRate };
+            curves[t] = c;
+            return c;
+        }
+
+        /// <summary>
+        /// A near walker's step, first of two (<see cref="Place"/> draws it, after the director has kept the bodies apart): the
+        /// root moves back by the drift of the foot FootIK held last frame (its pose before IK put back on its pin, plus any
+        /// push since that foot was planted), then walks toward the simulation's <paramref name="target"/> gliding at
+        /// <paramref name="velocity"/> (engine frame), turning about that foot. A walk that starts this frame starts the
+        /// clip at a mid-stance.
+        /// </summary>
+        public void Steer(Vector3 target, Vector3 velocity, float faceYaw, float groundSpeed, float dt)
+        {
+            DrivenFrame = Time.frameCount;
+            simY = target.y;
+            if (Gait == null) Gait = new GaitFollower(CurveOf(gaits));
+            Gait.BodyStride = strideScale;
+            AnchorShift = PushedNow = 0f;
+            Anchored = false;
+            if (gaitReset)
+            {
+                Vector3 at = gaitFromSim ? target : transform.position;
+                Gait.Reset(at.x, at.z, gaitFromSim ? faceYaw : transform.eulerAngles.y, groundSpeed);
+                gaitReset = gaitFromSim = false;
+                Gait.HasPivot = false;
+                pushed = Vector3.zero;
+                anchorFoot = anchorLock = -1;
+            }
+            else if (Feet != null && Feet.isActiveAndEnabled && !Culled && Feet.IkFrame == Time.frameCount - 1 &&
+                     Feet.Anchor(out Vector3 pin, out Vector3 raw, out int foot, out int lockId))
+            {
+                if (foot != anchorFoot || lockId != anchorLock) { pushed = Vector3.zero; anchorFoot = foot; anchorLock = lockId; }
+                Vector3 c = pin + pushed - raw;
+                c.y = 0f;
+                float m = c.magnitude;
+                if (m < MaxAnchorShift) { Gait.Shift(c.x, c.z); AnchorShift = m; }
+                Gait.HasPivot = true;
+                Gait.PivotX = pin.x + pushed.x;
+                Gait.PivotZ = pin.z + pushed.z;
+                Anchored = true;
+            }
+            else
+            {
+                Gait.HasPivot = false;
+                pushed = Vector3.zero;
+                anchorFoot = anchorLock = -1;
+            }
+            bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
+            Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(), both);
+            if (Gait.Started && Animator.isActiveAndEnabled) Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[0]);
+        }
+
+        /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state.</summary>
+        double LocoPhase()
+        {
+            if (!Animator.isActiveAndEnabled) return double.NaN;
+            var st = Animator.GetCurrentAnimatorStateInfo(0);
+            if (st.shortNameHash != LocomotionId) return double.NaN;
+            return st.normalizedTime - System.Math.Floor(st.normalizedTime);
+        }
+
+        /// <summary>Another body (a walker, the player, a solid) pushed this one's root by <paramref name="d"/> (engine frame):
+        /// its feet stay on their pins, and the next stance is planted where it was pushed to.</summary>
+        public void Push(Vector3 d)
+        {
+            d.y = 0f;
+            if (d.sqrMagnitude < 1e-12f || Gait == null) return;
+            Gait.Shift(d.x, d.z);
+            pushed += d;
+            PushedNow = d.magnitude;
+        }
+
+        /// <summary>A near walker's step, second of two: the body where its feet carried it, on the street's ground there.</summary>
+        public void Place(float dt)
+        {
+            float x = (float)Gait.X, z = (float)Gait.Z;
+            float y = GroundAt != null ? GroundAt(x, simY, z) : simY;
+            var position = new Vector3(x, y, z);
+            Yaw = (float)Gait.Yaw;
+            var rotation = Quaternion.Euler(0f, Yaw, 0f);
+            PlanarSpeed = (float)Gait.Speed;
+            WalkVelocity = rotation * Vector3.forward * PlanarSpeed;
+            transform.SetPositionAndRotation(position, rotation);
+            lastPosition = position;
+            AnimSpeed = (float)Gait.Param;
+            LocoRate = (float)Gait.Rate;
+            Cull();
+            if (!Pose(dt)) return;
+            Animator.SetFloat(SpeedId, AnimSpeed);
+            Animator.SetFloat(RateId, LocoRate);
+            Animator.SetBool(GroundedId, true);
         }
 
         /// <summary>Puts the body at this frame's presented position and heading and sets the gait from the ground speed.</summary>
@@ -304,6 +454,7 @@ namespace OpenCity.Crowd
         public void Shift(Vector3 delta)
         {
             lastPosition += delta;
+            Gait?.Shift(delta.x, delta.z);
             if (Feet != null && Feet.isActiveAndEnabled) Feet.Shift(delta);
         }
 

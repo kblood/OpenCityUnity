@@ -94,8 +94,10 @@ namespace OpenCity.CrowdData
         public double Look = 0.4, LookMin = 0.3;
         /// <summary>The along-way correction: m/s of extra (or less) speed per metre behind (or ahead).</summary>
         public double Gain = 2.5;
-        /// <summary>The cruising speed's lag (s) speeding up and slowing down: the stride changes that slowly.</summary>
-        public double CruiseUp = 0.35, CruiseDown = 0.3;
+        /// <summary>The cruising speed's lag (s) speeding up and slowing down: the stride changes that slowly (a planted foot
+        /// slides by the stride's change while it is down; the cadence takes up the rest of a speed change at once). Half these
+        /// slid the near walkers' planted feet twice as far on the low tiers, whose simulation ticks 8 to 12 times a second.</summary>
+        public double CruiseUp = 0.7, CruiseDown = 0.6;
         /// <summary>Turn rate (degrees per second, in single support) walking and turning sharply, and standing.</summary>
         public double TurnWalking = 320, TurnSharp = 520, TurnStanding = 60, StandingSlack = 45;
         /// <summary>Starts walking when the simulation is this far away (m) or moving; stops near a still one.</summary>
@@ -105,7 +107,7 @@ namespace OpenCity.CrowdData
         /// default (a standing root stays within <see cref="StartBeyond"/> of it, and walks there beyond).
         /// </summary>
         public double Settle = 0;
-        public double MaxError = 0.5, Snap = 2.5;
+        public double MaxError = 0.8, Snap = 2.5;
 
         public double X, Z, Yaw;
         /// <summary>The blend tree's speed parameter (m/s of the clips on the player's body) and playback rate.</summary>

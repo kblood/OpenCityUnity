@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using OpenCity.CityData;
 using OpenCity.Crowd;
+using OpenCity.Smoke;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -23,10 +24,23 @@ namespace OpenCity.Player
     /// walker's planted foot slides more than <see cref="CrowdDriftLimit"/>, when the drawn crowd at a settled anchor falls
     /// short of the tier's count (the district density's share of it) or a band is empty, or when the crowd's main-thread
     /// cost on HIGH is over 3 ms.
+    /// Bodies and gait (lane U7b follow-up): the crowd also audits every walker's capsule after each tick (walker-walker,
+    /// walker-player, walker-solid) and every drawn near rig's each frame; the near rigs' pose before IK (the clip's planted
+    /// foot over the ground) and the hips' drop and height under IK are kept per frame. Fails on any capsule overlap, a pre-IK
+    /// slide p95 of 5 cm or more, or a hips' drop p95 over <see cref="CrowdPelvisDropLimitCm"/>. The cost windows also time
+    /// every engine subsystem (<see cref="LoopTimer"/>): the crowd's cost split by where it goes.
     /// </summary>
     public sealed partial class PlayerRoute
     {
         public const float CrowdDriftLimit = 0.05f;
+        /// <summary>The near rigs' pose before IK: its planted foot's slide over a contact window, p95 under this (m).</summary>
+        public const float CrowdPreIkLimit = 0.05f;
+        /// <summary>The hips' drop under IK (cm), p95 at most this: a walker on a level street stands tall.</summary>
+        public const double CrowdPelvisDropLimitCm = 5.0;
+        /// <summary>Frames of a near-walker sequence (at <see cref="SequenceFps"/>).</summary>
+        public const int CrowdSequenceFrames = 45;
+        /// <summary>The cast in a trenchcoat (PEDESTRIAN_CAST 7): filmed on its own when one walks near.</summary>
+        const int CoatCast = 7;
         public const double CrowdMainBudgetMs = 3.0;
         const float CrowdWindowSeconds = 4f;
         bool CrowdRoute => route == "player-crowd";
@@ -41,6 +55,8 @@ namespace OpenCity.Player
         ulong crowdTimingStamp;
         string crowdWindow;
         int crowdSequenceCount;
+        LoopTimer.Totals crowdLoopMark;
+        readonly Dictionary<string, Dictionary<string, double>> crowdLoops = new Dictionary<string, Dictionary<string, double>>();
 
         void PrepareCrowd()
         {
@@ -49,6 +65,7 @@ namespace OpenCity.Player
             crowd.focus = motor.transform;
             crowd.audit = true;
             crowd.record = true;
+            LoopTimer.Install();
         }
 
         bool CrowdFull => crowd.Running && crowd.PeopleCap > 0 && crowd.Visible >= crowd.PeopleCap * 0.95 && crowd.Unrigged == 0;
@@ -88,13 +105,13 @@ namespace OpenCity.Player
                 sum += crowd.Visible;
                 n++;
             }
-            crowdWindow = null;
+            EndCrowdWindow();
             // The same view without the crowd.
             crowd.Pause(true);
             yield return Wait(0.5f);
             BeginCrowdWindow(where + "-off");
             yield return Wait(CrowdWindowSeconds);
-            crowdWindow = null;
+            EndCrowdWindow();
             crowd.Pause(false);
             crowd.MeasureFeet = driftLogs;
             float back = Time.time + 10f;
@@ -114,6 +131,18 @@ namespace OpenCity.Player
         {
             crowdFrames[name] = new CrowdTimes();
             crowdWindow = name;
+            crowdLoopMark = LoopTimer.Mark();
+        }
+
+        void EndCrowdWindow()
+        {
+            if (crowdWindow == null) return;
+            var ms = LoopTimer.Between(crowdLoopMark, LoopTimer.Mark());
+            crowdLoops[crowdWindow] = ms;
+            if (crowdWindow.EndsWith("-off") && crowdLoops.TryGetValue(crowdWindow.Substring(0, crowdWindow.Length - 4), out var on))
+                Debug.Log($"[player] crowd cost by subsystem at {crowdWindow.Substring(0, crowdWindow.Length - 4)} (ms a frame, crowd on less off): " +
+                    LoopTimer.Json(LoopTimer.Difference(on, ms), 0.02));
+            crowdWindow = null;
         }
 
         IEnumerator CrowdScript()
@@ -136,6 +165,7 @@ namespace OpenCity.Player
             yield return UntilStopped(s => stopSeconds = s);
             yield return Shot("crowd-downtown-stop");
             yield return CrowdSequence("downtown-near-walker");
+            yield return CrowdSequence("downtown-coat-walker", CrowdSequenceFrames, CoatCast);
 
             feet.FlushStances();
             Segment("plaza");
@@ -156,6 +186,7 @@ namespace OpenCity.Player
             yield return UntilStopped(s => plazaStopSeconds = s);
             yield return Shot("crowd-plaza-stop");
             yield return CrowdSequence("plaza-near-walker");
+            yield return CrowdSequence("plaza-coat-walker", CrowdSequenceFrames, CoatCast);
 
             Segment("end");
             yield return Wait(0.5f);
@@ -185,7 +216,7 @@ namespace OpenCity.Player
         /// A fixed side view of the nearest near walker that is walking, for <paramref name="frames"/> frames at a fixed 1/30 s
         /// of game time (SHOT-seq-NAME-NN.png): a sliding foot shows against the pavement.
         /// </summary>
-        IEnumerator CrowdSequence(string name, int frames = 30)
+        IEnumerator CrowdSequence(string name, int frames = CrowdSequenceFrames, int cast = -1)
         {
             // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
             // crossing), so it crosses the side camera's view instead of walking at it.
@@ -193,7 +224,7 @@ namespace OpenCity.Player
             // The heading is the rig's (smoothed) facing and the speed the simulation's: one frame's step can be zero for every
             // walker (a frame that outran the simulation's samples holds them all where they were).
             foreach (var rig in crowd.NearRigs())
-                if (rig.PlanarSpeed >= 0.8f)
+                if (rig.PlanarSpeed >= 0.8f && (cast < 0 || rig.Cast == cast))
                     watched.Add((rig, rig.Slot, rig.Generation, rig.transform.forward, rig.transform.position));
             yield return new WaitForSeconds(0.4f);
             CrowdBody walker = null, anyWalker = null;
@@ -268,6 +299,8 @@ namespace OpenCity.Player
             var start = t.position;
             int kept = 0;
             walker.KeepAnimated = true;
+            bool figureCull = crowd.FigureCull;
+            crowd.FigureCull = false; // the side camera sees figures the main camera does not
             try
             {
                 for (int i = 0; i < frames; i++)
@@ -290,6 +323,7 @@ namespace OpenCity.Player
             {
                 Time.captureDeltaTime = before;
                 walker.KeepAnimated = false;
+                crowd.FigureCull = figureCull;
                 Destroy(tex);
                 Destroy(go);
                 rt.Release();
@@ -340,7 +374,7 @@ namespace OpenCity.Player
                 ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
                 ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
                 ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"rigMerge\":\"{45}\",\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}},\"mid\":{43}" +
-                ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40},\"reseeds\":{42}}},\"sequences\":{41}}}",
+                ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40},\"reseeds\":{42}}},\"sequences\":{41}",
                 t.Name, t.Near, t.Mid, t.Far, t.SimRadius, t.DrawRadius, t.Hz, string.Join(",", crowdSettled),
                 sims.Count == 0 ? 0 : sims.Average(), P(sims, 0.5), P(sims, 0.99), sims.Count == 0 ? 0 : sims[sims.Count - 1],
                 mains.Count == 0 ? 0 : mains.Average(), P(mains, 0.5), P(mains, 0.99), mains.Count == 0 ? 0 : mains[mains.Count - 1], crowd.Ticks,
@@ -366,6 +400,8 @@ namespace OpenCity.Player
                     crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false",
                     crowd.Rigs != null && crowd.Rigs.NearCull ? "true" : "false", crowd.NearCulledSum / Math.Max(1, crowd.SplitFrames)),
                 crowd.Rigs?.MergeReport().Replace("\"", "'") ?? ""));
+            AppendBodies(sb, stances);
+            sb.Append('}');
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");
@@ -381,6 +417,62 @@ namespace OpenCity.Player
                     if (c.Main > CrowdMainBudgetMs) Fail(FailCode, string.Format(inv, "{0}: the crowd adds {1:0.00} ms of main-thread work on HIGH (budget {2} ms)", c.Where, c.Main, CrowdMainBudgetMs));
             }
             if (crowdSequenceCount == 0) Fail(FailCode, "no near walker was filmed");
+        }
+
+        static string Num(double v, string format = "0.000") =>
+            double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString(format, CultureInfo.InvariantCulture);
+
+        /// <summary>The crowd's bodies and the near rigs' gait (lane U7b follow-up), and the cost windows by engine subsystem; fails
+        /// on a capsule overlap, a pre-IK slide or a crouch.</summary>
+        void AppendBodies(StringBuilder sb, List<DriftLog.Stance> stances)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var raw = stances.Select(s => (double)s.RawM).OrderBy(v => v).ToList();
+            double Q(List<double> l, double q) => l.Count == 0 ? 0 : l[Math.Min(l.Count - 1, (int)(l.Count * q))];
+            var s = crowd.SimBodies;
+            List<string> failures;
+            lock (crowd.BodyFailures) failures = crowd.BodyFailures.ToList();
+            sb.Append(",\"gait\":{");
+            sb.Append(string.Format(inv, "\"mode\":\"{0}\",\"spacing\":{1},\"frames\":{2},\"starts\":{3},\"stops\":{4}",
+                crowd.FollowGait ? "follow" : "glide", crowd.Spacing ? "true" : "false", crowd.GaitFrames, crowd.GaitStarts, crowd.GaitStops));
+            sb.Append(string.Format(inv, ",\"preIkSlideCm\":{{\"n\":{0},\"p50\":{1:0.00},\"p95\":{2:0.00},\"p99\":{3:0.00},\"max\":{4:0.00},\"limit\":{5:0.0}}}",
+                raw.Count, Q(raw, 0.5) * 100, Q(raw, 0.95) * 100, Q(raw, 0.99) * 100, raw.Count == 0 ? 0 : raw[raw.Count - 1] * 100, CrowdPreIkLimit * 100));
+            sb.Append(",\"pelvisDropCm\":").Append(crowd.PelvisDropCm.Json());
+            sb.Append(",\"hipHeightPctOfLeg\":").Append(crowd.HipHeightPct.Json())
+              .Append(string.Format(inv, ",\"hipHeightUnder90Pct\":{0:0.000}", crowd.HipHeightPct.ShareBelow(90) * 100));
+            sb.Append(",\"anchorShiftCm\":").Append(crowd.AnchorShiftCm.Json());
+            sb.Append(",\"pushCm\":").Append(crowd.PushCm.Json());
+            sb.Append(",\"pullCm\":").Append(crowd.PullCm.Json());
+            sb.Append(",\"fromSimulationCm\":").Append(crowd.GaitErrorCm.Json());
+            sb.Append('}');
+            sb.Append(string.Format(inv,
+                ",\"bodies\":{{\"auditRadiusM\":{{\"simulation\":{0:0.00},\"drawn\":{1:0.00}}}" +
+                ",\"simulation\":{{\"walkerChecks\":{2},\"pairs\":{3},\"walkerOverlaps\":{4},\"brushesUnder50cm\":{5},\"playerOverlaps\":{6},\"solidOverlaps\":{7},\"minWalkerGapM\":{8},\"minPlayerGapM\":{9},\"minSolidClearanceM\":{10}}}" +
+                ",\"drawn\":{{\"frames\":{11},\"rigChecks\":{12},\"walkerOverlaps\":{13},\"brushesUnder50cm\":{14},\"playerOverlaps\":{15},\"solidOverlaps\":{16},\"minWalkerGapM\":{17},\"minPlayerGapM\":{18},\"minSolidClearanceM\":{19}}}" +
+                ",\"failures\":[{20}]}}",
+                CrowdDirector.SimAuditRadius, CrowdDirector.DrawnAuditRadius,
+                s.Walkers, s.Pairs, s.WalkerOverlaps, s.WalkerBrushes, s.PlayerOverlaps, s.SolidOverlaps, Num(s.MinWalkerGap), Num(s.MinPlayerGap), Num(s.MinSolidClearance),
+                crowd.DrawnFrames, crowd.DrawnRigs, crowd.DrawnOverlaps, crowd.DrawnBrushes, crowd.DrawnPlayerOverlaps, crowd.DrawnSolidOverlaps,
+                Num(crowd.DrawnMinGap), Num(crowd.DrawnMinPlayerGap), Num(crowd.DrawnMinSolid),
+                string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\""))));
+            List<string> standing;
+            lock (crowd.StandingNotes) standing = crowd.StandingNotes.ToList();
+            sb.Append(string.Format(inv, ",\"standingOnCarriageway\":{{\"checks\":{0},\"first\":[{1}]}}", crowd.AuditStandingOnRoad,
+                string.Join(",", standing.Select(f => "\"" + f.Replace("\"", "'") + "\""))));
+            sb.Append(string.Format(inv, ",\"figureCull\":{{\"on\":{0},\"culledMean\":{1:0.0}}}", crowd.FigureCull ? "true" : "false",
+                crowd.FiguresCulledSum / Math.Max(1, crowd.SplitFrames)));
+            sb.Append(",\"loopMs\":{").Append(string.Join(",", crowdLoops.Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(kv.Value, 0.01)))).Append('}');
+            sb.Append(",\"loopCostMs\":{").Append(string.Join(",", crowdLoops.Where(kv => !kv.Key.EndsWith("-off") && crowdLoops.ContainsKey(kv.Key + "-off"))
+                .Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(LoopTimer.Difference(kv.Value, crowdLoops[kv.Key + "-off"]), 0.01)))).Append('}');
+
+            if (s.WalkerOverlaps + s.PlayerOverlaps + s.SolidOverlaps > 0)
+                Fail(FailCode, $"simulation capsules overlap: {s}; {failures.FirstOrDefault(f => f.Contains("simulation"))}");
+            if (crowd.DrawnOverlaps + crowd.DrawnPlayerOverlaps + crowd.DrawnSolidOverlaps > 0)
+                Fail(FailCode, FormattableString.Invariant($"drawn capsules overlap: {crowd.DrawnOverlaps} walker pairs (closest {crowd.DrawnMinGap:0.00} m), {crowd.DrawnPlayerOverlaps} with the player (closest {crowd.DrawnMinPlayerGap:0.00} m), {crowd.DrawnSolidOverlaps} with a solid; {failures.FirstOrDefault(f => f.Contains("drawn"))}"));
+            if (crowd.FollowGait && raw.Count > 0 && Q(raw, 0.95) >= CrowdPreIkLimit)
+                Fail(FailCode, string.Format(inv, "near walkers' pose before IK slides {0:0.0} cm at p95 over a contact window (limit {1:0} cm)", Q(raw, 0.95) * 100, CrowdPreIkLimit * 100));
+            if (crowd.FollowGait && crowd.PelvisDropCm.Count > 0 && crowd.PelvisDropCm.Percentile(0.95) > CrowdPelvisDropLimitCm)
+                Fail(FailCode, string.Format(inv, "near walkers' hips drop {0:0.0} cm at p95 under IK (limit {1:0} cm)", crowd.PelvisDropCm.Percentile(0.95), CrowdPelvisDropLimitCm));
         }
     }
 }

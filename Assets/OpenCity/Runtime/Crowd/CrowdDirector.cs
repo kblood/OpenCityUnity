@@ -25,9 +25,13 @@ namespace OpenCity.Crowd
     /// build by CrowdStreetBuilder; the editor falls back to the export).
     /// Frames: the simulation works in the browser's frame (x mirrored); an engine position is the floating origin's
     /// ToEngine(-x, y, z), a heading CityPlacement.YawDegrees(yaw).
+    /// Bodies (lane U7b follow-up): the simulation knows where the player stands and how it moves (its walkers steer round
+    /// the player and never step into it); the near rigs walk by their own feet (<see cref="CrowdBody.Steer"/>), and where
+    /// they are drawn <see cref="DrawnSpacing"/> keeps every capsule out of every other, the player's and the solids'; the
+    /// player's step is cut against the drawn walkers (<see cref="PlayerMotor.Blockers"/>).
     /// </summary>
     [DefaultExecutionOrder(200)]
-    public sealed class CrowdDirector : MonoBehaviour
+    public sealed class CrowdDirector : MonoBehaviour, PlayerMotor.IBlockers
     {
         public const string GraphResource = "CrowdGraph", StreetResource = "CrowdStreet";
         public const string EditorExportDir = "Assets/OpenCity/Imported/CityExport~";
@@ -100,6 +104,18 @@ namespace OpenCity.Crowd
         public int FarShown { get; private set; }
         /// <summary>Near or mid walkers drawn as far figures this frame (no rig free yet).</summary>
         public int Unrigged { get; private set; }
+        /// <summary>Mid and far figures left out this frame because the camera cannot see them (nor their shadow).</summary>
+        public int FiguresCulled { get; private set; }
+        public double FiguresCulledSum;
+        /// <summary>
+        /// Mid and far figures outside the main camera's view are not submitted (--crowd-figure-cull=on, the default): a
+        /// figure's sphere (feet to head, 1.2 m) against the view's side and near planes, widened by <see cref="ShadowReach"/>
+        /// for figures that cast shadows. Off while another camera films the street (the crowd route's side camera).
+        /// </summary>
+        public bool FigureCull { get; set; } = true;
+        /// <summary>How far outside the view a shadow-casting figure is still drawn (m): its shadow can fall into the view.</summary>
+        public float ShadowReach = 6f;
+        readonly Plane[] viewPlanes = new Plane[6];
         public int PeopleCap { get; private set; }
         public double SimMs { get; private set; }
         public double MainMs { get; private set; }
@@ -123,6 +139,39 @@ namespace OpenCity.Crowd
         public long AuditChecks { get; private set; }
         public long AuditRoad { get; private set; }
         public long AuditSolid { get; private set; }
+        /// <summary>Walker checks standing (under 0.1 m/s) on a carriageway, a crossing's included (waiting on the asphalt for a
+        /// signal, held up mid-crossing), and the first ten of them.</summary>
+        public long AuditStandingOnRoad { get; private set; }
+        public readonly List<string> StandingNotes = new List<string>();
+
+        /// <summary>Near rigs walk by their feet (--crowd-gait=follow, the default) or glide (--crowd-gait=glide).</summary>
+        public bool FollowGait { get; private set; } = true;
+        /// <summary>The drawn bodies are kept apart (--crowd-spacing=on, the default) and the player's step is cut against them.</summary>
+        public bool Spacing { get; private set; } = true;
+        /// <summary>The capsule radius the audits allow a walker (the bodies keep <see cref="CrowdCity.BodyRadius"/>): pairs
+        /// closer than two of these overlap.</summary>
+        public const double SimAuditRadius = CrowdCity.BodyRadius - 0.03, DrawnAuditRadius = CrowdCity.BodyRadius - 0.01;
+        /// <summary>The simulation's capsule audit after each tick (every drawn walker, the player, the solids), summed.</summary>
+        public BodyAudit SimBodies;
+        /// <summary>The drawn capsule audit each frame (pairs with a near rig in them, the near rigs and the player, the near
+        /// rigs and the solids), summed.</summary>
+        public long DrawnFrames, DrawnRigs, DrawnOverlaps, DrawnBrushes, DrawnPlayerOverlaps, DrawnSolidOverlaps;
+        public double DrawnMinGap = double.PositiveInfinity, DrawnMinPlayerGap = double.PositiveInfinity, DrawnMinSolid = double.PositiveInfinity;
+        /// <summary>The first 20 body audit failures (lock it to read: the worker adds to it).</summary>
+        public readonly List<string> BodyFailures = new List<string>();
+        /// <summary>Near rigs' gait, per rig and frame (cm): the root's shift by its planted foot, pushes, pulls back to the
+        /// simulation, the distance from it, and the hips' drop under the pose (FootIK's pelvis offset; negative: lower).</summary>
+        public readonly CrowdHistogram AnchorShiftCm = new CrowdHistogram(0, 30, 0.1), PushCm = new CrowdHistogram(0, 30, 0.1),
+            PullCm = new CrowdHistogram(0, 60, 0.1), GaitErrorCm = new CrowdHistogram(0, 120, 0.5), PelvisDropCm = new CrowdHistogram(0, 45, 0.25);
+        /// <summary>The hips' height above the ground after IK in leg lengths (hip to ankle) per near rig and frame, x100: a
+        /// walker upright reads about 100-110, a crouch or a lunge well under 90.</summary>
+        public readonly CrowdHistogram HipHeightPct = new CrowdHistogram(0, 150, 0.5);
+        public long GaitStarts, GaitStops, GaitFrames;
+        readonly DrawnSpacing spacing = new DrawnSpacing();
+        readonly List<CrowdBody> steering = new List<CrowdBody>();
+        readonly List<(double x, double z, double y)> fixedNear = new List<(double, double, double)>();
+        PlayerMotor playerMotor;
+        bool playerSearched;
         /// <summary>The first 20 audit failures (lock it to read: the worker adds to it).</summary>
         public readonly List<string> AuditFailures = new List<string>();
 
@@ -177,6 +226,14 @@ namespace OpenCity.Crowd
             IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
             MeasureFeet = Switch("--crowd-measure", record);
             SubmitFigures = Switch("--crowd-figures", true);
+            FigureCull = Switch("--crowd-figure-cull", true);
+            FollowGait = Text("--crowd-gait", "follow") != "glide";
+            Spacing = Switch("--crowd-spacing", true);
+            spacing.Solids = City.Solids;
+            if (Spacing) PlayerMotor.Blockers = this;
+            CrowdBody.GroundAt = GroundAt;
+            Rigs.LightProbes = Switch("--crowd-probes", true);
+            Rigs.SkinnedMotionVectors = Switch("--crowd-skin-mv", true);
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -191,8 +248,9 @@ namespace OpenCity.Crowd
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
-                $", mid shadows {(midShadows ? "on" : "off")}; " +
-                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}; {Far.Report}" +
+                $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}, drawn spacing {(Spacing ? "on" : "off")}" +
+                $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}; " +
+                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}, {Rigs.ClothReport()}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
         }
 
@@ -246,6 +304,47 @@ namespace OpenCity.Crowd
             x = -wx; y = wy; z = wz; // the browser's frame
         }
 
+        /// <summary>The player on foot (the focus's PlayerMotor, enabled) in the browser's frame: where and how fast.</summary>
+        bool PlayerState(out double x, out double z, out double vx, out double vz)
+        {
+            if (!playerSearched && focus != null) { playerMotor = focus.GetComponentInParent<PlayerMotor>(); playerSearched = true; }
+            x = z = vx = vz = 0;
+            if (playerMotor == null || !playerMotor.isActiveAndEnabled) return false;
+            Browser(playerMotor.transform.position, out x, out z);
+            var v = playerMotor.Velocity;
+            vx = -v.x;
+            vz = v.z;
+            return true;
+        }
+
+        /// <summary>An engine position's flat browser-frame coordinates.</summary>
+        void Browser(Vector3 p, out double x, out double z)
+        {
+            double wx = p.x, wz = p.z;
+            if (FloatingOrigin.Active != null) FloatingOrigin.Active.ToWorld(p, out wx, out _, out wz);
+            x = -wx;
+            z = wz;
+        }
+
+        /// <summary>The street's ground at an engine (x, z) for a walker the simulation has at height <paramref name="y"/>.</summary>
+        float GroundAt(float x, float y, float z)
+        {
+            if (City == null) return y;
+            Browser(new Vector3(x, y, z), out double bx, out double bz);
+            return (float)City.GroundAt(bx, y, bz);
+        }
+
+        /// <summary>The player's step cut against the walkers as last drawn (PlayerMotor, before it moves).</summary>
+        void PlayerMotor.IBlockers.Clip(Vector3 from, ref Vector3 step)
+        {
+            if (!Spacing || Paused || spacing.Count == 0) return;
+            Browser(from, out double x, out double z);
+            double dx = -step.x, dz = step.z;
+            spacing.ClipPlayer(x, z, ref dx, ref dz);
+            step.x = (float)-dx;
+            step.z = (float)dz;
+        }
+
         Vector3 Engine(double x, double y, double z)
         {
             return FloatingOrigin.Active != null ? FloatingOrigin.Active.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);
@@ -293,7 +392,8 @@ namespace OpenCity.Crowd
             if (ticking == null)
             {
                 Observer(out double x, out double y, out double z);
-                ticking = Task.Run(() => Step(now, x, y, z));
+                bool onFoot = PlayerState(out double px, out double pz, out double pvx, out double pvz);
+                ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
             long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks;
@@ -344,9 +444,10 @@ namespace OpenCity.Crowd
 
         // ---- worker -----------------------------------------------------------------------------------------------------------------
 
-        void Step(double now, double x, double y, double z)
+        void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz)
         {
             var clock = Stopwatch.StartNew();
+            Sim.SetPlayer(onFoot, px, pz, pvx, pvz);
             if (now >= nextSignals)
             {
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);
@@ -370,6 +471,17 @@ namespace OpenCity.Crowd
             PeopleCap = Sim.PeopleCap;
             if (audit) Audit(now, visible);
             workerMs = clock.Elapsed.TotalMilliseconds;
+            if (audit && Sim.Body != null)
+            {
+                List<string> notes;
+                lock (BodyFailures) notes = BodyFailures.Count < 20 ? new List<string>() : null;
+                var b = Bodies.Audit(visible, Sim.Neighbours, City.Solids, SimAuditRadius, 0.5, onFoot, px, pz, Sim.Body.Options.PlayerRadius, notes, 20);
+                lock (BodyFailures)
+                {
+                    SimBodies.Add(b);
+                    if (notes != null) foreach (var n in notes) if (BodyFailures.Count < 20) BodyFailures.Add($"{now:F1}s simulation: {n}");
+                }
+            }
         }
 
         /// <summary>The band of rank <paramref name="rank"/>, kept across a band edge while the walker is within 5 % of it.</summary>
@@ -399,6 +511,13 @@ namespace OpenCity.Crowd
                     AuditRoad++;
                     lock (AuditFailures) if (AuditFailures.Count < 20) AuditFailures.Add($"{now:F1}s {a} on a carriageway on {e} ({e?.Kind})");
                 }
+                if (a.GroundSpeed < 0.1 && City.OnRoad(a.X, a.Z))
+                {
+                    AuditStandingOnRoad++;
+                    lock (StandingNotes)
+                        if (StandingNotes.Count < 10)
+                            StandingNotes.Add($"{now:F1}s {a} on {e} ({(e != null && e.IsCrossing ? "crossing" : e?.Kind)}), spot {(a.HasSpot ? a.SpotKind.ToString() : "none")}, held {a.BodyBlocked:F1}");
+                }
                 if (City.InSolid(a.X, a.Y, a.Z, 0))
                 {
                     AuditSolid++;
@@ -417,6 +536,12 @@ namespace OpenCity.Crowd
             bool farReady = Far != null && Far.Ready, midFigures = Mid != null && Mid.Ready;
             if (farReady) Far.Begin();
             if (midFigures) Mid.Begin();
+            steering.Clear();
+            fixedNear.Clear();
+            int nearEdge = Tier.Near + 2 * Margin(Tier.Near), figuresCulled = 0;
+            var view = FigureCull ? Camera.main : null;
+            if (view != null) GeometryUtility.CalculateFrustumPlanes(view, viewPlanes);
+            float midReach = Mid != null && Mid.CastShadows ? ShadowReach : 0f, farReach = Far != null && Far.CastShadows ? ShadowReach : 0f;
             for (int i = 0; i < frontCount; i++)
             {
                 ref var w = ref front[i];
@@ -443,6 +568,17 @@ namespace OpenCity.Crowd
                             rig.Feet.quality = w.Rank < IkFull ? IkQuality : FootIK.Quality.Minimal;
                             if (rig.Feet.measure != MeasureFeet) { rig.Feet.FlushStances(); rig.Feet.measure = MeasureFeet; }
                         }
+                        if (w.Band == CrowdBody.NearBand && FollowGait)
+                        {
+                            // Walked by its feet: steered now, placed once the bodies are kept apart (below).
+                            Vector3 velocity = Vector3.zero;
+                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration)
+                                velocity = new Vector3((float)(-(w.X - w.SX) / w.SampleDuration), 0f, (float)((w.Z - w.SZ) / w.SampleDuration));
+                            rig.Steer(position, velocity, yaw, w.GroundSpeed, dt);
+                            steering.Add(rig);
+                            near++;
+                            continue;
+                        }
                         rig.Drive(position, yaw, w.GroundSpeed, dt);
                         if (w.Band == CrowdBody.NearBand) { near++; if (rig.Culled) culled++; } else mid++;
                         continue;
@@ -452,6 +588,7 @@ namespace OpenCity.Crowd
                 // Near walkers without a rig yet and the mid band: mid figures; the far band (and everyone without mid figures): far.
                 var figures = w.Band <= CrowdBody.MidBand && midFigures ? Mid : Far;
                 if (w.Band > 2 || figures == null || !figures.Ready) continue;
+                if (w.Rank < nearEdge) fixedNear.Add((rx, rz, ry)); // a figure among the near rigs: they keep off it
                 int slot = w.Slot;
                 if (tintGeneration[slot] != w.Generation)
                 {
@@ -462,9 +599,11 @@ namespace OpenCity.Crowd
                 }
                 bool moving = w.GroundSpeed > 0.15f;
                 if (moving) phase[slot] += w.GroundSpeed * dt / figures.CycleMetres(w.Cast);
-                figures.Add(position, yaw, w.Cast, figures.PoseFor(phase[slot], moving), tints[slot]);
                 if (w.Band == 2) farCount++; else if (w.Band == CrowdBody.MidBand) mid++;
+                if (view != null && !InView(position, figures == Mid ? midReach : farReach)) { figuresCulled++; continue; }
+                figures.Add(position, yaw, w.Cast, figures.PoseFor(phase[slot], moving), tints[slot]);
             }
+            if (steering.Count > 0) culled += PlaceNear(dt);
             Rigs?.ReleaseUndriven();
             long t1 = Stopwatch.GetTimestamp();
             if (farReady && SubmitFigures) Far.Draw(gameObject.layer);
@@ -477,12 +616,103 @@ namespace OpenCity.Crowd
             MidShown = mid;
             FarShown = farCount;
             Unrigged = unrigged;
+            FiguresCulled = figuresCulled;
+            if (record) FiguresCulledSum += figuresCulled;
+        }
+
+        /// <summary>A figure standing at <paramref name="feet"/> can show in the main camera's view (side and near planes;
+        /// <paramref name="reach"/> m wider for its shadow).</summary>
+        bool InView(Vector3 feet, float reach)
+        {
+            var c = new Vector3(feet.x, feet.y + 0.9f, feet.z);
+            float r = -(1.2f + reach);
+            for (int k = 0; k < 5; k++) if (viewPlanes[k].GetDistanceToPoint(c) < r) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The near rigs steered this frame: kept apart where they are drawn (each other, the figures among them, the player and
+        /// the solids; browser frame), then placed. The audits and the gait record when recording. The rigs off screen.
+        /// </summary>
+        int PlaceNear(float dt)
+        {
+            spacing.Clear();
+            foreach (var rig in steering)
+            {
+                var p = new Vector3((float)rig.Gait.X, rig.transform.position.y, (float)rig.Gait.Z);
+                double wx = p.x, wy = p.y, wz = p.z;
+                if (FloatingOrigin.Active != null) FloatingOrigin.Active.ToWorld(p, out wx, out wy, out wz);
+                spacing.Add(-wx, wz, false, wy);
+            }
+            foreach (var (x, z, y) in fixedNear) spacing.Add(x, z, true, y);
+            bool player = PlayerState(out double px, out double pz, out _, out _);
+            if (Spacing) spacing.Separate(player, px, pz);
+            int culled = 0;
+            for (int i = 0; i < steering.Count; i++)
+            {
+                var rig = steering[i];
+                if (record)
+                {
+                    var g = rig.Gait;
+                    GaitFrames++;
+                    if (g.Started) GaitStarts++;
+                    if (rig.Anchored) AnchorShiftCm.Add(rig.AnchorShift * 100);
+                    if (g.Pulled > 0) PullCm.Add(g.Pulled * 100);
+                    GaitErrorCm.Add(g.Error * 100);
+                    // The hips' drop under the pose from the last IK pass (a crouch or a lunge shows here).
+                    var feet = rig.Feet;
+                    if (feet != null && feet.enabled && !rig.Culled && feet.IkFrame == Time.frameCount - 1)
+                    {
+                        PelvisDropCm.Add(Mathf.Max(0f, -feet.PelvisOffset) * 100);
+                        if (feet.LegSpan > 0.1f) HipHeightPct.Add(feet.HipsAboveGround / feet.LegSpan * 100);
+                    }
+                }
+                rig.Push(new Vector3((float)-spacing.DX[i], 0f, (float)spacing.DZ[i]));
+                if (record && rig.PushedNow > 0) PushCm.Add(rig.PushedNow * 100);
+                bool walking = rig.Gait.Walking;
+                rig.Place(dt);
+                if (record && walking && !rig.Gait.Walking) GaitStops++;
+                if (rig.Culled) culled++;
+            }
+            if (audit) AuditDrawn(player, px, pz);
+            return culled;
+        }
+
+        void AuditDrawn(bool player, double px, double pz)
+        {
+            int overlaps = 0, brushes = 0, playerOverlaps = 0;
+            double minGap = double.PositiveInfinity, minPlayer = double.PositiveInfinity;
+            spacing.Audit(DrawnAuditRadius, 0.5, player, px, pz, true, ref overlaps, ref brushes, ref playerOverlaps, ref minGap, ref minPlayer);
+            DrawnFrames++;
+            DrawnOverlaps += overlaps;
+            DrawnBrushes += brushes;
+            DrawnPlayerOverlaps += playerOverlaps;
+            DrawnMinGap = Math.Min(DrawnMinGap, minGap);
+            DrawnMinPlayerGap = Math.Min(DrawnMinPlayerGap, minPlayer);
+            for (int i = 0; i < spacing.Count; i++)
+            {
+                if (spacing.Fixed[i]) continue;
+                DrawnRigs++;
+                double c = City.Solids.Clearance(spacing.X[i], spacing.Z[i], spacing.Y[i] + 0.1, spacing.Y[i] + 1.75, 1.0, out _, out _);
+                DrawnMinSolid = Math.Min(DrawnMinSolid, c);
+                if (c < DrawnAuditRadius)
+                {
+                    DrawnSolidOverlaps++;
+                    lock (BodyFailures) if (BodyFailures.Count < 20) BodyFailures.Add(FormattableString.Invariant($"{Time.timeAsDouble - startTime:F1}s drawn: near rig at ({spacing.X[i]:F2}, {spacing.Z[i]:F2}) capsule {c:F2} m from a solid"));
+                }
+            }
+            if (overlaps + playerOverlaps > 0)
+                lock (BodyFailures)
+                    if (BodyFailures.Count < 20)
+                        BodyFailures.Add(FormattableString.Invariant($"{Time.timeAsDouble - startTime:F1}s drawn: {overlaps} overlapping pairs (closest {minGap:F2} m), {playerOverlaps} rigs inside the player (closest {minPlayer:F2} m)"));
         }
 
         void OnShifted(Vector3 delta) => Rigs?.Shift(delta);
 
         void OnDestroy()
         {
+            if (ReferenceEquals(PlayerMotor.Blockers, this)) PlayerMotor.Blockers = null;
+            if (CrowdBody.GroundAt == (System.Func<float, float, float, float>)GroundAt) CrowdBody.GroundAt = null;
             if (shiftHooked && FloatingOrigin.Active != null) FloatingOrigin.Active.Shifted -= OnShifted;
             try { ticking?.Wait(2000); } catch (Exception) { /* the tick's own failure was reported */ }
             Far?.Dispose();

@@ -873,7 +873,7 @@ namespace OpenCity.Crowd
                 if (City.OnRoad(-hx, hz)) rig.CrossedAt = Time.time;
                 bool crossing = Time.time - rig.CrossedAt < CrossingGrace;
                 justCrossed.Add(crossing);
-                spacing.Add(-wx, wz, false, wy, crossing ? double.NaN : -hx, hz);
+                spacing.Add(-wx, wz, false, wy, crossing ? double.NaN : -hx, hz, rig.SimStill);
             }
             foreach (var (x, z, y) in fixedNear) spacing.Add(x, z, true, y);
             bool player = PlayerState(out double px, out double pz, out _, out _);

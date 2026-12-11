@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c9435361635e883b85b62aa92fbb6b68928157f2",
+  "commit": "6e679fa0349f7e35d9a4c16c14010e851e3de6d4",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,8 +25,8 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.3.9",
-      "tag": "com.gamesystems.crowd/v0.3.9",
+      "version": "0.3.10",
+      "tag": "com.gamesystems.crowd/v0.3.10",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
@@ -42,7 +42,7 @@
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
-        "Runtime/Core/DrawnSpacing.cs": "70425caf008c09c62860e05707e8075b7dbad3b497823029c248f4c395928cdf",
+        "Runtime/Core/DrawnSpacing.cs": "a74d8c428685126fcb683b21c647edd1134ce02e3f8817a6b8b9d85ad2025132",
         "Runtime/Core/DrawnSpacing.cs.meta": "73401d8ba6a5723a2f99c89eca7f4feb9ce602cf5d1402dcc9bcde715be000e8",
         "Runtime/Core/Gait.cs": "2fe0631af25ec21c7f04323bc8afee9731d8755739e2dc38c08618d64712d1eb",
         "Runtime/Core/Gait.cs.meta": "3097e0be9c58bc02c768dd2cbba9224ff89ad323027496cdec6d5fd28c199b00",
@@ -64,7 +64,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "4f31815b5a6e58f22b922a6347a860963c37b1482254b1b2a008353b51a32818",
+        "package.json": "4f9430fe7314c83bb5684e16667f60c757a5f340e1c157d019b22fe9ad082c84",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },

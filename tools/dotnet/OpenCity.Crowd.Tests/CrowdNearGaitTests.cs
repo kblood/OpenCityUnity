@@ -66,6 +66,8 @@ namespace OpenCity.Crowd.Tests
             public double CrossedAt = double.NegativeInfinity;
             /// <summary>CrowdBody.SteerOffset (browser frame).</summary>
             public double OX, OZ;
+            /// <summary>Its simulation has it standing (CrowdBody.SimStill).</summary>
+            public bool Still;
             public bool Seen;
             // The planted foot the root moves by: which, where it was planted (plus pushes since), and the shift for next frame.
             public int Anchor = -1;
@@ -78,7 +80,7 @@ namespace OpenCity.Crowd.Tests
         struct Result
         {
             public List<double> Windows, Pushes, Errors;
-            public long Overlaps, PlayerOverlaps, SolidOverlaps, Frames, RigFrames, OnRoad, KeptOff;
+            public long Starts, Overlaps, PlayerOverlaps, SolidOverlaps, Frames, RigFrames, OnRoad, KeptOff;
             public double MinGap, MinPlayerGap, MinSolid;
         }
 
@@ -137,6 +139,7 @@ namespace OpenCity.Crowd.Tests
                         rig.CX = rig.CZ = 0;
                         double tvx = 0, tvz = 0;
                         if (w.has && w.sd > 0 && now - w.ss < w.sd + SampleHold) { tvx = (w.x - w.sx) / w.sd; tvz = (w.z - w.sz) / w.sd; }
+                        rig.Still = tvx * tvx + tvz * tvz < 0.01;
                         double c = StanceFraction(Math.Max(f.Param, g.SlowestWalk));
                         bool both = f.Walking && rig.Phase < c && (rig.Phase + 0.5) % 1 < c;
                         f.HasPivot = rig.Anchor >= 0;
@@ -144,6 +147,7 @@ namespace OpenCity.Crowd.Tests
                         f.PivotZ = rig.AZ;
                         f.Step(rx + rig.OX, rz + rig.OZ, tvx, tvz, w.yaw * 180 / Math.PI, dt, rig.Phase, both);
                         // CrowdBody: the walk starts at the mid-stance of the foot the walker stands on.
+                        if (f.Started) r.Starts++;
                         if (f.Started) rig.Phase = GaitFollower.MidStance[rig.Anchor == 1 ? 1 : 0];
                         rig.Phase = (rig.Phase + (f.Param > 0.02 ? f.Rate / g.CycleDuration(f.Param) : 1 / g.CycleDuration(0)) * dt) % 1;
                         steered.Add(rig);
@@ -155,7 +159,7 @@ namespace OpenCity.Crowd.Tests
                         // CrowdDirector.CrossingGrace (2 s); until then the drawn walker walks off a crossing by its feet.
                         if (city.OnRoad(rig.HX, rig.HZ)) rig.CrossedAt = now;
                         bool crossing = now - rig.CrossedAt < 2;
-                        spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y, crossing ? double.NaN : rig.HX, rig.HZ);
+                        spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y, crossing ? double.NaN : rig.HX, rig.HZ, rig.Still);
                     }
                     spacing.Steer(dt, true, ox, oz);
                     spacing.Separate(true, ox, oz);
@@ -256,7 +260,7 @@ namespace OpenCity.Crowd.Tests
                 $"p99 {P(r.Windows, 0.99) * 100:F1} cm; drawn overlaps {r.Overlaps} (closest {r.MinGap:F3} m), player {r.PlayerOverlaps} " +
                 $"(closest {r.MinPlayerGap:F3} m), solids {r.SolidOverlaps} (least clearance {r.MinSolid:F3} m); pushes {r.Pushes.Count} " +
                 $"p95 {P(r.Pushes, 0.95) * 100:F1} cm; distance from the simulation p95 {P(r.Errors, 0.95) * 100:F0} cm; " +
-                $"drawn on a carriageway the simulation is not on {r.OnRoad} rig frames ({r.KeptOff} kept off)");
+                $"drawn on a carriageway the simulation is not on {r.OnRoad} rig frames ({r.KeptOff} kept off); starts {r.Starts}");
             Assert.That(r.Windows.Count, Is.GreaterThan(500), "near walkers walked");
             Assert.That(P(r.Windows, 0.95), Is.LessThan(0.05), "pre-IK slide p95 under 5 cm");
             Assert.That(r.Overlaps, Is.Zero, "no two drawn capsules overlap");

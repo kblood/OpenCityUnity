@@ -362,6 +362,10 @@ namespace OpenCity.Crowd
         /// CrowdDirector.SteerReach): added to the target <see cref="Steer"/> walks to.</summary>
         public Vector3 SteerOffset;
 
+        /// <summary>The simulation had this walker standing at the last <see cref="Steer"/> (no glide): the soft spacing leaves
+        /// it be and keeps its offset (DrawnSpacing.Still), so standing walkers do not shuffle.</summary>
+        public bool SimStill { get; private set; }
+
         /// <summary>
         /// A near walker's step, first of two (<see cref="Place"/> draws it, after the director has kept the bodies apart): the
         /// root moves back by the drift of the foot FootIK held last frame (its pose before IK put back on its pin, plus any
@@ -373,6 +377,7 @@ namespace OpenCity.Crowd
         {
             DrivenFrame = Time.frameCount;
             SimTarget = target;
+            SimStill = velocity.x * velocity.x + velocity.z * velocity.z < 0.01f;
             simY = target.y;
             if (Gait == null) Gait = new GaitFollower(CurveOf(gaits));
             Gait.BodyStride = strideScale;

@@ -183,22 +183,28 @@ namespace OpenCity.Player
         {
             // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
             // crossing), so it crosses the side camera's view instead of walking at it.
-            var watched = new List<(CrowdBody Rig, int Slot, int Generation, Vector3 Heading)>();
+            var watched = new List<(CrowdBody Rig, int Slot, int Generation, Vector3 Heading, Vector3 From)>();
             foreach (var rig in crowd.NearRigs())
                 if (rig.PlanarSpeed >= 0.8f && rig.WalkVelocity.sqrMagnitude > 0.25f)
-                    watched.Add((rig, rig.Slot, rig.Generation, rig.WalkVelocity.normalized));
+                    watched.Add((rig, rig.Slot, rig.Generation, rig.WalkVelocity.normalized, rig.transform.position));
             yield return new WaitForSeconds(0.4f);
-            CrowdBody walker = null;
-            float best = float.MaxValue;
+            CrowdBody walker = null, anyWalker = null;
+            float best = float.MaxValue, bestAny = float.MaxValue;
             foreach (var w in watched)
             {
                 var rig = w.Rig;
-                if (rig == null || rig.Slot != w.Slot || rig.Generation != w.Generation || rig.PlanarSpeed < 0.8f) continue;
-                if (rig.WalkVelocity.sqrMagnitude < 0.25f || Vector3.Dot(rig.WalkVelocity.normalized, w.Heading) < 0.985f) continue;
+                if (rig == null || rig.Slot != w.Slot || rig.Generation != w.Generation || rig.PlanarSpeed < 0.8f || rig.WalkVelocity.sqrMagnitude < 0.25f) continue;
                 float d = (rig.transform.position - motor.transform.position).sqrMagnitude;
+                if (d < bestAny) { bestAny = d; anyWalker = rig; }
+                // Straight: it went the way it was heading (within ~18 degrees) and still heads that way (within ~25 degrees).
+                Vector3 went = rig.transform.position - w.From;
+                went.y = 0f;
+                if (went.sqrMagnitude < 0.2f * 0.2f || Vector3.Dot(went.normalized, w.Heading) < 0.95f || Vector3.Dot(rig.WalkVelocity.normalized, w.Heading) < 0.9f) continue;
                 if (d < best) { best = d; walker = rig; }
             }
-            if (walker == null) { Debug.LogWarning($"[player] {name}: no near walker walking straight to film"); yield break; }
+            if (walker == null && anyWalker != null) Debug.LogWarning($"[player] {name}: no near walker went straight for 0.4 s; filming the nearest walking one");
+            if (walker == null) walker = anyWalker;
+            if (walker == null) { Debug.LogWarning($"[player] {name}: no walking near walker to film"); yield break; }
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "CrowdSequenceView", antiAliasing = 1 };
             rt.Create();
             var go = new GameObject("CrowdSequenceCamera");

@@ -46,7 +46,7 @@ namespace OpenCity.Player
         FootIK feet;
         Camera cam;
         PlayerCamera follow;
-        bool City => route == "player-city";
+        bool City => route == "player-city" || route == "player-crowd";
         Keyboard keyboard;
         Mouse mouse;
         readonly HashSet<Key> held = new HashSet<Key>();
@@ -67,12 +67,13 @@ namespace OpenCity.Player
             route = routeName;
             outDir = outDirectory;
             shotBase = shot;
-            if (route != "player-walk" && route != "player-city") { Fail(2, $"unknown player route {route} (player-walk, player-city)"); yield break; }
+            if (route != "player-walk" && route != "player-city" && route != "player-crowd") { Fail(2, $"unknown player route {route} (player-walk, player-city, player-crowd)"); yield break; }
             var prefab = Resources.Load<GameObject>(PrefabResource);
             if (prefab == null) { Fail(9, $"no Resources/{PrefabResource} prefab in the build (Ci.BuildPlayerAssets)"); yield break; }
             if (City)
             {
                 yield return PrepareCity(prefab);
+                if (CrowdRoute && Code == 0) PrepareCrowd();
                 yield break;
             }
 
@@ -141,7 +142,7 @@ namespace OpenCity.Player
             if (Code != 0 || motor == null) { Done = true; return; }
             startTime = Time.time;
             measuring = true;
-            StartCoroutine(City ? CityScript() : Script());
+            StartCoroutine(CrowdRoute ? CrowdScript() : City ? CityScript() : Script());
         }
 
         // ---- input: real device state events ---------------------------------------------------------------------------
@@ -390,6 +391,7 @@ namespace OpenCity.Player
             maxZ = Mathf.Max(maxZ, p.z);
             maxY = Mathf.Max(maxY, p.y);
             if (City) TrackCity(p);
+            if (CrowdRoute) TrackCrowd();
             sawTurnInPlace |= motor.TurningInPlace;
             var anim = motor.Animator;
             float fl = anim != null ? anim.GetFloat("FootL") : 0f, fr = anim != null ? anim.GetFloat("FootR") : 0f;
@@ -515,16 +517,20 @@ namespace OpenCity.Player
             sb.Append(string.Format(inv, ",\"maxSpeed\":{0:0.000},\"maxZ\":{1:0.000},\"maxY\":{2:0.000},\"turnInPlace\":{3}", maxSpeed, maxZ, maxY, sawTurnInPlace ? "true" : "false"));
             sb.Append(",\"shots\":[").Append(string.Join(",", shots)).Append(']');
             sb.Append(",\"sequences\":[").Append(string.Join(",", sequences)).Append(']');
-            if (City) AppendCity(sb);
+            if (CrowdRoute) AppendCrowd(sb);
+            else if (City) AppendCity(sb);
             else
             {
                 if (maxZ < LocomotionStub.StairsEnd + 1f) Fail(FailCode, $"the player did not get over the course (max z {maxZ:0.0}, stairs end at {LocomotionStub.StairsEnd:0.0})");
                 if (maxY < LocomotionStub.SlopeTop - 0.1f) Fail(FailCode, $"the player did not climb the ramp (max y {maxY:0.00})");
             }
-            if (maxSpeed < PlayerInputReader.SprintSpeed * 0.95f) Fail(FailCode, $"no sprint (max speed {maxSpeed:0.00} m/s)");
-
-            if (segments.TryGetValue("jog", out var jog) && jog.maxSpeed < PlayerInputReader.JogSpeed * 0.95f) Fail(FailCode, $"no jog (max {jog.maxSpeed:0.00} m/s)");
-            if (!sawTurnInPlace) Fail(FailCode, "no turn in place happened");
+            // The crowd route walks only (its checks are the crowd's, AppendCrowd).
+            if (!CrowdRoute)
+            {
+                if (maxSpeed < PlayerInputReader.SprintSpeed * 0.95f) Fail(FailCode, $"no sprint (max speed {maxSpeed:0.00} m/s)");
+                if (segments.TryGetValue("jog", out var jog) && jog.maxSpeed < PlayerInputReader.JogSpeed * 0.95f) Fail(FailCode, $"no jog (max {jog.maxSpeed:0.00} m/s)");
+                if (!sawTurnInPlace) Fail(FailCode, "no turn in place happened");
+            }
             sb.Append(",\"ok\":").Append(Code == 0 ? "true" : "false");
             sb.Append(",\"problem\":").Append(Problem == null ? "null" : "\"" + Problem.Replace("\"", "'") + "\"");
             sb.Append('}');

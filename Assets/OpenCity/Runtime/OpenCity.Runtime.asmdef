@@ -6,7 +6,10 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.InputSystem",
         "OpenCity.CityData",
-        "GameSystems.Core"
+        "OpenCity.CrowdData",
+        "GameSystems.Core",
+        "GameSystems.Crowd",
+        "GameSystems.Traffic"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

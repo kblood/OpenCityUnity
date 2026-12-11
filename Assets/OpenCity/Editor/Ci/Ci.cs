@@ -128,6 +128,8 @@ namespace OpenCity.EditorTools
             {
                 var city = CityImport.CityImporter.EnsureImported();
                 Debug.Log($"[ci] {city}");
+                Debug.Log($"[ci] {Crowd.CrowdStreetBuilder.Ensure()}");
+                Debug.Log($"[ci] {Crowd.CrowdRigBuilder.Ensure()}");
                 scenes = scenes.Concat(CityImport.CityImporter.BuildScenes()).ToArray();
                 Debug.Log($"[ci] {scenes.Length} scenes in the build");
             }

@@ -124,18 +124,7 @@ namespace OpenCity.Crowd.Tests
         }
 
         /// <summary>The crowd the game builds for a tier (Runtime/Crowd/CrowdDirector does the same).</summary>
-        public static CrowdSim Build(CrowdCity city, CrowdTier tier, double ox, double oz)
-        {
-            var options = new CrowdOptions
-            {
-                Seed = 1704, Ambient = tier.Total, OriginX = ox, OriginZ = oz, Districts = city.Districts, Crossings = city.Signals,
-                Obstacles = city.Solids, RefillPerTick = tier.Refill, StaggerMoves = true,
-                SpawnClear = (x, y, z) => !city.InSolid(x, y, z, 0.3) && !city.OnRoad(x, z, -0.2),
-            };
-            var sim = new CrowdSim(city.Graph, options);
-            sim.SetQuality(tier.Quality());
-            return sim;
-        }
+        public static CrowdSim Build(CrowdCity city, CrowdTier tier, double ox, double oz) => city.CreateSim(tier, ox, oz);
 
         [TestCase("MINIMAL")]
         [TestCase("LOW")]

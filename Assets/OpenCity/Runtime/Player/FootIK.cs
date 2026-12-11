@@ -115,7 +115,7 @@ namespace OpenCity.Player
         static readonly int LocomotionState = Animator.StringToHash("Locomotion");
 
         Animator anim;
-        PlayerMotor motor;
+        ILocomotionBody motor;
         Transform root;
         Foot left, right;
         int calibrated;
@@ -175,7 +175,7 @@ namespace OpenCity.Player
         void Awake()
         {
             anim = GetComponent<Animator>();
-            motor = GetComponentInParent<PlayerMotor>();
+            motor = GetComponentInParent<ILocomotionBody>();
             root = motor != null ? motor.transform : transform;
             left = new Foot
             {
@@ -362,7 +362,7 @@ namespace OpenCity.Player
         }
 
         /// <summary>Seconds per locomotion cycle at the motor's blend speed and playback rate.</summary>
-        float CycleSeconds() => motor.gaits.Duration(motor.AnimSpeed) / Mathf.Max(0.2f, motor.LocoRate);
+        float CycleSeconds() => motor.Gaits.Duration(motor.AnimSpeed) / Mathf.Max(0.2f, motor.LocoRate);
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 

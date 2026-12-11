@@ -15,7 +15,7 @@ namespace OpenCity.Player
     /// planted feet still, from <see cref="GaitTable"/>; on stairs the rate that steps tread by tread), Grounded.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMotor : MonoBehaviour
+    public sealed class PlayerMotor : MonoBehaviour, ILocomotionBody
     {
         public const float Radius = 0.34f, Height = 1.76f;
         public const float GripGround = 36f, GripAir = 13f;
@@ -61,6 +61,8 @@ namespace OpenCity.Player
         public float AnimSpeed { get; private set; }
         /// <summary>Steps in the ground on the way (probed along the heading).</summary>
         public readonly StairSense Stairs = new StairSense();
+        StairSense ILocomotionBody.Stairs => Stairs;
+        GaitTable ILocomotionBody.Gaits => gaits;
         /// <summary>0 away from stairs, 1 on a flight (the stair gait), in between on the approach and the way off.</summary>
         public float StairWeight { get; private set; }
         /// <summary>Treads per step of the stair gait (1, or 2 sprinting).</summary>

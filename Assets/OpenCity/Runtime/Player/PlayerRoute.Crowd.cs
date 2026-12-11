@@ -1,0 +1,320 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using OpenCity.CityData;
+using OpenCity.Crowd;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenCity.Player
+{
+    /// <summary>
+    /// Smoke route player-crowd (lane U7b): player-city's player and city with the crowd (<see cref="CrowdDirector"/>) around
+    /// the player, driven by real Input System key events. On the downtown street (the browser's walking spot) the player waits
+    /// for the crowd to fill, looks around (the mouse turns the chase camera), walks south over the zebra and stops; a fixed
+    /// side camera then films the nearest walking near walker for 30 frames (feet against the pavement). Then on the plaza
+    /// (anchor plaza-centre) the same: fill, look, walk, stop, film. The crowd audits every drawn walker after each tick (on a
+    /// carriageway outside a crossing, inside a solid) and keeps its timings; the near walkers' foot IK logs the drift of every
+    /// contact window. Fails (exit 10) when a walker is on a carriageway outside a crossing or inside a solid, when a near
+    /// walker's planted foot slides more than <see cref="CrowdDriftLimit"/>, when the drawn crowd at a settled anchor falls
+    /// short of the tier's count (the district density's share of it) or a band is empty, or when the crowd's main-thread
+    /// cost on HIGH is over 3 ms.
+    /// </summary>
+    public sealed partial class PlayerRoute
+    {
+        public const float CrowdDriftLimit = 0.05f;
+        public const double CrowdMainBudgetMs = 3.0;
+        const float CrowdWindowSeconds = 4f;
+        bool CrowdRoute => route == "player-crowd";
+
+        CrowdDirector crowd;
+        readonly List<string> crowdSettled = new List<string>();
+        /// <summary>A settled window's frame times: wall frame, main-thread work (FrameTimingManager's main-thread frame time less
+        /// its wait for present), render thread and GPU (ms).</summary>
+        sealed class CrowdTimes { public readonly List<float> Frame = new List<float>(), Main = new List<float>(), Render = new List<float>(), Gpu = new List<float>(); }
+        readonly Dictionary<string, CrowdTimes> crowdFrames = new Dictionary<string, CrowdTimes>();
+        readonly FrameTiming[] crowdTiming = new FrameTiming[1];
+        ulong crowdTimingStamp;
+        string crowdWindow;
+        int crowdSequenceCount;
+
+        void PrepareCrowd()
+        {
+            var go = new GameObject("Crowd");
+            crowd = go.AddComponent<CrowdDirector>();
+            crowd.focus = motor.transform;
+            crowd.audit = true;
+            crowd.record = true;
+        }
+
+        bool CrowdFull => crowd.Running && crowd.PeopleCap > 0 && crowd.Visible >= crowd.PeopleCap * 0.95 && crowd.Unrigged == 0;
+
+        /// <summary>
+        /// Waits for the crowd to fill around the player (its drawn count at 95 % of its cap), at most <paramref name="seconds"/>;
+        /// then a settled window with the crowd (counts, bands, frame times) and the same window with the crowd paused (nothing
+        /// drawn, animated or ticked): the difference is what the crowd costs the frame at this anchor. Then the crowd again.
+        /// </summary>
+        IEnumerator UntilCrowd(float seconds, string where)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end && !CrowdFull) yield return null;
+            if (!crowd.Running) { Fail(FailCode, $"the crowd did not start ({crowd.Problem ?? "still loading"})"); yield break; }
+            int min = int.MaxValue, near = int.MaxValue, mid = int.MaxValue, far = int.MaxValue;
+            double sum = 0;
+            int n = 0;
+            BeginCrowdWindow(where);
+            float until = Time.time + CrowdWindowSeconds;
+            while (Time.time < until)
+            {
+                yield return null;
+                min = Math.Min(min, crowd.Visible);
+                near = Math.Min(near, crowd.NearShown);
+                mid = Math.Min(mid, crowd.MidShown);
+                far = Math.Min(far, crowd.FarShown);
+                sum += crowd.Visible;
+                n++;
+            }
+            crowdWindow = null;
+            // The same view without the crowd.
+            crowd.Pause(true);
+            yield return Wait(0.5f);
+            BeginCrowdWindow(where + "-off");
+            yield return Wait(CrowdWindowSeconds);
+            crowdWindow = null;
+            crowd.Pause(false);
+            float back = Time.time + 10f;
+            while (Time.time < back && !CrowdFull) yield return null;
+            var t = crowd.Tier;
+            double mean = sum / Math.Max(1, n);
+            crowdSettled.Add(string.Format(CultureInfo.InvariantCulture,
+                "\"{0}\":{{\"cap\":{1},\"tierTotal\":{2},\"visibleMin\":{3},\"visibleMean\":{4:0.0},\"nearMin\":{5},\"midMin\":{6},\"farMin\":{7},\"frames\":{8}}}",
+                where, crowd.PeopleCap, t.Total, min, mean, near, mid, far, n));
+            if (mean < crowd.PeopleCap * 0.95 || min < crowd.PeopleCap * 0.9)
+                Fail(FailCode, $"{where}: {mean:0} walkers drawn on average (fewest {min}) of the cap {crowd.PeopleCap}");
+            if (near < Math.Min(t.Near, crowd.PeopleCap) * 0.9 || mid == 0 || far == 0)
+                Fail(FailCode, $"{where}: bands near {near} (tier {t.Near}), mid {mid}, far {far}");
+        }
+
+        void BeginCrowdWindow(string name)
+        {
+            crowdFrames[name] = new CrowdTimes();
+            crowdWindow = name;
+        }
+
+        IEnumerator CrowdScript()
+        {
+            Segment("downtown");
+            yield return UntilCrowd(40f, "downtown");
+            yield return Shot("crowd-downtown");
+            yield return MouseLook(420f, 0.8f);
+            yield return Shot("crowd-downtown-side");
+            yield return MouseLook(-420f, 0.8f);
+
+            Segment("downtown-walk");
+            Keys(Key.W);
+            yield return Wait(2.0f);
+            yield return Shot("crowd-downtown-walk");
+            yield return Until(() => JsZ() <= CityCrossing, 15f, "reach the crossing");
+            yield return Shot("crowd-crossing");
+            yield return Until(() => JsZ() <= CityKerbSouth - 4.0, 8f, "cross the street");
+            Release();
+            yield return UntilStopped(s => stopSeconds = s);
+            yield return Shot("crowd-downtown-stop");
+            yield return CrowdSequence("downtown-near-walker");
+
+            feet.FlushStances();
+            Segment("plaza");
+            motor.Teleport(Engine(PlazaX, PlazaY + 0.02, PlazaZ), CityPlacement.YawDegrees(0));
+            feet.ResetFeet();
+            follow.Snap();
+            Physics.SyncTransforms();
+            yield return UntilCrowd(40f, "plaza");
+            yield return Shot("crowd-plaza");
+            yield return MouseLook(420f, 0.8f);
+            yield return Shot("crowd-plaza-side");
+            yield return MouseLook(-420f, 0.8f);
+            Segment("plaza-walk");
+            Keys(Key.W);
+            yield return Wait(2.5f);
+            yield return Shot("crowd-plaza-walk");
+            Release();
+            yield return UntilStopped(s => plazaStopSeconds = s);
+            yield return Shot("crowd-plaza-stop");
+            yield return CrowdSequence("plaza-near-walker");
+
+            Segment("end");
+            yield return Wait(0.5f);
+            feet.FlushStances();
+            foreach (var rig in crowd.Rigs?.All ?? new List<CrowdBody>()) if (rig.Feet != null) rig.Feet.FlushStances();
+            measuring = false;
+            Done = true;
+        }
+
+        /// <summary>Per frame on the crowd route: the frame time inside a settled window.</summary>
+        void TrackCrowd()
+        {
+            if (crowdWindow == null || !crowdFrames.TryGetValue(crowdWindow, out var w)) return;
+            w.Frame.Add(Time.unscaledDeltaTime * 1000f);
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, crowdTiming) > 0 && crowdTiming[0].frameStartTimestamp != crowdTimingStamp)
+            {
+                var f = crowdTiming[0];
+                crowdTimingStamp = f.frameStartTimestamp;
+                w.Main.Add((float)Math.Max(0, f.cpuMainThreadFrameTime - f.cpuMainThreadPresentWaitTime));
+                w.Render.Add((float)f.cpuRenderThreadFrameTime);
+                w.Gpu.Add((float)f.gpuFrameTime);
+            }
+        }
+
+        /// <summary>
+        /// A fixed side view of the nearest near walker that is walking, for <paramref name="frames"/> frames at a fixed 1/30 s
+        /// of game time (SHOT-seq-NAME-NN.png): a sliding foot shows against the pavement.
+        /// </summary>
+        IEnumerator CrowdSequence(string name, int frames = 30)
+        {
+            CrowdBody walker = null;
+            float best = float.MaxValue;
+            foreach (var rig in crowd.NearRigs())
+            {
+                if (rig.PlanarSpeed < 0.8f) continue;
+                float d = (rig.transform.position - motor.transform.position).sqrMagnitude;
+                if (d < best) { best = d; walker = rig; }
+            }
+            if (walker == null) { Debug.LogWarning($"[player] {name}: no walking near walker to film"); yield break; }
+            var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "CrowdSequenceView", antiAliasing = 1 };
+            rt.Create();
+            var go = new GameObject("CrowdSequenceCamera");
+            var side = go.AddComponent<Camera>();
+            side.enabled = false;
+            side.targetTexture = rt;
+            side.clearFlags = cam.clearFlags;
+            side.backgroundColor = cam.backgroundColor;
+            var mainData = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (mainData != null) UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(side).renderPostProcessing = mainData.renderPostProcessing;
+            side.fieldOfView = 42f;
+            side.nearClipPlane = 0.05f;
+            side.farClipPlane = 300f;
+            Transform t = walker.transform;
+            Vector3 way = walker.WalkVelocity * (frames / (float)SequenceFps * 0.5f);
+            Vector3 focus = t.position + way + Vector3.up * 0.85f;
+            go.transform.position = focus + t.right * 3.4f + Vector3.up * 0.15f;
+            go.transform.LookAt(focus);
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            float before = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / SequenceFps;
+            int slot = walker.Slot, generation = walker.Generation;
+            var start = t.position;
+            int kept = 0;
+            try
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                    if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(side, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(side, request);
+                    else side.Render();
+                    var active = RenderTexture.active;
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+                    tex.Apply(false);
+                    RenderTexture.active = active;
+                    File.WriteAllBytes(Path.Combine(outDir, $"{shotBase}-seq-{name}-{i:00}.png"), tex.EncodeToPNG());
+                    if (walker.Slot == slot && walker.Generation == generation) kept++;
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = before;
+                Destroy(tex);
+                Destroy(go);
+                rt.Release();
+                Destroy(rt);
+            }
+            crowdSequenceCount++;
+            var end = t.position;
+            sequences.Add(string.Format(CultureInfo.InvariantCulture,
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the walker's right at hip height\"}}",
+                name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z));
+        }
+
+        struct CrowdCost { public string Where; public double Frame, Main, Render, Gpu; }
+
+        /// <summary>Per anchor: the crowd window's mean less the crowd-off window's (frame, main-thread work, render thread, GPU).</summary>
+        IEnumerable<CrowdCost> CrowdCosts()
+        {
+            double M(List<float> l) => l.Count == 0 ? 0 : l.Average();
+            foreach (var kv in crowdFrames)
+            {
+                if (kv.Key.EndsWith("-off") || !crowdFrames.TryGetValue(kv.Key + "-off", out var off)) continue;
+                var on = kv.Value;
+                yield return new CrowdCost { Where = kv.Key, Frame = M(on.Frame) - M(off.Frame), Main = M(on.Main) - M(off.Main),
+                    Render = M(on.Render) - M(off.Render), Gpu = M(on.Gpu) - M(off.Gpu) };
+            }
+        }
+
+        void AppendCrowd(StringBuilder sb)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            if (crowd == null || !crowd.Running) { Fail(FailCode, $"no crowd ran ({crowd?.Problem ?? "none"})"); sb.Append(",\"crowd\":null"); return; }
+            var t = crowd.Tier;
+            var sims = crowd.SimSamples.OrderBy(x => x).ToList();
+            var mains = crowd.MainSamples.OrderBy(x => x).ToList();
+            float P(List<float> l, double q) => l.Count == 0 ? 0f : l[Math.Min(l.Count - 1, (int)(l.Count * q))];
+            // Near walkers' feet: every contact window of every rig's foot IK.
+            var stances = (crowd.Rigs?.All ?? new List<CrowdBody>()).Where(r => r.Feet != null).SelectMany(r => r.Feet.ContactDrift.Stances).ToList();
+            var drift = DriftLog.Summarize(stances.Select(s => s.FinalM));
+            var anim = DriftLog.Summarize(stances.Select(s => s.RawM));
+            int sliding = stances.Count(s => s.FinalM > CrowdDriftLimit);
+            List<string> failures;
+            lock (crowd.AuditFailures) failures = crowd.AuditFailures.ToList();
+            var sim = crowd.Sim.Stats;
+            sb.Append(string.Format(inv,
+                ",\"crowd\":{{\"tier\":\"{0}\",\"bands\":[{1},{2},{3}],\"simRadius\":{4},\"drawRadius\":{5},\"hz\":{6},\"settled\":{{{7}}}" +
+                ",\"cpu\":{{\"workerSimMs\":{{\"mean\":{8:0.000},\"p50\":{9:0.000},\"p99\":{10:0.000},\"max\":{11:0.000}}},\"mainThreadMs\":{{\"mean\":{12:0.000},\"p50\":{13:0.000},\"p99\":{14:0.000},\"max\":{15:0.000}}},\"ticks\":{16}}}" +
+                ",\"frameMs\":{{{17}}}" +
+                ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
+                ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
+                ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}}" +
+                ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40}}},\"sequences\":{41}}}",
+                t.Name, t.Near, t.Mid, t.Far, t.SimRadius, t.DrawRadius, t.Hz, string.Join(",", crowdSettled),
+                sims.Count == 0 ? 0 : sims.Average(), P(sims, 0.5), P(sims, 0.99), sims.Count == 0 ? 0 : sims[sims.Count - 1],
+                mains.Count == 0 ? 0 : mains.Average(), P(mains, 0.5), P(mains, 0.99), mains.Count == 0 ? 0 : mains[mains.Count - 1], crowd.Ticks,
+                string.Join(",", crowdFrames.Select(kv =>
+                {
+                    string Stat(List<float> raw)
+                    {
+                        var l = raw.OrderBy(x => x).ToList();
+                        return string.Format(inv, "{{\"n\":{0},\"mean\":{1:0.000},\"p50\":{2:0.000},\"p95\":{3:0.000},\"p99\":{4:0.000},\"max\":{5:0.000}}}", l.Count,
+                            l.Count == 0 ? 0 : l.Average(), P(l, 0.5), P(l, 0.95), P(l, 0.99), l.Count == 0 ? 0 : l[l.Count - 1]);
+                    }
+                    var w = kv.Value;
+                    return string.Format(inv, "\"{0}\":{{\"frame\":{1},\"mainWork\":{2},\"renderThread\":{3},\"gpu\":{4}}}", kv.Key, Stat(w.Frame), Stat(w.Main), Stat(w.Render), Stat(w.Gpu));
+                })) + "},\"cost\":{" + string.Join(",", CrowdCosts().Select(c => string.Format(inv,
+                    "\"{0}\":{{\"frameMs\":{1:0.000},\"mainWorkMs\":{2:0.000},\"renderThreadMs\":{3:0.000},\"gpuMs\":{4:0.000}}}", c.Where, c.Frame, c.Main, c.Render, c.Gpu))),
+                crowd.AuditChecks, crowd.AuditRoad, crowd.AuditSolid, string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
+                CrowdDriftLimit, stances.Count, sliding, drift.P50, drift.P95, drift.Max, anim.P50, anim.P95, anim.Max,
+                crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
+                sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount));
+            if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
+            if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
+            if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");
+            else if (sliding > 0)
+            {
+                var worst = stances.OrderByDescending(s => s.FinalM).First();
+                Fail(FailCode, string.Format(inv, "{0} near-walker contact windows slid over {1:0} cm (worst {2:0.0} cm, {3} foot)", sliding, CrowdDriftLimit * 100, worst.FinalM * 100, worst.Foot));
+            }
+            if (t.Name == "HIGH")
+            {
+                if (mains.Count > 0 && mains.Average() > CrowdMainBudgetMs) Fail(FailCode, $"crowd director main-thread cost {mains.Average():0.00} ms on HIGH (budget {CrowdMainBudgetMs} ms)");
+                foreach (var c in CrowdCosts())
+                    if (c.Main > CrowdMainBudgetMs) Fail(FailCode, string.Format(inv, "{0}: the crowd adds {1:0.00} ms of main-thread work on HIGH (budget {2} ms)", c.Where, c.Main, CrowdMainBudgetMs));
+            }
+            if (crowdSequenceCount == 0) Fail(FailCode, "no near walker was filmed");
+        }
+    }
+}

@@ -342,7 +342,8 @@ namespace OpenCity.Look
             }
             double settleSeconds = Time.realtimeSinceStartupAsDouble - started;
             look.ResetStepStats();
-            int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, bakedAtStart = look.TilesBaked, shiftsAtStart = origin.ShiftCount;
+            int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, bakedAtStart = look.TilesBaked, shiftsAtStart = origin.ShiftCount,
+                skyAtStart = look.SkyRefreshes;
             double dressAtStart = look.DressMs;
 
             var frameMs = new List<double>();
@@ -449,6 +450,7 @@ namespace OpenCity.Look
             ctx.Note("walk.tilesBaked", I(look.TilesBaked - bakedAtStart));
             ctx.Note("walk.dressMsTotal", F(look.DressMs - dressAtStart));
             ctx.Note("walk.originShifts", I(origin.ShiftCount - shiftsAtStart));
+            ctx.Note("walk.skyRefreshes", I(look.SkyRefreshes - skyAtStart));
             ctx.Note("walk.slowFrames", string.Join("; ", slow));
             try { File.WriteAllText(Path.Combine(ctx.OutDir, "walk-frames.csv"), csv.ToString()); }
             catch (Exception e) { ctx.Note("walk.csvProblem", e.Message); }

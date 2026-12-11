@@ -54,6 +54,8 @@ namespace OpenCity.Look
         public string Problem { get; private set; }
         public bool DecalsOn { get; private set; }
         public int TilesDressed { get; private set; }
+        /// <summary>How often <see cref="RefreshSky"/> re-rendered the sky probe and the ambient (a walk notes it: tiles that stream in must not).</summary>
+        public int SkyRefreshes { get; private set; }
         /// <summary>Of <see cref="TilesDressed"/>, the tiles that came dressed from the import (nothing built at runtime).</summary>
         public int TilesBaked { get; private set; }
         public int SitesPlaced { get; private set; }
@@ -326,9 +328,19 @@ namespace OpenCity.Look
             PlacementWorstMm = Mathf.Max(PlacementWorstMm, dress.PlacementWorstMm);
             PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, dress.PlacementWorstDeg);
             Lights?.Register(dress.Lamps);
-            tiles.Add(new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees });
+            var tile = new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees };
+            tiles.Add(tile);
             TilesDressed++;
-            appliedLevel = -1; // the new tile's trees and markings take the current tier
+            // The new tile's trees and markings take the tier in force. Only the tile: re-applying the whole tier here (as
+            // before the perf lane) re-rendered the sky probe and the ambient (RefreshSky) for every tile that streamed in,
+            // the stall in the frame after each tile activation on the 3080 Ti walk.
+            if (appliedLevel >= 0) UseTier(tile, Camera.main);
+        }
+
+        void UseTier(Tile t, Camera cam)
+        {
+            t.Markings?.Use(DecalsOn);
+            t.Trees?.SetTier(tierIndex, cam != null ? cam.fieldOfView : TreeKit.VerticalFov);
         }
 
         void SkyProbe()
@@ -351,6 +363,7 @@ namespace OpenCity.Look
         /// <summary>Re-renders the sky probe and the ambient probe (after the sky, sun or time of day changes).</summary>
         public void RefreshSky()
         {
+            SkyRefreshes++;
             DynamicGI.UpdateEnvironment();
             if (probe == null) return;
             // The night sky is shown brighter than it lights (CityLight.NightSkyDisplay): the probe gives it back at its level.
@@ -439,11 +452,7 @@ namespace OpenCity.Look
                 // Decals need the tier's decal renderer feature (LOW, MEDIUM, HIGH); MINIMAL draws the painted mesh.
                 DecalsOn = tier >= 1;
                 var cam = Camera.main;
-                foreach (var t in tiles)
-                {
-                    t.Markings?.Use(DecalsOn);
-                    t.Trees?.SetTier(tier, cam != null ? cam.fieldOfView : TreeKit.VerticalFov);
-                }
+                foreach (var t in tiles) UseTier(t, cam);
             }
             if (!Mathf.Approximately(Night, appliedNight))
             {

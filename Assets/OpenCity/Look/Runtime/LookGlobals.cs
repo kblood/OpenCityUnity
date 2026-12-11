@@ -43,7 +43,8 @@ namespace OpenCity.Look
         static readonly int KindId = Shader.PropertyToID("_OC_Kind"), LightId = Shader.PropertyToID("_OC_Light"), TierId = Shader.PropertyToID("_OC_Tier");
         static readonly int WetId = Shader.PropertyToID("_OC_Wet"), OriginId = Shader.PropertyToID("_OC_Origin"), LampsId = Shader.PropertyToID("_OC_Lamps");
         static readonly int LampTintId = Shader.PropertyToID("_OC_LampTint");
-        static readonly int TuneId = Shader.PropertyToID("_OC_Tune"), Tune2Id = Shader.PropertyToID("_OC_Tune2"), Tune3Id = Shader.PropertyToID("_OC_Tune3");
+        static readonly int TuneId = Shader.PropertyToID("_OC_Tune"), Tune2Id = Shader.PropertyToID("_OC_Tune2"), Tune3Id = Shader.PropertyToID("_OC_Tune3"),
+            Tune4Id = Shader.PropertyToID("_OC_Tune4");
         static readonly int SkyZenith = Shader.PropertyToID("_OC_SkyZenith"), SkyHorizon = Shader.PropertyToID("_OC_SkyHorizon"), SkyGround = Shader.PropertyToID("_OC_SkyGround");
 
         public static string Problem { get; private set; }
@@ -150,27 +151,38 @@ namespace OpenCity.Look
 
         /// <summary>
         /// The street lamp pools' level (game/city/view.js setWeather, R7-7b): dark x (0.25 + rain x 0.22), x 1.7 on the tiers
-        /// with dynamic light (MEDIUM, HIGH; the browser's shadow tiers) and x 3 on the others; none by day (dark 0.01 or less).
+        /// with dynamic light (MEDIUM, HIGH; the browser's shadow tiers) and x <see cref="UnlitPoolLevel"/> on the others; none
+        /// by day (dark 0.01 or less).
         /// </summary>
         public static float StreetPoolLevel(float night, float rain, int tier) =>
-            night <= 0.01f ? 0f : night * (0.25f + Mathf.Clamp01(rain) * 0.22f) * (tier >= 2 ? 1.7f : 3f);
+            night <= 0.01f ? 0f : night * (0.25f + Mathf.Clamp01(rain) * 0.22f) * (tier >= 2 ? 1.7f : UnlitPoolLevel);
 
         /// <summary>
-        /// The street pools' colour (linear): the browser's #ffce80 pool as its frame shows it. The browser adds the pool to the
-        /// display-encoded frame after tone mapping, so it reads a pale cream; added as light before URP's tone mapping, the raw
-        /// colour turns amber. A smoke may override it (look route --pool-tint).
+        /// The pools' level factor on the tiers that light no lamps (MINIMAL, LOW): the browser's 3. A smoke may override it
+        /// (look route --unlit-pool-level).
         /// </summary>
-        public static readonly Color DefaultStreetPoolColour = new Color(1f, 0.85f, 0.55f);
+        public const float DefaultUnlitPoolLevel = 3f;
+        public static float UnlitPoolLevel = DefaultUnlitPoolLevel;
+
+        /// <summary>
+        /// The street pools' colour as the browser's frame shows it (display-encoded 0..1): its #ffce80 pool through its ACES at
+        /// the night's exposure 1.0 (three's ACESFilmicToneMapping), 229, 208, 158. The browser adds the pool to the
+        /// display-encoded frame after tone mapping; SG_Pool adds the light that lifts the ground by this much on screen
+        /// (OpenCityLook.hlsl OCStreetPool). A smoke may override it (look route --pool-tint).
+        /// </summary>
+        public static readonly Color DefaultStreetPoolColour = new Color(0.897f, 0.817f, 0.621f);
         public static Color StreetPoolColour = DefaultStreetPoolColour;
 
         /// <summary>
         /// The near street pools on the tiers that light no lamps (MINIMAL, LOW): within <see cref="UnlitPoolRadius"/> of the
-        /// camera they take <see cref="UnlitNearPoolShare"/> in place of _OC_Tune2.y. The browser's near pools read brighter
-        /// there than on its shadow tiers, whose nearest bulbs light the street instead (follow-up 3, the fixture yard at hour
-        /// 0 in rain: LOW 184, MINIMAL 198 against HIGH's 169). A smoke may override the share (--unlit-pool-share).
+        /// camera they take <see cref="UnlitNearPoolShare"/> in place of _OC_Tune2.y. Follow-up 3 lifted them 2.4 times to reach
+        /// the browser's bright fixture yard (LOW 184, MINIMAL 198), which also lit bus-stop-2's sidewalk twice as bright as the
+        /// browser's; since follow-up 4 the pools add the browser's display-space light (OCStreetPool), which reaches both at
+        /// <see cref="DefaultUnlitNearPoolShare"/>. A smoke may override the share (--unlit-pool-share).
         /// </summary>
         public const float UnlitPoolRadius = 50f;
-        public static float UnlitNearPoolShare = 2.4f;
+        public const float DefaultUnlitNearPoolShare = 1f;
+        public static float UnlitNearPoolShare = DefaultUnlitNearPoolShare;
         static float nearPoolShare = -1f;
 
         /// <summary>
@@ -193,9 +205,9 @@ namespace OpenCity.Look
         /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (1 is the browser
         /// shader's own level, and what the downtown towers and the flats on the wide anchor match at hour 0), y how far a lit room's lamp
         /// colour moves to grey at night, z the lit panels' glow (fridges, menu boards, ceiling panels), w the street pools'
-        /// gain (the browser adds its pools to the display-encoded frame; the look adds linear light before tone mapping).
+        /// gain on the light OCStreetPool works out (1: the browser's display-space pool as it is).
         /// </summary>
-        public static readonly Vector4 DefaultTune = new Vector4(1f, 0.3f, 0.6f, 0.25f);
+        public static readonly Vector4 DefaultTune = new Vector4(1f, 0.3f, 0.6f, 1f);
 
         /// <summary>The calibration in use; a smoke may override it (look route --tune) before the look loads.</summary>
         public static Vector4 Tune = DefaultTune;
@@ -206,6 +218,7 @@ namespace OpenCity.Look
             Shader.SetGlobalVector(TuneId, tune);
             Shader.SetGlobalVector(Tune2Id, ShownTune2);
             Shader.SetGlobalVector(Tune3Id, Tune3);
+            Shader.SetGlobalVector(Tune4Id, Tune4);
         }
 
         /// <summary>
@@ -217,7 +230,7 @@ namespace OpenCity.Look
         /// Follow-up 3 (wide, fixture-yard, bus-stop-2 and garage-ledger at night in the rain): y 1.7 brings the fixture
         /// yard's near pool to the browser's cream, z 2.0 lifts the forecourt pools, w 0.15 dims the house pools.
         /// </summary>
-        public static readonly Vector4 DefaultTune2 = new Vector4(0.6f, 1.7f, 2f, 0.15f);
+        public static readonly Vector4 DefaultTune2 = new Vector4(0.6f, 1f, 2f, 0.15f);
 
         /// <summary>The second calibration in use; a smoke may override it (look route --tune2, --glass-glow) before the look loads.</summary>
         public static Vector4 Tune2 = DefaultTune2;
@@ -225,13 +238,27 @@ namespace OpenCity.Look
         /// <summary>
         /// More calibration (_OC_Tune3): x the forecourt canopies' fascia and downlight glow, y the share of the sky's
         /// reflection a site pane keeps by day (a pane sees a building's inside, not the open sky the probe holds), z the
-        /// forecourt canopies' light pools (on top of the light pools' gain); w unused. Follow-up 3: the browser's wide frame
-        /// shows the canopy near dark (x, z 0.04), and its police station's glass clear by day (y 0).
+        /// forecourt canopies' light pools (on top of the light pools' gain); w the display level of the ground the street pools
+        /// are added to (OCStreetPool: the browser adds them to its frame, the shader cannot read the frame, so it assumes a
+        /// ground at this level; 0.2 is the wet night street's). Follow-up 3: the browser's wide frame shows the canopy near
+        /// dark (x, z 0.04), and its police station's glass clear by day (y 0).
         /// </summary>
-        public static readonly Vector4 DefaultTune3 = new Vector4(0.04f, 0f, 0.04f, 0f);
+        public static readonly Vector4 DefaultTune3 = new Vector4(0.04f, 0f, 0.04f, 0.2f);
 
         /// <summary>The third calibration in use; a smoke may override it (look route --tune3) before the look loads.</summary>
         public static Vector4 Tune3 = DefaultTune3;
+
+        /// <summary>
+        /// More calibration (_OC_Tune4): x the site glass's glow by day (the share of its group's glow a pane keeps in daylight:
+        /// the browser's police station reads clear through its glass at noon, no warm cast); y the display level the street
+        /// pools stop at (OCStreetPool; the browser clips its sum at white, the inverse tone curve runs away near it); z the
+        /// night haze band's height over the horizon in radians (OCClouds: the browser's fog closes the gaps between the
+        /// clouds there, URP fogs no skybox); w unused.
+        /// </summary>
+        public static readonly Vector4 DefaultTune4 = new Vector4(0f, 0.9f, 0.1f, 0f);
+
+        /// <summary>The fourth calibration in use; a smoke may override it (look route --tune4) before the look loads.</summary>
+        public static Vector4 Tune4 = DefaultTune4;
 
         public static void SetSky(Color zenith, Color horizon, Color ground)
         {

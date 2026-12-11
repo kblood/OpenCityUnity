@@ -1,6 +1,6 @@
 // OpenCity look: the Custom Function bodies of the look Shader Graphs (SG_FacadeWall, SG_FacadeGlass, SG_ClearGlass,
-// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves, SG_Clouds, SG_FarMass, SG_FarLand, SG_Water, SG_FarLights,
-// SG_Rain).
+// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves, SG_Clouds, SG_FarMass, SG_FarLand, SG_Water, SG_FarLights).
+// The rain streaks are the GameSystems weather kit's (com.gamesystems.weather: PrecipitationLayer, SG_Precipitation).
 // A port of the browser facades shader (GameSystems extensions/facades, the
 // scheme 0 walls, the membrane roofs and the scheme 5 panes with their room cards) plus the street surfaces and the wet layer.
 //
@@ -28,18 +28,16 @@
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
 //   _OC_Lamps      street lamp pool level (view.js R7-7b: dark x (0.25 + rain x 0.22) x 1.7 or 3), the lamp spot lights'
 //                  radius round the camera (0: none; CityLight.LampRadius), unused, unused
-//   _OC_LampTint   the street pools' colour (linear; the browser's pool as its display frame shows it)
+//   _OC_LampTint   the street pools' colour as the browser's frame shows it (display-encoded 0..1: #ffce80 through its ACES)
 //   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
 //                  glow, street pool gain (LookGlobals.DefaultTune)
 //   _OC_Tune2      more calibration (LookGlobals.DefaultTune2): x the site glass's night glow, y the street pools' share
 //                  inside the spot lights' radius, z the light pools' gain (view.js poolMaterial 0.9), w the water panels' and
 //                  house pools' glow
 //   _OC_Tune3      more calibration (LookGlobals.DefaultTune3): x the canopy panels' glow, y the site glass's day sky
-//                  reflection, z the canopy pools' gain, w unused
-//   _OC_Rain       the rain streaks (OpenCity.Look.RainLayer): x drawn share of the mesh's drops, y time (s), z alpha, w the
-//                  metres one pixel spans at 1 m; _OC_RainCentre xyz the volume's centre (engine frame), w light 0..1;
-//                  _OC_RainDir xyz the streak direction (engine frame, normalised), w the streak length (m); _OC_RainVel xyz
-//                  the fall velocity (engine frame, m/s), w the drop width (m); _OC_RainColour rgb (linear, lit)
+//                  reflection, z the canopy pools' gain, w the ground's display level the street pools are added to
+//   _OC_Tune4      more calibration (LookGlobals.DefaultTune4): x the site glass's glow by day, y the display level the street
+//                  pools stop at (OCStreetPool), z the night haze band's height over the horizon (rad, OCClouds), w unused
 //   _OC_Origin     the floating origin (Unity frame, metres; xyz added to engine positions), 0 without one
 //   _OC_SkyZenith / _OC_SkyHorizon / _OC_SkyGround   linear sky colours for the glass skyline band
 //   _OC_Clouds     cloud cover 0..1 (the weather's cloudCover), drift time (s), sun visible 0..1, fbm octaves (0: none)
@@ -78,11 +76,7 @@ float4 _OC_LampTint;
 float4 _OC_Tune;
 float4 _OC_Tune2;
 float4 _OC_Tune3;
-float4 _OC_Rain;
-float4 _OC_RainCentre;
-float4 _OC_RainDir;
-float4 _OC_RainVel;
-float4 _OC_RainColour;
+float4 _OC_Tune4;
 float4 _OC_Origin;
 float4 _OC_SkyZenith;
 float4 _OC_SkyHorizon;
@@ -530,7 +524,9 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
     Metallic = Light.z;
     Smoothness = 0.92;
     Alpha = Tint.a;
-    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * lerp(1.0, _OC_Tune2.x, _OC_Light.x);
+    // By day the browser's panes read clear (its frames show no warm cast through the police station's glass): the day's
+    // glow takes _OC_Tune4.x, the night's _OC_Tune2.x.
+    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * lerp(_OC_Tune4.x, _OC_Tune2.x, _OC_Light.x);
     // A site pane sees a building's inside, not the open sky Unity's probe reflects: by day the sky's reflection is cut to
     // the browser's clear view through the glass (_OC_Tune3.y).
     Occlusion = lerp(_OC_Tune3.y, 1.0, _OC_Light.x);
@@ -542,9 +538,41 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
 //   Tint:  linear light colour
 // The soft disc a downlight throws on a floor, ceiling or wall: additive, unlit, a wide radial falloff (the browser's
 // gradient stops) times the colour, the group's level, the share and the pool gain (_OC_Tune2.z; the browser's 0.9). A street lamp's pool is the browser's 32 x 32
-// glow (alpha 1 - r, r 1 at the quad's edge) at the street pool level (_OC_Lamps.x; the browser's alpha, so at most 1), in
-// _OC_LampTint. Where the tier lights its lamps (MEDIUM, HIGH: one spot light per lamp within _OC_Lamps.y of the camera,
-// fading over the radius' last fifth) the pool fades in as the spot fades out, so near lamps are not lit twice.
+// glow (alpha 1 - r, r 1 at the quad's edge) at the street pool level (_OC_Lamps.x; the browser's alpha, so at most 1). The
+// browser adds it after tone mapping, to the display-encoded frame: display + colour x alpha. The look adds light before
+// URP's tone mapping, so it adds what lifts a ground at the display level _OC_Tune3.w by colour x alpha on screen
+// (OCStreetPool: the inverse of the tone curve), which keeps the browser's linear ramp to its bright centre instead of a
+// plateau with wide, bright tails. Where the tier lights its lamps (MEDIUM, HIGH: one spot light per lamp within
+// _OC_Lamps.y of the camera, fading over the radius' last fifth) the pool fades in as the spot fades out, so near lamps are
+// not lit twice.
+// The ACES fit (RRT and ODT, Hill) inverted per channel: the scene value whose display value (linear 0..1) is y.
+float3 OCInverseAces(float3 y)
+{
+    y = clamp(y, 0.0, 0.985);
+    float3 a = 1.0 - 0.983729 * y;
+    float3 b = 0.0245786 - 0.432951 * y;
+    float3 c = 0.000090537 + 0.238081 * y;
+    return (-b + sqrt(b * b + 4.0 * a * c)) / (2.0 * a);
+}
+
+float3 OCDisplayToLinear(float3 d)
+{
+    d = saturate(d);
+    return lerp(pow((d + 0.055) / 1.055, 2.4), d / 12.92, step(d, 0.04045));
+}
+
+// The light that lifts a ground at display level g by colour x alpha on screen (both display-encoded), in scene units
+// before the tier's exposure (+0.8 EV: 1 / 1.741). The browser clips each channel of its sum at white; near white the
+// inverse runs to scene values of 8 and more (red and green, while blue stays near 1), which URP's tone curve shows as a
+// saturated yellow and its upscaler smears over the poles, so the sum stops at the display level _OC_Tune4.y (a cream
+// white, as the browser's clipped centre reads).
+float3 OCStreetPool(float alpha, float3 colour, float g)
+{
+    float cap = _OC_Tune4.y > 0.0 ? _OC_Tune4.y : 0.985;
+    float3 lo = OCInverseAces(OCDisplayToLinear(g.xxx));
+    float3 hi = OCInverseAces(OCDisplayToLinear(min(g + colour * alpha, cap)));
+    return max(hi - lo, 0.0) * 0.5743;
+}
 void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular,
     out float Alpha, out float3 Emission)
 {
@@ -558,7 +586,7 @@ void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out floa
         float radius = _OC_Lamps.y;
         float far = radius > 0.0 ? saturate((length((PosWS - _WorldSpaceCameraPos).xz) - 0.8 * radius) / (0.2 * radius)) : 1.0;
         // The browser draws every lamp's pool and lights the nearest bulbs as well: inside the spot radius a share stays.
-        Emission = _OC_LampTint.rgb * min(glow * _OC_Lamps.x, 1.0) * _OC_Tune.w * lerp(_OC_Tune2.y, 1.0, far);
+        Emission = OCStreetPool(min(glow * _OC_Lamps.x, 1.0), _OC_LampTint.rgb, _OC_Tune3.w) * _OC_Tune.w * lerp(_OC_Tune2.y, 1.0, far);
         return;
     }
     float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
@@ -794,7 +822,10 @@ void OCClouds_float(float3 PosWS, out float3 BaseColor, out float Smoothness, ou
     cloud = max((cloud - unity_FogColor.rgb * (1.0 - fog)) / max(fog, 0.02), 0.0);
 #endif
     Emission = cloud;
-    Alpha = density;
+    // After dark the browser's fog closes the gaps between the clouds at the horizon (its dome sits in the fog; URP fogs no
+    // skybox): the gaps take the haze up to _OC_Tune4.z rad, so no bright blue band of night sky shows over the far field.
+    float hazeBand = _OC_Tune4.z > 0.0 ? (1.0 - smoothstep(0.0, _OC_Tune4.z, e)) * _OC_Light.x : 0.0;
+    Alpha = max(density, hazeBand * (1.0 - smoothstep(0.0, 0.06, -e)));
 }
 
 // ---- far field (GameSystems extensions/far-field runtime.js: the browser's horizon past the imported tiles) ------------------
@@ -971,57 +1002,6 @@ void OCFarLight_float(float4 Corner, float4 Centre, out float3 BaseColor, out fl
     add = (add - unity_FogColor.rgb * (1.0 - fog)) / max(fog, 0.02);
 #endif
     Emission = add;
-}
-
-// ---- rain (GameSystems extensions/weather/three-precip.js; OpenCity.Look.RainLayer) ------------------------------------------
-// Every drop is one quad of a static mesh with a static random seed; its place is computed here from a few globals, wrapped
-// into a 38 x 26 x 38 m box that follows the camera, so a frame costs the CPU a handful of globals. A streak is stretched
-// along the fall relative to the camera, never thinner than about 1.2 pixels (its alpha falls instead, no sub-pixel
-// shimmer), and fades in over 2-6 m from the lens (nearer, a 3 cm streak reads as a thick bar the browser never shows) and
-// out at the far side of the box. Quads past the tier's share collapse to a point.
-//   Corner: x across (-0.5..0.5), y along (0 head .. 1 tail), z the drop's index / capacity, w unused
-//   Seed:   four uniform randoms
-static const float3 OC_RAIN_VOLUME = float3(38.0, 26.0, 38.0);
-
-float3 OCRainDrop(float4 Seed)
-{
-    float speed = 0.85 + 0.3 * Seed.w;
-    float3 p = Seed.xyz * OC_RAIN_VOLUME + _OC_RainVel.xyz * (_OC_Rain.y * speed);
-    float3 rel = p - _OC_RainCentre.xyz + 0.5 * OC_RAIN_VOLUME;
-    rel = rel - OC_RAIN_VOLUME * floor(rel / OC_RAIN_VOLUME) - 0.5 * OC_RAIN_VOLUME;
-    return _OC_RainCentre.xyz + rel;
-}
-
-void OCRainVertex_float(float4 Corner, float4 Seed, out float3 Position)
-{
-    float3 world = OCRainDrop(Seed);
-    if (Corner.z >= _OC_Rain.x) { Position = TransformWorldToObject(world - float3(0.0, 1000.0, 0.0)); return; }
-    float3 toCam = _WorldSpaceCameraPos - world;
-    float dist = max(length(toCam), 1e-4);
-    float3 dir = _OC_RainDir.xyz;
-    float3 side = cross(dir, toCam / dist);
-    float sl = length(side);
-    side = sl > 1e-4 ? side / sl : float3(1.0, 0.0, 0.0);
-    float width = _OC_RainVel.w * (0.7 + 0.6 * Seed.w);
-    float wide = max(width, dist * _OC_Rain.w * 1.2);
-    float len = _OC_RainDir.w * (0.75 + 0.5 * frac(Seed.w * 7.31));
-    Position = TransformWorldToObject(world + side * (Corner.x * wide) - dir * (Corner.y * len));
-}
-
-void OCRain_float(float4 Corner, float4 Seed, float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha,
-    out float3 Emission)
-{
-    BaseColor = 0.0; Smoothness = 0.0; Specular = 0.0;
-    float dist = length(PosWS - _WorldSpaceCameraPos);
-    float width = _OC_RainVel.w * (0.7 + 0.6 * Seed.w);
-    float wide = max(width, dist * _OC_Rain.w * 1.2);
-    float near = smoothstep(2.0, 6.0, dist);
-    float far = 1.0 - smoothstep(OC_RAIN_VOLUME.x * 0.5 * 0.55, OC_RAIN_VOLUME.x * 0.5, dist);
-    float across = 1.0 - abs(Corner.x * 2.0);
-    float v = saturate(Corner.y);
-    float streak = pow(saturate(across), 1.4) * lerp(1.0, 0.18, v) * smoothstep(0.0, 0.06, v);
-    Alpha = _OC_Rain.z * near * far * (width / wide) * (0.6 + 0.4 * Seed.w) * streak;
-    Emission = _OC_RainColour.rgb;
 }
 
 #endif

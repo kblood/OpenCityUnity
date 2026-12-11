@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Comparison sheets for the U2 follow-ups: browser | before | after, one row per shot (docs/evidence/u2/followup, and
-followup2 for the f2-* sheets).
+followup2, followup3 and followup4 for the f2-*, f3-* and f4-* sheets).
 
     python tools/look/compare_sheets.py --browser-day DIR --browser-night DIR --before-day DIR --before-night DIR \
         --after-day DIR --after-night DIR [--before-wide-day FILE] [--before-wide-night FILE] --out docs/evidence/u2/followup
@@ -133,6 +133,45 @@ SHEETS = {
         ('downtown-street', 'night', None, 'hour 0 rain', 'minimal'),
         ('plaza-centre', 'night', None, 'hour 0 rain', 'minimal'),
         ('wide', 'night', None, 'hour 0 rain (HIGH for reference)', 'high'),
+    ]),
+    # Follow-up 4 (docs/evidence/u2/followup4; --only f4-...). Night shots are hour 0 in rain (--night 1 --wet 1).
+    'f4-item1-pools': ('F4-1. Street pools: bus-stop-2 sidewalk and fixture-yard, night in rain', [
+        ('bus-stop-2', 'night', None, 'hour 0', 'high'),
+        ('bus-stop-2', 'night', None, 'hour 0', 'medium'),
+        ('bus-stop-2', 'night', None, 'hour 0', 'low'),
+        ('bus-stop-2', 'night', None, 'hour 0', 'minimal'),
+        ('fixture-yard', 'night', None, 'hour 0', 'high'),
+        ('fixture-yard', 'night', None, 'hour 0', 'medium'),
+        ('fixture-yard', 'night', None, 'hour 0', 'low'),
+        ('fixture-yard', 'night', None, 'hour 0', 'minimal'),
+        ('wide', 'night', (0.0, 0.5, 0.7, 1.0), 'hour 0, wide pools crop', 'minimal'),
+    ]),
+    'f4-item2-police-day': ('F4-2. Police station by day: sky-blue interior, neutral glass, open door', [
+        ('police-station', 'day', None, 'hour 12', 'high'),
+        ('police-station', 'day', (0.3, 0.3, 0.58, 0.95), 'hour 12, doorway crop', 'high'),
+        ('police-station', 'day', None, 'hour 12', 'medium'),
+        ('police-station', 'day', None, 'hour 12', 'low'),
+        ('police-station', 'day', None, 'hour 12', 'minimal'),
+    ]),
+    'f4-item3-night-sky': ('F4-3. Rainy night clouds and horizon (night fog)', [
+        ('wide', 'night', (0.0, 0.0, 1.0, 0.5), 'hour 0 rain, sky crop', 'high'),
+        ('wide', 'night', (0.0, 0.0, 1.0, 0.5), 'hour 0 rain, sky crop', 'medium'),
+        ('wide', 'night', (0.0, 0.0, 1.0, 0.5), 'hour 0 rain, sky crop', 'low'),
+        ('wide', 'night', (0.0, 0.0, 1.0, 0.5), 'hour 0 rain, sky crop', 'minimal'),
+    ]),
+    'f4-item4-paving': ('F4-4. Downtown paving: plain, no joints, no grit (the browser\'s sidewalks stay plain)', [
+        ('downtown-street', 'day', None, 'hour 12', 'high'),
+        ('downtown-street', 'day', (0.55, 0.7, 1.0, 1.0), 'hour 12, plain paving crop', 'high'),
+        ('downtown-street', 'day', None, 'hour 12', 'medium'),
+        ('downtown-street', 'day', None, 'hour 12', 'low'),
+        ('downtown-street', 'day', None, 'hour 12', 'minimal'),
+    ]),
+    'f4-item6-rain': ('F4-6. Rain streaks from the GameSystems weather kit (PrecipitationLayer; none on MINIMAL)', [
+        ('downtown-street', 'night', None, 'hour 0 rain', 'high'),
+        ('fixture-yard', 'night', (0.0, 0.0, 0.6, 0.6), 'hour 0 rain, streak crop', 'high'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'medium'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'low'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'minimal'),
     ]),
 }
 

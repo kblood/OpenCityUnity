@@ -214,12 +214,20 @@ namespace OpenCity.Look
             }
             var o = new Rows(site.doors, f.doors);
             int ox = o.Field("x"), ow = o.Field("width"), oyaw = o.Field("yaw"), okind = o.Field("kind"), ocol = o.Field("colour"), oglass = o.Field("glass");
+            var leaves = new List<DoorLeaf>();
             for (int i = 0; i < o.Count; i++)
             {
                 var c = new Vector3(o[i, ox], o[i, ox + 1], o[i, ox + 2]);
                 var sz = new Vector3(o[i, ow], o[i, ow + 1], o[i, ow + 2]);
-                // Glass doors (the browser's glassDoor batch): the door's colour as glass, no glow.
-                if (o[i, oglass] > 0.5f) { var t = Linear(o[i, ocol]); t.a = DoorGlassOpacity; clear.Box(c, sz, o[i, oyaw], 0f, Vector4.zero, new Vector4(0f, 0f, DoorGlassMetal, 0f), t); }
+                // Glass doors (the browser's glassDoor batch): the door's colour as glass, no glow; hinged and sliding ones
+                // are leaves of their own that open as the viewer nears (LookDoor). Solid doors and rollers stay shut.
+                if (o[i, oglass] > 0.5f)
+                {
+                    var t = Linear(o[i, ocol]);
+                    t.a = DoorGlassOpacity;
+                    if (o[i, okind] < 1.5f) leaves.AddRange(DoorLeaves(c, sz, o[i, oyaw], o[i, okind] > 0.5f ? LookDoor.Slide : LookDoor.Hinge, t));
+                    else clear.Box(c, sz, o[i, oyaw], 0f, Vector4.zero, new Vector4(0f, 0f, DoorGlassMetal, 0f), t);
+                }
                 else painted.Box(c, sz, o[i, oyaw], 0f, new Vector4(o[i, okind] > 1.5f ? 0.55f : 0.5f, o[i, okind] > 1.5f ? 0.6f : 0.2f, 0f, 0f), Vector4.zero, Linear(o[i, ocol]));
             }
 
@@ -233,6 +241,7 @@ namespace OpenCity.Look
             foreach (var _ in AddSteps(root, "details", painted, mats.Painted, ShadowCastingMode.On, report, "painted", details)) yield return "details mesh";
             var detailRenderer = details.Renderer;
             if (detailRenderer != null) yield return "details mesh";
+            AddDoors(root, leaves, mats.ClearGlass, report);
             Add(root, "signs", signFaces, mats.Sign, ShadowCastingMode.Off, report, "signs");
             Add(root, "light pools", pools, mats.Pool, ShadowCastingMode.Off, report, "pools");
             // Details drop out only far away (a site's fittings under 0.6 % of the screen height). The group's bounds come
@@ -247,6 +256,66 @@ namespace OpenCity.Look
             }
             report.SitesByArchetype.TryGetValue(site.archetype, out int n);
             report.SitesByArchetype[site.archetype] = n + (wall.VertexCount > 0 ? 1 : 0);
+        }
+
+        /// <summary>A door leaf to build: its glass box about the leaf's own origin, where it sits, and how it opens.</summary>
+        public struct DoorLeaf
+        {
+            public KitMesh Mesh;
+            public int Kind;
+            public float Width, Side;
+            /// <summary>Browser frame: the door's centre, the leaf's closed origin (hinge pivot or sliding leaf's centre), the door's x axis.</summary>
+            public Vector3 Centre, Origin, Along;
+        }
+
+        /// <summary>
+        /// A glass door's leaves (view.js placeLeaf): a hinged door is one leaf turning about its left edge (hinge -1, the
+        /// grammar's default); a sliding door two leaves of half the width (door.leaves defaults to 2), each sliding outward.
+        /// Browser frame; <see cref="AddDoors"/> builds them.
+        /// </summary>
+        public static IEnumerable<DoorLeaf> DoorLeaves(Vector3 c, Vector3 size, float yaw, int kind, Color tint)
+        {
+            var along = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
+            var light = new Vector4(0f, 0f, DoorGlassMetal, 0f);
+            if (kind == LookDoor.Slide)
+            {
+                float leaf = size.x / 2f;
+                for (int k = 0; k < 2; k++)
+                {
+                    float side = k == 0 ? -1f : 1f;
+                    var mesh = new KitMesh();
+                    mesh.Box(Vector3.zero, new Vector3(leaf, size.y, size.z), yaw, 0f, Vector4.zero, light, tint);
+                    yield return new DoorLeaf { Mesh = mesh, Kind = kind, Width = leaf, Side = side, Centre = c, Origin = c + along * (side * leaf / 2f), Along = along };
+                }
+                yield break;
+            }
+            const float hinge = -1f;
+            var pivot = c + along * (hinge * size.x / 2f);
+            var m = new KitMesh();
+            m.Box(c - pivot, size, yaw, 0f, Vector4.zero, light, tint);
+            yield return new DoorLeaf { Mesh = m, Kind = kind, Width = size.x, Side = hinge, Centre = c, Origin = pivot, Along = along };
+        }
+
+        /// <summary>The door leaves as objects of their own under <paramref name="root"/>, each with its <see cref="LookDoor"/>, shut.</summary>
+        public static void AddDoors(Transform root, List<DoorLeaf> leaves, Material material, KitReport report)
+        {
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                var l = leaves[i];
+                var r = Add(root, "door leaf " + i, l.Mesh, material, ShadowCastingMode.Off, report, "doors");
+                if (r == null) continue;
+                var go = r.gameObject;
+                go.isStatic = false;
+                var door = go.AddComponent<LookDoor>();
+                door.kind = l.Kind;
+                door.width = l.Width;
+                door.side = l.Side;
+                door.centre = KitMesh.Mirror(l.Centre);
+                door.closed = KitMesh.Mirror(l.Origin);
+                door.along = KitMesh.Mirror(l.Along);
+                door.radius = l.Kind == LookDoor.Slide ? LookDoor.SlideRadius : LookDoor.HingeRadius;
+                door.Place(0f);
+            }
         }
 
         /// <summary>

@@ -36,13 +36,13 @@ namespace OpenCity.Look
         /// </summary>
         public static readonly Color NightGlow = new Color(0.072f, 0.05f, 0.03f), NightGrey = new Color(0.012f, 0.016f, 0.026f);
         /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
-        public static float NightGlowShare = 0.6f;
+        public static float NightGlowShare = 0.45f;
         /// <summary>
         /// The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).
         /// 1.4 since follow-up 3: the sky between the clouds now shows brighter (CityLight.NightSkyDisplay), and at 1.8 the rainy
         /// night's clouds read 56,47,50 over the wide anchor against the browser's 36,33,38.
         /// </summary>
-        public static float NightGain = 1.4f;
+        public static float NightGain = 1.2f;
         /// <summary>How opaque MINIMAL's night haze band is at the horizon (times the night share; 0 draws none).</summary>
         public static float MinimalDeck = 1f;
         /// <summary>

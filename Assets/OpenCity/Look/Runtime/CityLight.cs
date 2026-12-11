@@ -58,9 +58,11 @@ namespace OpenCity.Look
         /// <summary>
         /// The night fog (sRGB, as RenderSettings.fogColor): the browser's night horizon band, a dull warm grey (its haze
         /// mixes toward the city's glow, fog.js hazeColor). Brighter than the band on screen: URP fogs before the tone
-        /// mapping and the night exposure, the browser after (calibrated on the wide anchor, rain at hour 0: band 45, 41, 39).
+        /// mapping and the night exposure, the browser after. The night clouds' haze starts from it too (CloudLayer), so it
+        /// sets their colour: follow-up 4 calibrated it on the wide anchor, rain at hour 0, HIGH: cloud median 36,33,38 and
+        /// horizon 40,35,33 in the browser (80,69,60 read 54,45,40 and a blue band at the horizon).
         /// </summary>
-        public static Color NightFog = new Color(62 / 255f, 57 / 255f, 62 / 255f);
+        public static Color NightFog = new Color(64 / 255f, 57 / 255f, 55 / 255f);
         /// <summary>The night's exposure against the day's, in stops: time-weather.js, log2(0.92 / 1.12).</summary>
         public static float NightExposureEv = -0.2838f;
         /// <summary>Scales <see cref="LampIntensity"/> (a smoke's calibration override; 1 in the game).</summary>

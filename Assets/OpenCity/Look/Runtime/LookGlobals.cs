@@ -177,11 +177,12 @@ namespace OpenCity.Look
         /// The near street pools on the tiers that light no lamps (MINIMAL, LOW): within <see cref="UnlitPoolRadius"/> of the
         /// camera they take <see cref="UnlitNearPoolShare"/> in place of _OC_Tune2.y. Follow-up 3 lifted them 2.4 times to reach
         /// the browser's bright fixture yard (LOW 184, MINIMAL 198), which also lit bus-stop-2's sidewalk twice as bright as the
-        /// browser's; since follow-up 4 the pools add the browser's display-space light (OCStreetPool), which reaches both at
-        /// <see cref="DefaultUnlitNearPoolShare"/>. A smoke may override the share (--unlit-pool-share).
+        /// browser's. Since follow-up 4 the share scales the browser's alpha (display space) rather than the scene light, and
+        /// the clipped sum bends below white (OCStreetPool): at 0.8 the fixture yard reads 186,171,138 and bus-stop-2's
+        /// sidewalk 47,46,42 on LOW (browser 184,170,141 and 44,43,41). A smoke may override the share (--unlit-pool-share).
         /// </summary>
         public const float UnlitPoolRadius = 50f;
-        public const float DefaultUnlitNearPoolShare = 0.6f;
+        public const float DefaultUnlitNearPoolShare = 0.8f;
         public static float UnlitNearPoolShare = DefaultUnlitNearPoolShare;
         static float nearPoolShare = -1f;
 
@@ -205,7 +206,9 @@ namespace OpenCity.Look
         /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (1 is the browser
         /// shader's own level, and what the downtown towers and the flats on the wide anchor match at hour 0), y how far a lit room's lamp
         /// colour moves to grey at night, z the lit panels' glow (fridges, menu boards, ceiling panels), w the street pools'
-        /// gain on the light OCStreetPool works out (1: the browser's display-space pool as it is).
+        /// gain on the light OCStreetPool works out (1: the browser's display-space pool as it is; 0.85 since follow-up 4,
+        /// where bus-stop-2's sidewalk on HIGH reads 38,38,36 against the browser's 35,34,34 and 48,46,41 at 1, and the fixture
+        /// yard 163,147,115 against 169,144,112).
         /// </summary>
         public static readonly Vector4 DefaultTune = new Vector4(1f, 0.3f, 0.6f, 0.85f);
 

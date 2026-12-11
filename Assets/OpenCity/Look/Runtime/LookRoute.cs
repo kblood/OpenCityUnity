@@ -53,6 +53,7 @@ namespace OpenCity.Look
     ///                     heap and the tiles in flight)
     ///   --load-priority P (with --walk) Application.backgroundLoadingPriority: low, belownormal, normal or high
     ///   --grd on|off      the GPU Resident Drawer for this run (the tier asset's mode otherwise)
+    ///   --job-workers N   the job system's worker threads for this run (Unity's default: logical cores - 1)
     /// </summary>
     public static class LookRoute
     {
@@ -503,6 +504,17 @@ namespace OpenCity.Look
                     null, System.Type.EmptyTypes, null)?.Invoke(null, null);
                 ctx.Note("grd", grd);
             }
+            // The job system's worker threads for this run (Unity starts one per logical core but one). A capped job tree
+            // (gpu-run's CPU governor: a hard rate cap at half the cores) stalls every thread once a burst of parallel jobs
+            // spends its share of the interval; fewer workers keep the bursts inside it.
+            if (ctx.Option("job-workers") != null)
+            {
+                int workers = Mathf.Clamp(Mathf.RoundToInt(Float(ctx, "job-workers", Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount)), 0,
+                    Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerMaximumCount);
+                Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount = workers;
+                ctx.Note("jobWorkers", workers.ToString(CultureInfo.InvariantCulture));
+            }
+            ctx.Note("jobWorkersActive", Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount.ToString(CultureInfo.InvariantCulture));
             var fog = Floats(ctx, "night-fog", 3);
             if (fog != null)
             {

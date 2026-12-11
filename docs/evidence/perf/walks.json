@@ -1,0 +1,5634 @@
+{
+ "schema": "opencity-unity-perf-walks/1",
+ "route": "--city --walk --offscreen, HIGH, 2560x1440, x -230 to 600 at 20 m/s",
+ "runs": [
+  {
+   "run": "walk-before3",
+   "label": "3080ti-before",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9960,
+   "p50": 4.04,
+   "p95": 5.73,
+   "p99": 8.28,
+   "max": 36.47,
+   "over10": 55,
+   "over20": 8,
+   "over33": 1,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -106,
+     "maxMs": 19.0
+    },
+    {
+     "x": -81,
+     "maxMs": 22.8
+    },
+    {
+     "x": -80,
+     "maxMs": 12.2
+    },
+    {
+     "x": -57,
+     "maxMs": 25.1
+    },
+    {
+     "x": 87,
+     "maxMs": 26.1
+    },
+    {
+     "x": 109,
+     "maxMs": 19.4
+    },
+    {
+     "x": 112,
+     "maxMs": 12.7
+    },
+    {
+     "x": 136,
+     "maxMs": 24.6
+    },
+    {
+     "x": 278,
+     "maxMs": 36.5
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -82,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 20.27
+    },
+    {
+     "x": -81,
+     "ms": 20.4,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.47
+    },
+    {
+     "x": -56,
+     "ms": 25.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 22.74
+    },
+    {
+     "x": 87,
+     "ms": 26.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 23.39
+    },
+    {
+     "x": 114,
+     "ms": 20.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.61
+    },
+    {
+     "x": 136,
+     "ms": 24.6,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 22.38
+    },
+    {
+     "x": 279,
+     "ms": 36.5,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 34.34
+    },
+    {
+     "x": 584,
+     "ms": 22.4,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 11.83
+    }
+   ]
+  },
+  {
+   "run": "walk-before4",
+   "label": "3080ti-before",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9866,
+   "p50": 4.1,
+   "p95": 5.78,
+   "p99": 7.83,
+   "max": 32.55,
+   "over10": 48,
+   "over20": 5,
+   "over33": 0,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 19.0
+    },
+    {
+     "x": -84,
+     "maxMs": 19.9
+    },
+    {
+     "x": -81,
+     "maxMs": 15.6
+    },
+    {
+     "x": -58,
+     "maxMs": 17.4
+    },
+    {
+     "x": 84,
+     "maxMs": 32.5
+    },
+    {
+     "x": 108,
+     "maxMs": 18.7
+    },
+    {
+     "x": 111,
+     "maxMs": 16.4
+    },
+    {
+     "x": 134,
+     "maxMs": 29.1
+    },
+    {
+     "x": 276,
+     "maxMs": 24.3
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 85,
+     "ms": 32.5,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 30.18
+    },
+    {
+     "x": 115,
+     "ms": 22.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.82
+    },
+    {
+     "x": 134,
+     "ms": 29.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 26.77
+    },
+    {
+     "x": 277,
+     "ms": 24.3,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 21.78
+    },
+    {
+     "x": 552,
+     "ms": 24.0,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 13.05
+    }
+   ]
+  },
+  {
+   "run": "walk-before-q1",
+   "label": "3080ti-before-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9448,
+   "p50": 4.22,
+   "p95": 6.18,
+   "p99": 9.1,
+   "max": 84.99,
+   "over10": 65,
+   "over20": 10,
+   "over33": 4,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 21.6
+    },
+    {
+     "x": -83,
+     "maxMs": 33.4
+    },
+    {
+     "x": -80,
+     "maxMs": 13.3
+    },
+    {
+     "x": -58,
+     "maxMs": 85.0
+    },
+    {
+     "x": 85,
+     "maxMs": 24.1
+    },
+    {
+     "x": 108,
+     "maxMs": 35.8
+    },
+    {
+     "x": 111,
+     "maxMs": 14.2
+    },
+    {
+     "x": 134,
+     "maxMs": 35.2
+    },
+    {
+     "x": 278,
+     "maxMs": 27.7
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -107,
+     "ms": 20.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 10.87
+    },
+    {
+     "x": -107,
+     "ms": 21.6,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.9
+    },
+    {
+     "x": -82,
+     "ms": 33.4,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 30.64
+    },
+    {
+     "x": -57,
+     "ms": 85.0,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 76.45
+    },
+    {
+     "x": -56,
+     "ms": 20.0,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.06
+    },
+    {
+     "x": -23,
+     "ms": 23.8,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.74
+    },
+    {
+     "x": 85,
+     "ms": 24.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 21.54
+    },
+    {
+     "x": 109,
+     "ms": 35.8,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 33.3
+    },
+    {
+     "x": 134,
+     "ms": 35.2,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 31.72
+    },
+    {
+     "x": 278,
+     "ms": 27.7,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 24.47
+    }
+   ]
+  },
+  {
+   "run": "walk-before-q2",
+   "label": "3080ti-before-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9332,
+   "p50": 4.31,
+   "p95": 5.97,
+   "p99": 9.49,
+   "max": 43.43,
+   "over10": 74,
+   "over20": 14,
+   "over33": 5,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 35.5
+    },
+    {
+     "x": -83,
+     "maxMs": 43.4
+    },
+    {
+     "x": -80,
+     "maxMs": 14.7
+    },
+    {
+     "x": -58,
+     "maxMs": 20.1
+    },
+    {
+     "x": 84,
+     "maxMs": 28.0
+    },
+    {
+     "x": 108,
+     "maxMs": 33.7
+    },
+    {
+     "x": 111,
+     "maxMs": 15.3
+    },
+    {
+     "x": 134,
+     "maxMs": 36.7
+    },
+    {
+     "x": 277,
+     "maxMs": 26.2
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -230,
+     "ms": 31.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 25.25
+    },
+    {
+     "x": -201,
+     "ms": 20.5,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.58
+    },
+    {
+     "x": -107,
+     "ms": 35.5,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 32.99
+    },
+    {
+     "x": -83,
+     "ms": 43.4,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 40.61
+    },
+    {
+     "x": -76,
+     "ms": 21.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.05
+    },
+    {
+     "x": -58,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 16.98
+    },
+    {
+     "x": -48,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.59
+    },
+    {
+     "x": 85,
+     "ms": 28.0,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 25.29
+    },
+    {
+     "x": 109,
+     "ms": 33.7,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 31.1
+    },
+    {
+     "x": 134,
+     "ms": 36.7,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 33.71
+    },
+    {
+     "x": 138,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.17
+    },
+    {
+     "x": 272,
+     "ms": 33.5,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 28.67
+    },
+    {
+     "x": 277,
+     "ms": 26.2,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 23.6
+    },
+    {
+     "x": 568,
+     "ms": 26.9,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 23.17
+    }
+   ]
+  },
+  {
+   "run": "walk-after4",
+   "label": "3080ti-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9801,
+   "p50": 4.16,
+   "p95": 5.76,
+   "p99": 7.42,
+   "max": 20.61,
+   "over10": 29,
+   "over20": 1,
+   "over33": 0,
+   "cpuSystemMeanPct": 52.3,
+   "cpuSystemMaxPct": 87.5,
+   "cpuProcessMeanPct": 29.9,
+   "cpuProcessMaxPct": 46.5,
+   "cpuOthersPct": {
+    "mean": 22.3,
+    "p90": 35.6,
+    "max": 62.1
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 8.7
+    },
+    {
+     "x": -81,
+     "maxMs": 7.4
+    },
+    {
+     "x": -79,
+     "maxMs": 10.7
+    },
+    {
+     "x": -56,
+     "maxMs": 7.4
+    },
+    {
+     "x": 87,
+     "maxMs": 7.6
+    },
+    {
+     "x": 109,
+     "maxMs": 7.5
+    },
+    {
+     "x": 112,
+     "maxMs": 7.5
+    },
+    {
+     "x": 136,
+     "maxMs": 6.9
+    },
+    {
+     "x": 278,
+     "maxMs": 9.6
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 509,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.07
+    }
+   ]
+  },
+  {
+   "run": "walk-after5",
+   "label": "3080ti-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9538,
+   "p50": 4.19,
+   "p95": 6.3,
+   "p99": 8.59,
+   "max": 37.64,
+   "over10": 42,
+   "over20": 4,
+   "over33": 1,
+   "cpuSystemMeanPct": 55.4,
+   "cpuSystemMaxPct": 90.2,
+   "cpuProcessMeanPct": 29.2,
+   "cpuProcessMaxPct": 46.9,
+   "cpuOthersPct": {
+    "mean": 26.2,
+    "p90": 46.5,
+    "max": 66.0
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 8.9
+    },
+    {
+     "x": -83,
+     "maxMs": 8.5
+    },
+    {
+     "x": -80,
+     "maxMs": 19.0
+    },
+    {
+     "x": -58,
+     "maxMs": 37.6
+    },
+    {
+     "x": 84,
+     "maxMs": 7.6
+    },
+    {
+     "x": 108,
+     "maxMs": 6.3
+    },
+    {
+     "x": 111,
+     "maxMs": 6.1
+    },
+    {
+     "x": 134,
+     "maxMs": 6.8
+    },
+    {
+     "x": 276,
+     "maxMs": 10.5
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -202,
+     "ms": 20.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.65
+    },
+    {
+     "x": -68,
+     "ms": 29.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 24.72
+    },
+    {
+     "x": -58,
+     "ms": 37.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.93
+    },
+    {
+     "x": 499,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.45
+    }
+   ]
+  },
+  {
+   "run": "walk-after6",
+   "label": "3080ti-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9950,
+   "p50": 4.09,
+   "p95": 5.68,
+   "p99": 7.58,
+   "max": 18.91,
+   "over10": 27,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 49.5,
+   "cpuSystemMaxPct": 80.1,
+   "cpuProcessMeanPct": 28.8,
+   "cpuProcessMaxPct": 50.0,
+   "cpuOthersPct": {
+    "mean": 20.7,
+    "p90": 37.5,
+    "max": 53.1
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 9.2
+    },
+    {
+     "x": -84,
+     "maxMs": 8.5
+    },
+    {
+     "x": -81,
+     "maxMs": 11.0
+    },
+    {
+     "x": -58,
+     "maxMs": 8.6
+    },
+    {
+     "x": 84,
+     "maxMs": 7.3
+    },
+    {
+     "x": 109,
+     "maxMs": 12.6
+    },
+    {
+     "x": 111,
+     "maxMs": 7.5
+    },
+    {
+     "x": 134,
+     "maxMs": 7.8
+    },
+    {
+     "x": 276,
+     "maxMs": 13.2
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "walk-after7",
+   "label": "3080ti-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9482,
+   "p50": 4.29,
+   "p95": 6.0,
+   "p99": 8.06,
+   "max": 28.55,
+   "over10": 34,
+   "over20": 1,
+   "over33": 0,
+   "cpuSystemMeanPct": 55.6,
+   "cpuSystemMaxPct": 97.3,
+   "cpuProcessMeanPct": 29.7,
+   "cpuProcessMaxPct": 48.0,
+   "cpuOthersPct": {
+    "mean": 25.9,
+    "p90": 42.6,
+    "max": 77.8
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 10.1
+    },
+    {
+     "x": -83,
+     "maxMs": 9.8
+    },
+    {
+     "x": -81,
+     "maxMs": 12.9
+    },
+    {
+     "x": -58,
+     "maxMs": 8.0
+    },
+    {
+     "x": 84,
+     "maxMs": 10.2
+    },
+    {
+     "x": 108,
+     "maxMs": 6.8
+    },
+    {
+     "x": 111,
+     "maxMs": 5.7
+    },
+    {
+     "x": 134,
+     "maxMs": 7.7
+    },
+    {
+     "x": 276,
+     "maxMs": 10.0
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 78,
+     "ms": 28.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.57
+    }
+   ]
+  },
+  {
+   "run": "walk-after-q1",
+   "label": "3080ti-after-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 8147,
+   "p50": 4.33,
+   "p95": 9.2,
+   "p99": 19.77,
+   "max": 294.78,
+   "over10": 322,
+   "over20": 78,
+   "over33": 22,
+   "cpuSystemMeanPct": 68.4,
+   "cpuSystemMaxPct": 100.0,
+   "cpuProcessMeanPct": 25.6,
+   "cpuProcessMaxPct": 43.0,
+   "cpuOthersPct": {
+    "mean": 42.8,
+    "p90": 81.6,
+    "max": 97.1
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 19.9
+    },
+    {
+     "x": -83,
+     "maxMs": 12.3
+    },
+    {
+     "x": -81,
+     "maxMs": 14.8
+    },
+    {
+     "x": -58,
+     "maxMs": 15.5
+    },
+    {
+     "x": 85,
+     "maxMs": 14.9
+    },
+    {
+     "x": 108,
+     "maxMs": 11.0
+    },
+    {
+     "x": 111,
+     "maxMs": 8.1
+    },
+    {
+     "x": 134,
+     "maxMs": 6.7
+    },
+    {
+     "x": 276,
+     "maxMs": 9.4
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -161,
+     "ms": 50.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.73
+    },
+    {
+     "x": -160,
+     "ms": 294.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 172.72
+    },
+    {
+     "x": -158,
+     "ms": 35.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.26
+    },
+    {
+     "x": -157,
+     "ms": 109.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 63.84
+    },
+    {
+     "x": -155,
+     "ms": 139.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 133.36
+    },
+    {
+     "x": -152,
+     "ms": 51.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.98
+    },
+    {
+     "x": -152,
+     "ms": 24.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.46
+    },
+    {
+     "x": -151,
+     "ms": 26.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.83
+    },
+    {
+     "x": -150,
+     "ms": 21.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.94
+    },
+    {
+     "x": -149,
+     "ms": 36.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.69
+    },
+    {
+     "x": -149,
+     "ms": 26.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.69
+    },
+    {
+     "x": -148,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.51
+    },
+    {
+     "x": -148,
+     "ms": 51.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.32
+    },
+    {
+     "x": -146,
+     "ms": 33.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 26.44
+    },
+    {
+     "x": -146,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.23
+    },
+    {
+     "x": -145,
+     "ms": 29.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.69
+    },
+    {
+     "x": -144,
+     "ms": 39.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 29.86
+    },
+    {
+     "x": -142,
+     "ms": 24.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.66
+    },
+    {
+     "x": -142,
+     "ms": 36.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 30.43
+    },
+    {
+     "x": -141,
+     "ms": 25.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.07
+    },
+    {
+     "x": -141,
+     "ms": 49.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.05
+    },
+    {
+     "x": -139,
+     "ms": 21.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.81
+    },
+    {
+     "x": -138,
+     "ms": 23.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.01
+    },
+    {
+     "x": -137,
+     "ms": 23.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.93
+    },
+    {
+     "x": -136,
+     "ms": 23.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.82
+    },
+    {
+     "x": -135,
+     "ms": 23.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.68
+    },
+    {
+     "x": -135,
+     "ms": 29.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 20.88
+    },
+    {
+     "x": -134,
+     "ms": 32.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 25.21
+    },
+    {
+     "x": -134,
+     "ms": 38.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.5
+    },
+    {
+     "x": -133,
+     "ms": 24.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.39
+    },
+    {
+     "x": -132,
+     "ms": 37.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 32.79
+    },
+    {
+     "x": -130,
+     "ms": 22.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.16
+    },
+    {
+     "x": -129,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.75
+    },
+    {
+     "x": -128,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.57
+    },
+    {
+     "x": -128,
+     "ms": 32.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 25.64
+    },
+    {
+     "x": -126,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 23.35
+    },
+    {
+     "x": -124,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.18
+    },
+    {
+     "x": -123,
+     "ms": 31.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 25.92
+    },
+    {
+     "x": -122,
+     "ms": 25.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.25
+    },
+    {
+     "x": -109,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.98
+    },
+    {
+     "x": -106,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.2
+    },
+    {
+     "x": -105,
+     "ms": 36.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.88
+    },
+    {
+     "x": -104,
+     "ms": 23.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.92
+    },
+    {
+     "x": -99,
+     "ms": 35.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.47
+    },
+    {
+     "x": -95,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.99
+    },
+    {
+     "x": -94,
+     "ms": 28.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.59
+    },
+    {
+     "x": -90,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.16
+    },
+    {
+     "x": -72,
+     "ms": 36.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 22.89
+    },
+    {
+     "x": -51,
+     "ms": 20.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.74
+    },
+    {
+     "x": -14,
+     "ms": 24.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.38
+    },
+    {
+     "x": 209,
+     "ms": 31.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 21.03
+    },
+    {
+     "x": 211,
+     "ms": 36.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 22.87
+    },
+    {
+     "x": 212,
+     "ms": 39.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 32.83
+    },
+    {
+     "x": 213,
+     "ms": 40.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.13
+    },
+    {
+     "x": 214,
+     "ms": 27.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 23.03
+    },
+    {
+     "x": 216,
+     "ms": 21.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.65
+    },
+    {
+     "x": 218,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.69
+    },
+    {
+     "x": 218,
+     "ms": 27.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.65
+    },
+    {
+     "x": 219,
+     "ms": 32.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.31
+    },
+    {
+     "x": 220,
+     "ms": 25.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.15
+    },
+    {
+     "x": 222,
+     "ms": 28.0,
+     "worst": "Update.ScriptRunBehaviourUpdate",
+     "worstMs": 12.26
+    },
+    {
+     "x": 223,
+     "ms": 46.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 27.01
+    },
+    {
+     "x": 225,
+     "ms": 21.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 13.04
+    },
+    {
+     "x": 226,
+     "ms": 25.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.86
+    },
+    {
+     "x": 226,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.24
+    },
+    {
+     "x": 232,
+     "ms": 29.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.66
+    },
+    {
+     "x": 238,
+     "ms": 33.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.92
+    },
+    {
+     "x": 239,
+     "ms": 25.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.18
+    },
+    {
+     "x": 240,
+     "ms": 29.8,
+     "worst": "PreLateUpdate.EndGraphicsJobsAfterScriptUpdate",
+     "worstMs": 12.8
+    },
+    {
+     "x": 240,
+     "ms": 59.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 57.83
+    },
+    {
+     "x": 242,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.1
+    },
+    {
+     "x": 242,
+     "ms": 26.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.61
+    },
+    {
+     "x": 243,
+     "ms": 23.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 19.32
+    },
+    {
+     "x": 243,
+     "ms": 24.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.29
+    },
+    {
+     "x": 244,
+     "ms": 26.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.31
+    },
+    {
+     "x": 246,
+     "ms": 22.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.67
+    },
+    {
+     "x": 247,
+     "ms": 23.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.08
+    },
+    {
+     "x": 248,
+     "ms": 36.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 26.75
+    }
+   ]
+  },
+  {
+   "run": "walk-after-q2",
+   "label": "3080ti-after-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9854,
+   "p50": 4.1,
+   "p95": 5.9,
+   "p99": 7.54,
+   "max": 19.63,
+   "over10": 32,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 49.6,
+   "cpuSystemMaxPct": 78.1,
+   "cpuProcessMeanPct": 30.1,
+   "cpuProcessMaxPct": 45.7,
+   "cpuOthersPct": {
+    "mean": 19.5,
+    "p90": 33.2,
+    "max": 53.1
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 9.8
+    },
+    {
+     "x": -84,
+     "maxMs": 9.4
+    },
+    {
+     "x": -81,
+     "maxMs": 19.1
+    },
+    {
+     "x": -58,
+     "maxMs": 10.0
+    },
+    {
+     "x": 84,
+     "maxMs": 8.4
+    },
+    {
+     "x": 108,
+     "maxMs": 7.6
+    },
+    {
+     "x": 111,
+     "maxMs": 7.1
+    },
+    {
+     "x": 134,
+     "maxMs": 6.5
+    },
+    {
+     "x": 276,
+     "maxMs": 9.7
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "walk-after-q3",
+   "label": "3080ti-after-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9146,
+   "p50": 4.35,
+   "p95": 6.59,
+   "p99": 8.62,
+   "max": 24.49,
+   "over10": 42,
+   "over20": 1,
+   "over33": 0,
+   "cpuSystemMeanPct": 61.0,
+   "cpuSystemMaxPct": 95.6,
+   "cpuProcessMeanPct": 28.4,
+   "cpuProcessMaxPct": 41.9,
+   "cpuOthersPct": {
+    "mean": 32.6,
+    "p90": 52.8,
+    "max": 71.3
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 6.8
+    },
+    {
+     "x": -84,
+     "maxMs": 8.6
+    },
+    {
+     "x": -81,
+     "maxMs": 11.5
+    },
+    {
+     "x": -58,
+     "maxMs": 7.9
+    },
+    {
+     "x": 84,
+     "maxMs": 10.8
+    },
+    {
+     "x": 108,
+     "maxMs": 8.4
+    },
+    {
+     "x": 111,
+     "maxMs": 6.3
+    },
+    {
+     "x": 134,
+     "maxMs": 9.0
+    },
+    {
+     "x": 276,
+     "maxMs": 10.4
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 496,
+     "ms": 24.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.2
+    }
+   ]
+  },
+  {
+   "run": "walk-after-q4",
+   "label": "3080ti-after-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9807,
+   "p50": 4.07,
+   "p95": 6.21,
+   "p99": 7.58,
+   "max": 19.31,
+   "over10": 36,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 51.1,
+   "cpuSystemMaxPct": 81.3,
+   "cpuProcessMeanPct": 29.4,
+   "cpuProcessMaxPct": 43.0,
+   "cpuOthersPct": {
+    "mean": 21.7,
+    "p90": 33.8,
+    "max": 50.8
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 10.2
+    },
+    {
+     "x": -83,
+     "maxMs": 12.4
+    },
+    {
+     "x": -81,
+     "maxMs": 19.3
+    },
+    {
+     "x": -58,
+     "maxMs": 12.9
+    },
+    {
+     "x": 85,
+     "maxMs": 11.1
+    },
+    {
+     "x": 108,
+     "maxMs": 8.1
+    },
+    {
+     "x": 111,
+     "maxMs": 6.2
+    },
+    {
+     "x": 134,
+     "maxMs": 6.9
+    },
+    {
+     "x": 276,
+     "maxMs": 9.5
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "walk-after-g1",
+   "label": "3080ti-after-gpu-logged",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [
+    "s1.held"
+   ],
+   "frames": 7212,
+   "p50": 4.38,
+   "p95": 9.56,
+   "p99": 48.9,
+   "max": 358.82,
+   "over10": 332,
+   "over20": 163,
+   "over33": 118,
+   "cpuSystemMeanPct": 66.9,
+   "cpuSystemMaxPct": 100.0,
+   "cpuProcessMeanPct": 24.2,
+   "cpuProcessMaxPct": 40.2,
+   "cpuOthersPct": {
+    "mean": 42.7,
+    "p90": 71.3,
+    "max": 97.4
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 8.4
+    },
+    {
+     "x": -83,
+     "maxMs": 52.0
+    },
+    {
+     "x": -81,
+     "maxMs": 16.2
+    },
+    {
+     "x": -58,
+     "maxMs": 12.1
+    },
+    {
+     "x": 85,
+     "maxMs": 54.4
+    },
+    {
+     "x": 110,
+     "maxMs": 62.3
+    },
+    {
+     "x": 112,
+     "maxMs": 59.9
+    },
+    {
+     "x": 135,
+     "maxMs": 55.9
+    },
+    {
+     "x": 276,
+     "maxMs": 12.3
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -201,
+     "ms": 20.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.93
+    },
+    {
+     "x": -120,
+     "ms": 64.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 58.27
+    },
+    {
+     "x": -118,
+     "ms": 53.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.62
+    },
+    {
+     "x": -115,
+     "ms": 53.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.74
+    },
+    {
+     "x": -113,
+     "ms": 51.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.48
+    },
+    {
+     "x": -110,
+     "ms": 48.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.97
+    },
+    {
+     "x": -98,
+     "ms": 51.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.01
+    },
+    {
+     "x": -83,
+     "ms": 52.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.45
+    },
+    {
+     "x": -79,
+     "ms": 49.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.48
+    },
+    {
+     "x": -78,
+     "ms": 51.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.6
+    },
+    {
+     "x": -75,
+     "ms": 50.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.51
+    },
+    {
+     "x": -72,
+     "ms": 50.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.78
+    },
+    {
+     "x": -68,
+     "ms": 52.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.25
+    },
+    {
+     "x": -66,
+     "ms": 49.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.48
+    },
+    {
+     "x": -64,
+     "ms": 47.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.1
+    },
+    {
+     "x": -62,
+     "ms": 43.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.58
+    },
+    {
+     "x": -61,
+     "ms": 43.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.67
+    },
+    {
+     "x": -59,
+     "ms": 48.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.0
+    },
+    {
+     "x": -57,
+     "ms": 52.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.39
+    },
+    {
+     "x": -54,
+     "ms": 56.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.04
+    },
+    {
+     "x": -50,
+     "ms": 50.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.09
+    },
+    {
+     "x": -48,
+     "ms": 53.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.37
+    },
+    {
+     "x": -46,
+     "ms": 54.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.98
+    },
+    {
+     "x": -45,
+     "ms": 49.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.18
+    },
+    {
+     "x": -43,
+     "ms": 52.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.04
+    },
+    {
+     "x": -42,
+     "ms": 60.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.75
+    },
+    {
+     "x": -39,
+     "ms": 32.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 27.51
+    },
+    {
+     "x": -38,
+     "ms": 33.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.98
+    },
+    {
+     "x": -36,
+     "ms": 35.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.24
+    },
+    {
+     "x": -35,
+     "ms": 38.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.67
+    },
+    {
+     "x": -34,
+     "ms": 62.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 58.06
+    },
+    {
+     "x": -33,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 10.49
+    },
+    {
+     "x": -32,
+     "ms": 98.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 93.76
+    },
+    {
+     "x": -30,
+     "ms": 25.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 20.18
+    },
+    {
+     "x": -30,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.26
+    },
+    {
+     "x": -29,
+     "ms": 62.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 57.27
+    },
+    {
+     "x": -27,
+     "ms": 57.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.94
+    },
+    {
+     "x": -25,
+     "ms": 52.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.04
+    },
+    {
+     "x": -24,
+     "ms": 53.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.5
+    },
+    {
+     "x": -22,
+     "ms": 52.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.89
+    },
+    {
+     "x": -18,
+     "ms": 48.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.76
+    },
+    {
+     "x": -15,
+     "ms": 46.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.81
+    },
+    {
+     "x": -8,
+     "ms": 46.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.27
+    },
+    {
+     "x": -6,
+     "ms": 43.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.03
+    },
+    {
+     "x": -3,
+     "ms": 48.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.79
+    },
+    {
+     "x": 1,
+     "ms": 49.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.36
+    },
+    {
+     "x": 4,
+     "ms": 48.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.98
+    },
+    {
+     "x": 6,
+     "ms": 45.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.92
+    },
+    {
+     "x": 29,
+     "ms": 23.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.56
+    },
+    {
+     "x": 30,
+     "ms": 358.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 355.4
+    },
+    {
+     "x": 32,
+     "ms": 22.1,
+     "worst": "Update.ScriptRunDelayedDynamicFrameRate",
+     "worstMs": 13.11
+    },
+    {
+     "x": 32,
+     "ms": 44.7,
+     "worst": "PostLateUpdate.GPUResidentDrawer",
+     "worstMs": 19.88
+    },
+    {
+     "x": 33,
+     "ms": 208.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 205.88
+    },
+    {
+     "x": 36,
+     "ms": 41.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.27
+    },
+    {
+     "x": 37,
+     "ms": 22.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.06
+    },
+    {
+     "x": 38,
+     "ms": 130.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 85.69
+    },
+    {
+     "x": 40,
+     "ms": 65.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 56.12
+    },
+    {
+     "x": 41,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.19
+    },
+    {
+     "x": 42,
+     "ms": 35.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 24.61
+    },
+    {
+     "x": 43,
+     "ms": 89.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.27
+    },
+    {
+     "x": 45,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 19.52
+    },
+    {
+     "x": 45,
+     "ms": 81.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 69.46
+    },
+    {
+     "x": 47,
+     "ms": 29.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 13.28
+    },
+    {
+     "x": 48,
+     "ms": 88.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.39
+    },
+    {
+     "x": 49,
+     "ms": 42.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 22.51
+    },
+    {
+     "x": 50,
+     "ms": 23.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.99
+    },
+    {
+     "x": 51,
+     "ms": 72.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.85
+    },
+    {
+     "x": 53,
+     "ms": 35.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.41
+    },
+    {
+     "x": 54,
+     "ms": 36.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 24.38
+    },
+    {
+     "x": 55,
+     "ms": 20.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.47
+    },
+    {
+     "x": 56,
+     "ms": 23.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.56
+    },
+    {
+     "x": 57,
+     "ms": 22.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.69
+    },
+    {
+     "x": 58,
+     "ms": 24.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 9.85
+    },
+    {
+     "x": 58,
+     "ms": 29.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.4
+    },
+    {
+     "x": 59,
+     "ms": 51.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.9
+    },
+    {
+     "x": 61,
+     "ms": 36.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.71
+    },
+    {
+     "x": 62,
+     "ms": 56.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.66
+    },
+    {
+     "x": 64,
+     "ms": 60.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.47
+    },
+    {
+     "x": 67,
+     "ms": 51.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.94
+    },
+    {
+     "x": 70,
+     "ms": 48.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 44.82
+    },
+    {
+     "x": 74,
+     "ms": 57.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.6
+    },
+    {
+     "x": 76,
+     "ms": 52.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.51
+    },
+    {
+     "x": 79,
+     "ms": 56.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.63
+    },
+    {
+     "x": 80,
+     "ms": 62.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.0
+    },
+    {
+     "x": 82,
+     "ms": 56.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.13
+    },
+    {
+     "x": 83,
+     "ms": 55.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.27
+    },
+    {
+     "x": 86,
+     "ms": 54.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.61
+    },
+    {
+     "x": 99,
+     "ms": 41.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.99
+    },
+    {
+     "x": 100,
+     "ms": 54.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.85
+    },
+    {
+     "x": 102,
+     "ms": 50.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.02
+    },
+    {
+     "x": 104,
+     "ms": 49.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.78
+    },
+    {
+     "x": 106,
+     "ms": 51.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.61
+    },
+    {
+     "x": 108,
+     "ms": 51.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.53
+    },
+    {
+     "x": 109,
+     "ms": 62.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.05
+    },
+    {
+     "x": 110,
+     "ms": 56.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.67
+    },
+    {
+     "x": 112,
+     "ms": 59.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.3
+    },
+    {
+     "x": 114,
+     "ms": 60.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.09
+    },
+    {
+     "x": 115,
+     "ms": 62.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 57.98
+    },
+    {
+     "x": 117,
+     "ms": 60.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 55.32
+    },
+    {
+     "x": 120,
+     "ms": 52.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.63
+    },
+    {
+     "x": 121,
+     "ms": 60.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.42
+    },
+    {
+     "x": 123,
+     "ms": 56.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.49
+    },
+    {
+     "x": 124,
+     "ms": 62.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 57.62
+    },
+    {
+     "x": 126,
+     "ms": 62.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 57.78
+    },
+    {
+     "x": 127,
+     "ms": 63.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.6
+    },
+    {
+     "x": 129,
+     "ms": 55.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.08
+    },
+    {
+     "x": 131,
+     "ms": 49.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.47
+    },
+    {
+     "x": 132,
+     "ms": 52.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.1
+    },
+    {
+     "x": 134,
+     "ms": 55.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.03
+    },
+    {
+     "x": 176,
+     "ms": 24.8,
+     "worst": "PreLateUpdate.EndGraphicsJobsAfterScriptUpdate",
+     "worstMs": 8.22
+    },
+    {
+     "x": 178,
+     "ms": 48.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.14
+    },
+    {
+     "x": 179,
+     "ms": 45.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 41.23
+    },
+    {
+     "x": 180,
+     "ms": 46.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 41.34
+    },
+    {
+     "x": 184,
+     "ms": 20.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.56
+    },
+    {
+     "x": 185,
+     "ms": 53.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.66
+    },
+    {
+     "x": 187,
+     "ms": 56.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.9
+    },
+    {
+     "x": 188,
+     "ms": 26.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.17
+    },
+    {
+     "x": 190,
+     "ms": 26.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 22.46
+    },
+    {
+     "x": 228,
+     "ms": 35.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 32.17
+    },
+    {
+     "x": 229,
+     "ms": 38.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 34.23
+    },
+    {
+     "x": 230,
+     "ms": 39.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.65
+    },
+    {
+     "x": 232,
+     "ms": 38.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.6
+    },
+    {
+     "x": 233,
+     "ms": 40.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.55
+    },
+    {
+     "x": 235,
+     "ms": 40.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.39
+    },
+    {
+     "x": 237,
+     "ms": 31.2,
+     "worst": "PostLateUpdate.GPUResidentDrawer",
+     "worstMs": 12.2
+    },
+    {
+     "x": 242,
+     "ms": 44.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.26
+    },
+    {
+     "x": 244,
+     "ms": 36.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.44
+    },
+    {
+     "x": 244,
+     "ms": 41.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.96
+    },
+    {
+     "x": 246,
+     "ms": 37.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 32.54
+    },
+    {
+     "x": 247,
+     "ms": 37.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.25
+    },
+    {
+     "x": 248,
+     "ms": 40.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.33
+    },
+    {
+     "x": 250,
+     "ms": 44.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 39.21
+    },
+    {
+     "x": 252,
+     "ms": 41.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.08
+    },
+    {
+     "x": 253,
+     "ms": 38.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.61
+    },
+    {
+     "x": 254,
+     "ms": 37.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.04
+    },
+    {
+     "x": 256,
+     "ms": 40.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.63
+    },
+    {
+     "x": 256,
+     "ms": 45.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 39.61
+    },
+    {
+     "x": 258,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.93
+    },
+    {
+     "x": 340,
+     "ms": 68.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 61.9
+    },
+    {
+     "x": 342,
+     "ms": 38.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 29.44
+    },
+    {
+     "x": 343,
+     "ms": 50.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 43.13
+    },
+    {
+     "x": 344,
+     "ms": 29.3,
+     "worst": "EarlyUpdate.UpdateTextureStreamingManager",
+     "worstMs": 19.73
+    },
+    {
+     "x": 344,
+     "ms": 23.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.62
+    },
+    {
+     "x": 400,
+     "ms": 27.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.66
+    },
+    {
+     "x": 433,
+     "ms": 31.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.07
+    },
+    {
+     "x": 452,
+     "ms": 28.4,
+     "worst": "EarlyUpdate.UpdateTextureStreamingManager",
+     "worstMs": 24.06
+    },
+    {
+     "x": 468,
+     "ms": 31.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 27.15
+    },
+    {
+     "x": 471,
+     "ms": 22.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.63
+    },
+    {
+     "x": 474,
+     "ms": 25.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.34
+    },
+    {
+     "x": 476,
+     "ms": 24.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.76
+    },
+    {
+     "x": 477,
+     "ms": 23.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.09
+    },
+    {
+     "x": 480,
+     "ms": 27.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.26
+    },
+    {
+     "x": 482,
+     "ms": 23.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.71
+    },
+    {
+     "x": 486,
+     "ms": 23.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.79
+    },
+    {
+     "x": 495,
+     "ms": 22.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.81
+    },
+    {
+     "x": 498,
+     "ms": 21.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.49
+    },
+    {
+     "x": 504,
+     "ms": 21.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.14
+    },
+    {
+     "x": 512,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.4
+    },
+    {
+     "x": 514,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.03
+    },
+    {
+     "x": 520,
+     "ms": 22.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.8
+    },
+    {
+     "x": 538,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.31
+    },
+    {
+     "x": 576,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.92
+    },
+    {
+     "x": 583,
+     "ms": 26.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 22.96
+    }
+   ]
+  },
+  {
+   "run": "walk-after-g2",
+   "label": "3080ti-after-gpu-logged",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9422,
+   "p50": 4.23,
+   "p95": 6.4,
+   "p99": 8.23,
+   "max": 22.34,
+   "over10": 42,
+   "over20": 1,
+   "over33": 0,
+   "cpuSystemMeanPct": 57.4,
+   "cpuSystemMaxPct": 96.5,
+   "cpuProcessMeanPct": 28.1,
+   "cpuProcessMaxPct": 44.9,
+   "cpuOthersPct": {
+    "mean": 29.3,
+    "p90": 46.5,
+    "max": 78.1
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 12.7
+    },
+    {
+     "x": -83,
+     "maxMs": 9.1
+    },
+    {
+     "x": -81,
+     "maxMs": 19.2
+    },
+    {
+     "x": -58,
+     "maxMs": 9.7
+    },
+    {
+     "x": 84,
+     "maxMs": 8.6
+    },
+    {
+     "x": 108,
+     "maxMs": 7.3
+    },
+    {
+     "x": 111,
+     "maxMs": 6.2
+    },
+    {
+     "x": 134,
+     "maxMs": 6.6
+    },
+    {
+     "x": 276,
+     "maxMs": 10.5
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 579,
+     "ms": 22.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.22
+    }
+   ]
+  },
+  {
+   "run": "walk-after-nocap1",
+   "label": "3080ti-after-no-cpu-cap",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 8653,
+   "p50": 4.53,
+   "p95": 7.31,
+   "p99": 9.92,
+   "max": 42.21,
+   "over10": 85,
+   "over20": 11,
+   "over33": 3,
+   "cpuSystemMeanPct": 64.7,
+   "cpuSystemMaxPct": 100.0,
+   "cpuProcessMeanPct": 27.9,
+   "cpuProcessMaxPct": 43.0,
+   "cpuOthersPct": {
+    "mean": 36.9,
+    "p90": 52.0,
+    "max": 93.7
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 13.3
+    },
+    {
+     "x": -83,
+     "maxMs": 9.3
+    },
+    {
+     "x": -81,
+     "maxMs": 12.7
+    },
+    {
+     "x": -58,
+     "maxMs": 14.0
+    },
+    {
+     "x": 84,
+     "maxMs": 7.9
+    },
+    {
+     "x": 109,
+     "maxMs": 8.6
+    },
+    {
+     "x": 111,
+     "maxMs": 8.4
+    },
+    {
+     "x": 134,
+     "maxMs": 7.2
+    },
+    {
+     "x": 276,
+     "maxMs": 11.8
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 464,
+     "ms": 24.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 22.93
+    },
+    {
+     "x": 464,
+     "ms": 20.1,
+     "worst": "Initialization.DirectorSampleTime",
+     "worstMs": 8.59
+    },
+    {
+     "x": 468,
+     "ms": 21.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.27
+    },
+    {
+     "x": 468,
+     "ms": 29.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.08
+    },
+    {
+     "x": 470,
+     "ms": 41.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 35.32
+    },
+    {
+     "x": 470,
+     "ms": 33.8,
+     "worst": "PreLateUpdate.EndGraphicsJobsAfterScriptUpdate",
+     "worstMs": 20.19
+    },
+    {
+     "x": 471,
+     "ms": 32.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 19.4
+    },
+    {
+     "x": 472,
+     "ms": 42.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.73
+    },
+    {
+     "x": 473,
+     "ms": 25.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.88
+    },
+    {
+     "x": 473,
+     "ms": 20.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.04
+    },
+    {
+     "x": 482,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.08
+    }
+   ]
+  },
+  {
+   "run": "walk-after-nocap2",
+   "label": "3080ti-after-no-cpu-cap",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [
+    "s1.held"
+   ],
+   "frames": 8209,
+   "p50": 4.75,
+   "p95": 7.44,
+   "p99": 11.01,
+   "max": 124.49,
+   "over10": 117,
+   "over20": 16,
+   "over33": 6,
+   "cpuSystemMeanPct": 69.1,
+   "cpuSystemMaxPct": 96.9,
+   "cpuProcessMeanPct": 27.8,
+   "cpuProcessMaxPct": 48.4,
+   "cpuOthersPct": {
+    "mean": 41.3,
+    "p90": 61.8,
+    "max": 83.6
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 9.7
+    },
+    {
+     "x": -84,
+     "maxMs": 8.9
+    },
+    {
+     "x": -80,
+     "maxMs": 21.1
+    },
+    {
+     "x": -58,
+     "maxMs": 8.5
+    },
+    {
+     "x": 84,
+     "maxMs": 11.2
+    },
+    {
+     "x": 108,
+     "maxMs": 7.8
+    },
+    {
+     "x": 111,
+     "maxMs": 7.2
+    },
+    {
+     "x": 134,
+     "maxMs": 10.0
+    },
+    {
+     "x": 276,
+     "maxMs": 12.6
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -80,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.9
+    },
+    {
+     "x": 150,
+     "ms": 67.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 59.24
+    },
+    {
+     "x": 153,
+     "ms": 51.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.57
+    },
+    {
+     "x": 154,
+     "ms": 79.4,
+     "worst": "Update.ScriptRunDelayedDynamicFrameRate",
+     "worstMs": 68.64
+    },
+    {
+     "x": 159,
+     "ms": 124.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 119.37
+    },
+    {
+     "x": 461,
+     "ms": 24.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.22
+    },
+    {
+     "x": 523,
+     "ms": 25.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 13.36
+    },
+    {
+     "x": 563,
+     "ms": 34.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 28.68
+    },
+    {
+     "x": 564,
+     "ms": 23.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.12
+    },
+    {
+     "x": 564,
+     "ms": 23.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.68
+    },
+    {
+     "x": 584,
+     "ms": 20.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.69
+    },
+    {
+     "x": 587,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.09
+    },
+    {
+     "x": 588,
+     "ms": 36.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.99
+    },
+    {
+     "x": 593,
+     "ms": 20.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.08
+    },
+    {
+     "x": 596,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.5
+    },
+    {
+     "x": 600,
+     "ms": 23.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.21
+    }
+   ]
+  },
+  {
+   "run": "walk-after-qnocap1",
+   "label": "3080ti-after-no-cpu-cap-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 9087,
+   "p50": 4.26,
+   "p95": 6.4,
+   "p99": 9.81,
+   "max": 135.03,
+   "over10": 83,
+   "over20": 25,
+   "over33": 21,
+   "cpuSystemMeanPct": 57.7,
+   "cpuSystemMaxPct": 94.1,
+   "cpuProcessMeanPct": 28.3,
+   "cpuProcessMaxPct": 46.5,
+   "cpuOthersPct": {
+    "mean": 29.5,
+    "p90": 44.5,
+    "max": 75.0
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 8.3
+    },
+    {
+     "x": -83,
+     "maxMs": 30.4
+    },
+    {
+     "x": -81,
+     "maxMs": 54.8
+    },
+    {
+     "x": -58,
+     "maxMs": 58.7
+    },
+    {
+     "x": 84,
+     "maxMs": 135.0
+    },
+    {
+     "x": 108,
+     "maxMs": 7.0
+    },
+    {
+     "x": 111,
+     "maxMs": 7.9
+    },
+    {
+     "x": 134,
+     "maxMs": 7.2
+    },
+    {
+     "x": 276,
+     "maxMs": 12.1
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -83,
+     "ms": 30.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.12
+    },
+    {
+     "x": -80,
+     "ms": 54.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.98
+    },
+    {
+     "x": -75,
+     "ms": 56.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.29
+    },
+    {
+     "x": -73,
+     "ms": 53.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.47
+    },
+    {
+     "x": -68,
+     "ms": 57.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.94
+    },
+    {
+     "x": -64,
+     "ms": 52.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.96
+    },
+    {
+     "x": -61,
+     "ms": 49.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.97
+    },
+    {
+     "x": -58,
+     "ms": 58.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 55.61
+    },
+    {
+     "x": -55,
+     "ms": 61.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 58.56
+    },
+    {
+     "x": -44,
+     "ms": 53.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.12
+    },
+    {
+     "x": -41,
+     "ms": 60.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 57.54
+    },
+    {
+     "x": -40,
+     "ms": 59.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.9
+    },
+    {
+     "x": -37,
+     "ms": 57.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.56
+    },
+    {
+     "x": -35,
+     "ms": 62.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 60.01
+    },
+    {
+     "x": -22,
+     "ms": 53.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.64
+    },
+    {
+     "x": -19,
+     "ms": 54.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.48
+    },
+    {
+     "x": -15,
+     "ms": 55.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.19
+    },
+    {
+     "x": -13,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.16
+    },
+    {
+     "x": -8,
+     "ms": 58.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.41
+    },
+    {
+     "x": -7,
+     "ms": 21.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.8
+    },
+    {
+     "x": -5,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.89
+    },
+    {
+     "x": 3,
+     "ms": 40.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.13
+    },
+    {
+     "x": 85,
+     "ms": 135.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 126.99
+    },
+    {
+     "x": 120,
+     "ms": 42.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 41.01
+    },
+    {
+     "x": 123,
+     "ms": 70.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 66.19
+    }
+   ]
+  },
+  {
+   "run": "walk-after-qnocap2",
+   "label": "3080ti-after-no-cpu-cap-quiet-start",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [
+    "s1.held"
+   ],
+   "frames": 9105,
+   "p50": 4.35,
+   "p95": 6.55,
+   "p99": 8.8,
+   "max": 28.94,
+   "over10": 54,
+   "over20": 6,
+   "over33": 0,
+   "cpuSystemMeanPct": 62.4,
+   "cpuSystemMaxPct": 90.6,
+   "cpuProcessMeanPct": 29.0,
+   "cpuProcessMaxPct": 47.4,
+   "cpuOthersPct": {
+    "mean": 33.4,
+    "p90": 52.8,
+    "max": 67.8
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 9.4
+    },
+    {
+     "x": -83,
+     "maxMs": 17.3
+    },
+    {
+     "x": -81,
+     "maxMs": 10.8
+    },
+    {
+     "x": -58,
+     "maxMs": 8.5
+    },
+    {
+     "x": 84,
+     "maxMs": 7.6
+    },
+    {
+     "x": 108,
+     "maxMs": 8.3
+    },
+    {
+     "x": 111,
+     "maxMs": 7.0
+    },
+    {
+     "x": 134,
+     "maxMs": 7.6
+    },
+    {
+     "x": 276,
+     "maxMs": 10.6
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 506,
+     "ms": 21.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.1
+    },
+    {
+     "x": 507,
+     "ms": 23.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.93
+    },
+    {
+     "x": 512,
+     "ms": 22.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 19.03
+    },
+    {
+     "x": 528,
+     "ms": 28.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.08
+    },
+    {
+     "x": 594,
+     "ms": 20.5,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.95
+    },
+    {
+     "x": 594,
+     "ms": 21.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.93
+    }
+   ]
+  },
+  {
+   "run": "mk2a",
+   "label": "3080ti-dev-markers",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "a6c28ab",
+   "development": true,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": "Idle 0xF000",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 8581,
+   "p50": 4.61,
+   "p95": 6.68,
+   "p99": 13.61,
+   "max": 78.93,
+   "over10": 148,
+   "over20": 11,
+   "over33": 1,
+   "cpuSystemMeanPct": 59.4,
+   "cpuSystemMaxPct": 91.4,
+   "cpuProcessMeanPct": 28.1,
+   "cpuProcessMaxPct": 53.1,
+   "cpuOthersPct": {
+    "mean": 31.3,
+    "p90": 46.9,
+    "max": 69.5
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 8.5
+    },
+    {
+     "x": -82,
+     "maxMs": 8.4
+    },
+    {
+     "x": -80,
+     "maxMs": 12.0
+    },
+    {
+     "x": -56,
+     "maxMs": 8.5
+    },
+    {
+     "x": 85,
+     "maxMs": 8.1
+    },
+    {
+     "x": 109,
+     "maxMs": 10.0
+    },
+    {
+     "x": 112,
+     "maxMs": 7.3
+    },
+    {
+     "x": 135,
+     "maxMs": 6.9
+    },
+    {
+     "x": 278,
+     "maxMs": 9.4
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -168,
+     "ms": 23.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.54
+    },
+    {
+     "x": -151,
+     "ms": 24.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.03
+    },
+    {
+     "x": -44,
+     "ms": 20.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.49
+    },
+    {
+     "x": -3,
+     "ms": 20.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.84
+    },
+    {
+     "x": 1,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.91
+    },
+    {
+     "x": 29,
+     "ms": 30.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 26.12
+    },
+    {
+     "x": 29,
+     "ms": 32.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 26.49
+    },
+    {
+     "x": 32,
+     "ms": 78.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 74.76
+    },
+    {
+     "x": 55,
+     "ms": 22.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 13.17
+    },
+    {
+     "x": 158,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 11.68
+    },
+    {
+     "x": 396,
+     "ms": 21.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.28
+    }
+   ]
+  },
+  {
+   "run": "mk2b",
+   "label": "3080ti-dev-markers",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "a6c28ab",
+   "development": true,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": "BelowNormal 0xFFFF",
+   "playerDuringWalk": "BelowNormal 0xFFFF",
+   "slotsHeldDuringRun": [],
+   "frames": 7966,
+   "p50": 4.9,
+   "p95": 7.21,
+   "p99": 14.19,
+   "max": 79.34,
+   "over10": 147,
+   "over20": 12,
+   "over33": 1,
+   "cpuSystemMeanPct": 62.1,
+   "cpuSystemMaxPct": 100.0,
+   "cpuProcessMeanPct": 28.3,
+   "cpuProcessMaxPct": 46.5,
+   "cpuOthersPct": {
+    "mean": 33.8,
+    "p90": 52.2,
+    "max": 81.2
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 10.2
+    },
+    {
+     "x": -83,
+     "maxMs": 9.6
+    },
+    {
+     "x": -80,
+     "maxMs": 18.7
+    },
+    {
+     "x": -58,
+     "maxMs": 8.7
+    },
+    {
+     "x": 84,
+     "maxMs": 9.0
+    },
+    {
+     "x": 108,
+     "maxMs": 7.4
+    },
+    {
+     "x": 111,
+     "maxMs": 7.8
+    },
+    {
+     "x": 134,
+     "maxMs": 10.6
+    },
+    {
+     "x": 276,
+     "maxMs": 10.3
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -196,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.37
+    },
+    {
+     "x": -170,
+     "ms": 22.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.52
+    },
+    {
+     "x": -75,
+     "ms": 25.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.23
+    },
+    {
+     "x": 94,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.24
+    },
+    {
+     "x": 116,
+     "ms": 24.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 20.23
+    },
+    {
+     "x": 116,
+     "ms": 27.1,
+     "worst": "EarlyUpdate.UpdateTextureStreamingManager",
+     "worstMs": 21.19
+    },
+    {
+     "x": 118,
+     "ms": 79.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 75.01
+    },
+    {
+     "x": 186,
+     "ms": 21.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.06
+    },
+    {
+     "x": 186,
+     "ms": 24.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.91
+    },
+    {
+     "x": 376,
+     "ms": 26.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.82
+    },
+    {
+     "x": 380,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.05
+    },
+    {
+     "x": 456,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.33
+    }
+   ]
+  },
+  {
+   "run": "walk-before",
+   "label": "3080ti-pinned-before",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 8518,
+   "p50": 4.55,
+   "p95": 7.78,
+   "p99": 10.43,
+   "max": 39.43,
+   "over10": 107,
+   "over20": 9,
+   "over33": 1,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 30.0
+    },
+    {
+     "x": -83,
+     "maxMs": 20.2
+    },
+    {
+     "x": -79,
+     "maxMs": 13.5
+    },
+    {
+     "x": -56,
+     "maxMs": 18.1
+    },
+    {
+     "x": 86,
+     "maxMs": 23.8
+    },
+    {
+     "x": 109,
+     "maxMs": 28.7
+    },
+    {
+     "x": 112,
+     "maxMs": 39.4
+    },
+    {
+     "x": 136,
+     "maxMs": 26.9
+    },
+    {
+     "x": 278,
+     "maxMs": 31.2
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -106,
+     "ms": 30.0,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 27.72
+    },
+    {
+     "x": -82,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 17.83
+    },
+    {
+     "x": 86,
+     "ms": 23.8,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 20.46
+    },
+    {
+     "x": 110,
+     "ms": 28.7,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 24.02
+    },
+    {
+     "x": 112,
+     "ms": 39.4,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 35.07
+    },
+    {
+     "x": 118,
+     "ms": 24.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.87
+    },
+    {
+     "x": 136,
+     "ms": 26.9,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 23.12
+    },
+    {
+     "x": 279,
+     "ms": 31.2,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 27.68
+    },
+    {
+     "x": 462,
+     "ms": 27.6,
+     "worst": "PostLateUpdate.ObjectDispatcherPostLateUpdate",
+     "worstMs": 14.73
+    }
+   ]
+  },
+  {
+   "run": "walk-after",
+   "label": "3080ti-pinned-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 7919,
+   "p50": 5.56,
+   "p95": 8.03,
+   "p99": 9.92,
+   "max": 23.63,
+   "over10": 76,
+   "over20": 2,
+   "over33": 0,
+   "cpuSystemMeanPct": 47.1,
+   "cpuSystemMaxPct": 91.8,
+   "cpuProcessMeanPct": 23.7,
+   "cpuProcessMaxPct": 38.7,
+   "cpuOthersPct": {
+    "mean": 23.4,
+    "p90": 46.5,
+    "max": 68.8
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 10.6
+    },
+    {
+     "x": -83,
+     "maxMs": 11.0
+    },
+    {
+     "x": -80,
+     "maxMs": 10.5
+    },
+    {
+     "x": -57,
+     "maxMs": 11.2
+    },
+    {
+     "x": 85,
+     "maxMs": 8.3
+    },
+    {
+     "x": 109,
+     "maxMs": 8.9
+    },
+    {
+     "x": 112,
+     "maxMs": 7.9
+    },
+    {
+     "x": 134,
+     "maxMs": 7.8
+    },
+    {
+     "x": 277,
+     "maxMs": 12.8
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -218,
+     "ms": 23.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 11.24
+    },
+    {
+     "x": -209,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 11.24
+    }
+   ]
+  },
+  {
+   "run": "walk-after2",
+   "label": "3080ti-pinned-after",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "BelowNormal",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 9285,
+   "p50": 4.28,
+   "p95": 6.52,
+   "p99": 9.17,
+   "max": 24.11,
+   "over10": 62,
+   "over20": 3,
+   "over33": 0,
+   "cpuSystemMeanPct": 55.6,
+   "cpuSystemMaxPct": 86.4,
+   "cpuProcessMeanPct": 28.3,
+   "cpuProcessMaxPct": 47.3,
+   "cpuOthersPct": {
+    "mean": 27.3,
+    "p90": 46.1,
+    "max": 64.5
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 8.0
+    },
+    {
+     "x": -84,
+     "maxMs": 7.8
+    },
+    {
+     "x": -81,
+     "maxMs": 19.8
+    },
+    {
+     "x": -58,
+     "maxMs": 10.2
+    },
+    {
+     "x": 84,
+     "maxMs": 8.9
+    },
+    {
+     "x": 108,
+     "maxMs": 7.6
+    },
+    {
+     "x": 111,
+     "maxMs": 7.1
+    },
+    {
+     "x": 134,
+     "maxMs": 7.0
+    },
+    {
+     "x": 276,
+     "maxMs": 11.4
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -202,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.81
+    },
+    {
+     "x": -73,
+     "ms": 20.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 8.63
+    },
+    {
+     "x": 465,
+     "ms": 24.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.45
+    }
+   ]
+  },
+  {
+   "run": "walk-after3",
+   "label": "3080ti-pinned-after-idle",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 7437,
+   "p50": 5.33,
+   "p95": 9.86,
+   "p99": 12.77,
+   "max": 26.16,
+   "over10": 330,
+   "over20": 8,
+   "over33": 0,
+   "cpuSystemMeanPct": 34.6,
+   "cpuSystemMaxPct": 94.1,
+   "cpuProcessMeanPct": 18.8,
+   "cpuProcessMaxPct": 23.0,
+   "cpuOthersPct": {
+    "mean": 15.8,
+    "p90": 27.2,
+    "max": 84.7
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 11.8
+    },
+    {
+     "x": -82,
+     "maxMs": 11.7
+    },
+    {
+     "x": -80,
+     "maxMs": 20.3
+    },
+    {
+     "x": -57,
+     "maxMs": 10.1
+    },
+    {
+     "x": 85,
+     "maxMs": 9.9
+    },
+    {
+     "x": 109,
+     "maxMs": 10.8
+    },
+    {
+     "x": 111,
+     "maxMs": 9.4
+    },
+    {
+     "x": 134,
+     "maxMs": 9.7
+    },
+    {
+     "x": 277,
+     "maxMs": 9.9
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -80,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.54
+    },
+    {
+     "x": -28,
+     "ms": 21.0,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.46
+    },
+    {
+     "x": -28,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.46
+    },
+    {
+     "x": 4,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 11.45
+    },
+    {
+     "x": 196,
+     "ms": 26.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.64
+    },
+    {
+     "x": 197,
+     "ms": 22.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 18.39
+    },
+    {
+     "x": 199,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 18.83
+    },
+    {
+     "x": 200,
+     "ms": 22.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 17.17
+    }
+   ]
+  },
+  {
+   "run": "walk-uncap1",
+   "label": "3080ti-pinned-no-cpu-cap",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 7288,
+   "p50": 5.12,
+   "p95": 10.82,
+   "p99": 14.03,
+   "max": 28.45,
+   "over10": 557,
+   "over20": 9,
+   "over33": 0,
+   "cpuSystemMeanPct": 39.2,
+   "cpuSystemMaxPct": 81.6,
+   "cpuProcessMeanPct": 17.9,
+   "cpuProcessMaxPct": 22.8,
+   "cpuOthersPct": {
+    "mean": 21.3,
+    "p90": 37.6,
+    "max": 64.0
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 9.3
+    },
+    {
+     "x": -83,
+     "maxMs": 13.1
+    },
+    {
+     "x": -80,
+     "maxMs": 13.8
+    },
+    {
+     "x": -57,
+     "maxMs": 14.2
+    },
+    {
+     "x": 85,
+     "maxMs": 10.6
+    },
+    {
+     "x": 110,
+     "maxMs": 11.4
+    },
+    {
+     "x": 111,
+     "maxMs": 12.6
+    },
+    {
+     "x": 134,
+     "maxMs": 8.9
+    },
+    {
+     "x": 277,
+     "maxMs": 12.7
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -224,
+     "ms": 22.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.11
+    },
+    {
+     "x": -221,
+     "ms": 21.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.71
+    },
+    {
+     "x": -38,
+     "ms": 28.4,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 18.34
+    },
+    {
+     "x": -37,
+     "ms": 22.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.04
+    },
+    {
+     "x": -26,
+     "ms": 25.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.63
+    },
+    {
+     "x": 165,
+     "ms": 20.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.22
+    },
+    {
+     "x": 467,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.77
+    },
+    {
+     "x": 556,
+     "ms": 21.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.07
+    },
+    {
+     "x": 563,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 10.62
+    }
+   ]
+  },
+  {
+   "run": "walk-uncap2",
+   "label": "3080ti-pinned-no-cpu-cap",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "no CPU cap",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 6565,
+   "p50": 5.24,
+   "p95": 12.18,
+   "p99": 38.47,
+   "max": 82.61,
+   "over10": 616,
+   "over20": 117,
+   "over33": 83,
+   "cpuSystemMeanPct": 42.2,
+   "cpuSystemMaxPct": 87.5,
+   "cpuProcessMeanPct": 18.0,
+   "cpuProcessMaxPct": 23.5,
+   "cpuOthersPct": {
+    "mean": 24.1,
+    "p90": 38.7,
+    "max": 72.7
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 12.9
+    },
+    {
+     "x": -83,
+     "maxMs": 10.6
+    },
+    {
+     "x": -80,
+     "maxMs": 49.4
+    },
+    {
+     "x": -56,
+     "maxMs": 47.6
+    },
+    {
+     "x": 85,
+     "maxMs": 49.6
+    },
+    {
+     "x": 109,
+     "maxMs": 10.0
+    },
+    {
+     "x": 111,
+     "maxMs": 32.4
+    },
+    {
+     "x": 135,
+     "maxMs": 58.4
+    },
+    {
+     "x": 276,
+     "maxMs": 10.3
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -228,
+     "ms": 61.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 55.71
+    },
+    {
+     "x": -227,
+     "ms": 27.9,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 19.11
+    },
+    {
+     "x": -220,
+     "ms": 82.6,
+     "worst": "Update.ScriptRunDelayedDynamicFrameRate",
+     "worstMs": 72.82
+    },
+    {
+     "x": -215,
+     "ms": 27.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 24.72
+    },
+    {
+     "x": -195,
+     "ms": 22.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.85
+    },
+    {
+     "x": -186,
+     "ms": 27.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 15.43
+    },
+    {
+     "x": -186,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.57
+    },
+    {
+     "x": -167,
+     "ms": 22.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 21.03
+    },
+    {
+     "x": -166,
+     "ms": 25.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.88
+    },
+    {
+     "x": -162,
+     "ms": 38.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 34.7
+    },
+    {
+     "x": -136,
+     "ms": 25.3,
+     "worst": "PostLateUpdate.GPUResidentDrawer",
+     "worstMs": 13.24
+    },
+    {
+     "x": -119,
+     "ms": 24.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.82
+    },
+    {
+     "x": -79,
+     "ms": 49.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.86
+    },
+    {
+     "x": -78,
+     "ms": 25.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.97
+    },
+    {
+     "x": -77,
+     "ms": 53.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.29
+    },
+    {
+     "x": -74,
+     "ms": 41.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.55
+    },
+    {
+     "x": -73,
+     "ms": 27.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 23.26
+    },
+    {
+     "x": -72,
+     "ms": 55.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.16
+    },
+    {
+     "x": -71,
+     "ms": 23.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.51
+    },
+    {
+     "x": -69,
+     "ms": 53.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.02
+    },
+    {
+     "x": -68,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.77
+    },
+    {
+     "x": -68,
+     "ms": 68.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 63.81
+    },
+    {
+     "x": -64,
+     "ms": 38.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 29.47
+    },
+    {
+     "x": -63,
+     "ms": 57.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 52.38
+    },
+    {
+     "x": -62,
+     "ms": 61.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 56.23
+    },
+    {
+     "x": -60,
+     "ms": 51.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.3
+    },
+    {
+     "x": -59,
+     "ms": 23.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.01
+    },
+    {
+     "x": -59,
+     "ms": 39.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 32.62
+    },
+    {
+     "x": -58,
+     "ms": 38.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 34.6
+    },
+    {
+     "x": -57,
+     "ms": 41.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.05
+    },
+    {
+     "x": -56,
+     "ms": 47.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.32
+    },
+    {
+     "x": -55,
+     "ms": 27.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.51
+    },
+    {
+     "x": -54,
+     "ms": 22.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 11.39
+    },
+    {
+     "x": -54,
+     "ms": 22.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.04
+    },
+    {
+     "x": -53,
+     "ms": 22.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.69
+    },
+    {
+     "x": -52,
+     "ms": 33.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 28.28
+    },
+    {
+     "x": -46,
+     "ms": 21.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 11.65
+    },
+    {
+     "x": -5,
+     "ms": 24.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.15
+    },
+    {
+     "x": -5,
+     "ms": 38.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.1
+    },
+    {
+     "x": 7,
+     "ms": 45.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.6
+    },
+    {
+     "x": 59,
+     "ms": 41.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.46
+    },
+    {
+     "x": 60,
+     "ms": 44.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 41.4
+    },
+    {
+     "x": 63,
+     "ms": 48.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.95
+    },
+    {
+     "x": 68,
+     "ms": 45.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.74
+    },
+    {
+     "x": 70,
+     "ms": 50.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.91
+    },
+    {
+     "x": 72,
+     "ms": 49.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.63
+    },
+    {
+     "x": 74,
+     "ms": 46.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.55
+    },
+    {
+     "x": 75,
+     "ms": 51.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 48.37
+    },
+    {
+     "x": 76,
+     "ms": 49.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.95
+    },
+    {
+     "x": 85,
+     "ms": 49.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.5
+    },
+    {
+     "x": 86,
+     "ms": 46.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.67
+    },
+    {
+     "x": 88,
+     "ms": 50.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.93
+    },
+    {
+     "x": 90,
+     "ms": 47.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.12
+    },
+    {
+     "x": 92,
+     "ms": 51.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.11
+    },
+    {
+     "x": 93,
+     "ms": 53.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 50.55
+    },
+    {
+     "x": 104,
+     "ms": 48.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.49
+    },
+    {
+     "x": 106,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 26.0
+    },
+    {
+     "x": 107,
+     "ms": 35.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.99
+    },
+    {
+     "x": 112,
+     "ms": 32.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 29.62
+    },
+    {
+     "x": 114,
+     "ms": 54.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 49.34
+    },
+    {
+     "x": 116,
+     "ms": 47.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.39
+    },
+    {
+     "x": 118,
+     "ms": 48.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 45.2
+    },
+    {
+     "x": 121,
+     "ms": 40.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.73
+    },
+    {
+     "x": 122,
+     "ms": 35.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.12
+    },
+    {
+     "x": 124,
+     "ms": 35.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 30.84
+    },
+    {
+     "x": 125,
+     "ms": 42.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.66
+    },
+    {
+     "x": 132,
+     "ms": 38.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 34.45
+    },
+    {
+     "x": 134,
+     "ms": 58.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 54.47
+    },
+    {
+     "x": 135,
+     "ms": 54.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.52
+    },
+    {
+     "x": 138,
+     "ms": 56.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 53.74
+    },
+    {
+     "x": 141,
+     "ms": 39.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.72
+    },
+    {
+     "x": 143,
+     "ms": 36.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 34.05
+    },
+    {
+     "x": 144,
+     "ms": 43.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.93
+    },
+    {
+     "x": 144,
+     "ms": 47.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.69
+    },
+    {
+     "x": 152,
+     "ms": 39.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.76
+    },
+    {
+     "x": 153,
+     "ms": 41.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.28
+    },
+    {
+     "x": 154,
+     "ms": 38.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.34
+    },
+    {
+     "x": 155,
+     "ms": 39.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.03
+    },
+    {
+     "x": 156,
+     "ms": 45.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 42.34
+    },
+    {
+     "x": 157,
+     "ms": 21.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.45
+    },
+    {
+     "x": 158,
+     "ms": 45.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.37
+    },
+    {
+     "x": 159,
+     "ms": 40.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.37
+    },
+    {
+     "x": 163,
+     "ms": 46.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 43.99
+    },
+    {
+     "x": 164,
+     "ms": 50.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 46.94
+    },
+    {
+     "x": 166,
+     "ms": 51.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 47.85
+    },
+    {
+     "x": 172,
+     "ms": 43.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.78
+    },
+    {
+     "x": 181,
+     "ms": 25.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 13.14
+    },
+    {
+     "x": 184,
+     "ms": 41.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.89
+    },
+    {
+     "x": 187,
+     "ms": 44.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 40.63
+    },
+    {
+     "x": 188,
+     "ms": 45.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 41.04
+    },
+    {
+     "x": 192,
+     "ms": 39.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 36.4
+    },
+    {
+     "x": 193,
+     "ms": 42.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 38.53
+    },
+    {
+     "x": 206,
+     "ms": 37.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.95
+    },
+    {
+     "x": 208,
+     "ms": 38.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.5
+    },
+    {
+     "x": 209,
+     "ms": 42.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 39.42
+    },
+    {
+     "x": 214,
+     "ms": 38.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.78
+    },
+    {
+     "x": 215,
+     "ms": 40.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.48
+    },
+    {
+     "x": 219,
+     "ms": 40.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.08
+    },
+    {
+     "x": 221,
+     "ms": 40.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 37.48
+    },
+    {
+     "x": 225,
+     "ms": 34.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.29
+    },
+    {
+     "x": 226,
+     "ms": 36.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.13
+    },
+    {
+     "x": 227,
+     "ms": 35.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.1
+    },
+    {
+     "x": 231,
+     "ms": 35.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 33.06
+    },
+    {
+     "x": 238,
+     "ms": 37.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.01
+    },
+    {
+     "x": 239,
+     "ms": 38.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 35.35
+    },
+    {
+     "x": 266,
+     "ms": 34.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 31.29
+    },
+    {
+     "x": 284,
+     "ms": 55.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 51.95
+    },
+    {
+     "x": 417,
+     "ms": 20.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.08
+    },
+    {
+     "x": 514,
+     "ms": 22.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 18.11
+    },
+    {
+     "x": 514,
+     "ms": 23.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.44
+    },
+    {
+     "x": 516,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.62
+    },
+    {
+     "x": 517,
+     "ms": 20.6,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.91
+    },
+    {
+     "x": 520,
+     "ms": 30.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.29
+    },
+    {
+     "x": 522,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.55
+    },
+    {
+     "x": 523,
+     "ms": 21.0,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.27
+    },
+    {
+     "x": 524,
+     "ms": 23.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.7
+    },
+    {
+     "x": 559,
+     "ms": 29.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 17.47
+    }
+   ]
+  },
+  {
+   "run": "walk-jw6a",
+   "label": "3080ti-pinned-6-job-workers",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "6",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 7885,
+   "p50": 4.79,
+   "p95": 9.62,
+   "p99": 11.51,
+   "max": 19.2,
+   "over10": 292,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 32.9,
+   "cpuSystemMaxPct": 64.1,
+   "cpuProcessMeanPct": 18.5,
+   "cpuProcessMaxPct": 24.3,
+   "cpuOthersPct": {
+    "mean": 14.4,
+    "p90": 25.8,
+    "max": 46.9
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 11.0
+    },
+    {
+     "x": -83,
+     "maxMs": 11.7
+    },
+    {
+     "x": -80,
+     "maxMs": 16.6
+    },
+    {
+     "x": -58,
+     "maxMs": 9.3
+    },
+    {
+     "x": 85,
+     "maxMs": 9.9
+    },
+    {
+     "x": 109,
+     "maxMs": 9.6
+    },
+    {
+     "x": 111,
+     "maxMs": 9.8
+    },
+    {
+     "x": 135,
+     "maxMs": 10.1
+    },
+    {
+     "x": 277,
+     "maxMs": 14.3
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "walk-jw6b",
+   "label": "3080ti-pinned-6-job-workers",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "6",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 7948,
+   "p50": 4.69,
+   "p95": 9.57,
+   "p99": 11.46,
+   "max": 78.26,
+   "over10": 278,
+   "over20": 1,
+   "over33": 1,
+   "cpuSystemMeanPct": 37.6,
+   "cpuSystemMaxPct": 58.2,
+   "cpuProcessMeanPct": 18.6,
+   "cpuProcessMaxPct": 23.1,
+   "cpuOthersPct": {
+    "mean": 19.0,
+    "p90": 30.2,
+    "max": 41.0
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 10.3
+    },
+    {
+     "x": -83,
+     "maxMs": 11.9
+    },
+    {
+     "x": -80,
+     "maxMs": 12.6
+    },
+    {
+     "x": -58,
+     "maxMs": 12.3
+    },
+    {
+     "x": 86,
+     "maxMs": 78.3
+    },
+    {
+     "x": 109,
+     "maxMs": 12.5
+    },
+    {
+     "x": 111,
+     "maxMs": 10.6
+    },
+    {
+     "x": 134,
+     "maxMs": 10.3
+    },
+    {
+     "x": 276,
+     "maxMs": 10.7
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 84,
+     "ms": 78.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 75.43
+    }
+   ]
+  },
+  {
+   "run": "mk1",
+   "label": "3080ti-pinned-dev-markers",
+   "machine": "DESKTOP-4CE4B1R",
+   "gpu": "NVIDIA GeForce RTX 3080 Ti",
+   "commit": "a6c28ab",
+   "development": true,
+   "cpuCap": "50 % of 16 logical cores",
+   "priority": "Idle",
+   "jobWorkers": "15",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 6218,
+   "p50": 6.34,
+   "p95": 11.13,
+   "p99": 16.55,
+   "max": 129.54,
+   "over10": 511,
+   "over20": 18,
+   "over33": 3,
+   "cpuSystemMeanPct": 38.4,
+   "cpuSystemMaxPct": 66.8,
+   "cpuProcessMeanPct": 18.4,
+   "cpuProcessMaxPct": 23.1,
+   "cpuOthersPct": {
+    "mean": 19.9,
+    "p90": 36.8,
+    "max": 51.9
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -107,
+     "maxMs": 11.8
+    },
+    {
+     "x": -83,
+     "maxMs": 129.5
+    },
+    {
+     "x": -79,
+     "maxMs": 12.2
+    },
+    {
+     "x": -57,
+     "maxMs": 24.3
+    },
+    {
+     "x": 87,
+     "maxMs": 104.4
+    },
+    {
+     "x": 109,
+     "maxMs": 18.2
+    },
+    {
+     "x": 112,
+     "maxMs": 10.8
+    },
+    {
+     "x": 135,
+     "maxMs": 13.0
+    },
+    {
+     "x": 277,
+     "maxMs": 11.8
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": -209,
+     "ms": 21.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 14.31
+    },
+    {
+     "x": -208,
+     "ms": 20.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 14.97
+    },
+    {
+     "x": -132,
+     "ms": 24.3,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 19.65
+    },
+    {
+     "x": -83,
+     "ms": 129.5,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 126.75
+    },
+    {
+     "x": -73,
+     "ms": 33.8,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 16.56
+    },
+    {
+     "x": -56,
+     "ms": 24.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 16.22
+    },
+    {
+     "x": -44,
+     "ms": 32.7,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 21.54
+    },
+    {
+     "x": -36,
+     "ms": 23.6,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 13.17
+    },
+    {
+     "x": -35,
+     "ms": 20.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.65
+    },
+    {
+     "x": -10,
+     "ms": 21.7,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.1
+    },
+    {
+     "x": -3,
+     "ms": 20.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 10.07
+    },
+    {
+     "x": 7,
+     "ms": 20.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.72
+    },
+    {
+     "x": 85,
+     "ms": 104.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 100.75
+    },
+    {
+     "x": 152,
+     "ms": 21.2,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.14
+    },
+    {
+     "x": 170,
+     "ms": 22.3,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.21
+    },
+    {
+     "x": 184,
+     "ms": 21.1,
+     "worst": "PostLateUpdate.FinishFrameRendering",
+     "worstMs": 12.27
+    },
+    {
+     "x": 260,
+     "ms": 22.9,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 15.02
+    },
+    {
+     "x": 401,
+     "ms": 21.4,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 12.39
+    }
+   ]
+  },
+  {
+   "run": "w5-before",
+   "label": "5090-before",
+   "machine": "DESKTOP-N09QOSU",
+   "gpu": "NVIDIA GeForce RTX 5090",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": null,
+   "priority": null,
+   "jobWorkers": "31",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 27347,
+   "p50": 1.42,
+   "p95": 2.28,
+   "p99": 2.59,
+   "max": 11.64,
+   "over10": 5,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 11.6
+    },
+    {
+     "x": -84,
+     "maxMs": 11.2
+    },
+    {
+     "x": -81,
+     "maxMs": 9.6
+    },
+    {
+     "x": -58,
+     "maxMs": 10.4
+    },
+    {
+     "x": 84,
+     "maxMs": 9.0
+    },
+    {
+     "x": 108,
+     "maxMs": 8.5
+    },
+    {
+     "x": 111,
+     "maxMs": 7.7
+    },
+    {
+     "x": 134,
+     "maxMs": 8.9
+    },
+    {
+     "x": 276,
+     "maxMs": 10.0
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "w5-before2",
+   "label": "5090-before",
+   "machine": "DESKTOP-N09QOSU",
+   "gpu": "NVIDIA GeForce RTX 5090",
+   "commit": "0e42356",
+   "development": false,
+   "cpuCap": null,
+   "priority": null,
+   "jobWorkers": "31",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 27298,
+   "p50": 1.43,
+   "p95": 2.29,
+   "p99": 2.62,
+   "max": 10.81,
+   "over10": 3,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": null,
+   "cpuSystemMaxPct": null,
+   "cpuProcessMeanPct": null,
+   "cpuProcessMaxPct": null,
+   "cpuOthersPct": null,
+   "skyRefreshes": null,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 10.8
+    },
+    {
+     "x": -84,
+     "maxMs": 8.1
+    },
+    {
+     "x": -81,
+     "maxMs": 10.1
+    },
+    {
+     "x": -58,
+     "maxMs": 8.6
+    },
+    {
+     "x": 84,
+     "maxMs": 9.7
+    },
+    {
+     "x": 108,
+     "maxMs": 9.4
+    },
+    {
+     "x": 111,
+     "maxMs": 8.8
+    },
+    {
+     "x": 134,
+     "maxMs": 7.9
+    },
+    {
+     "x": 276,
+     "maxMs": 10.0
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "w5-after",
+   "label": "5090-after",
+   "machine": "DESKTOP-N09QOSU",
+   "gpu": "NVIDIA GeForce RTX 5090",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": null,
+   "priority": null,
+   "jobWorkers": "31",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 26884,
+   "p50": 1.46,
+   "p95": 2.31,
+   "p99": 2.64,
+   "max": 22.12,
+   "over10": 1,
+   "over20": 1,
+   "over33": 0,
+   "cpuSystemMeanPct": 39.4,
+   "cpuSystemMaxPct": 64.3,
+   "cpuProcessMeanPct": 31.5,
+   "cpuProcessMaxPct": 51.8,
+   "cpuOthersPct": {
+    "mean": 7.9,
+    "p90": 11.7,
+    "max": 21.3
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 5.0
+    },
+    {
+     "x": -84,
+     "maxMs": 3.6
+    },
+    {
+     "x": -81,
+     "maxMs": 4.0
+    },
+    {
+     "x": -58,
+     "maxMs": 3.1
+    },
+    {
+     "x": 84,
+     "maxMs": 4.0
+    },
+    {
+     "x": 108,
+     "maxMs": 2.9
+    },
+    {
+     "x": 111,
+     "maxMs": 2.9
+    },
+    {
+     "x": 134,
+     "maxMs": 2.9
+    },
+    {
+     "x": 276,
+     "maxMs": 22.1
+    }
+   ],
+   "framesOver20": [
+    {
+     "x": 276,
+     "ms": 22.1,
+     "worst": "PostLateUpdate.(frame end)",
+     "worstMs": 20.8
+    }
+   ]
+  },
+  {
+   "run": "w5-after2",
+   "label": "5090-after",
+   "machine": "DESKTOP-N09QOSU",
+   "gpu": "NVIDIA GeForce RTX 5090",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": null,
+   "priority": null,
+   "jobWorkers": "31",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 27057,
+   "p50": 1.44,
+   "p95": 2.3,
+   "p99": 2.62,
+   "max": 11.19,
+   "over10": 2,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 37.8,
+   "cpuSystemMaxPct": 68.0,
+   "cpuProcessMeanPct": 29.9,
+   "cpuProcessMaxPct": 56.6,
+   "cpuOthersPct": {
+    "mean": 7.9,
+    "p90": 11.7,
+    "max": 22.4
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 5.8
+    },
+    {
+     "x": -84,
+     "maxMs": 3.8
+    },
+    {
+     "x": -81,
+     "maxMs": 4.4
+    },
+    {
+     "x": -58,
+     "maxMs": 4.5
+    },
+    {
+     "x": 84,
+     "maxMs": 3.5
+    },
+    {
+     "x": 108,
+     "maxMs": 3.1
+    },
+    {
+     "x": 111,
+     "maxMs": 2.6
+    },
+    {
+     "x": 134,
+     "maxMs": 4.1
+    },
+    {
+     "x": 276,
+     "maxMs": 3.7
+    }
+   ],
+   "framesOver20": []
+  },
+  {
+   "run": "w5-after3",
+   "label": "5090-after",
+   "machine": "DESKTOP-N09QOSU",
+   "gpu": "NVIDIA GeForce RTX 5090",
+   "commit": "5a59dca",
+   "development": false,
+   "cpuCap": null,
+   "priority": null,
+   "jobWorkers": "31",
+   "playerAsStarted": null,
+   "playerDuringWalk": null,
+   "slotsHeldDuringRun": null,
+   "frames": 27405,
+   "p50": 1.43,
+   "p95": 2.3,
+   "p99": 2.6,
+   "max": 12.85,
+   "over10": 1,
+   "over20": 0,
+   "over33": 0,
+   "cpuSystemMeanPct": 39.1,
+   "cpuSystemMaxPct": 69.9,
+   "cpuProcessMeanPct": 31.2,
+   "cpuProcessMaxPct": 57.8,
+   "cpuOthersPct": {
+    "mean": 8.0,
+    "p90": 12.9,
+    "max": 19.5
+   },
+   "skyRefreshes": 0.0,
+   "tileLoads": [
+    {
+     "x": -108,
+     "maxMs": 4.5
+    },
+    {
+     "x": -84,
+     "maxMs": 6.1
+    },
+    {
+     "x": -81,
+     "maxMs": 3.7
+    },
+    {
+     "x": -58,
+     "maxMs": 4.6
+    },
+    {
+     "x": 84,
+     "maxMs": 3.1
+    },
+    {
+     "x": 108,
+     "maxMs": 3.4
+    },
+    {
+     "x": 111,
+     "maxMs": 2.8
+    },
+    {
+     "x": 134,
+     "maxMs": 2.9
+    },
+    {
+     "x": 276,
+     "maxMs": 3.8
+    }
+   ],
+   "framesOver20": []
+  }
+ ]
+}

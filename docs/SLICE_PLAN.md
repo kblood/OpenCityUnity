@@ -532,11 +532,29 @@ Calibrated defaults (`b159fb8`, `dfa82ea`): street pool gain 0.85 (`_OC_Tune.w`)
 
 **Left (after follow-up 4; replaces the list above):**
 
-- **3080 Ti walk frames over 20 ms.** The frame after a tile activates costs the dispatcher 18-20 ms on the 3080 Ti (2.5 ms on the 5090): bring a baked tile's renderers in over a few frames (the tile scene saved with its content inactive, activated in slices; U1's importer). Measure the 3080 Ti walk with no other lane's editor running, or on the farm once the 3080 Ti is a runner.
+- **3080 Ti walk frames over 20 ms.** Taken by the perf lane below; what is left is listed there.
 - **Police station interior on LOW and MINIMAL.** The browser draws no shadows there, so its sun reaches the floor through the glass (floor 141 against 99). Match it with the tier's shadow setting or a sunlit floor term.
 - **MINIMAL night ambient.** MINIMAL's bus-stop-2 ground reads 47,46,42 against the browser's 56,57,55 (its night ambient is brighter on MINIMAL).
 - **Glass doors seen from outside by day.** A site pane keeps no sky term by day (`_OC_Tune3.y` 0, for the clear view from inside), so a glass door with nothing lit behind it reads near black (6,11,19 against the browser's 62,65,65, across the street from the police station).
 - **House pools**, **night towers and walls**, **clock hour**: as above.
+
+**Perf lane (2026-12-11, `lane/perf-3080`, evidence [`docs/evidence/perf/`](evidence/perf/README.md)).** HIGH border walks, 2560x1440, through gpu-run. The 3080 Ti walks ran with `--local` on a private desktop, started with no unity-run slot held, and recorded CPU load. The 5090 walks ran on the farm runner. Before is `0e42356`, after is `5a59dca`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| P-1 | Profile the dispatcher in a development build | **DONE** | The step itself is 0.00 ms at p99. Follow-up 4's phase table booked the frame end to it: the main thread waiting on the present (`(frame end)` marker, `a62eba6`). The development player recorded the engine markers in every frame (`--markers`, `c1dd770`), p50 / p99: `TransformChangeSystem` 0.14 / 0.33 ms, `CollectInstancesAndTransforms` 0.09 / 0.20, the GPU Resident Drawer 0.22 / 0.38. `DispatchTransformChanges` never ran. Renderer registration costs 0.4-1.0 ms in the frame after each tile activation, and the origin shift 1.1-1.6 ms once. Only the camera, the cloud dome and the rain root move per frame, and no material changes per frame. `README.md`, "What the dispatcher column was" |
+| P-2 | Cut the per-frame dispatcher work | **DONE** (the stall was elsewhere) | `CityLook.Adopt` re-ran the whole tier for every tile that streamed in, and with it `RefreshSky` (`DynamicGI.UpdateEnvironment` and a reflection probe render). Now the new tile takes the tier alone (`CityLook.UseTier`), and `walk.skyRefreshes` is 0. `TileRoot.Place` leaves a root that is already in place. Slowest tile-activation frame: 32.5-85.0 → 10.7-19.3 ms on the 3080 Ti, 10.8-11.6 → 5.8-6.1 ms on the 5090. Static flags, a batched rebase or staggered activation would each save under 1 ms. |
+| P-3 | 3080 Ti HIGH walk: p99 < 10 ms, 0 frames over 20 ms | **PARTLY MET** | Before (4 walks): p99 7.83-9.49, 37 frames over 20 ms, 28 of them at tile activations. After, 8 walks with light load from other processes (mean 20-33 %): p99 7.42-8.62, 0 frames over 20 ms on 3 of them. The other 5 have 1-4 lone present waits each (17.5-33.9 ms; main thread 2.6-4.4 ms, GPU under 2.6 ms, GPU in P0 throughout). Under heavy load (another lane's editor, 100 % CPU): 78 and 163 frames over 20 ms. `walk-3080ti.jpg`, `walk-3080ti-quiet.jpg`, `walks.json` |
+| P-4 | 5090 does not regress | **PASS** | p50 1.42-1.43 → 1.43-1.46 ms, p99 2.59-2.62 → 2.60-2.64; one 22.1 ms present wait in 3 after-walks. `walk-5090.jpg` |
+| P-5 | Bus-stop-2 cream pool fan on LOW and MINIMAL | **DONE**, no change | The fan is the browser's own asphalt pool (lamp 195). The browser's parked bus hides it; with OpenCity `bc90925d` `u2-anchor-shots.mjs --ambient off`, the browser shows it on 4 tiers. Fan mean, browser / Unity: LOW 128,117,92 / 139,127,101. The fixture yard is unchanged. `pools-bus-stop-2.jpg` |
+| P-6 | 3080 Ti harness | **FOUND** | A leftover guard (`test-cpu-cap.ps1`, pwsh pid 17024, running since 2026-12-06) sets gpu-run trees to Idle on cores 12-15 every 3 s, and players inherit that. Follow-up 4's 3080 Ti walks ran pinned. This lane's `harness/keeper.ps1` gives its own player BelowNormal on all cores. |
+| — | EditMode and CI | **PASS** | EditMode 49 of 49 at the lane head, merged with `origin/main` `82bcf2e` (unity-run `umxjg17vkd1d6`). Four checks pass, and node tests 35 of 35. |
+
+**Left (after the perf lane):**
+
+- **One-interval present waits on the 3080 Ti.** Lone frames where the present waits 15-34 ms while the main thread, render thread and GPU are each under 5 ms. They grow with other processes' CPU load, and the 5090 has one too. Walk in a visible window on an idle runner to see whether the private desktop causes them, and check the swap chain's tearing flag.
+- **The x -81 tile activation** is followed by a 14.7-16.8 ms present wait on half the light-load walks (frames of 19.0-19.3 ms): no margin under 20 ms.
+- **The leftover guard** (pwsh pid 17024) should be stopped by its owner. Until then a 3080 Ti walk needs `harness/keeper.ps1`, or it runs on 4 cores.
 
 ### 6.5 U7a acceptance record: player locomotion and foot IK, on the stub scene and in the city (2026-12-10)
 

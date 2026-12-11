@@ -179,7 +179,7 @@ namespace OpenCity.Crowd
                 baked[set] = true;
                 BodiesBaked++;
                 string name = cast >= 0 ? CrowdRigs.CastResource(cast) : CrowdRigs.StandInName;
-                return $"{name} {tris} tris, cycle {cycleMetres[set]:0.00} m";
+                return System.FormattableString.Invariant($"{name} {tris} tris, cycle {cycleMetres[set]:0.00} m");
             }
             finally
             {

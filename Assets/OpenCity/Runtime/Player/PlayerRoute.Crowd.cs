@@ -99,7 +99,7 @@ namespace OpenCity.Player
                 "\"{0}\":{{\"cap\":{1},\"tierTotal\":{2},\"visibleMin\":{3},\"visibleMean\":{4:0.0},\"nearMin\":{5},\"midMin\":{6},\"farMin\":{7},\"frames\":{8}}}",
                 where, crowd.PeopleCap, t.Total, min, mean, near, mid, far, n));
             if (mean < crowd.PeopleCap * 0.95 || min < crowd.PeopleCap * 0.9)
-                Fail(FailCode, $"{where}: {mean:0} walkers drawn on average (fewest {min}) of the cap {crowd.PeopleCap}");
+                Fail(FailCode, FormattableString.Invariant($"{where}: {mean:0} walkers drawn on average (fewest {min}) of the cap {crowd.PeopleCap}"));
             if (near < Math.Min(t.Near, crowd.PeopleCap) * 0.9 || mid == 0 || far == 0)
                 Fail(FailCode, $"{where}: bands near {near} (tier {t.Near}), mid {mid}, far {far}");
         }
@@ -284,7 +284,7 @@ namespace OpenCity.Player
                 ",\"frameMs\":{{{17}}}" +
                 ",\"audit\":{{\"checks\":{18},\"onCarriageway\":{19},\"inSolid\":{20},\"failures\":[{21}]}}" +
                 ",\"nearFeet\":{{\"limitM\":{22},\"contactWindows\":{23},\"over\":{24},\"finalM\":{{\"p50\":{25:0.0000},\"p95\":{26:0.0000},\"max\":{27:0.0000}}},\"animationOnlyM\":{{\"p50\":{28:0.0000},\"p95\":{29:0.0000},\"max\":{30:0.0000}}}}}" +
-                ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}}" +
+                ",\"rigs\":{31},\"rigMeshesWithLods\":{32},\"far\":{{\"report\":\"{33}\",\"triangles\":{34},\"draws\":{35}}},\"mid\":{43}" +
                 ",\"sim\":{{\"recycled\":{36},\"crossings\":{37},\"jaywalks\":{38},\"stalls\":{39},\"signalCalls\":{40},\"reseeds\":{42}}},\"sequences\":{41}}}",
                 t.Name, t.Near, t.Mid, t.Far, t.SimRadius, t.DrawRadius, t.Hz, string.Join(",", crowdSettled),
                 sims.Count == 0 ? 0 : sims.Average(), P(sims, 0.5), P(sims, 0.99), sims.Count == 0 ? 0 : sims[sims.Count - 1],
@@ -304,7 +304,8 @@ namespace OpenCity.Player
                 crowd.AuditChecks, crowd.AuditRoad, crowd.AuditSolid, string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
                 CrowdDriftLimit, stances.Count, sliding, drift.P50, drift.P95, drift.Max, anim.P50, anim.P95, anim.Max,
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
-                sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds));
+                sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
+                crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws)));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");
@@ -315,7 +316,7 @@ namespace OpenCity.Player
             }
             if (t.Name == "HIGH")
             {
-                if (mains.Count > 0 && mains.Average() > CrowdMainBudgetMs) Fail(FailCode, $"crowd director main-thread cost {mains.Average():0.00} ms on HIGH (budget {CrowdMainBudgetMs} ms)");
+                if (mains.Count > 0 && mains.Average() > CrowdMainBudgetMs) Fail(FailCode, FormattableString.Invariant($"crowd director main-thread cost {mains.Average():0.00} ms on HIGH (budget {CrowdMainBudgetMs} ms)"));
                 foreach (var c in CrowdCosts())
                     if (c.Main > CrowdMainBudgetMs) Fail(FailCode, string.Format(inv, "{0}: the crowd adds {1:0.00} ms of main-thread work on HIGH (budget {2} ms)", c.Where, c.Main, CrowdMainBudgetMs));
             }

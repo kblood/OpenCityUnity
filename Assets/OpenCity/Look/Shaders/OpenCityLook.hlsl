@@ -618,20 +618,4 @@ void OCMarking_float(float3 PosWS, float4 Tint, out float3 BaseColor, out float 
     Alpha = Tint.a * (1.0 - 0.55 * wear);
 }
 
-// Far crowd figures (OpenCity.Crowd.CrowdFar, lane U7b): walk-cycle poses of the crowd body baked to meshes, one draw per pose
-// and part (skin, hair, top, bottom, shoes) of up to 256 instanced figures. _OC_CrowdTint[i] (set per draw) is instance i's
-// linear colour of that part (rgb) and its smoothness (a).
-float4 _OC_CrowdTint[256];
-void OCCrowdFigure_float(float4 Face, out float3 BaseColor, out float Smoothness)
-{
-#if UNITY_ANY_INSTANCING_ENABLED
-    uint i = min(unity_InstanceID, 255u);
-#else
-    uint i = 0u;
-#endif
-    float4 t = _OC_CrowdTint[i];
-    BaseColor = t.rgb;
-    Smoothness = t.a;
-}
-
 #endif

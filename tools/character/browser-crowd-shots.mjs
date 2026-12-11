@@ -75,11 +75,21 @@ try {
     // Polled every 100 ms, not per animation frame: the game draws on demand, so a page with nothing moving yet calls back no
     // frame-polled wait (u2-anchor-shots.mjs does the same).
     const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
-    await wait(() => {
-      if (window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled) return true;
-      window.dispatchEvent(new Event('resize'));
-      return false;
-    }, 240_000);
+    try {
+      await wait(() => {
+        if (window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled) return true;
+        window.dispatchEvent(new Event('resize'));
+        return false;
+      }, 240_000);
+    } catch (error) {
+      // What the page got to: the test API, frames drawn, the capture button, the first visible text.
+      run.boot = await page.evaluate(() => ({ test: Boolean(window.__opencityTest), api: Boolean(window.__opencity),
+        frames: window.__opencity?.getFrameCount?.() ?? null, capture: document.getElementById('capture')?.disabled ?? 'missing',
+        gl: (() => { try { const c = document.createElement('canvas'); const g = c.getContext('webgl2'); return g ? g.getParameter(g.VERSION) : 'no webgl2'; } catch (e) { return String(e); } })(),
+        text: document.body?.innerText?.slice(0, 300) ?? '' })).catch(e => ({ probe: e.message }));
+      console.error(tier, 'boot', JSON.stringify(run.boot), 'errors', JSON.stringify(run.errors.slice(0, 8)));
+      throw error;
+    }
     await page.evaluate(() => window.__opencity.waitForActivation());
     await page.evaluate(start => window.__opencity.player.teleport({ position: start.position, yaw: start.yaw }), spot);
     await delay(2500);
@@ -157,6 +167,7 @@ try {
       console.error(tier, error);
     }
     report.runs.push(run);
+    await writeFile(resolve(out, 'browser-crowd.json'), JSON.stringify(report, null, 2) + '\n').catch(() => {});
     if (run.errors.length || run.problems.length) failed = true;
     await context.close().catch(() => {});
   }

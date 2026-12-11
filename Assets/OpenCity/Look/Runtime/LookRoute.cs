@@ -50,7 +50,14 @@ namespace OpenCity.Look
     ///                     around it, after the first tiles have settled; notes the frame-time stats (walk.*) and writes
     ///                     walk-frames.csv (each frame's time, its dressing time and tile loads, the player loop's phase
     ///                     times and its two slowest systems (<see cref="FramePhases"/>), the garbage collections, the managed
-    ///                     heap and the tiles in flight)
+    ///                     heap and the tiles in flight; the time in ObjectDispatcherPostLateUpdate, the GPU Resident Drawer's
+    ///                     update, FinishFrameRendering, UpdatePreloading and between two player loops; the machine's and this
+    ///                     process's CPU load), walk-ftm.csv (FrameTimingManager: main thread, present wait, render thread,
+    ///                     GPU) and walk-cpu.csv (<see cref="WalkProbe"/>)
+    ///   --profile-dir DIR (with --walk, development player) a Profiler capture of the walk in chunks (--profile-chunk N
+    ///                     frames, default 300), only the chunks with a frame of --profile-keep MS (default 12) and the first
+    ///   --upload-slice MS, --upload-buffer MB, --upload-persistent 0|1   (with --walk) the async upload pipeline for this
+    ///                     run (QualitySettings.asyncUploadTimeSlice, asyncUploadBufferSize, asyncUploadPersistentBuffer)
     ///   --load-priority P (with --walk) Application.backgroundLoadingPriority: low, belownormal, normal or high
     ///   --grd on|off      the GPU Resident Drawer for this run (the tier asset's mode otherwise)
     ///   --job-workers N   the job system's worker threads for this run (Unity's default: logical cores - 1)
@@ -314,6 +321,11 @@ namespace OpenCity.Look
                 else ctx.Note("walk.loadPriorityProblem", $"unknown priority {priority}");
             }
             ctx.Note("walk.loadPriority", Application.backgroundLoadingPriority.ToString());
+            if (ctx.Option("upload-slice") != null) QualitySettings.asyncUploadTimeSlice = Mathf.Clamp((int)Float(ctx, "upload-slice", 2f), 1, 33);
+            if (ctx.Option("upload-buffer") != null) QualitySettings.asyncUploadBufferSize = Mathf.Clamp((int)Float(ctx, "upload-buffer", 16f), 2, 2047);
+            if (ctx.Option("upload-persistent") != null) QualitySettings.asyncUploadPersistentBuffer = Float(ctx, "upload-persistent", 1f) > 0.5f;
+            ctx.Note("walk.asyncUpload", string.Format(CultureInfo.InvariantCulture, "slice {0} ms, buffer {1} MB, persistent {2}",
+                QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize, QualitySettings.asyncUploadPersistentBuffer));
             ctx.Note("grdActive", GpuResidentDrawerActive());
             streamer.streamInUpdate = true;
             Place(0f);
@@ -334,9 +346,18 @@ namespace OpenCity.Look
             double dressAtStart = look.DressMs;
 
             var frameMs = new List<double>();
-            var csv = new StringBuilder("frame,x,z,frame_ms,dress_ms,tile_loads," + string.Join(",", FramePhases.Names.Select(n => n + "_ms")) + ",gc0,heap_mb,in_flight,worst_system,worst_system_ms,second_system,second_system_ms\n");
+            var csv = new StringBuilder("frame,x,z,frame_ms,dress_ms,tile_loads," + string.Join(",", FramePhases.Names.Select(n => n + "_ms")) + ",gc0,heap_mb,in_flight,worst_system,worst_system_ms,second_system,second_system_ms," +
+                "dispatcher_ms,grd_ms,finish_ms,preload_ms,frame_end_ms,start_ticks,cpu_sys,cpu_proc\n");
             var slow = new List<string>();
             FramePhases.Install();
+            ctx.Note("walk.postLateOrder", FramePhases.PostLateOrder);
+            var probe = new WalkProbe();
+            string profileDir = ctx.Option("profile-dir");
+            if (!string.IsNullOrEmpty(profileDir))
+            {
+                probe.StartProfile(Path.GetFullPath(profileDir), (int)Float(ctx, "profile-chunk", 300f), Float(ctx, "profile-keep", 12f));
+                if (probe.ProfileProblem != null) ctx.Note("walk.profileProblem", probe.ProfileProblem);
+            }
             int over33FromDress = 0, over33WithDress = 0, over33WithLoad = 0, dressFrames = 0;
             double dressFrameMax = 0;
             float travelled = 0f;
@@ -366,8 +387,13 @@ namespace OpenCity.Look
                 var phases = FramePhases.Last;
                 foreach (double t in phases) csv.Append(',').Append(t.ToString("0.00", CultureInfo.InvariantCulture));
                 int inFlight = streamer.States.Values.Count(st => st.Op != null && !st.Loaded);
-                csv.Append(string.Format(CultureInfo.InvariantCulture, ",{0},{1:0.0},{2},{3},{4:0.00},{5},{6:0.00}\n", FramePhases.LastGc, FramePhases.HeapMb, inFlight,
+                probe.Frame(ms);
+                csv.Append(string.Format(CultureInfo.InvariantCulture, ",{0},{1:0.0},{2},{3},{4:0.00},{5},{6:0.00}", FramePhases.LastGc, FramePhases.HeapMb, inFlight,
                     FramePhases.LastWorst, FramePhases.LastWorstMs, FramePhases.LastSecond, FramePhases.LastSecondMs));
+                csv.Append(string.Format(CultureInfo.InvariantCulture, ",{0:0.00},{1:0.00},{2:0.00},{3:0.00},{4:0.00},{5},{6:0.0},{7:0.0}\n",
+                    FramePhases.SystemMs("PostLateUpdate.ObjectDispatcherPostLateUpdate"), FramePhases.SystemMs("PostLateUpdate.GPUResidentDrawer"),
+                    FramePhases.SystemMs("PostLateUpdate.FinishFrameRendering"), FramePhases.SystemMs("EarlyUpdate.UpdatePreloading"),
+                    FramePhases.SystemMs(FramePhases.FrameEnd), FramePhases.LastStartTicks, probe.SystemPct, probe.ProcessPct));
                 if (ms > 33.3 && slow.Count < 12)
                 {
                     int worst = 0;
@@ -379,6 +405,16 @@ namespace OpenCity.Look
                 lastLoads = streamer.LoadTimes.Count;
             }
             FramePhases.Uninstall();
+            probe.StopProfile();
+            if (probe.ProfileKept.Count > 0) ctx.Note("walk.profileChunks", string.Join("; ", probe.ProfileKept));
+            probe.CpuSummary(out double sysMean, out double sysMax, out double procMean, out double procMax);
+            ctx.Note("walk.cpuSystemMeanPct", sysMean.ToString("F1", CultureInfo.InvariantCulture));
+            ctx.Note("walk.cpuSystemMaxPct", sysMax.ToString("F1", CultureInfo.InvariantCulture));
+            ctx.Note("walk.cpuProcessMeanPct", procMean.ToString("F1", CultureInfo.InvariantCulture));
+            ctx.Note("walk.cpuProcessMaxPct", procMax.ToString("F1", CultureInfo.InvariantCulture));
+            ctx.Note("walk.ftmFrames", probe.FtmFrames.ToString(CultureInfo.InvariantCulture));
+            try { probe.Write(ctx.OutDir); }
+            catch (Exception e) { ctx.Note("walk.probeProblem", e.Message); }
             // Let the last tiles finish (not measured), so the shot and the static measurement see a dressed city.
             started = Time.realtimeSinceStartupAsDouble;
             while (look.TilesPending > 0 && Time.realtimeSinceStartupAsDouble - started < 30) yield return null;

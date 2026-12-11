@@ -456,9 +456,15 @@ Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, buil
 
 The pavement is unchanged, as asked; it reads grittier than the browser's.
 
+**Pavement decision (2026-12-11):** match the browser's clean pale paving. Parity comes first, so the default paving
+uses the browser's tone, brightness and joint pattern, on every tier. Grit, stains and wear return later as a separate,
+tier-switchable realism layer (decals or a detail mask, off on MINIMAL) once the parity sign-off is done; they are not
+baked into the base paving material. U2 owns the change.
+
 **Left (U2 keeps running on `lane/u2`):**
 
 - **Ring buildings.** The context tiles get the street layer only. U1's importer writes no site markers there, so the browser's houses, petrol station and flats on the ring are missing. The importer (U1) needs to place the ring's sites, and the stub needs their buildings.
+- **Pavement.** Retone the paving to the browser's clean pale look (decision above), then re-shoot the anchor views.
 - **Light pools** read dimmer than the browser's under the storefront canopy and at the garage deck. Tune `SG_Pool`'s gain against the browser at hour 0.
 - **Dressing at import.** Time-sliced dressing meets the 33 ms bar on the 3080 Ti, but a tile still takes about 100 ms of main-thread time in all (spread over about 20 frames). Baking the dressing into the tile scenes at import (an editor pass in `CityImporter`) would remove it before 0.4 streaming leans on it.
 - **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
@@ -594,7 +600,7 @@ All of the following hold:
 
 ### 8.2 Questions still open for the owner
 
-Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster). Answered on 2026-12-10: the browser client's role (question 2) and the slot count (3; question 1's licence terms stay open). The cover system's own 14 questions are in OpenCity `docs/COVER_PLAN.md` §14 (see §6).
+Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster). Answered on 2026-12-10: the browser client's role (question 2) and the slot count (3; question 1's licence terms stay open). Answered on 2026-12-11: the pavement matches the browser's clean pale paving (§6, U2 follow-up), and the 14 cover questions (all recommended defaults accepted). The cover system's own 14 questions are in OpenCity `docs/COVER_PLAN.md` §14 (see §6).
 
 1. **Licence for agent jobs and seat.** Personal or Pro, and does the project meet the $200k rule? Unity says build machines need a separate licence. Is running agent batchmode tests/builds on the seat's own PC acceptable under the terms, or should a Build Server licence be bought before agent lanes start? The allowed number of concurrent instances is not stated in any Unity source.
 2. ~~**Browser client role later.**~~ **Answered 2026-12-10:** maintenance-only. No new features; OpenCity `master` stays the source of truth for goldens, the city export and parity checks (§1).

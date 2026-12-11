@@ -15,7 +15,13 @@ namespace OpenCity.Player
     ///    Editor/Characters/PlayerImport.cs) says planted, the ball of the foot is pinned where it landed; the heel still
     ///    rolls with the animation (the ankle is placed from the pinned ball and the animated foot rotation);
     ///  - stepper: standing (idle, a turn in place, settling after a stop) the feet stay pinned and a foot steps to where the
-    ///    idle pose wants it once it is more than 11 cm or 35 degrees off, one foot at a time, on a short arc.
+    ///    idle pose wants it once it is more than 11 cm or 35 degrees off, one foot at a time, on a short arc;
+    ///  - stairs: on a flight (<see cref="PlayerMotor.Stairs"/>, the motor slows to one tread per step) every step is planned:
+    ///    the foot lifts when the clip's contact curve lifts it and lands when the clip lands it (its phase in the
+    ///    Locomotion state), on the tread the body will be over then, with the toe clear of the riser ahead and the heel off
+    ///    the nosing behind, on a path that keeps heel and toe above the treads under them. A stance foot is flat on its tread
+    ///    and peels its heel up (about the ball) when the hips go on; the hips ride a line through the middles of the treads
+    ///    and drop below it only as far as a stance leg needs to stay within stairReach of its length. No pin lets go there.
     /// Measures planted-foot drift: per stance, the largest horizontal distance the final ball-of-foot bone moved from where
     /// it planted, and the same for the animation alone (no lock), by route segment; see <see cref="Drift"/>.
     /// Tiers: MINIMAL one ray per foot, no ground alignment; LOW one ray with alignment; MEDIUM and HIGH two rays per foot.
@@ -37,10 +43,70 @@ namespace OpenCity.Player
         [Tooltip("A pin the pose has left releaseDistance behind is lifted to the pose in a step this long (s), never slid.")]
         public float catchUpDuration = 0.16f;
         public float pelvisSmoothTime = 0.07f, pelvisMaxDrop = 0.4f, swingYRate = 25f;
+        [Tooltip("A foot in the air off the flights is kept within this fraction of the leg from its hip: up a ramp the rear foot lifting off below the clip's flat ground otherwise pulled the leg past straight.")]
+        public float swingReach = 0.99f;
         [Tooltip("The pelvis drops at once when a foot goal is farther from its hip than this fraction of the leg length, so a pinned foot is never pulled off its pin by a straight leg.")]
         public float reachFraction = 0.97f;
         [Tooltip("How much lower than the ground correction the hips may go to keep a pinned foot in reach before it lets go (m).")]
         public float reachMaxDrop = 0.08f;
+
+        [Header("Stairs")]
+        [Tooltip("Plan each step onto a tread on a flight (needs PlayerMotor's stair sensing).")]
+        public bool stairSteps = true;
+        [Tooltip("Ball of the foot to the back of the heel and to the toe tip, along the foot (m): where a foot fits on a tread.")]
+        public float heelBehindBall = 0.19f, toeBeyondBall = 0.07f;
+        [Tooltip("Gap kept between a foot and a riser (m); how far a heel or toe may stick out over a nosing (m).")]
+        public float riserClearance = 0.015f, nosingOverhang = 0.03f;
+        [Tooltip("How far ahead of the hips (m) a foot lands on a stair.")]
+        public float stairLead = 0.14f;
+        public float stairArc = 0.06f, stairCrouch = 0.05f;
+        [Tooltip("A stance leg on a stair is never longer than this fraction of the leg (hip to ankle).")]
+        public float stairReach = 0.94f;
+        [Tooltip("A planted foot on a flight that the hips could only reach by dropping more than this (m), one left behind turning round on the flight, is lifted in a catch-up step to beside the body (one foot at a time) instead of pulling the hips down to it.")]
+        public float stairLetGoDrop = 0.3f;
+        public float maxHeelRise = 40f, heelRiseRate = 240f;
+        [Tooltip("Walking off the flights: how far (degrees) a pinned foot's heel may rise about the ball to keep the ankle in reach before the pin lets go (the rear foot up a ramp).")]
+        public float flatHeelRise = 25f;
+
+        [Header("Stairs down")]
+        [Tooltip("Going down a flight the hips follow the feet, not the tread line: they sit as high as the lowest planted leg at this length allows (hip to ankle over the leg), so a stance leg straightens as the weight comes onto it.")]
+        public bool stairDownFollowsFeet = true;
+        public float stairDownStand = 0.955f;
+        [Tooltip("Going down: the leg reaching down to its tread is at most this long, so the hips lower (the stance knee bends) as the swing foot reaches down, and the reaching leg is nearly straight as it lands.")]
+        public float stairDownSwingReach = 0.985f;
+        [Tooltip("Going down: no planted leg is longer than this.")]
+        public float stairDownReach = 0.99f;
+        [Tooltip("Going down, a foot lands on the ball with the heel this far up (degrees) and lowers it as the weight comes on.")]
+        public float stairDownLandRise = 16f;
+        [Tooltip("Going down: when (in the swing, 0..1) the foot starts down from the height it lifted to.")]
+        public float stairDownReachStart = 0.15f;
+        [Tooltip("Hips at most this far (m) above the walk's own height over the highest planted tread (never taller than on the flat).")]
+        public float stairDownCeiling = 0.02f;
+        [Tooltip("Going down, a heel that landed raised lowers at this rate (degrees per second): the weight acceptance.")]
+        public float stairDownHeelRate = 120f;
+        [Tooltip("Going down, the hips climb at most this fast (m/s): level while the body passes over the stance foot, never a bob up. Out of a crouch they climb at stairDownRecoverRate.")]
+        public float stairDownRiseRate = 0.03f;
+        [Tooltip("Going down, the hips climb at stairDownRecoverRate (m/s) while the leading planted leg is shorter than this (out of a crouch: the first step off a landing, step-to).")]
+        public float stairDownCrouch = 0.9f, stairDownRecoverRate = 0.35f;
+
+        [Header("Lean")]
+        [Tooltip("Forward pitch of the body (degrees) walking down a flight, up a flight, and up a ramp of uphillLeanGrade (scaled by the grade).")]
+        public float stairDownLean = 5f, stairUpLean = 7f, uphillLean = 5f;
+        public float uphillLeanGrade = 0.27f, leanRate = 25f;
+        [Tooltip("On a flight the head turns down toward the treads stairLookAhead (m) ahead: this much of the way going down, stairLookUp going up (Mecanim look-at weight; the eyes do the rest).")]
+        public float stairLookDown = 0.45f, stairLookUp = 0.25f, stairLookAhead = 1.6f;
+        [Tooltip("Measure how deep heel and toe go below the ground under them (2 rays per foot per frame; smoke routes).")]
+        public bool measureClearance;
+
+        /// <summary>Steps are being planned onto treads (a flight under or just ahead).</summary>
+        public bool StairMode { get; private set; }
+        /// <summary>Planned steps (stairs, or a standing step there).</summary>
+        public int PlannedSteps { get; private set; }
+        /// <summary>Every planned landing: how far up and along it went, and where on its tread the ball landed.</summary>
+        public readonly List<Landing> Landings = new List<Landing>();
+        public struct Landing { public string Segment, Foot; public float Rise, Run, Offset, Tread; public bool Standing; }
+        /// <summary>Deepest a sole point went below the ground under it, per segment: stance toe, stance heel, swing toe, swing heel (m).</summary>
+        public readonly Dictionary<string, float[]> Clearance = new Dictionary<string, float[]>();
 
         /// <summary>Route segment the drift samples are filed under (walk, jog, stairs...).</summary>
         public string Segment = "";
@@ -53,18 +119,54 @@ namespace OpenCity.Player
         /// pinned anew (a new plant). <see cref="DriftLog.Stance.LetGo"/> marks windows in which the pin let go.
         /// </summary>
         public readonly DriftLog ContactDrift = new DriftLog();
+        /// <summary>
+        /// For each contact window whose pin let go: how long before the clip's own lift (its contact curve falling under 0.5)
+        /// the pin let go (s), filed by the segment the window started in. Just before the lift is an early toe-off that the
+        /// swing takes over; a long lead is a re-step inside the stance. Capped at <see cref="LetGoLeadCap"/> (standing).
+        /// </summary>
+        public readonly List<KeyValuePair<string, float>> LetGoLead = new List<KeyValuePair<string, float>>();
+        public const float LetGoLeadCap = 1.5f;
         public int Releases { get; private set; }
         /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
         public List<string> ReachTrace;
+        /// <summary>Debug: when set, every frame near a flight is described here (CSV, see StairTraceHeader).</summary>
+        public List<string> StairTrace;
+        public const string StairTraceHeader = "frame,t,rootZ,rootY,weight,mode,phase,speed,rate,animSpeed,pelvis,target,reach,L.state,L.z,L.y,L.rise,L.contact,L.stretch,L.u,R.state,R.z,R.y,R.rise,R.contact,R.stretch,R.u,descend,idle,turning,yaw";
+        /// <summary>Debug: when set, every frame's final pose (world bone positions after IK) is described here (CSV, see
+        /// <see cref="PoseTraceHeader"/>); tools/character/pose-sheet.py draws side-view stick figures from it.</summary>
+        public List<string> PoseTrace;
+        static readonly HumanBodyBones[] TraceBones =
+        {
+            HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.Neck, HumanBodyBones.Head,
+            HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
+            HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes,
+            HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
+            HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
+        };
+        public static string PoseTraceHeader
+        {
+            get
+            {
+                var sb = new System.Text.StringBuilder("frame,t,segment,rootX,rootY,rootZ,yaw,pelvis,stairMode,lean,L.state,R.state,L.stretch,R.stretch,L.contact,R.contact");
+                foreach (var b in TraceBones) sb.Append($",{b}.x,{b}.y,{b}.z");
+                return sb.ToString();
+            }
+        }
         float lastReach, lastDrop;
         public int Steps { get; private set; }
         /// <summary>Pins let go because the leg was straight (part of <see cref="Releases"/>).</summary>
         public int ReachReleases { get; private set; }
         public float PelvisOffset { get; private set; }
+        /// <summary>Forward pitch added to the body this frame (degrees; stairs and uphill ramps).</summary>
+        public float Lean { get; private set; }
+        /// <summary>Height of the hips (Mecanim's body position) over the ground: the root's on the flat and on ramps, the line
+        /// through the middles of the treads on a flight.</summary>
+        public float HipsAboveGround { get; private set; }
         public bool Calibrated => calibrated >= CalibrationFrames;
 
         const int CalibrationFrames = 6;
         static readonly int FootLId = Animator.StringToHash("FootL"), FootRId = Animator.StringToHash("FootR");
+        static readonly int LocomotionState = Animator.StringToHash("Locomotion");
 
         Animator anim;
         PlayerMotor motor;
@@ -72,8 +174,16 @@ namespace OpenCity.Player
         Foot left, right;
         int calibrated;
         float pelvisVel, idleBlend;
+        // The root's height and the ground's under it last frame (for RootStep).
+        float lastRootY, lastGroundY;
+        bool rootTracked;
         Vector3 bodyPos;
         Quaternion bodyRot = Quaternion.identity;
+        // Stairs down: 1 walking down a flight, 0 up (eased); the hips' world height (smoothed there, not against the root,
+        // which rides the nosings); the ground's normal under the root (for the lean up a ramp).
+        float descend, hipWorldVel, hipWorldY, look;
+        Vector3 lookAt;
+        Vector3 groundNormal = Vector3.up;
 
         sealed class Foot
         {
@@ -93,8 +203,20 @@ namespace OpenCity.Player
             public Vector3 LockBall, StepFrom, ReleaseOffset;
             public Quaternion LockRot, StepFromRot;
             public float StepT, StepLength, ReleaseWeight, SwingY;
+            public Vector3 GroundN = Vector3.up, SwingPrev; // the ground's normal under the animated foot; last frame's target
             public int StepFrame; // the frame a step began after this frame's output was set (straight leg), else -1
             public bool SwingYSet;
+            // planned steps (stairs): from the lift to the landing the clip times, onto a tread
+            public bool Swinging, SwingTimed, SwingStanding, SwingReplanned;
+            public Vector3 PlanWay; // the walk velocity when the step was planned
+            public Vector3 PlanFrom, PlanTo;
+            public Quaternion PlanFromRot, PlanToRot, LockFlat = Quaternion.identity;
+            public float PlanToRise, PlanU, PlanSpan, PlanAcc, PlanLastPhase, PlanTime, HeelRise, LandPhase;
+            // flat mode: degrees the heel is raised about the ball on top of the pose (HeelUp)
+            public float FlatRise;
+            // the idle pose (calibration): the foot flat on the ground, relative to the root
+            public Quaternion FlatRel = Quaternion.identity;
+            public float BallAbove, AnkleAbove, BallSide;
             // drift
             public bool InStance;
             public int LockId, StanceLockId; // a new pin is a new stance, even when it comes within one frame (a 1-frame step)
@@ -103,7 +225,8 @@ namespace OpenCity.Player
             public int Frames;
             // drift over the contact window (the clip's own stance, pinned or not)
             public bool InContact, ContactLetGo;
-            public string ContactSegment;
+            public float ContactLetGoTime, LetGoTime = -1f; // when the window's pin let go; a let-go waiting for the clip's lift
+            public string ContactSegment, LetGoSegment;
             public int ContactLockId;
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
@@ -117,13 +240,13 @@ namespace OpenCity.Player
             root = motor != null ? motor.transform : transform;
             left = new Foot
             {
-                Name = "left", Goal = AvatarIKGoal.LeftFoot, ContactId = FootLId, Toes = anim.GetBoneTransform(HumanBodyBones.LeftToes),
+                Name = "left", Goal = AvatarIKGoal.LeftFoot, ContactId = FootLId, LandPhase = 0f, Toes = anim.GetBoneTransform(HumanBodyBones.LeftToes),
                 UpperLeg = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg),
                 FootBone = anim.GetBoneTransform(HumanBodyBones.LeftFoot),
             };
             right = new Foot
             {
-                Name = "right", Goal = AvatarIKGoal.RightFoot, ContactId = FootRId, Toes = anim.GetBoneTransform(HumanBodyBones.RightToes),
+                Name = "right", Goal = AvatarIKGoal.RightFoot, ContactId = FootRId, LandPhase = 0.5f, Toes = anim.GetBoneTransform(HumanBodyBones.RightToes),
                 UpperLeg = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg),
                 FootBone = anim.GetBoneTransform(HumanBodyBones.RightFoot),
             };
@@ -134,10 +257,30 @@ namespace OpenCity.Player
         {
             foreach (var f in new[] { left, right })
             {
-                f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = false;
-                f.ReleaseWeight = 0f;
+                f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = false;
+                f.ReleaseWeight = f.HeelRise = f.FlatRise = 0f;
+                f.LetGoTime = -1f;
             }
-            PelvisOffset = pelvisVel = 0f;
+            PelvisOffset = pelvisVel = hipWorldVel = descend = Lean = look = 0f;
+            StairMode = false;
+            rootTracked = false;
+            motor?.Stairs.Clear();
+        }
+
+        /// <summary>The floating origin moved the world by <paramref name="delta"/>: pins, steps and drift starts move with it.</summary>
+        public void Shift(Vector3 delta)
+        {
+            foreach (var f in new[] { left, right })
+            {
+                f.LockBall += delta; f.StepFrom += delta; f.PlanFrom += delta; f.PlanTo += delta;
+                f.StartFinal += delta; f.StartRaw += delta; f.ContactStartFinal += delta; f.ContactStartRaw += delta;
+                f.OutPos += delta; f.TargetPos += delta; f.AnimPos += delta; f.SwingPrev += delta; f.SwingY += delta.y;
+            }
+            bodyPos += delta;
+            hipWorldY += delta.y;
+            lookAt += delta;
+            rootTracked = false;
+            motor?.Stairs.Clear();
         }
 
         public static Quality QualityForTier(string tier)
@@ -161,6 +304,7 @@ namespace OpenCity.Player
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
                 foreach (var f in new[] { left, right }) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
+                anim.SetLookAtWeight(0f);
                 return;
             }
             bool grounded = motor == null || motor.Grounded;
@@ -168,6 +312,7 @@ namespace OpenCity.Player
             bool standing = speed < PlayerMotor.IdleBelow || (motor != null && motor.TurningInPlace);
             idleBlend = Mathf.MoveTowards(idleBlend, standing ? 1f : 0f, dt / 0.18f);
             float rootY = root.position.y;
+            float rootStep = RootStep(rootY, grounded);
 
             foreach (var f in new[] { left, right })
             {
@@ -175,22 +320,61 @@ namespace OpenCity.Player
                 Ground(f, rootY);
             }
 
+            bool wasStairs = StairMode;
+            StairMode = stairSteps && lockFeet && grounded && motor != null && motor.Stairs.HasFlight && motor.StairWeight > (StairMode ? 0.35f : 0.5f);
+            if (StairMode && !wasStairs)
+                foreach (var f in new[] { left, right }) if (f.Locked) { f.LockFlat = FlatOf(f, f.OutRot); f.HeelRise = HeelRiseOf(f, f.OutRot, f.LockFlat); }
+            float travel = StairTravel();
+            float wasDescend = descend;
+            descend = Mathf.MoveTowards(descend, StairMode && stairDownFollowsFeet && travel < 0f ? 1f : 0f, dt / 0.2f);
+            if (descend > 0f && wasDescend <= 0f) hipWorldVel = pelvisVel;
+            else if (descend <= 0f && wasDescend > 0f) pelvisVel = hipWorldVel;
+            UpdateLean(grounded, standing, travel, dt);
+            UpdateLook(travel, dt);
+            float phase = LocoPhase();
+
             if (lockFeet && grounded)
             {
-                foreach (var f in new[] { left, right }) Pin(f, dt);
-                if (idleBlend > 0.5f) StepIfNeeded();
-                foreach (var f in new[] { left, right }) Advance(f, dt);
+                if (StairMode)
+                {
+                    foreach (var f in new[] { left, right })
+                    {
+                        // Turned round on the flight: a step still on its way to a tread the other way is planned again from
+                        // where it is, toward the way the body now goes, so it does not land behind the body out of reach.
+                        // Once per step, so a target that still lies behind cannot keep it in the air.
+                        if (f.Swinging && !f.SwingStanding && !f.SwingReplanned && SwingAgainstTravel(f))
+                        {
+                            StartSwing(f, phase, f.OutPos + f.OutRot * f.BallLocal, f.OutRot, false, default, 0f);
+                            f.SwingReplanned = true;
+                        }
+                        if (f.Swinging) AdvanceSwing(f, phase, dt); else StairPin(f, phase);
+                    }
+                    if (idleBlend > 0.5f) StairStepIfNeeded();
+                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                }
+                else
+                {
+                    foreach (var f in new[] { left, right }) { if (f.Swinging) AdvanceSwing(f, phase, dt); else Pin(f, dt); }
+                    if (idleBlend > 0.5f) StepIfNeeded();
+                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                }
             }
             else
             {
                 foreach (var f in new[] { left, right })
                 {
-                    if (f.Locked || f.Stepping) Release(f, f.OutPos);
-                    f.Planted = f.Locked = f.Stepping = false;
+                    if (f.Locked || f.Stepping || f.Swinging) Release(f, f.OutPos);
+                    f.Planted = f.Locked = f.Stepping = f.Swinging = false;
                 }
             }
 
-            foreach (var f in new[] { left, right }) Output(f, dt, grounded);
+            if (StairMode)
+            {
+                left.FlatRise = right.FlatRise = 0f;
+                StairPelvisAndFeet(rootY, dt);
+                return;
+            }
+            foreach (var f in new[] { left, right }) { if (f.Swinging) StairOutput(f); else Output(f, dt, grounded); }
 
             // Pelvis: drop by the lowest ground correction under the animated planted feet (smoothed, weighted by the contact
             // curve), so a stance leg reaches the downhill side or a lower step; a swinging foot just stays higher. A pinned foot
@@ -198,17 +382,18 @@ namespace OpenCity.Player
             // stair where the stride spans several treads); the others get the drop they need at once, so a straight leg never
             // pulls a planted foot along.
             float drop = grounded ? Mathf.Max(Mathf.Min(PlantedCorrection(left), PlantedCorrection(right)), -pelvisMaxDrop) : 0f;
+            foreach (var f in new[] { left, right }) HeelUp(f, drop, dt, grounded);
             float reach = 0f;
             if (grounded)
                 foreach (var f in new[] { left, right })
                 {
-                    if (f.Stepping || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
+                    if (f.Stepping || f.Swinging || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
                     float need = ReachDrop(f);
                     if (f.Locked && need < drop - reachMaxDrop)
                     {
                         // The leg would be straight: the foot is lifted to the pose in a short step (on a stair whose stride
                         // spans several treads, or a pin left behind), never slid along the ground.
-                        StartStep(f, f.LockBall, f.LockRot, catchUpDuration);
+                        StartStep(f, f.LockBall, f.OutRot, catchUpDuration);
                         f.StepFrame = Time.frameCount; // this frame's output is still the pin: the drift measure counts it
                         Releases++;
                         ReachReleases++;
@@ -222,12 +407,23 @@ namespace OpenCity.Player
                     reach = Mathf.Min(reach, need);
                 }
             reach = Mathf.Max(reach, -pelvisMaxDrop);
+            // The hips keep their height in the world while the capsule rides over a kerb edge (see RootStep), then ease
+            // to what the feet ask for from there.
+            PelvisOffset = Mathf.Clamp(PelvisOffset - rootStep, -pelvisMaxDrop, pelvisMaxDrop);
             PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(drop, reach), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
             PelvisOffset = Mathf.Min(PelvisOffset, reach);
             lastReach = reach; lastDrop = drop;
-            anim.bodyPosition += Vector3.up * PelvisOffset;
+            HipsAboveGround = bodyPos.y + PelvisOffset - rootY;
+            ApplyGoals(grounded ? 1f : 0f);
+        }
 
-            float w = grounded ? 1f : 0f;
+        void ApplyGoals(float w)
+        {
+            anim.bodyPosition += Vector3.up * PelvisOffset;
+            anim.bodyRotation = bodyRot;
+            hipWorldY = bodyPos.y + PelvisOffset;
+            anim.SetLookAtWeight(look, 0.1f, 0.9f, 0f, 0.6f);
+            if (look > 0f) anim.SetLookAtPosition(lookAt);
             foreach (var f in new[] { left, right })
             {
                 anim.SetIKPositionWeight(f.Goal, w);
@@ -237,11 +433,555 @@ namespace OpenCity.Player
             }
         }
 
+        // ---- stairs -------------------------------------------------------------------------------------------------------
+
+        /// <summary>Normalized phase (0..1) of the Locomotion state (or the one being faded to), or -1 when it is not playing.</summary>
+        float LocoPhase()
+        {
+            if (anim.IsInTransition(0))
+            {
+                var next = anim.GetNextAnimatorStateInfo(0);
+                if (next.shortNameHash == LocomotionState) return Mathf.Repeat(next.normalizedTime, 1f);
+            }
+            var cur = anim.GetCurrentAnimatorStateInfo(0);
+            return cur.shortNameHash == LocomotionState ? Mathf.Repeat(cur.normalizedTime, 1f) : -1f;
+        }
+
+        /// <summary>Seconds per locomotion cycle at the motor's blend speed and playback rate.</summary>
+        float CycleSeconds() => motor.gaits.Duration(motor.AnimSpeed) / Mathf.Max(0.2f, motor.LocoRate);
+
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
+
+        static float Smooth(float e0, float e1, float x)
+        {
+            float t = Mathf.Clamp01((x - e0) / (e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>The foot's idle (flat) rotation with the yaw of <paramref name="rot"/>.</summary>
+        Quaternion FlatOf(Foot f, Quaternion rot)
+        {
+            Vector3 now = Flat(rot * f.BallLocal), idle = Flat(f.FlatRel * f.BallLocal);
+            if (now.sqrMagnitude < 1e-8f || idle.sqrMagnitude < 1e-8f) return Quaternion.Euler(0f, root.eulerAngles.y, 0f) * f.FlatRel;
+            return Quaternion.FromToRotation(idle.normalized, now.normalized) * f.FlatRel;
+        }
+
+        /// <summary>Heel rise (degrees, about the ball) of <paramref name="rot"/> over the flat <paramref name="flat"/>; 0 when the toe is up.</summary>
+        float HeelRiseOf(Foot f, Quaternion rot, Quaternion flat)
+        {
+            Vector3 a = flat * f.BallLocal, b = rot * f.BallLocal;
+            Vector3 axis = Vector3.Cross(Vector3.up, Flat(a)).normalized;
+            return axis.sqrMagnitude < 0.5f ? 0f : Mathf.Clamp(Vector3.SignedAngle(a, b, axis), 0f, maxHeelRise);
+        }
+
+        /// <summary>The flat rotation with the heel raised <paramref name="degrees"/> about the ball.</summary>
+        Quaternion HeelRot(Foot f, Quaternion flat, float degrees)
+        {
+            if (degrees <= 0f) return flat;
+            Vector3 axis = Vector3.Cross(Vector3.up, Flat(flat * f.BallLocal)).normalized;
+            return Quaternion.AngleAxis(degrees, axis) * flat;
+        }
+
+        /// <summary>+1 walking up the flight, -1 down it, 0 off a flight (standing: the way the body faces).</summary>
+        float StairTravel()
+        {
+            if (motor == null || !motor.Stairs.HasFlight) return 0f;
+            var st = motor.Stairs;
+            Vector3 v = Flat(motor.WalkVelocity);
+            Vector3 way = v.sqrMagnitude > 0.01f ? v : Flat(root.forward);
+            float d = st.Rise * Vector3.Dot(way.normalized, st.Dir);
+            return Mathf.Abs(d) < 1e-4f ? 0f : Mathf.Sign(d);
+        }
+
+        /// <summary>
+        /// A forward pitch of the body (about its centre, so the legs are still solved to the planted feet): walking down a
+        /// flight (the trunk over the lower foot, the eyes on the treads), up a flight, and up a ramp in proportion to its
+        /// grade. None standing or in the air; eased at leanRate.
+        /// </summary>
+        void UpdateLean(bool grounded, bool standing, float travel, float dt)
+        {
+            float want = 0f;
+            if (grounded && motor != null && !standing)
+            {
+                float w = Mathf.Clamp01(motor.StairWeight);
+                if (w > 0f && travel != 0f) want = (travel < 0f ? stairDownLean : stairUpLean) * w;
+                else
+                {
+                    Vector3 d = Flat(motor.WalkVelocity);
+                    if (d.sqrMagnitude > 0.01f)
+                    {
+                        d.Normalize();
+                        float grade = -(groundNormal.x * d.x + groundNormal.z * d.z) / groundNormal.y;
+                        want = uphillLean * Mathf.Clamp01(grade / Mathf.Max(0.01f, uphillLeanGrade));
+                    }
+                }
+                want *= Mathf.Clamp01(motor.PlanarSpeed / 0.4f); // the stair gait walks at about 0.55 m/s
+            }
+            Lean = Mathf.MoveTowards(Lean, want, leanRate * dt);
+            if (Lean > 0.01f) bodyRot = Quaternion.AngleAxis(Lean, Flat(root.right).normalized) * bodyRot;
+        }
+
+        /// <summary>On a flight the head turns down toward the treads ahead (people watch the next two or three treads, more
+        /// going down than up): a look-at stairLookAhead along the way, at the flight's height there. Eased in and out.</summary>
+        void UpdateLook(float travel, float dt)
+        {
+            float want = 0f;
+            if (StairMode && travel != 0f && motor.Stairs.HasFlight)
+            {
+                var st = motor.Stairs;
+                Vector3 way = st.Dir * Mathf.Sign(Vector3.Dot(Flat(root.forward), st.Dir));
+                Vector3 p = root.position + way * stairLookAhead;
+                p.y = st.FlightHeight(st.S(p));
+                lookAt = p;
+                want = (travel < 0f ? stairLookDown : stairLookUp) * Mathf.Clamp01(motor.StairWeight);
+            }
+            look = Mathf.MoveTowards(look, want, dt * 1.5f);
+        }
+
+        /// <summary>The pelvis offset at which foot <paramref name="f"/>'s hip is <paramref name="r"/> leg lengths from an ankle at
+        /// <paramref name="ankle"/> (-pelvisMaxDrop when the ankle is farther across than that).</summary>
+        float OffsetFor(Foot f, Vector3 ankle, float r)
+        {
+            Vector3 hip = bodyPos + bodyRot * f.HipLocal;
+            float R = f.LegLength * r, h = Horizontal(ankle - hip);
+            if (h >= R) return -pelvisMaxDrop;
+            return Mathf.Sqrt(R * R - h * h) - (hip.y - ankle.y);
+        }
+
+        /// <summary>Least heel rise (5 degree steps) that brings the ankle within stairReach of <paramref name="hip"/>.</summary>
+        float HeelRiseFor(Foot f, Vector3 ball, Quaternion flat, Vector3 hip) => HeelRiseFor(f, ball, flat, hip, stairReach);
+
+        float HeelRiseFor(Foot f, Vector3 ball, Quaternion flat, Vector3 hip, float reachFraction)
+        {
+            float r = f.LegLength * reachFraction;
+            for (float a = 0f; a <= maxHeelRise; a += 5f)
+                if ((ball - HeelRot(f, flat, a) * f.BallLocal - hip).sqrMagnitude <= r * r) return a;
+            return maxHeelRise;
+        }
+
+        Vector3 BallOf(Foot f) => f.Swinging ? f.PlanTo : f.Locked ? f.LockBall : f.OutPos + f.OutRot * f.BallLocal;
+
+        /// <summary>
+        /// Where a ball of the foot wanted at <paramref name="want"/> goes on the flight: moved along the flight onto the
+        /// nearest place on a tread where the foot fits (toe and heel clear of the risers, at most nosingOverhang over a
+        /// nosing), at the tread's height. With <paramref name="travel"/> (+1 or -1 along the flight, 0 standing) it never
+        /// lands on the inner tread the other foot is on: it goes one on. Off a flight, the ground under it.
+        /// </summary>
+        Vector3 Foothold(Foot f, Vector3 want, Vector3 toes, int travel, out float tread)
+        {
+            tread = float.NaN;
+            var st = motor.Stairs;
+            if (!st.HasFlight)
+            {
+                float y = Ray(want, root.position.y, out var hit) ? hit.point.y : root.position.y;
+                return new Vector3(want.x, y + f.BallAbove, want.z);
+            }
+            float s = st.S(want);
+            bool toesUp = Vector3.Dot(toes, st.Dir) >= 0f; // toes toward +s
+            float behind = toesUp ? heelBehindBall : toeBeyondBall, ahead = toesUp ? toeBeyondBall : heelBehindBall;
+            int n = st.Flight.Count, best = 0;
+            float bestS = s, bestD = float.MaxValue;
+            for (int k = 0; k <= n; k++)
+            {
+                TreadSpan(st, k, behind, ahead, out float lo, out float hi);
+                float c = Mathf.Clamp(s, lo, hi);
+                if (Mathf.Abs(c - s) < bestD - 1e-4f) { bestD = Mathf.Abs(c - s); best = k; bestS = c; }
+            }
+            if (travel != 0 && motor.StairStepTo)
+            {
+                // Step-to: onto the tread the other foot is on when it is the next one on, else one on from this foot's.
+                int from = st.TreadAt(st.S(f.Swinging ? f.PlanFrom : BallOf(f))), other = st.TreadAt(st.S(BallOf(Other(f))));
+                int k = Mathf.Clamp(other == from + travel ? other : from + travel, 0, n);
+                if (Mathf.Abs(k - best) <= 1)
+                {
+                    best = k;
+                    TreadSpan(st, best, behind, ahead, out float lo, out float hi);
+                    bestS = Mathf.Clamp(s, lo, hi);
+                }
+            }
+            else if (travel != 0 && best > 0 && best < n && st.TreadAt(st.S(BallOf(Other(f)))) == best)
+            {
+                best = Mathf.Clamp(best + travel, 0, n);
+                TreadSpan(st, best, behind, ahead, out float lo, out float hi);
+                bestS = Mathf.Clamp(s, lo, hi);
+            }
+            if (best > 0 && best < n) tread = bestS - st.EdgeS(best - 1);
+            Vector3 p = want + st.Dir * (bestS - s);
+            p.y = st.TreadHeight(best) + f.BallAbove;
+            return p;
+        }
+
+        /// <summary>Where the ball may go on tread k (between edges k-1 and k): clear of a riser, over a nosing by at most nosingOverhang.</summary>
+        void TreadSpan(StairSense st, int k, float behind, float ahead, out float lo, out float hi)
+        {
+            int n = st.Flight.Count;
+            lo = float.NegativeInfinity;
+            hi = float.PositiveInfinity;
+            bool loWall = false, hiWall = false;
+            if (k > 0)
+            {
+                loWall = st.TreadHeight(k - 1) > st.TreadHeight(k);
+                lo = st.EdgeS(k - 1) + behind + (loWall ? riserClearance : -nosingOverhang);
+            }
+            if (k < n)
+            {
+                hiWall = st.TreadHeight(k + 1) > st.TreadHeight(k);
+                hi = st.EdgeS(k) - ahead - (hiWall ? riserClearance : -nosingOverhang);
+            }
+            if (lo > hi)
+            {
+                // Too shallow for the whole foot: keep it off the riser and let it stick out over the nosing.
+                if (hiWall && !loWall) lo = hi;
+                else if (loWall && !hiWall) hi = lo;
+                else lo = hi = (lo + hi) / 2f;
+            }
+        }
+
+        /// <summary>Starts a planned step: from <paramref name="fromBall"/> to the tread the body will be over when the clip lands
+        /// this foot (phase-timed), or to <paramref name="standTarget"/> in <paramref name="seconds"/> (a standing step).</summary>
+        void StartSwing(Foot f, float phase, Vector3 fromBall, Quaternion fromRot, bool standing, Vector3 standTarget, float seconds)
+        {
+            f.Swinging = true;
+            f.SwingStanding = standing;
+            f.SwingReplanned = false;
+            f.Locked = f.Stepping = false;
+            f.ReleaseWeight = 0f;
+            f.PlanFrom = fromBall;
+            f.PlanFromRot = fromRot;
+            f.PlanU = f.PlanAcc = 0f;
+            f.PlanLastPhase = phase;
+            Vector3 v = Flat(motor.WalkVelocity);
+            f.PlanWay = v;
+            int travel = v.magnitude > PlayerMotor.IdleBelow && motor.Stairs.HasFlight ? (Vector3.Dot(v, motor.Stairs.Dir) >= 0f ? 1 : -1) : 0;
+            Quaternion yaw = Quaternion.Euler(0f, motor.Yaw, 0f);
+            if (standing || phase < 0f)
+            {
+                f.SwingTimed = true;
+                f.PlanTime = Mathf.Max(0.05f, seconds);
+                f.PlanSpan = 1f;
+                if (!standing) standTarget = root.position + yaw * new Vector3(f.BallSide, 0f, 0f) + v * f.PlanTime + Flat(root.forward) * stairLead;
+            }
+            else
+            {
+                f.SwingTimed = false;
+                f.PlanSpan = Mathf.Max(0.1f, Mathf.Repeat(f.LandPhase - phase, 1f));
+                f.PlanTime = f.PlanSpan * CycleSeconds();
+                Vector3 fwd = v.sqrMagnitude > 1e-4f ? v.normalized : Flat(root.forward).normalized;
+                standTarget = root.position + yaw * new Vector3(f.BallSide, 0f, 0f) + v * f.PlanTime + fwd * stairLead;
+            }
+            f.PlanToRot = standing ? FlatOf(f, f.TargetRot) : yaw * f.FlatRel;
+            f.PlanTo = Foothold(f, standTarget, Flat(f.PlanToRot * f.BallLocal), standing ? 0 : travel, out _);
+            // The heel rise the stance will start with: the hips' line over where the body will be at the landing.
+            Vector3 hipAt = bodyPos + bodyRot * f.HipLocal + v * f.PlanTime;
+            if (motor.Stairs.HasFlight) hipAt.y = motor.Stairs.LineHeight(motor.Stairs.S(hipAt)) + (bodyPos.y - root.position.y) - stairCrouch + (bodyRot * f.HipLocal).y;
+            f.PlanToRise = HeelRiseFor(f, f.PlanTo, f.PlanToRot, hipAt);
+            // Going down, the hips follow the feet: the foot reaches down and lands on the ball, the heel lowering after.
+            if (stairDownFollowsFeet && !standing && f.PlanTo.y < f.PlanFrom.y - 0.03f) f.PlanToRise = stairDownLandRise;
+            PlannedSteps++;
+            Steps++;
+        }
+
+        void AdvanceSwing(Foot f, float phase, float dt)
+        {
+            if (f.SwingTimed || phase < 0f || f.PlanLastPhase < 0f) f.PlanU += dt / Mathf.Max(0.05f, f.PlanTime);
+            else
+            {
+                float d = Mathf.Repeat(phase - f.PlanLastPhase + 0.5f, 1f) - 0.5f; // signed: a transition may step it back a little
+                f.PlanAcc += Mathf.Max(0f, d);
+                f.PlanU = Mathf.Max(f.PlanU, f.PlanAcc / f.PlanSpan);
+            }
+            if (phase >= 0f) f.PlanLastPhase = phase;
+            f.Planted = f.Contact > 0.5f;
+            if (f.PlanU < 1f) return;
+            // Landed: pinned there, flat on the tread with the heel rise the swing ended with.
+            f.Swinging = false;
+            f.Locked = true;
+            f.LockId++;
+            f.LockBall = f.PlanTo;
+            f.LockFlat = f.PlanToRot;
+            f.HeelRise = f.PlanToRise;
+            f.LockRot = HeelRot(f, f.LockFlat, f.HeelRise);
+            f.ReleaseWeight = 0f;
+            var st = motor.Stairs;
+            float offset = float.NaN, run = Horizontal(f.PlanTo - f.PlanFrom);
+            if (st.HasFlight)
+            {
+                run = Mathf.Abs(st.S(f.PlanTo) - st.S(f.PlanFrom));
+                int k = st.TreadAt(st.S(f.PlanTo));
+                if (k > 0 && k < st.Flight.Count) offset = st.S(f.PlanTo) - st.EdgeS(k - 1);
+            }
+            if (Landings.Count < 4000)
+                Landings.Add(new Landing { Segment = Segment, Foot = f.Name, Rise = f.PlanTo.y - f.PlanFrom.y, Run = run, Offset = offset, Standing = f.SwingStanding });
+        }
+
+        /// <summary>Stair mode, a foot not in a planned step: lift it when the clip does; a loose foot steps onto a tread.</summary>
+        void StairPin(Foot f, float phase)
+        {
+            bool plantNow = f.Contact > 0.5f;
+            bool standing = idleBlend > 0.5f;
+            if (f.Stepping) { f.Planted = plantNow; return; }
+            if (f.Locked)
+            {
+                if (!plantNow && f.Planted && !standing) StartSwing(f, phase, f.LockBall, f.OutRot, false, default, 0f);
+                // Left behind (turning round on the flight, the body walking away from the pin): a step onto a tread the way
+                // the body goes. One foot at a time, the one farther behind first. Late in the clip's stance (its own lift
+                // near) the step lands when the clip lands this foot; earlier it is a quick step and the clip's stance goes on.
+                // (A quick step landing while the clip has the foot in the air would hold it down through a whole swing.)
+                else if (!standing && LeftBehind(f))
+                {
+                    if (phase >= 0f && Mathf.Repeat(f.LandPhase - phase, 1f) < 0.55f) StartSwing(f, phase, f.LockBall, f.OutRot, false, default, 0f);
+                    else StartSwing(f, -1f, f.LockBall, f.OutRot, false, default, catchUpDuration);
+                    Releases++;
+                }
+            }
+            else if (!Other(f).Swinging || !standing)
+            {
+                Vector3 ball = f.OutPos + f.OutRot * f.BallLocal;
+                if (standing || plantNow)
+                    StartSwing(f, phase, ball, f.OutRot, true, Foothold(f, TargetBall(f), Flat(f.TargetRot * f.BallLocal), 0, out _), standing ? stepDuration : catchUpDuration);
+                else StartSwing(f, phase, ball, f.OutRot, false, default, 0f);
+            }
+            f.Planted = plantNow;
+        }
+
+        /// <summary>A pinned foot on a flight the hips could only reach by dropping more than stairLetGoDrop, while the other foot
+        /// is down and not farther out of reach.</summary>
+        bool LeftBehind(Foot f)
+        {
+            float need = OffsetFor(f, f.OutPos, stairReach);
+            if (need >= -stairLetGoDrop) return false;
+            var o = Other(f);
+            return o.Locked && !o.Stepping && !(OffsetFor(o, o.OutPos, stairReach) < need);
+        }
+
+        /// <summary>A walking step on a flight that goes the other way along it from the way the body now walks, the body having
+        /// turned round since the step was planned. (A step planned a little back, a loose foot ahead of its tread as the
+        /// flight begins, is left alone.)</summary>
+        bool SwingAgainstTravel(Foot f)
+        {
+            var st = motor.Stairs;
+            Vector3 v = Flat(motor.WalkVelocity);
+            if (!st.HasFlight || v.magnitude <= PlayerMotor.IdleBelow || Vector3.Dot(v, f.PlanWay) >= 0f) return false;
+            float travel = Vector3.Dot(v, st.Dir) >= 0f ? 1f : -1f;
+            return (st.S(f.PlanTo) - st.S(f.PlanFrom)) * travel < -0.05f;
+        }
+
+        /// <summary>Standing on a flight: the foot farthest from where the idle pose wants it (on a tread) steps there.</summary>
+        void StairStepIfNeeded()
+        {
+            if (left.Swinging || right.Swinging || left.Stepping || right.Stepping) return;
+            Foot worst = null;
+            float worstE = 1f;
+            Vector3 worstTarget = default;
+            foreach (var f in new[] { left, right })
+            {
+                if (!f.Locked) continue;
+                Vector3 target = Foothold(f, TargetBall(f), Flat(f.TargetRot * f.BallLocal), 0, out _);
+                Vector3 a = Flat(f.LockFlat * f.BallLocal), b = Flat(f.TargetRot * f.BallLocal);
+                float yaw = a.sqrMagnitude > 1e-8f && b.sqrMagnitude > 1e-8f ? Vector3.Angle(a, b) : 0f;
+                float e = Mathf.Max(Horizontal(target - f.LockBall) / stepTrigger, Mathf.Abs(target.y - f.LockBall.y) / 0.08f, yaw / stepYawTrigger);
+                if (e >= worstE) { worstE = e; worst = f; worstTarget = target; }
+            }
+            if (worst != null) StartSwing(worst, -1f, worst.LockBall, worst.OutRot, true, worstTarget, stepDuration);
+        }
+
+        /// <summary>The ball on a planned step at progress u: rises early going up, drops late going down, clear of the treads.</summary>
+        Vector3 SwingBall(Foot f, float u)
+        {
+            Vector3 a = f.PlanFrom, b = f.PlanTo;
+            float dy = b.y - a.y, hs, vs;
+            if (dy > 0.03f) { hs = Smooth(0.12f, 1f, u); vs = Smooth(0f, 0.65f, u); }
+            else if (dy < -0.03f) { hs = Smooth(0f, 0.8f, u); vs = Smooth(stairDownFollowsFeet ? stairDownReachStart : 0.3f, 1f, u); }
+            else hs = vs = Smooth(0f, 1f, u);
+            Vector3 p = Vector3.Lerp(a, b, hs);
+            p.y = Mathf.Lerp(a.y, b.y, vs) + (f.SwingStanding ? stepHeight : stairArc) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u));
+            var st = motor.Stairs;
+            if (st.HasFlight && u > 0f && u < 1f)
+            {
+                float along = Vector3.Dot(Flat(f.PlanToRot * f.BallLocal).normalized, st.Dir);
+                float sb = st.S(p);
+                float ground = Mathf.Max(st.FlightHeight(sb), Mathf.Max(st.FlightHeight(sb + along * toeBeyondBall), st.FlightHeight(sb - along * heelBehindBall)));
+                float margin = 0.02f * Mathf.Clamp01(u * 6f) * Mathf.Clamp01((1f - u) * 6f);
+                p.y = Mathf.Max(p.y, ground + f.BallAbove + margin);
+            }
+            return p;
+        }
+
+        void StairOutput(Foot f)
+        {
+            float u = Mathf.Clamp01(f.PlanU);
+            Vector3 ball = SwingBall(f, u);
+            f.OutRot = Quaternion.Slerp(f.PlanFromRot, HeelRot(f, f.PlanToRot, f.PlanToRise), Smooth(0f, 1f, u));
+            f.OutPos = ball - f.OutRot * f.BallLocal;
+            f.SwingY = f.OutPos.y;
+            f.SwingYSet = true;
+        }
+
+        /// <summary>
+        /// Stair mode's pelvis and feet: the hips on a line through the middles of the treads (crouched a little), each stance
+        /// heel raised as far as that needs (up to maxHeelRise), then the hips lowered as far as a stance leg still needs.
+        /// </summary>
+        void StairPelvisAndFeet(float rootY, float dt)
+        {
+            var st = motor.Stairs;
+            float w = Mathf.Clamp01(motor.StairWeight);
+            float line = st.LineHeight(st.S(bodyPos));
+            float target = line - rootY - stairCrouch * w;
+            foreach (var f in new[] { left, right })
+            {
+                if (!f.Locked || f.Stepping) continue;
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * target;
+                float need = HeelRiseFor(f, f.LockBall, f.LockFlat, hip);
+                // Going down the hips follow the feet: a heel rises only as far as keeps the ankle in reach of where the hips
+                // are (a foot that landed on the ball lowers its heel as the weight comes on).
+                float rate = heelRiseRate;
+                if (descend > 0f)
+                {
+                    need = Mathf.Lerp(need, HeelRiseFor(f, f.LockBall, f.LockFlat, bodyPos + bodyRot * f.HipLocal + Vector3.up * PelvisOffset, stairDownReach), descend);
+                    if (need < f.HeelRise) rate = Mathf.Lerp(heelRiseRate, stairDownHeelRate, descend);
+                }
+                f.HeelRise = Mathf.MoveTowards(f.HeelRise, need, rate * dt);
+            }
+            foreach (var f in new[] { left, right })
+            {
+                if (f.Swinging) StairOutput(f);
+                else if (f.Locked && !f.Stepping)
+                {
+                    f.OutRot = HeelRot(f, f.LockFlat, f.HeelRise);
+                    f.OutPos = f.LockBall - f.OutRot * f.BallLocal;
+                    f.SwingY = f.OutPos.y;
+                    f.SwingYSet = true;
+                }
+                else Output(f, dt, true);
+            }
+            if (descend > 0f)
+            {
+                StairDownPelvis(line, rootY, target, dt);
+                return;
+            }
+            float reach = float.PositiveInfinity;
+            foreach (var f in new[] { left, right })
+            {
+                if (!f.Locked || f.Stepping) continue;
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal;
+                float r = f.LegLength * stairReach, h = Horizontal(f.OutPos - hip);
+                reach = Mathf.Min(reach, h >= r ? -pelvisMaxDrop : Mathf.Sqrt(r * r - h * h) - (hip.y - f.OutPos.y));
+            }
+            reach = Mathf.Max(reach, -pelvisMaxDrop);
+            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(target, reach), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            PelvisOffset = Mathf.Min(PelvisOffset, reach);
+            lastReach = reach; lastDrop = target;
+            HipsAboveGround = bodyPos.y + PelvisOffset - st.LineHeight(st.S(bodyPos));
+            ApplyGoals(1f);
+        }
+
+        /// <summary>
+        /// The hips walking down a flight follow the feet instead of the tread line. Normal stair descent: the foot reaches
+        /// down to the next tread with a nearly straight leg and lands on the ball; the heel lowers as the weight comes on
+        /// and that leg stays nearly straight while the body passes over it; then its knee bends to lower the body while
+        /// the other foot reaches down two treads to the next one. So: the hips go as high as the lowest planted leg at
+        /// stairDownStand of its length allows (the stance leg straightens), no higher than the walk's own height over the
+        /// highest planted tread (plus stairDownCeiling), and at once no higher than lets a swinging foot's ankle (where it is on its way
+        /// down) be stairDownSwingReach away or a planted ankle stairDownReach away; and they climb no faster than
+        /// stairDownRiseRate (level, not vaulting, while the body passes over the stance foot). The swing goes down from
+        /// stairDownReachStart, so the hips drop through the swing, one tread per step. Smoothed in the world, not against
+        /// the root, which rides the nosings. Blended with the tread-line hips by <see cref="descend"/>.
+        /// </summary>
+        void StairDownPelvis(float line, float rootY, float lineTarget, float dt)
+        {
+            float des = float.PositiveInfinity, cap = float.PositiveInfinity, top = float.NegativeInfinity, floor = float.PositiveInfinity;
+            foreach (var f in new[] { left, right })
+            {
+                if (f.Locked && !f.Stepping)
+                {
+                    des = Mathf.Min(des, OffsetFor(f, f.OutPos, stairDownStand));
+                    floor = Mathf.Min(floor, OffsetFor(f, f.OutPos, stairDownCrouch));
+                    cap = Mathf.Min(cap, OffsetFor(f, f.OutPos, stairDownReach));
+                    top = Mathf.Max(top, f.LockBall.y - f.BallAbove);
+                }
+                else if ((f.Swinging || f.Stepping) && Horizontal(f.OutPos - (bodyPos + bodyRot * f.HipLocal)) < f.LegLength * stairDownSwingReach)
+                    cap = Mathf.Min(cap, OffsetFor(f, f.OutPos, stairDownSwingReach)); // one out of reach across (a catch-up step from behind) falls short a moment
+            }
+            float ceiling = (top > float.NegativeInfinity ? top : line) - rootY + stairDownCeiling;
+            float want = Mathf.Min(Mathf.Min(des, cap), ceiling);
+            want = Mathf.Lerp(lineTarget, want, descend);
+            cap = Mathf.Max(cap, -pelvisMaxDrop);
+            // Out of a crouch (the leading leg shorter than stairDownCrouch) the hips climb at stairDownRecoverRate.
+            float rate = floor < float.PositiveInfinity && hipWorldY < bodyPos.y + floor ? stairDownRecoverRate : stairDownRiseRate;
+            float goal = bodyPos.y + want, climb = descend >= 1f ? hipWorldY + rate * dt : float.PositiveInfinity;
+            float y = Mathf.SmoothDamp(hipWorldY, Mathf.Min(goal, climb), ref hipWorldVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            if (y > climb) { y = climb; hipWorldVel = Mathf.Min(hipWorldVel, rate); }
+            PelvisOffset = Mathf.Clamp(y - bodyPos.y, -pelvisMaxDrop, pelvisMaxDrop);
+            PelvisOffset = Mathf.Min(PelvisOffset, cap);
+            lastReach = cap; lastDrop = want;
+            HipsAboveGround = bodyPos.y + PelvisOffset - line;
+            ApplyGoals(1f);
+        }
+
+
+        /// <summary>
+        /// Walking, a pinned foot whose leg would go straight raises its heel about the ball, as a foot pushing off does, as
+        /// far as keeps the ankle within reach of the hips at the drop the feet ask for (5 degree steps, up to flatHeelRise);
+        /// once the foot is not pinned, or needs less, the rise eases off. Up a ramp the rear foot is planted lower than the clip's flat stride
+        /// expects, and without this its leg went straight before the clip lifted it: the pin let go in a catch-up step, a
+        /// quick re-step of the rear foot (4 of 11 stances on the 15 degree ramp), with the hips sinking for it first.
+        /// </summary>
+        void HeelUp(Foot f, float drop, float dt, bool grounded)
+        {
+            if (f.Stepping || f.Swinging) { f.FlatRise = 0f; return; }
+            float want = 0f;
+            if (f.Locked && grounded && idleBlend < 0.5f)
+            {
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * drop;
+                float r = f.LegLength * reachFraction;
+                for (want = 0f; want < flatHeelRise; want += 5f)
+                    if ((f.LockBall - RaiseHeel(f, f.OutRot, want) * f.BallLocal - hip).sqrMagnitude <= r * r) break;
+                want = Mathf.Min(want, flatHeelRise);
+            }
+            // Up at once (the leg straightens a little each frame, so this is smooth at a steady frame rate; a long frame
+            // would otherwise let the pin go), down at heelRiseRate.
+            f.FlatRise = Mathf.Max(want, Mathf.MoveTowards(f.FlatRise, want, heelRiseRate * dt));
+            if (f.FlatRise <= 0f) return;
+            f.OutRot = RaiseHeel(f, f.OutRot, f.FlatRise);
+            if (f.Locked) f.OutPos = f.LockBall - f.OutRot * f.BallLocal;
+        }
+
+        /// <summary><paramref name="rot"/> with the heel raised <paramref name="degrees"/> more (about the ball when the ball is held).</summary>
+        Quaternion RaiseHeel(Foot f, Quaternion rot, float degrees)
+        {
+            if (degrees <= 0f) return rot;
+            Vector3 axis = Vector3.Cross(Vector3.up, Flat(rot * f.BallLocal)).normalized;
+            return axis.sqrMagnitude < 0.5f ? rot : Quaternion.AngleAxis(degrees, axis) * rot;
+        }
+
         /// <summary>The ground correction under the animated foot (negative: lower), as far as the foot is planted.</summary>
         float PlantedCorrection(Foot f)
         {
             float planted = f.Stepping ? 1f : Mathf.Clamp01(Mathf.Max(f.Contact, idleBlend));
             return Mathf.Min(0f, f.TargetPos.y - f.AnimPos.y) * planted;
+        }
+
+        /// <summary>
+        /// How far the root rose (or sank) this frame while the ground under its centre stayed where it was: the capsule
+        /// riding up or rolling off a kerb or a riser on its round bottom (it starts up a 16 cm kerb before its centre is over
+        /// it and sinks off one after). The feet already ask the hips for that height (one foot up on the kerb, one below),
+        /// so the flat pelvis takes this off its offset to keep the hips where they were in the world; otherwise they went
+        /// down twice, the drop the feet need and then the root sinking under it while the smoothed drop eased off (8 cm under
+        /// standing height for a moment stepping off a kerb). On a ramp the ground moves with the root, so this is 0.
+        /// </summary>
+        float RootStep(float rootY, bool grounded)
+        {
+            bool hasGround = Ray(root.position, rootY, out var under);
+            groundNormal = hasGround && under.normal.y > 0.6f ? under.normal : Vector3.up;
+            float groundY = hasGround ? under.point.y : rootY, step = 0f;
+            if (rootTracked && grounded && hasGround)
+            {
+                float dRoot = rootY - lastRootY, dGround = groundY - lastGroundY;
+                if (Mathf.Abs(dRoot) < 0.3f && Mathf.Abs(dGround) < 0.25f * Mathf.Abs(dRoot)) step = dRoot;
+            }
+            lastRootY = rootY; lastGroundY = groundY;
+            rootTracked = true;
+            return step;
         }
 
         /// <summary>How far the pelvis must drop (negative) so this foot's goal is within reachFraction of the leg length.</summary>
@@ -261,6 +1001,7 @@ namespace OpenCity.Player
             Vector3 n = Vector3.up;
             float groundY = rootY;
             if (Ray(f.AnimPos, rootY, out var hit)) { groundY = hit.point.y; n = hit.normal; }
+            f.GroundN = n;
             bool align = quality != Quality.Minimal && n.y > 0.5f;
             Quaternion tilt = align ? Quaternion.FromToRotation(Vector3.up, n) : Quaternion.identity;
             float y = groundY + ankleAbove / (align ? Mathf.Max(0.6f, n.y) : 1f);
@@ -378,6 +1119,8 @@ namespace OpenCity.Player
 
         void Output(Foot f, float dt, bool grounded)
         {
+            Vector3 prev = f.SwingPrev;
+            f.SwingPrev = f.TargetPos;
             if (f.Stepping)
             {
                 float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(f.StepT));
@@ -395,10 +1138,16 @@ namespace OpenCity.Player
                 return;
             }
             // Swing (or no lock): the grounded animation, the height eased so a ray crossing a step edge does not pop, plus
-            // the fading offset from a pin just let go.
+            // the fading offset from a pin just let go. The rise of a ramp under the moving foot is carried along at once
+            // (eased alone, the height lagged 3 cm behind a 15 degree ramp and the toe scraped up it through the swing).
             Vector3 p = f.TargetPos;
             if (!f.SwingYSet || !grounded) f.SwingY = p.y;
-            else f.SwingY = Mathf.Lerp(f.SwingY, p.y, 1f - Mathf.Exp(-swingYRate * dt));
+            else
+            {
+                Vector3 n = f.GroundN;
+                float carry = n.y > 0.6f ? Mathf.Clamp(-(n.x * (p.x - prev.x) + n.z * (p.z - prev.z)) / n.y, -0.1f, 0.1f) : 0f;
+                f.SwingY = Mathf.Lerp(f.SwingY + carry, p.y, 1f - Mathf.Exp(-swingYRate * dt));
+            }
             p.y = f.SwingY;
             f.SwingYSet = true;
             if (f.ReleaseWeight > 0f)
@@ -406,6 +1155,10 @@ namespace OpenCity.Player
                 p += f.ReleaseOffset * f.ReleaseWeight;
                 f.ReleaseWeight = Mathf.Max(0f, f.ReleaseWeight - dt / releaseTime);
             }
+            // Never farther from the hip than swingReach of the leg (last frame's hips: the pelvis is set after the feet).
+            Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * PelvisOffset, d = p - hip;
+            float r = f.LegLength * swingReach;
+            if (grounded && d.sqrMagnitude > r * r) p = hip + d.normalized * r;
             f.OutPos = p;
             f.OutRot = f.TargetRot;
         }
@@ -422,6 +1175,13 @@ namespace OpenCity.Player
                 {
                     f.BallSum += Quaternion.Inverse(f.AnimRot) * (f.Toes.position - f.AnimPos);
                     f.HipSum += Quaternion.Inverse(bodyRot) * (f.UpperLeg.position - bodyPos);
+                    // The idle pose, flat on the ground: the foot's rotation and heights relative to the root (for stair steps).
+                    f.FlatRel = Quaternion.Inverse(root.rotation) * f.AnimRot;
+                    float groundY = Ray(f.Toes.position, root.position.y, out var hit) ? hit.point.y : root.position.y;
+                    f.BallAbove += Mathf.Max(0f, f.Toes.position.y - groundY) / CalibrationFrames;
+                    f.AnkleAbove += (f.AnimPos.y - groundY) / CalibrationFrames;
+
+                    f.BallSide += Vector3.Dot(f.Toes.position - root.position, root.right) / CalibrationFrames;
                 }
                 calibrated++;
                 if (Calibrated)
@@ -430,10 +1190,13 @@ namespace OpenCity.Player
                         f.BallLocal = f.BallSum / CalibrationFrames;
                         f.HipLocal = f.HipSum / CalibrationFrames;
                         f.LegLength = Vector3.Distance(f.UpperLeg.position, f.LowerLeg.position) + Vector3.Distance(f.LowerLeg.position, f.FootBone.position);
+                        f.LockFlat = root.rotation * f.FlatRel;
                     }
                 return;
             }
             bool grounded = motor == null || motor.Grounded;
+            TraceStairs();
+            TracePose();
             foreach (var f in new[] { left, right })
             {
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
@@ -474,8 +1237,15 @@ namespace OpenCity.Player
                     Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch);
                 }
 
-                // A straight-leg step that began after this frame's output still counts this frame's pose (not lifted yet).
-                bool contact = ik && lockFeet && grounded && (f.Stepping ? f.InContact && f.StepFrame == Time.frameCount : f.Contact > 0.5f || f.Locked);
+                if (measureClearance && grounded) MeasureClearance(f);
+                if (f.LetGoTime >= 0f && (f.Contact <= 0.5f || Time.time - f.LetGoTime >= LetGoLeadCap))
+                {
+                    LetGoLead.Add(new KeyValuePair<string, float>(f.LetGoSegment ?? "", Mathf.Min(Time.time - f.LetGoTime, LetGoLeadCap)));
+                    f.LetGoTime = -1f;
+                }
+                // A straight-leg step that began after this frame's output still counts this frame's pose (not lifted yet). A
+                // planned step (stairs) is a step: the foot is in the air from the clip's lift to its landing.
+                bool contact = ik && lockFeet && grounded && !f.Swinging && (f.Stepping ? f.InContact && f.StepFrame == Time.frameCount : f.Contact > 0.5f || f.Locked);
                 if (contact && f.InContact && f.Locked && f.LockId != f.ContactLockId) CloseContact(f); // pinned anew: a new plant
                 if (contact && !f.InContact)
                 {
@@ -490,6 +1260,7 @@ namespace OpenCity.Player
                 }
                 if (contact)
                 {
+                    if (!f.ContactLetGo && !f.Locked) f.ContactLetGoTime = Time.time;
                     f.ContactLetGo |= !f.Locked;
                     f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
@@ -500,8 +1271,70 @@ namespace OpenCity.Player
             }
         }
 
+        /// <summary>
+        /// How far the sole's toe tip and heel are below the ground under them (a toe dipping into a step edge, a heel into a
+        /// riser): the sole is a line through the ball (at its idle height above the ground) along the foot and its pitch.
+        /// </summary>
+        void MeasureClearance(Foot f)
+        {
+            Vector3 ball = f.Toes.position, ankle = f.FootBone.position;
+            Vector3 d = ball - ankle, fwd = Flat(d);
+            if (fwd.sqrMagnitude < 1e-8f) return;
+            fwd.Normalize();
+            Vector3 idle = f.FlatRel * f.BallLocal;
+            float pitch = Mathf.Atan2(-d.y, Horizontal(d)) - Mathf.Atan2(-idle.y, Horizontal(idle)); // + toe down
+            Vector3 sole = ball - Vector3.up * f.BallAbove;
+            bool stance = f.Locked && !f.Stepping;
+            if (!Clearance.TryGetValue(Segment ?? "", out var c)) Clearance[Segment ?? ""] = c = new float[4];
+            for (int i = 0; i < 2; i++)
+            {
+                float along = i == 0 ? toeBeyondBall : -heelBehindBall;
+                Vector3 p = sole + fwd * (along * Mathf.Cos(pitch)) - Vector3.up * (along * Mathf.Sin(pitch));
+                if (!Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hit, 1.0f, groundMask, QueryTriggerInteraction.Ignore)) continue;
+                int slot = (stance ? 0 : 2) + i;
+                c[slot] = Mathf.Max(c[slot], hit.point.y - p.y);
+            }
+        }
+
+        void TraceStairs()
+        {
+            if (StairTrace == null || motor == null || (motor.StairWeight <= 0f && !StairMode) || StairTrace.Count > 6000) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string Foot(Foot f)
+            {
+                Vector3 b = BallOf(f);
+                string state = f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F";
+                return string.Format(inv, "{0},{1:0.000},{2:0.000},{3:0},{4:0.00},{5:0.000},{6:0.00}", state, b.z, b.y, f.HeelRise, f.Contact,
+                    Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength, f.Swinging ? f.PlanU : -1f);
+            }
+            StairTrace.Add(string.Format(inv, "{0},{1:0.000},{2:0.000},{3:0.000},{4:0.00},{5},{6:0.000},{7:0.000},{8:0.000},{9:0.000},{10:0.000},{11:0.000},{12:0.000},{13},{14},{15:0.00},{16:0.00},{17},{18:0}",
+                Time.frameCount, Time.time, root.position.z, root.position.y, motor.StairWeight, StairMode ? 1 : 0, LocoPhase(), motor.PlanarSpeed, motor.LocoRate, motor.AnimSpeed,
+                PelvisOffset, lastDrop, lastReach, Foot(left), Foot(right), descend, idleBlend, motor.TurningInPlace ? 1 : 0, root.eulerAngles.y));
+        }
+
+        void TracePose()
+        {
+            if (PoseTrace == null || PoseTrace.Count > 30000) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string State(Foot f) => f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F";
+            float Stretch(Foot f) => Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
+            var p = root.position;
+            var sb = new System.Text.StringBuilder();
+            sb.Append(string.Format(inv, "{0},{1:0.0000},{2},{3:0.0000},{4:0.0000},{5:0.0000},{6:0.00},{7:0.0000},{8},{9:0.00},{10},{11},{12:0.000},{13:0.000},{14:0.00},{15:0.00}",
+                Time.frameCount, Time.time, Segment, p.x, p.y, p.z, root.eulerAngles.y, PelvisOffset, StairMode ? 1 : 0, Lean,
+                State(left), State(right), Stretch(left), Stretch(right), left.Contact, right.Contact));
+            foreach (var b in TraceBones)
+            {
+                var t = anim.GetBoneTransform(b);
+                Vector3 q = t != null ? t.position : Vector3.zero;
+                sb.Append(string.Format(inv, ",{0:0.0000},{1:0.0000},{2:0.0000}", q.x, q.y, q.z));
+            }
+            PoseTrace.Add(sb.ToString());
+        }
+
         void CloseContact(Foot f)
         {
+            if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
             ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo);
         }

@@ -1,33 +1,53 @@
-# EditMode, full suite, at 18fd62b (unity-run job umxhuno1k24ef, slot s3): 32 of 32 passed
-AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree	result=Passed	duration=0.986098
-RoadWidthsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent	result=Passed	duration=0.372170
-StoreyAndRoofHeightsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent	result=Passed	duration=3.256016
-TheImportIsKeyedByTheExportAndSkipsWhenUpToDate	result=Passed	duration=0.007483
-CameraSweepStopsAtWalls	result=Passed	duration=0.003462
-CityLookDressesATileAndHangsTheBuildingOnItsMarker	result=Passed	duration=0.491117
-ClipSharesTheStreetLayerOutOnceAcrossTiles	result=Passed	duration=0.034774
-EverySignHasItsAtlasRectangle	result=Passed	duration=0.002085
-KitCoversEveryArchetypeOfTheSlice	result=Passed	duration=0.694761
-KitTreesAreTheBrowserModelsWithLodsPerTier	result=Passed	duration=2.787244
-LookCityBuildsEveryArchetypeAndTheStreets	result=Passed	duration=2.809057
-MaterialsUseTheLookShaderGraphs	result=Passed	duration=0.001336
-RotationIsTheBrowsers	result=Passed	duration=0.000782
-StubHasEverySliceArchetypeOfTheCityExport	result=Passed	duration=0.557772
-StubLoadsWithItsSchemaAndRows	result=Passed	duration=0.003037
-StubSitesMatchTheCityExportLots	result=Passed	duration=0.526072
-TangentFrameFollowsTheFaceCoordinates	result=Passed	duration=0.001258
-TextureArraysAndTablesLoad	result=Passed	duration=0.002093
-TreeModelsLoadWithBothLodsAndTheBrowserHeight	result=Passed	duration=0.003792
-TrianglesFaceOutInUnity	result=Passed	duration=0.005327
-AvatarsAreValidHumanoids	result=Passed	duration=0.039665
-ClipsCarryLoopFlagsAndContactCurves	result=Passed	duration=0.014872
-ContactCurveFollowsTheStanceWindows	result=Passed	duration=0.007551
-ControllerBlendsTheGaitsAtTheirSpeeds	result=Passed	duration=0.007334
-GaitRateKeepsPlantedFeetStillAtTheClipSpeeds	result=Passed	duration=0.003279
-PrefabHasTheMotorAndFootIK	result=Passed	duration=0.008962
-StubCourseHeights	result=Passed	duration=0.001110
-OffWithoutSmokeFlag	result=Passed	duration=0.001232
-PercentilesAndHitches	result=Passed	duration=0.002145
-ProjectHasTheFourTiersWithUrpAssets	result=Passed	duration=0.004383
-ReadsBothFormsAfterTheSeparator	result=Passed	duration=0.001060
-RejectsBadNumbersAndShotNames	result=Passed	duration=0.000307
+# EditMode, full suite, at e6b1fa0 (unity-run job umxi115qhf4ae, slot s2; its snapshot 55e4377 adds only uncommitted docs to e6b1fa0): 37 of 37 passed
+AnchorsInTheScenesMatchTheGoldenWithinAMillimetreAndAHundredthOfADegree	result=Passed	duration=4.116153
+RoadWidthsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent	result=Passed	duration=0.742073
+StoreyAndRoofHeightsMeasuredOnTheCollidersMatchTheExportWithinTwoPercent	result=Passed	duration=5.189910
+TheImportIsKeyedByTheExportAndSkipsWhenUpToDate	result=Passed	duration=0.019119
+CameraSweepStopsAtWalls	result=Passed	duration=0.009651
+CityLookDressesATileAndHangsTheBuildingOnItsMarker	result=Passed	duration=2.021309
+ClipSharesTheStreetLayerOutOnceAcrossTiles	result=Passed	duration=0.330600
+EverySignHasItsAtlasRectangle	result=Passed	duration=0.004772
+KitCoversEveryArchetypeOfTheSlice	result=Passed	duration=2.611582
+KitTreesAreTheBrowserModelsWithLodsPerTier	result=Passed	duration=13.732285
+LightGroupsFollowTheBrowsersBusinessHours	result=Passed	duration=0.012584
+LookCityBuildsEveryArchetypeAndTheStreets	result=Passed	duration=10.540093
+MaterialsUseTheLookShaderGraphs	result=Passed	duration=0.039830
+RotationIsTheBrowsers	result=Passed	duration=0.003032
+SiteStepsBuildWhatSiteBuildsInShortSteps	result=Passed	duration=1.158279
+StubHasEverySliceArchetypeOfTheCityExport	result=Passed	duration=1.666200
+StubLoadsWithItsSchemaAndRows	result=Passed	duration=0.005566
+StubSitesMatchTheCityExportLots	result=Passed	duration=1.540368
+TangentFrameFollowsTheFaceCoordinates	result=Passed	duration=0.002403
+TextureArraysAndTablesLoad	result=Passed	duration=0.050326
+TreeModelsLoadWithBothLodsAndTheBrowserHeight	result=Passed	duration=0.007823
+TrianglesFaceOutInUnity	result=Passed	duration=0.003410
+AvatarsAreValidHumanoids	result=Passed	duration=0.140390
+ClipsCarryLoopFlagsAndContactCurves	result=Passed	duration=0.014417
+ContactCurveFollowsTheStanceWindows	result=Passed	duration=0.051817
+ControllerBlendsTheGaitsAtTheirSpeeds	result=Passed	duration=0.012613
+GaitRateKeepsPlantedFeetStillAtTheClipSpeeds	result=Passed	duration=0.007096
+PrefabHasTheMotorAndFootIK	result=Passed	duration=0.067596
+StubCourseHeights	result=Passed	duration=0.005432
+OffWithoutSmokeFlag	result=Passed	duration=0.003728
+OnlyGpuRunsPrivateDesktopCountsAsPrivate	result=Passed	duration=0.001590
+PercentilesAndHitches	result=Passed	duration=0.005020
+ProjectHasTheFourTiersWithUrpAssets	result=Passed	duration=0.053898
+ReadsBothFormsAfterTheSeparator	result=Passed	duration=0.002322
+ReadsDisplayModeAndScreenSize	result=Passed	duration=0.001516
+RejectsBadNumbersAndShotNames	result=Passed	duration=0.001080
+WindowGuardRunsOnlyForOffscreenSmokes	result=Passed	duration=0.001333
+
+[u1] 57 anchors in scenes: worst position 0,0181 mm, worst yaw 0,000000 deg
+[u1] road widths arterial: 101 samples, 21,299..21,300 m vs 21,3 m, worst 0,006%
+[u1] road widths downtown: 497 samples, 11,494..11,500 m vs 11,5 m, worst 0,054%
+[u1] road widths local: 10 samples, 8,196..8,200 m vs 8,2 m, worst 0,048%
+[u1] downtown:b1_2.0 Bayline Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b1_2.1 Seagrape Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_0.0 Sawgrass Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.0 Ibis Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_1.1 Mangrove Tower: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_2.0 Egret Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.0 Sunfish Centre: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[u1] downtown:b3_3.1 Wren Plaza: 21/25 storeys, 3,900..3,900 m, worst 0,000%; roof 107,200 m vs 106,900001525879 m
+[look] built 61 sites, 2308 renderers, 7077770 vertices, 2159 decals in 13306 ms
+[look] built 61 sites, 2308 renderers, 7077770 vertices, 2159 decals in 10188 ms

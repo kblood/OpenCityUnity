@@ -329,7 +329,7 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 - **Waits for answers:** the player controller's entry and exit rules and bindings (Q1 the Q key, Q2 tap or hold, Q3 auto-crouch) and the HUD prompts (Q14), which all belong to CV-U; whether cars stop police bullets on every tier (Q4, final values); the new box props (Q5, an asset lane; CV's sources already take generic prop boxes); wanted, arrest, armed-criminal and gang behaviour and their profiles (Q6, Q9, Q10); dash, vault and wrap on every tier (Q8).
 - **Overtaken by the 2026-12-10 decision, for the owner to close:** the OpenCity branch (Q12; nothing lands in OpenCity) and when the Unity port starts (Q13; the core starts now).
 
-Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`); U7a has passed on the stub scene (§6.5), and its city walk and stair gait are left.
+Total: about 90 lane-days for the slice as estimated, unchanged by the splits (U2 14 = U2a 8 + U2b 6, U7 12 = U7a 5 + U7b 7, U6 8 = U6-core 3 + U6 5, U8 6 = U8-core 2 + U8 4). Cover adds about 10 outside the slice (CV 4, CV-U about 6). Done by 2026-12-10: U0, and U1 well ahead of its 12-day estimate (§6.2); U3w and U4 have landed as GameSystems packages (`com.gamesystems.weather/v0.1.0`, `com.gamesystems.vehicles/v0.1.0`); U7a has passed on the stub scene and, in its follow-up, the city walk and the stair gait (§6.5).
 
 **Critical path, counted from 2026-12-10 (day 0, U1 done):** with U1 closed early, the path moves to the look and crowd chain: U2a (~8, inside the running U2) → U7b (7) → U9 acceptance (~4) ≈ **19 lane-days**, plus up to 3 review rounds: about **4 weeks** of wall-clock from 2026-12-10. The other chains:
 - Drive: U5 (8, from now) → U5e (3; U7a is done by day 5) → U8 drive-leg tail (~2) → U9 ≈ 17 lane-days, close behind.
@@ -456,14 +456,20 @@ Evidence: [`docs/evidence/u2/`](evidence/u2/README.md). The player is Mono, buil
 
 The pavement is unchanged, as asked; it reads grittier than the browser's.
 
+**Pavement decision (2026-12-11):** match the browser's clean pale paving. Parity comes first, so the default paving
+uses the browser's tone, brightness and joint pattern, on every tier. Grit, stains and wear return later as a separate,
+tier-switchable realism layer (decals or a detail mask, off on MINIMAL) once the parity sign-off is done; they are not
+baked into the base paving material. U2 owns the change.
+
 **Left (U2 keeps running on `lane/u2`):**
 
 - **Ring buildings.** The context tiles get the street layer only. U1's importer writes no site markers there, so the browser's houses, petrol station and flats on the ring are missing. The importer (U1) needs to place the ring's sites, and the stub needs their buildings.
+- **Pavement.** Retone the paving to the browser's clean pale look (decision above), then re-shoot the anchor views.
 - **Light pools** read dimmer than the browser's under the storefront canopy and at the garage deck. Tune `SG_Pool`'s gain against the browser at hour 0.
 - **Dressing at import.** Time-sliced dressing meets the 33 ms bar on the 3080 Ti, but a tile still takes about 100 ms of main-thread time in all (spread over about 20 frames). Baking the dressing into the tile scenes at import (an editor pass in `CityImporter`) would remove it before 0.4 streaming leans on it.
 - **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
 
-### 6.5 U7a acceptance record: player locomotion and foot IK on the stub scene (2026-12-10)
+### 6.5 U7a acceptance record: player locomotion and foot IK, on the stub scene and in the city (2026-12-10)
 
 Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, built from `lane/u7a-locomotion` at `18fd62b` with `Ci.BuildWindows --no-city` (unity-run `umxhtrefv2891`). All 4 smokes ran on the 3080 Ti through gpu-run at 2560x1440, one at a time. The scene is `LocomotionStub`: a flat grid, a 15 degree ramp up, a plateau, a 25 degree ramp down, and eight 0.18 m by 0.28 m steps up to a landing and eight down.
 
@@ -485,11 +491,64 @@ Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, 
 
 **§4.4 changes:** none. `ProjectSettings`, `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
 
-**Left (U7a in the city, or U7b's shared locomotion):**
+**Follow-up (2026-12-10): the city walk, the stair gait and ramp re-stepping.**
 
-- **Stair gait.** On the stairs the hips sit 24 to 33 cm low: the flat walk's 0.81 m step spans three 0.28 m treads, so the rear foot is planted up to three risers below. The fix is a shorter stride on stairs, or stride warping.
-- **The city walk** once U1's city is in the player build (this build is `--no-city`). It needs the same smoke on the imported city, starting from the browser's sidewalk spawn, so it lines up with `compare/`.
-- In the ramp-down and stairs-down shots the crest or the landing edge hides the lower foot from the chase camera.
+- **Branch and build:** `lane/u7a-locomotion` at `e6b1fa0` (origin/main merged in), built with the city (unity-run `umxi0vsn01caa`).
+- **Smokes:** 8, all exit 0, run on the 3080 Ti through gpu-run, headless, one at a time. Six were run twice: five first overlapped another lane's editor build, and the farm first sent one to another machine. The records are the second runs.
+- **Evidence:** [`docs/evidence/u7a/followup/`](evidence/u7a/README.md#follow-up-the-city-walk-the-stair-gait-and-ramp-re-stepping-2026-12-10).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F1 | City walk: `player-city` on the imported city, from the browser's sidewalk spawn, on the browser walk route; real keys | **PASS** on 4 tiers | Route: kerb down onto the zebra, the crossing, kerb up, sprint, a real stop (under 0.05 m/s, 0.13 s after release), a turn in place, then a walk and stop on the Wren Corner Market plaza. All 12 core tiles are dressed by U2's look. The imported city has no stair flights (its colliders are road, sidewalk, median, building and ground), so the kerbs are its steps |
+| F2 | City drift ≤ 5 cm on 4 tiers | **PASS, worst 0.01 cm** | `contactDrift` over 64 contact windows per run. Pins let go 2 times per run (14 on HIGH before), and the one window per run that lets go is the sprint coming to a stand |
+| F3 | Browser \| Unity sheet per pose, HUD hidden, browser stop a real stop | **PASS** | `followup/city/sbs-<tier>.jpg`, 18 poses × 4 tiers, all read. The browser capture is `browser-walk-shots.mjs` at OpenCity `9e43a27b`, farm job `jmxhziyiv8eb0`, with HUD, objective and minimap hidden. Its stop waits for speed 0 (0.14–0.20 s), and the position is unchanged at stop-settled. Same place, framing, gait and kerb steps. Different: no parked cars or walkers yet (U6, U7b); the browser camera closes in after a stop; and the turn in place is on purpose |
+| F4 | Stair gait tread by tread, up and down | **PASS** | Every foot step on a flight lands on a tread: two treads (0.36 m) per step, one on the first step down and the last step up. The ball lands 16 cm into the 28 cm tread going up and 24 cm going down |
+| F5 | Hip-to-foot ≤ 1.0 leg length on stairs, in `results.json` | **PASS, 0.928 up / 0.85 down** | `player.stairs` and per-segment `straightestLeg`. The whole run's straightest stance leg is 0.970–0.975 (on the flat landing) |
+| F6 | No toe dipping into step edges | **PASS** | `player.clearance`: heel 0 on both flights, 0 going down. The toe tip reads 1.7–1.8 cm going up with the heel raised (a sole-line artefact that reads 8.8–11.1 cm on the flat walk). The side-on frames show no toe in a riser or nosing |
+| F7 | Stairs-down chase shot shows the descent | **PASS** | The camera pitches down from the landing; the player steps down onto the top treads, in view in front of its feet (`followup/stub/<tier>-shots.jpg`) |
+| F8 | Sequence sheets (24 frames at 30 fps): ramp up, stairs up, stairs down, turn in place; shuffle judged and fixed | **PASS; stairs-down look left** | `followup/sequences/`, all read. Ramp up, stairs up and the turn step discretely, with no shuffle. Stairs down steps tread by tread but reads crouched, knees bent all the way (left, below). The ramp's rear-foot re-step is fixed by a heel rise before the pin lets go: 0 let-gos at 60 fps in PlayMode. In the smokes 3 to 6 of 10 ramp stances let go, and `letGoLead` puts each 5–9 ms (2 or 3 frames) before the clip's own lift: an early toe-off, not a re-step |
+| F9 | Stub smokes still pass | **PASS** | `player-walk` exit 0 on 4 tiers, worst drift 0.00 cm. PlayMode 47 of 47 and EditMode 37 of 37 pass |
+
+Also fixed:
+
+- Shot frames (a PNG encode, 0.17–0.33 s) no longer move the pinned player and put it in a 40 cm crouch in the next shot.
+- Over a kerb edge the hips keep their height. They used to dip 8 cm.
+- A tapped S finishes its turn in place.
+
+The stub record's three left items are closed: the stair gait (F4–F6), the city walk (F1–F3), and the stairs-down and ramp-down shots, which now show the feet (F7).
+
+**Left (U7b's shared locomotion, or a U7a follow-up):**
+
+- **Ramp let-gos at high frame rates:** 3 to 6 of 10 ramp stances let go 2 or 3 frames before the clip lifts the foot. It does not show; a pin whose clip contact is already falling could wait for the lift instead.
+- **Camera parity:** the browser's chase camera closes in on a standing player.
+
+**Follow-up 2 (2026-12-11): walking down stairs, the ramp stride, kerb framing.**
+
+- **Branch and build:** `lane/u7a-locomotion` at `4c48c96` (`3d03cbc` with origin/main merged in), built with the city (unity-run `umxia0a4o1acf`).
+- **Smokes:** 8, run through gpu-run, headless, one at a time (7 on the 3080 Ti, city MINIMAL on the 5090). All exit 0. The 3080 Ti shared the PC with other lanes' editor builds, so frame times are not judged.
+- **Evidence:** [`docs/evidence/u7a/stairs/`](evidence/u7a/README.md#follow-up-2-walking-down-stairs-ramp-stride-kerb-framing-2026-12-11).
+- **Stair clip:** none. The open clips reused here (the browser's walk, run, walk back and strafe) have no stair gait, so the descent is procedural on the walk clip in `FootIK`. There is no new asset and no ledger entry.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| S1 | Stairs down: the stance leg straightens as the weight comes on (straightest stance leg ≥ 0.95) | **PASS, 0.980 at 60 fps, 0.974 at 30 fps** (0.83 before) | PlayMode pose traces, 4 qualities. The leg lands at 0.96, holds at 0.96–0.98 while the body passes over it, and leaves at 0.87. The hips drop through each swing, one tread per footfall. The trunk leans 9°. `RampsAndStairs` requires ≥ 0.95 |
+| S2 | Hip-to-foot ≤ 1.0 leg length on stairs | **PASS** | Planted feet at most 0.980 down and 0.930 up. Swinging feet at most 0.981 down and 0.950 up at 30 and 60 fps. One case is left: 1.04 for 83 ms after a 0.34 s stall at 240 fps (below). Smokes: stairs hip-to-foot max 0.974–0.978 |
+| S3 | Drift ≤ 5 cm | **PASS, worst 0.01 cm** | PlayMode drift cases 0.00 cm on 4 qualities. `StairsTurnBack` (new, turning round mid-flight) 0 cm. Smokes: stub 0.00 cm (106–115 windows), city 0.01 cm (62–66 windows) |
+| S4 | Foot over foot against step-to, measured | **Foot over foot kept** | Step-to (`PlayerMotor.stairDownStepTo`, off) makes 17 stances instead of 8. Its median stance's straightest leg is 0.913, against 0.963 foot over foot, and it takes off at down to 0.58. It reads as a cautious gait (`stairs/pose/high-stairs-down-stepto.jpg`) |
+| S5 | Ramp up: shorter stride, no lunge | **Stride PASS; the look is partly left** | On the 15° ramp the walk goes from 1.95 to 1.54 m/s, and the stride from 1.62 to 1.44 m. The swing toe now clears the ramp (3.1 cm, was -1.5), and the free leg is at most 1.016 (was 1.073). On the 30 fps sheets, the rear leg no longer goes past straight and the trunk stays upright. **Left:** one double support per stride still looks 6–7 frames long (by eye, both feet are down 39% of the time, against 53% before and 22% on the flat). The landing foot glides at ground level about 4 frames before its contact |
+| S6 | Kerb-down sequence shows the step | **PASS** | `stairs/sequences/city-<tier>-kerb-down.jpg`: the side camera aims at the kerb edge. Frames 19–26 show the lead foot stepping off onto the asphalt mid-frame, with the kerb face between the feet. Kerb up, frames 16–23, shows the knee lift onto the paving |
+| S7 | 30 fps side-view sequences on HIGH and MINIMAL, judged against normal stair descent | **PASS; ramp double support left** | `stairs/sequences/`, all read, with the reference described in the evidence README. Stairs down: the foot reaches down past the stance foot toe first, the stance leg is near straight as the body passes over it, the trunk leans in, and the head watches the treads. No crouch. Stairs up: a climb with a knee lift and long double support. Ramp: discrete steps, one long double support per stride (S5) |
+| S8 | PlayMode and EditMode | **PASS** | PlayMode 56 of 56 at `3d03cbc` (adds `StairsTurnBack` × 8). EditMode 37 of 37 on a tree that differs only in 8 runtime lines of `FootIK.cs`. Records in `stairs/editor/` |
+| S9 | `player-walk` and `player-city` on 4 tiers | **PASS, 8 of 8 exit 0** | Farm jobs `jmxic7qb0288f`, `jmxicpt8yb82f`, `jmxicrhhk5ba1`, `jmxicgmac9589` (stub) and `jmxicwlk2a2e4`, `jmxidri6sbd99`, `jmxie1qio8f7e`, `jmxid414h7459` (city). Records and shot sheets in `stairs/stub/` and `stairs/city/` |
+
+Stairs up gained a lean (8.5°, was 0.7°) and a slightly straighter stance (0.929, was 0.91). Its gait is unchanged.
+
+**Left (U7b's shared locomotion, or a U7a follow-up):**
+
+- **Ramp double support by eye** (S5). Keep the landing foot clear of an up-slope until its clip contact begins.
+- **Stairs up:** the straightest stance leg is 0.93, and double support is long on the two-tread steps.
+- **A planned stair swing after a 0.34 s stall** (240 fps PlayMode) reaches 1.04 of the leg for 83 ms. The `swingReach` clamp covers free feet only.
+- **Ramp let-gos at high frame rates**, and **camera parity** (the browser's chase camera closes in on a standing player), carried over from the first follow-up.
 
 ---
 
@@ -568,7 +627,7 @@ All of the following hold:
 
 ### 8.2 Questions still open for the owner
 
-Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster). Answered on 2026-12-10: the browser client's role (question 2) and the slot count (3; question 1's licence terms stay open). The cover system's own 14 questions are in OpenCity `docs/COVER_PLAN.md` §14 (see §6).
+Answered on 2026-12-09 and removed: pipeline (URP), repo (`kblood/OpenCityUnity`, MIT), disk (`C:\UnitySlots` with a 50 GB guard), kits (GameSystems `unity/`), player car (Mote, Vireo, Halden; no Aster). Answered on 2026-12-10: the browser client's role (question 2) and the slot count (3; question 1's licence terms stay open). Answered on 2026-12-11: the pavement matches the browser's clean pale paving (§6, U2 follow-up), and the 14 cover questions (all recommended defaults accepted). The cover system's own 14 questions are in OpenCity `docs/COVER_PLAN.md` §14 (see §6).
 
 1. **Licence for agent jobs and seat.** Personal or Pro, and does the project meet the $200k rule? Unity says build machines need a separate licence. Is running agent batchmode tests/builds on the seat's own PC acceptable under the terms, or should a Build Server licence be bought before agent lanes start? The allowed number of concurrent instances is not stated in any Unity source.
 2. ~~**Browser client role later.**~~ **Answered 2026-12-10:** maintenance-only. No new features; OpenCity `master` stays the source of truth for goldens, the city export and parity checks (§1).

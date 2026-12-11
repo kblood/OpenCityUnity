@@ -107,10 +107,9 @@ settled, ramp up, ramp down, stairs up, stairs down.
 - MINIMAL's shadow is soft and blobby (its shadow resolution); that is U2/U3's look, not locomotion.
 - The tiers look the same apart from shadow softness; the foot IK quality difference (one or two rays) is not visible
   at chase-camera distance on this course.
-- Known look issue, not an acceptance item: on the stairs the hips sit low (pelvis 24–33 cm down on average, see the
-  PlayMode figures). The flat walk clip has a 0.81 m step, which spans three 0.28 m treads, so the rear foot is planted
-  up to three risers below the front foot and the legs bend deeply. A stair gait (shorter stride on stairs, or stride
-  warping) is the fix; it belongs with the city walk (U7a in the city, or U7b's shared locomotion).
+- Known look issue at the time (fixed by the stair gait, see the follow-up below): on the stairs the hips sat low (pelvis
+  24–33 cm down on average). The flat walk clip has a 0.81 m step, which spans three 0.28 m treads, so the rear foot was
+  planted up to three risers below the front foot and the legs bent deeply.
 
 ## Against the browser build's walking shots
 
@@ -160,3 +159,439 @@ part of the frame): idle, walk, sprint, stop, stop settled, turn 180 and turn se
 - **Long frames.** A farm machine once ran the LOW and MINIMAL smokes at 3 fps for seconds. The turn-in-place and
   long-frame tests run at 15 and 3 fps and with a single 1/3 s frame, and a step that starts and ends inside one long frame
   is a new plant, not a slide.
+
+## Follow-up: the city walk, the stair gait and ramp re-stepping (2026-12-10)
+
+Records are in [`followup/`](followup/). The player is IL2CPP, built with the city from `lane/u7a-locomotion` at
+`e6b1fa0` (origin/main merged in) by unity-run job `umxi0vsn01caa` (`win64-e6b1fa0287.zip`, 91 MB). The 8 smokes
+(`player-city` and `player-walk` on 4 tiers) ran as farm jobs on the 3080 Ti, one at a time, headless through gpu-run (its default
+`--offscreen`), at 2560x1440 on D3D12. The command is the one above, with `--smoke player-city` for the city. The jobs:
+
+| Tier | `player-city` | `player-walk` |
+|---|---|---|
+| HIGH | `jmxi2h2sx7966` | `jmxi2hzxfe42a` |
+| MEDIUM | `jmxi2j6710fbd` | `jmxi2k3tl34a8` |
+| LOW | `jmxi2mw1re86d` | `jmxi2dck5d74a` |
+| MINIMAL | `jmxi2ledca06e` | `jmxi2fqt4e470` |
+
+Six runs were made twice, and the records here are the second runs:
+
+- City and stub HIGH and MEDIUM, and city LOW during its load, first overlapped another lane's editor build on the same
+  PC. City HIGH had a frame p50 of 40 ms, and city LOW took 46 s to dress its tiles. They were rerun alone.
+- The farm first sent city MINIMAL to another machine (the RTX 5090). It was rerun on the 3080 Ti with `--local`.
+
+### The city walk (`player-city`)
+
+`player-city` loads `CityBoot` and streams every tile, then waits for U2's look to dress the 12 core tiles. It puts the
+player on the browser's walking spot: the downtown-street sidewalk spawn, heading south. Real keys only:
+
+1. idle;
+2. walk south along the sidewalk;
+3. step down the 16 cm kerb onto the zebra of street u2, cross, and step up the far kerb;
+4. sprint;
+5. release until the speed is under 0.05 m/s (a real stop), then settle;
+6. turn 180 degrees (S from standing);
+7. on the plaza in front of the Wren Corner Market: a short walk and a stop.
+
+Both kerbs are also filmed side on at 30 fps. The route fails on drift over 5 cm, no step down onto the crossing or
+back up, no sprint, no stop, or no turn in place.
+
+The imported city has no stair flights: its colliders are road, sidewalk, median, building and ground, so its only
+steps are kerbs. Flights are covered on the stub (below).
+
+| Tier | Contact windows (let go) | Worst drift (cm) | Animation alone (cm) | Pinned stances / worst (cm) | Steps / let go (straight leg) | Kerb: lowest y on the crossing / y after the far kerb (m) | Stop / plaza stop (s) | Tiles dressed, load (s) | Frame p50 (ms), frames over 33 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| HIGH | 64 (1) | 0.01 | 36.9 | 79 / 0.01 | 9 / 2 (1) | 0.02 / 0.18 | 0.13 / 0.06 | 12/12, 0.40 | 5.34, 4 |
+| MEDIUM | 64 (1) | 0.01 | 31.7 | 79 / 0.01 | 9 / 2 (1) | 0.02 / 0.18 | 0.13 / 0.06 | 12/12, 0.49 | 7.20, 4 |
+| LOW | 64 (1) | 0.01 | 37.3 | 79 / 0.01 | 9 / 2 (1) | 0.02 / 0.18 | 0.13 / 0.06 | 12/12, 0.47 | 5.57, 4 |
+| MINIMAL | 64 (1) | 0.01 | 37.1 | 79 / 0.01 | 9 / 2 (1) | 0.02 / 0.18 | 0.13 / 0.06 | 12/12, 0.45 | 3.80, 4 |
+
+- **Drift.** The worst contact window moves 0.01 cm on every tier; the same windows on the pose before IK move 32 to
+  37 cm.
+- **Kerbs.** The player drops to 0.02 m on the crossing and is back at 0.18 m after the far kerb (sidewalk 0.16 m plus
+  the capsule's skin).
+- **Stops.** Unity stops 0.13 s after the key is released, and 0.06 s on the plaza after its short walk. The
+  browser stops in 0.14–0.20 s (`city/browser-walk.json`).
+- **Let-go steps.** Pins let go 2 times per run (once from a straight leg), and 1 contact window per run lets go. That
+  window starts in the sprint and runs into the stop, and `letGoLead` files it at its 1.5 s cap: the foot let go while
+  the player was coming to a stand, not in a walking stance. Before this follow-up, the HIGH run at `e8b7762` let go 14
+  times.
+
+**The browser on the same route.** `tools/character/browser-walk-shots.mjs` was copied into an OpenCity checkout at
+`9e43a27b` (the parity reference) and run through `gpu-run.mjs` as farm job `jmxhziyiv8eb0` on the 3080 Ti: 1600x900, 4
+tiers, every check passed. It uses the same spot, keys and shot names, with these settings:
+
+- the HUD, objective panel and minimap hidden;
+- no traffic, crowd or animals;
+- noon and a clear sky.
+
+Its "stop" shot waits until the speed reads 0 (0.14 to 0.20 s after the release), and the position does not change
+between "stop" and "stop-settled", so it is a real stop.
+
+[city/sbs-high.jpg](followup/city/sbs-high.jpg), [sbs-medium](followup/city/sbs-medium.jpg),
+[sbs-low](followup/city/sbs-low.jpg) and [sbs-minimal](followup/city/sbs-minimal.jpg) put browser | Unity side by
+side for each of the 18 poses. Every row was read.
+
+- **Same:**
+  - the place, kerb and crossing in every pose: the same tree, signal pole and zebra, and the market front on the plaza;
+  - the player's size and place in the frame while walking;
+  - the gait at walk and sprint;
+  - the stride on the zebra and over the kerbs.
+- **Different:**
+  - The browser has parked cars and passers-by on this street (the run turns traffic and the crowd off, but parked
+    cars and a few walkers stay). Unity has neither yet: those are U6 and U7b.
+  - After the stop, the browser's chase camera closes in on the standing player (on MINIMAL it is still close at the
+    turn shots). Unity's keeps its walking distance.
+  - The turn differs on purpose. The browser turns the body at once and is already walking toward the camera at
+    "turn-180". Unity turns in place over planted feet, so its "turn-180" is mid-turn. Both face the camera at
+    "turn-settled".
+  - Unity's look trees have no colliders, so its chase camera would not pull in for a trunk. No shot on this route
+    has a trunk between the camera and the player, in either build.
+- **Kerb sequences.** [city-high-kerb-down](followup/sequences/city-high-kerb-down.jpg) shows one clean step off the
+  kerb, with the lead foot landing on the road (frame 23) and no dip of the hips. In frames 7–10 a pole is in front of the body,
+  but the feet stay in view. [city-high-kerb-up](followup/sequences/city-high-kerb-up.jpg) shows a long double-support
+  stride across the kerb (the rear foot still on the road), then walking on the sidewalk.
+
+### The stair gait (stub, `player-walk`)
+
+| Tier | Contact windows (let go) | Worst drift (cm) | Pinned stances / worst (cm) | Steps / let go (straight leg) | Ramp up: windows let go | Straightest stance leg: stairs up / stairs down / whole run | Treads per foot step up / down | Ball on the tread, up / down (cm from its near edge) | Toe / heel under the tread line, stairs up / down (cm) | Frame p50 (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| HIGH | 111 (7) | 0.00 | 133 / 0.00 | 60 / 21 (12) | 3 of 10 | 0.928 / 0.849 / 0.975 | 2,2,2,2,2,2,2,1 / 1,2,2,2,2,2,2,2 | 16-16 / 24-24 | 1.8, 0.0 / 0.0, 0.0 | 3.49 |
+| MEDIUM | 111 (7) | 0.00 | 132 / 0.00 | 59 / 21 (12) | 3 of 10 | 0.928 / 0.850 / 0.975 | 2,2,2,2,2,2,2,1 / 1,2,2,2,2,2,2,2 | 16-16 / 24-24 | 1.7, 0.0 / 0.0, 0.0 | 3.47 |
+| LOW | 111 (10) | 0.00 | 133 / 0.00 | 61 / 24 (15) | 6 of 10 | 0.928 / 0.851 / 0.970 | 2,2,2,2,2,2,2,1 / 1,2,2,2,2,2,2,2 | 16-16 / 24-24 | 1.8, 0.0 / 0.0, 0.0 | 3.41 |
+| MINIMAL | 112 (9) | 0.00 | 134 / 0.00 | 58 / 21 (13) | 5 of 10 | 0.928 / 0.851 / 0.970 | 2,2,2,2,2,2,2,1 / 1,2,2,2,2,2,2,2 | 16-16 / 24-24 | 1.8, 0.0 / 0.0, 0.0 | 2.91 |
+
+- **Tread by tread.** Every foot step on a flight lands on a tread. The motor slows the walk on a flight to two treads
+  (0.36 m up, about 0.56 m along) per foot step, at the walk clip's cadence, and FootIK plans each swing onto a safe tread
+  span. The first step down and the last step up take one tread.
+- **Hip to foot.** On the flights the straightest stance leg is 0.928 leg lengths going up and 0.85 going down. In
+  the whole run it is 0.970 to 0.975 (on the flat landing). The route fails above 1.0.
+- **No toe in a step edge.** Heels never go under the tread line, and nothing goes under it going down. Going up, the
+  sole line's toe tip reads 1.7 to 1.8 cm under while the heel is raised: this is the line model, which reads 8.8 to
+  11.1 cm on the flat walk for the same reason. The side-on frames show no toe in a riser or a nosing.
+- **The stairs-down chase shot shows the descent.** The camera pitches down from the landing, and the player steps
+  down onto the top treads, which are in view in front of its feet
+  ([stub/high-shots.jpg](followup/stub/high-shots.jpg), last row).
+
+### Sequence sheets, read frame by frame (24 consecutive frames at 30 fps, fixed side camera)
+
+- [stub-high-stairs-up](followup/sequences/stub-high-stairs-up.jpg): a real climb. The knee lifts the swing foot over
+  the nosing, the foot lands two treads up, and the rear heel rises before toe-off. The torso stays upright. No
+  shuffle.
+- [stub-high-stairs-down](followup/sequences/stub-high-stairs-down.jpg): it steps down tread by tread, with each lead
+  foot placed on a lower tread while the rear foot holds. **Honest look issue:** the knees stay bent the whole way
+  (the straightest stance leg is 0.85), so the descent reads crouched, nearly a squat, rather than a stance leg
+  straightening over each step. Taking two treads (36 cm) per step makes this worse.
+- [stub-high-ramp-up](followup/sequences/stub-high-ramp-up.jpg) (and
+  [stub-minimal-ramp-up](followup/sequences/stub-minimal-ramp-up.jpg)): discrete steps. The rear heel rises late in
+  stance and the foot then swings through. The stride is long: for about 5 frames (0.17 s) both feet are down with
+  the rear leg stretched back, but the rear foot stays planted until it swings. No foot lifts and sets down again
+  within a stance. See "Ramp re-stepping"
+  below for what the numbers say.
+- [stub-high-turn-in-place](followup/sequences/stub-high-turn-in-place.jpg): the body turns about 180 degrees over
+  0.8 s. The hips turn first over planted feet, then two or three pivot steps lift each foot about 7 cm and set it
+  down turned, with no drift. No shuffle.
+- MINIMAL's sheets show the same gait as HIGH's (`sequences/stub-minimal-*.jpg`).
+
+### Ramp re-stepping
+
+Before this follow-up, the rear foot on the 15 degree ramp up often let go of its pin before the clip lifted it. Its
+leg went straight, and the catch-up step re-placed it: 4 of 11 ramp stances in PlayMode, and 7 of 10 in the HIGH smoke
+at `e8b7762`. The fix (`627342e`): walking, a pinned foot whose leg would go straight first raises its heel about the
+ball, up to 25 degrees, which keeps the ankle in reach. Only past that does the pin let go. The hips also sit 2.5 cm
+higher on the ramp.
+
+- **PlayMode** (`RampsAndStairs`): at 60 fps no ramp stance lets go, on any quality. At 30 fps, 3 of 11 let go on
+  MEDIUM and HIGH. `LongFramesOverTheCourse` at 240 fps: 1 to 4 of 10 or 11.
+- **Smokes (about 290–340 fps):** 3 of 10 ramp stances let go on HIGH and MEDIUM, 6 on LOW and 5 on MINIMAL (7 of 10
+  on HIGH at `e8b7762`).
+- **`letGoLead`** (new in `4c37ca9`) records, for each let-go, how long before the clip's own lift it came:
+  - every ramp let-go: 5 to 9 ms, which is 2 or 3 frames at the smokes' rate;
+  - the one let-go on the flat course: 7 ms;
+  - the one on the landing at the top of the flight: 51 to 113 ms;
+  - the one in the stop: the 1.5 s cap, as the player stands.
+- **Verdict: no shuffle.** The ramp let-gos are a toe-off 2 or 3 frames early, not a re-step: no foot sets down again
+  within a stance. The 30 fps sheets of HIGH and MINIMAL show discrete steps. The count is left as it is (below).
+
+### Also fixed in this follow-up
+
+- **Shots no longer crouch the player.** A screenshot's PNG encode is a 0.17–0.33 s frame. The frame after it moved the
+  player up to 0.65 m with its feet pinned, and the hips dropped to the 40 cm clamp in the next shot (seen in walk and
+  sprint shots). The frame after a shot now advances by a normal frame's time.
+- **Kerbs.** The capsule rides a kerb edge on its round bottom over about 5 frames. The flat pelvis used to drop once
+  for the feet and again with the root (8 cm under standing on kerb-down). It now keeps its height in the world while
+  the root moves and the ground under it does not.
+- **Straight-leg catch-up steps** start from the foot's output rotation (with its heel rise), not the one it was
+  pinned with.
+- **A tapped S turns all the way round:** a turn in place now finishes after the key is released (PlayMode
+  `TapTurnsRound`).
+- The kerb sequences film from the left. From the right, the signal pole hid the step off the kerb itself.
+
+### Editor tests
+
+PlayMode 47 of 47 and EditMode 37 of 37 pass at `e6b1fa0` ([editor/playmode.txt](editor/playmode.txt),
+[editor/editmode.txt](editor/editmode.txt)). The stair cases in PlayMode measured the following, on all 4 qualities at
+60 and 30 fps:
+
+- rise per foot step 36 cm (two treads);
+- the ball lands 16 cm into the 28 cm tread going up, and 20–24 cm going down (measured from the tread's near edge in
+  the walking direction);
+- the straightest stance leg is 0.961.
+
+### Left
+
+- **Stairs-down look** (done in [Follow-up 2](#follow-up-2-walking-down-stairs-ramp-stride-kerb-framing-2026-12-11)). The descent is crouched (above). The likely fix is to let the stance leg straighten on the
+  upper tread while the swing foot reaches down (a stance-side hip target instead of the tread-middle line), and to
+  take one tread per step going down.
+- **Ramp let-go count.** 3 to 6 of 10 ramp stances let go 5 to 9 ms before the clip's lift. It does not show, but the
+  count would read 0 if a pin whose clip contact is already falling waited for the lift instead of letting go.
+- **City extras** for later lanes: parked cars and walkers (U6, U7b), and the chase camera's close-in after a stop (a
+  camera parity item).
+
+## Follow-up 2: walking down stairs, ramp stride, kerb framing (2026-12-11)
+
+In the first follow-up's stairs-down sheet the player looked like it was crouch-walking. The knees stayed bent all the
+way down the flight, and the straightest stance leg was 0.85 of the leg (hip to ankle over thigh plus shin). This pass
+makes the descent look like walking down stairs. It also shortens the stride up a ramp and reframes the kerb
+sequences. Records are in [`stairs/`](stairs/).
+
+### The reference: how people walk down stairs
+
+Normal adult stair descent is foot over foot. Each foot moves two treads, from one tread above the other foot to one
+tread below it, and the body drops one tread per footfall. The stair gait studies (McFadyen and Winter 1988, Riener et
+al. 2002, Protopapadaki et al. 2007) describe each step like this:
+
+- **Reach and land.** The leading foot reaches forward and down to the next tread with a nearly straight knee (10–20
+  degrees of bend, about 0.98–0.99 of the leg). It lands on the forefoot.
+- **Take the weight.** The heel lowers and the knee gives to 30–40 degrees (0.94–0.97 of the leg) as the weight comes
+  on.
+- **Hold, then lower.** That leg stays fairly straight while the body passes over it. Then it bends to 60–90 degrees
+  (0.71–0.87 of the leg) to lower the body while the other foot reaches down past it.
+- **Push off.** The trailing leg lifts off with a strongly bent knee.
+- **Trunk and head.** The trunk leans about 5–10 degrees forward, and the head is bent to watch the treads.
+- **Centre of mass.** It stays roughly level in early single support and drops in late single support and double
+  support. The descent is stepwise, one tread per footfall.
+
+Step-to, with both feet on every tread, is the cautious gait of someone unsure, carrying something, or impaired. It is
+not the normal gait.
+
+Going up, the knee is at about 60 degrees at contact and straightens to about 10–15 degrees at push-off. Up a 15
+degree slope, people walk about 20% slower and take about 10% shorter steps.
+
+No stair clip is used. The open clips this project reuses (the browser's procedural set, GameSystems
+`extensions/avatar/clips.js`: walk, run, walk back, strafe) have no stair gait. The descent is procedural instead,
+built on the walk clip in `FootIK`. There is no new asset, so there is no ledger entry.
+
+### What changed
+
+Commits `7213ac2`, `52d1405`, `5ef0996` and `3d03cbc`:
+
+- **Hips follow the feet going down** (`FootIK.StairDownPelvis`, on when the flight is walked down):
+  - Height: as high as the lowest planted leg allows at 0.955 of its length, so the stance leg straightens as the
+    weight comes on. No higher than the walk's own height over the highest planted tread.
+  - Swing: a swinging foot on its way down keeps the hips within 0.985 of the leg, so the hips drop through the swing,
+    one tread per footfall.
+  - Climb speed: no faster than 3 cm/s while the body passes over the stance foot (level, not vaulting), or 35 cm/s out
+    of a crouch.
+  - Smoothing: in the world, not against the root, which rides the nosings.
+- **The landing heel lowers** as the weight comes on (120 degrees/s), and the swing reaches down from 15% of the swing.
+- **Lean and look:**
+  - The body pitches 5 degrees forward going down a flight and 7 degrees going up. The pitch scales with speed, so the
+    player stands upright.
+  - The head looks 1.6 m ahead at the flight's height, with weight 0.45 going down and 0.25 going up.
+  - Trunk and head together lean about 9 degrees forward going down.
+- **Slopes:**
+  - The walk slows by 0.8 times the grade going up (0.78 on the 15 degree ramp) and by 0.3 times the grade going down.
+  - On the 15 degree ramp that is 1.95 to 1.54 m/s. The blend's stride goes from 1.62 to 1.44 m (step 0.81 to 0.72 m).
+- **Swing over a ramp.** The swing foot's height was eased toward the ground under it. That lagged 3 cm behind a 15
+  degree ramp, so the toe scraped up the ramp through the whole swing and both feet looked planted.
+  - The ramp's rise under the moving foot is now carried at once. Only a jump (a ray crossing a step edge) is eased.
+  - A foot in the air is kept within 0.99 of the leg from its hip. Before, up the ramp, the rear foot lifting off was
+    pulled to 1.06 of the leg, past straight.
+- **Turning round on a flight.** A MEDIUM smoke found this: a focus change jumped the mouse and swung the camera round
+  on the stairs. The hips sank to the 0.4 m drop limit over the foot left behind. Three changes fix it:
+  - **Re-planning.** A planned stair step whose target is now behind the travel is re-planned, but only once the body
+    has turned round since the step was planned.
+  - **Catch-up steps.** A planted foot that the hips could only reach by dropping more than 0.3 m steps to beside the
+    body. Only one foot does this at a time.
+  - **Timing.** The step is timed to the clip's lift when that comes within 0.55 of a cycle. Otherwise it is a quick
+    catch-up step.
+  - PlayMode `StairsTurnBack` turns round mid-flight on all 4 qualities at 30 fps, straight and at 40 degrees.
+- **Step-to as an option** (`PlayerMotor.stairDownStepTo`, off). Going down, each foot steps one tread, both feet land
+  on every tread, and the walk goes at half the speed.
+- **Kerb sequences** are framed on the kerb edge.
+  - They start 1.1 m before it. The fixed side camera aims at the edge, 0.78 m above the sidewalk, from 3.8 m.
+  - Before, the camera aimed ahead of the player, and the step down was at the frame's edge.
+- **Stair sequences** are 36 frames (1.2 s, about three steps).
+
+### Measured: the stance leg going down (PlayMode pose traces)
+
+`PlayerLocomotionTests.RampsAndStairs` writes a trace of the final pose (after IK) every frame, to
+`test-results/pose-trace-<quality>-<fps>.csv`. The 240 fps traces come from `LongFramesOverTheCourse`.
+
+- Leg length is hip to ankle over thigh plus shin, so 1 is straight.
+- For each pinned stance on the down flight, the table gives three things: the straightest the leg gets, its length at
+  landing, and its length at take-off.
+- Trunk pitch is the line from hips to neck, measured forward of vertical.
+
+The 4 qualities agree to within 0.002.
+
+| Stairs down | Straightest stance leg | Median stance's straightest | First stance | At landing (mean) | At take-off (mean) | Trunk pitch |
+|---|---|---|---|---|---|---|
+| Before (`e195301`), 60 fps | 0.830–0.835 | 0.823–0.827 | 0.778–0.783 | 0.82 | 0.69 | 0.7° |
+| Before, 30 fps | 0.816 | 0.800 | 0.784 | 0.80 | 0.68 | 0.7° |
+| **Now, 60 fps** | **0.980** | 0.962–0.964 | 0.934 | 0.961 | 0.875 | 9.2° |
+| **Now, 30 fps** | **0.974** | 0.961–0.962 | 0.934–0.936 | 0.958 | 0.874 | 9.1° |
+| Now, 240 fps | 0.976 | 0.952 | 0.887 | 0.930 | 0.828 | 9.0° |
+| Step-to (HIGH, 60 fps) | 0.962 | 0.913 | 0.958 | 0.882 | 0.831 | 7.6° |
+
+Against the reference:
+
+- The leg lands at 0.96, a knee of about 30 degrees, after a reach at 0.98.
+- It holds at 0.96–0.98 while the body passes over it.
+- It leaves at 0.87 (about 60 degrees), lowering the body onto the next tread.
+- The trunk leans about 9 degrees.
+- The hips are level over the stance foot and drop through each swing, one tread per footfall. Each foot moves two
+  treads (36 cm) past the other.
+
+Before, the leg never got past 0.84 and left at 0.69 (about 92 degrees), with the trunk upright.
+
+On the flights, hip to foot stays under 1.0:
+
+- **Planted feet:** at most 0.980 going down and 0.930 going up.
+- **Swinging feet:** at most 0.981 going down at every frame rate. Going up, the swinging foot reaches at most 0.950
+  at 30 and 60 fps.
+- **One exception (left below):** at 240 fps, the PlayMode test stalls for 0.34 s at the start of the up flight. After
+  that stall, the swing foot reaches 1.04 for 83 ms.
+
+PlayMode fails above 1.0 for any planted foot.
+
+**Foot over foot against step-to.** Step-to makes 17 stances on the flight instead of 8 and takes twice as long. Its
+straightest leg is 0.962, but its median stance only reaches 0.913. Its legs go down to 0.58 at take-off, a deep knee
+bend from lowering 18 cm onto a bent leg with both feet together. On the sheet
+([pose/high-stairs-down-stepto.jpg](stairs/pose/high-stairs-down-stepto.jpg)) it reads as cautious, not as walking.
+Foot over foot matches the reference and stays the default. Step-to is kept as an option, for a slow or carrying
+state later.
+
+**Stairs up** gained a little from the same work:
+
+| Stairs up | Straightest | Median | Trunk pitch |
+|---|---|---|---|
+| Before, 60 fps | 0.908–0.912 | 0.889–0.893 | 0.7° |
+| Now, 60 fps | 0.928–0.929 | 0.920 | 8.5° |
+
+The gait itself is unchanged: two treads per foot step, with the knee lifted over the nosing.
+
+**Ramp up 15 degrees** (HIGH, 60 fps, rootZ 38.5–42.5 m):
+
+| | Before | Now |
+|---|---|---|
+| Speed | 1.95 m/s | 1.54 m/s |
+| Stride (two steps) | 1.62 m | 1.44 m |
+| Swing toe, lowest over the ramp | -1.5 cm (scrapes) | 3.1 cm |
+| Free leg, longest | 1.073 | 1.016 (1.027 at 30 fps) |
+| Both feet pinned | 18% | 21% |
+| Both feet on the ground, by eye (30 fps) | 53% (runs of 5 and 8 frames) | 39% (runs of 4 and 7 frames; 22% on the flat) |
+
+With both feet pinned, double support is 3 frames at 30 fps, which is normal for walking at 1.54 m/s. By eye it is
+longer, because the landing foot glides at ground level before its contact (see the sheets below). MINIMAL has no foot tilt, by tier
+design. Its flat foot puts the toe bone under the slope line even when planted (-2.8 cm on average), and the swing toe
+dips to -7.1 cm at 60 fps (it was -9.2 cm before). LOW casts no ball ray (MEDIUM and up do), and its lowest is -3.6 cm
+(it was -4.4 cm).
+
+**Turning round mid-flight** (`StairsTurnBack`, 4 qualities, straight and at 40 degrees, 30 fps):
+
+- The lowest the hips get is 29 cm under the root. Before the fix it was 40 cm, which is the clamp.
+- The straightest stance leg is 0.971 or less.
+- Drift is 0.
+- No frame has both feet in the air.
+
+### Player smokes (`player-walk` and `player-city`, real input, 4 tiers)
+
+The player is IL2CPP, built with the city from `lane/u7a-locomotion` at `4c48c96`. That is `3d03cbc` with origin/main
+merged in, which changed docs only. The build was unity-run job `umxia0a4o1acf` (`win64-4c48c966b9.zip`, 92 MB). The 8
+smokes ran through gpu-run, one at a time, headless, at 2560x1440 on D3D12. All exit 0. Records are in
+[`stairs/stub/`](stairs/stub/) and [`stairs/city/`](stairs/city/).
+
+| Run | Exit | Worst contact drift (cm) | Straightest stance leg: stairs down / up / run | Stairs hip-to-foot max | Ramp-up windows let go | Frame p50 (ms) | Farm job | GPU |
+|---|---|---|---|---|---|---|---|---|
+| walk HIGH | 0 | 0.00 (110 windows) | 0.974 / 0.933 / 0.974 | 0.974 | 1 of 11 | 15.9 | `jmxic7qb0288f` | 3080 Ti |
+| walk MEDIUM | 0 | 0.00 (114) | 0.977 / 0.931 / 0.977 | 0.977 | 1 of 11 | 4.6 | `jmxicpt8yb82f` | 3080 Ti |
+| walk LOW | 0 | 0.00 (106) | 0.974 / 0.889 / 0.974 | 0.974 | 0 of 11 | 14.8 | `jmxicrhhk5ba1` | 3080 Ti |
+| walk MINIMAL | 0 | 0.00 (115) | 0.978 / 0.931 / 0.978 | 0.978 | 4 of 11 | 3.6 | `jmxicgmac9589` | 3080 Ti |
+| city HIGH | 0 | 0.01 (62) | – / – / 0.974 | – | – | 18.2 | `jmxicwlk2a2e4` | 3080 Ti |
+| city MEDIUM | 0 | 0.01 (63) | – / – / 0.977 | – | – | 37.7 | `jmxidri6sbd99` | 3080 Ti |
+| city LOW | 0 | 0.01 (66) | – / – / 0.974 | – | – | 21.4 | `jmxie1qio8f7e` | 3080 Ti |
+| city MINIMAL | 0 | 0.01 (64) | – / – / 0.974 | – | – | 1.0 | `jmxid414h7459` | 5090 |
+
+- **Gait in the smokes.** At the smokes' frame rates the stairs-down straightest stance leg is 0.974–0.978 (0.85 in
+  the first follow-up). Hip to foot stays under 1.0 on every flight.
+- **Frame times are not judged here.** The 3080 Ti runs shared the PC with other lanes' three Unity editor builds. That
+  load put city p50 at 18–38 ms and stub HIGH and LOW at 15 ms. City MINIMAL ran on the 5090 at 1.0 ms. No run lost
+  focus (0 unfocused frames).
+
+### Sequence sheets, read frame by frame (30 fps, fixed side camera)
+
+The sheets are in [`stairs/sequences/`](stairs/sequences/). Each one below was read against the reference above.
+
+- [stub-high-stairs-down](stairs/sequences/stub-high-stairs-down.jpg) and
+  [stub-minimal-stairs-down](stairs/sequences/stub-minimal-stairs-down.jpg), 36 frames each. **The player walks down
+  the stairs.**
+  - The leading foot reaches forward and down past the stance foot, toe first, and lands on the next tread.
+  - The stance leg is nearly straight as the body passes over it. It then bends to lower the body while the rear heel
+    lifts.
+  - The trunk leans forward a little, and the head is bent to the treads.
+  - There is no crouch. Compare the first follow-up's sheet, where the knees stayed bent all the way down.
+  - MINIMAL reads the same, with the feet flat (that tier does not tilt them).
+- [stub-high-stairs-up](stairs/sequences/stub-high-stairs-up.jpg) and
+  [stub-minimal-stairs-up](stairs/sequences/stub-minimal-stairs-up.jpg): a climb. The knee lifts the swing foot over
+  the nosing, and the trunk leans in.
+  - Both feet stay on their treads for about 9 frames (0.3 s) per two-tread step. That is long, but it reads as
+    effort, not a shuffle.
+- [stub-high-ramp-up](stairs/sequences/stub-high-ramp-up.jpg) and
+  [stub-minimal-ramp-up](stairs/sequences/stub-minimal-ramp-up.jpg): discrete steps with an upright trunk and a shorter
+  stride than before. The rear leg no longer goes past straight.
+  - **Honest look issue:** in one double support per stride, both feet still look down for 6–7 frames (0.2 s). In the
+    other it is about 4 frames. This is less of a lunge than the first follow-up's 8 frames with the body pitched
+    forward, but it is still visible.
+  - The traces show the cause. The landing foot drops to ground level about 4 frames before its contact and glides
+    there. The walk clip does the same on the flat (5 frames on one side against 2 on the other).
+  - Feet visually on the ground on the ramp (HIGH, 30 fps): both feet 39% of the time, against 53% before and 22% on
+    the flat.
+- [city-high-kerb-down](stairs/sequences/city-high-kerb-down.jpg) and
+  [city-minimal-kerb-down](stairs/sequences/city-minimal-kerb-down.jpg) (and kerb up): **the step is now mid-frame.**
+  - Frames 19–26: the lead foot steps off the kerb onto the asphalt, the rear foot pushes off the paving, and the
+    kerb face shows between them.
+  - Kerb up, frames 16–23: the knee lifts the lead foot onto the paving.
+  - The signal pole crosses the player only in frames 12–17, on the flat paving.
+
+The chase-camera shots of every run were read too ([stairs/stub/](stairs/stub/), [stairs/city/](stairs/city/)
+`<tier>-shots.jpg`). The player is upright on the flights and the ramp, steps down the top treads in the stairs-down
+shot, and is unchanged in the city.
+
+### Editor tests
+
+PlayMode passes 56 of 56 at `3d03cbc` (job `umxi8ept60e77`) ([stairs/editor/playmode.txt](stairs/editor/playmode.txt)).
+EditMode passes 37 of 37 (job `umxi88d686331`) ([stairs/editor/editmode.txt](stairs/editor/editmode.txt)). It ran on a
+tree that differs from `3d03cbc` only in 8 runtime lines of `FootIK.cs`. EditMode checks the prefab and assets, which
+those lines do not touch.
+
+- PlayMode gained `StairsTurnBack` (8 cases).
+- `RampsAndStairs` now also requires a straightest stance leg of 0.95 or more going down.
+- The drift cases still read 0.00 cm worst on all 4 qualities.
+
+### Left
+
+- **Stairs up** is unchanged in gait. Its straightest stance leg is 0.93, and double support is long on the two-tread
+  steps.
+- **A swing foot after a long stall** (240 fps PlayMode, first frame after a 0.34 s stall on the up flight) reaches 1.04
+  of the leg for 83 ms. It was the same before this pass (`r4`). The `swingReach` clamp covers free feet only; extending
+  it to planned stair swings would close this.
+- **Ramp double support by eye.** One double support per stride still looks 6–7 frames long, because the landing
+  foot reaches ground level about 4 frames before its contact and glides. Next: keep the landing foot clear of an
+  up-slope until its clip contact begins (a slope-scaled lift on the free foot that fades into the landing).
+- **Ramp free foot** reaches 1.016–1.027 of the leg at lift-off.
+- **MINIMAL and LOW ramp toe:** the swing toe bone dips 3.6 cm (LOW) to 7.1 cm (MINIMAL) under the slope line. MINIMAL
+  does not tilt the foot to the ground and LOW casts no ball ray (tier design).
+- **Ramp let-go count** and the **chase camera's close-in after a stop** (camera parity) carry over from the first
+  follow-up.

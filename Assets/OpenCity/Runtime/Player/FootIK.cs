@@ -151,6 +151,14 @@ namespace OpenCity.Player
         /// </summary>
         public readonly DriftLog ContactDrift = new DriftLog();
         /// <summary>
+        /// Debug (the crowd smoke): contact windows whose pose before IK slid at least this far (m) are written to
+        /// <see cref="WindowTraces"/> frame by frame (0: off): the time, the root, the clip's ball, the pin, the contact curve,
+        /// the foot's state, the idle blend, the clip phase, the Animator's Speed and LocoRate and the window's tags so far.
+        /// </summary>
+        public static float TraceWindowsOverM;
+        public static readonly List<string> WindowTraces = new List<string>();
+        public const int MaxWindowTraces = 24;
+        /// <summary>
         /// For each contact window whose pin let go: how long before the clip's own lift (its contact curve falling under 0.5)
         /// the pin let go (s), filed by the segment the window started in. Just before the lift is an early toe-off that the
         /// swing takes over; a long lead is a re-step inside the stance. Capped at <see cref="LetGoLeadCap"/> (standing).
@@ -304,6 +312,8 @@ namespace OpenCity.Player
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
             public int ContactFrames, ContactTags;
+            /// <summary>The open window's frames, when <see cref="TraceWindowsOverM"/> is on.</summary>
+            public System.Text.StringBuilder ContactTrace;
         }
 
         void Awake()
@@ -1680,6 +1690,7 @@ namespace OpenCity.Player
                     f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
                     f.ContactFrames = 0;
                     f.ContactTags = 0;
+                    if (TraceWindowsOverM > 0f) (f.ContactTrace ??= new System.Text.StringBuilder(4096)).Clear();
                 }
                 if (contact)
                 {
@@ -1690,6 +1701,15 @@ namespace OpenCity.Player
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
                     f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength);
                     f.ContactFrames++;
+                    if (TraceWindowsOverM > 0f && f.ContactTrace != null && f.ContactFrames <= 240)
+                    {
+                        var rp = root.position;
+                        f.ContactTrace.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            "{0},{1:0.0000},{2:0.000},{3:0.000},{4:0.0},{5:0.000},{6:0.000},{7:0.000},{8:0.000},{9:0.00},{10},{11:0.00},{12:0.000},{13:0.00},{14:0.00},{15};",
+                            Time.frameCount, Time.time, rp.x, rp.z, root.eulerAngles.y, raw.x, raw.z, f.LockBall.x, f.LockBall.z, f.Contact,
+                            f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F", idleBlend, phaseNow,
+                            motor != null ? motor.AnimSpeed : 0f, motor != null ? motor.LocoRate : 0f, WindowTags));
+                    }
                 }
                 else if (f.InContact) CloseContact(f);
             }
@@ -1765,6 +1785,11 @@ namespace OpenCity.Player
             if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
             ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags);
+            if (TraceWindowsOverM > 0f && f.ContactMaxRaw >= TraceWindowsOverM && f.ContactTrace != null)
+                lock (WindowTraces)
+                    if (WindowTraces.Count < MaxWindowTraces)
+                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5}: {6}",
+                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactTrace));
         }
 
         /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment). With

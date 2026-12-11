@@ -160,6 +160,9 @@ namespace OpenCity.Crowd
         /// <summary>The drawn capsule audit each frame (pairs with a near rig in them, the near rigs and the player, the near
         /// rigs and the solids), summed.</summary>
         public long DrawnFrames, DrawnRigs, DrawnOverlaps, DrawnBrushes, DrawnPlayerOverlaps, DrawnSolidOverlaps;
+        /// <summary>Near rigs drawn on a carriageway their simulation is not on (beside the player: pressed between it and the
+        /// kerb), and rig frames the spacing moved back off one.</summary>
+        public long DrawnOnRoad, DrawnOnRoadByPlayer, DrawnKeptOff;
         public double DrawnMinGap = double.PositiveInfinity, DrawnMinPlayerGap = double.PositiveInfinity, DrawnMinSolid = double.PositiveInfinity;
         /// <summary>The first 20 body audit failures (lock it to read: the worker adds to it).</summary>
         public readonly List<string> BodyFailures = new List<string>();
@@ -230,6 +233,12 @@ namespace OpenCity.Crowd
             bool midShadows = Switch("--crowd-mid-shadows", Tier.Name == "HIGH");
             bool midRigs = Text("--crowd-mid", "figures") == "rigs";
             float poseHz = Number("--crowd-pose-hz", 0f);
+            // A standing walker shuffles: a foot the idle pose (a turn, a push, the stop's blend into the idle) has left 4.5 cm or
+            // 12 degrees steps there, one foot at a time, rather than its pose sliding under the pin (--crowd-stand-step=0: the
+            // player's 11 cm and 35 degrees).
+            float standStep = Number("--crowd-stand-step", 0.045f);
+            CrowdRigs.StandStepTrigger = standStep > 0f ? standStep : 0f;
+            CrowdRigs.StandStepYaw = standStep > 0f ? 12f * standStep / 0.045f : 0f;
             Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows, Switch("--crowd-merge", true))
                 { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true), NearCull = Switch("--crowd-near-cull", true) };
             IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
@@ -243,6 +252,10 @@ namespace OpenCity.Crowd
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             Spacing = Switch("--crowd-spacing", true);
             spacing.Solids = City.Solids;
+            // Off the carriageway the simulation keeps them off, with a little room past the kerb (the soak's own test is the
+            // body's centre, HomeOff): a near rig a little behind its simulated place or shouldered aside never stands on it.
+            spacing.Off = (x, z) => City.OnRoad(x, z, -0.05);
+            spacing.HomeOff = (x, z) => City.OnRoad(x, z);
             if (Spacing) PlayerMotor.Blockers = this;
             CrowdBody.GroundAt = GroundAt;
             Rigs.LightProbes = Switch("--crowd-probes", true);
@@ -821,9 +834,13 @@ namespace OpenCity.Crowd
             foreach (var rig in steering)
             {
                 var p = new Vector3((float)rig.Gait.X, rig.transform.position.y, (float)rig.Gait.Z);
-                double wx = p.x, wy = p.y, wz = p.z;
-                if (FloatingOrigin.Active != null) FloatingOrigin.Active.ToWorld(p, out wx, out wy, out wz);
-                spacing.Add(-wx, wz, false, wy);
+                double wx = p.x, wy = p.y, wz = p.z, hx = rig.SimTarget.x, hy = rig.SimTarget.y, hz = rig.SimTarget.z;
+                if (FloatingOrigin.Active != null)
+                {
+                    FloatingOrigin.Active.ToWorld(p, out wx, out wy, out wz);
+                    FloatingOrigin.Active.ToWorld(rig.SimTarget, out hx, out hy, out hz);
+                }
+                spacing.Add(-wx, wz, false, wy, -hx, hz);
             }
             foreach (var (x, z, y) in fixedNear) spacing.Add(x, z, true, y);
             bool player = PlayerState(out double px, out double pz, out _, out _);
@@ -869,10 +886,22 @@ namespace OpenCity.Crowd
             DrawnPlayerOverlaps += playerOverlaps;
             DrawnMinGap = Math.Min(DrawnMinGap, minGap);
             DrawnMinPlayerGap = Math.Min(DrawnMinPlayerGap, minPlayer);
+            DrawnKeptOff += spacing.FrameKeptOff;
+            double byPlayer = spacing.Radius + spacing.PlayerRadius + 0.1;
             for (int i = 0; i < spacing.Count; i++)
             {
                 if (spacing.Fixed[i]) continue;
                 DrawnRigs++;
+                if (spacing.HasHome[i] && City.OnRoad(spacing.X[i], spacing.Z[i]) && !City.OnRoad(spacing.HX[i], spacing.HZ[i]))
+                {
+                    double ex = spacing.X[i] - px, ez = spacing.Z[i] - pz;
+                    if (player && ex * ex + ez * ez < byPlayer * byPlayer) DrawnOnRoadByPlayer++;
+                    else
+                    {
+                        DrawnOnRoad++;
+                        lock (BodyFailures) if (BodyFailures.Count < 20) BodyFailures.Add(FormattableString.Invariant($"{Time.timeAsDouble - startTime:F1}s drawn: near rig on the carriageway at ({spacing.X[i]:F2}, {spacing.Z[i]:F2}), simulated at ({spacing.HX[i]:F2}, {spacing.HZ[i]:F2})"));
+                    }
+                }
                 double c = City.Solids.Clearance(spacing.X[i], spacing.Z[i], spacing.Y[i] + 0.1, spacing.Y[i] + 1.75, 1.0, out _, out _);
                 DrawnMinSolid = Math.Min(DrawnMinSolid, c);
                 if (c < DrawnAuditRadius)

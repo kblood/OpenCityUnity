@@ -45,6 +45,17 @@ namespace OpenCity.Player
         /// <summary>Each cost window's length (s): 4, or --crowd-window=S (2 to 30) on a box whose frames are slow or uneven.</summary>
         static readonly float CrowdWindowSeconds = WindowSeconds();
 
+        /// <summary>--crowd-trace-windows=M: contact windows whose pose before IK slid at least M metres are traced frame by frame
+        /// (FootIK.WindowTraces, "preIkTraces" in the results). Off by default: the trace costs main-thread time.</summary>
+        static float TraceWindowsOver()
+        {
+            const string name = "--crowd-trace-windows=";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(name, StringComparison.Ordinal) &&
+                    float.TryParse(a.Substring(name.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) return Mathf.Max(0f, v);
+            return 0f;
+        }
+
         static float WindowSeconds()
         {
             const string name = "--crowd-window=";
@@ -175,6 +186,7 @@ namespace OpenCity.Player
 
         IEnumerator CrowdScript()
         {
+            FootIK.TraceWindowsOverM = TraceWindowsOver();
             Segment("downtown");
             yield return UntilCrowd(40f, "downtown");
             yield return Shot("crowd-downtown");
@@ -506,6 +518,10 @@ namespace OpenCity.Player
             sb.Append(",\"preIkWorst\":[").Append(string.Join(",", stances.OrderByDescending(st => st.RawM).Take(12).Select(st =>
                 string.Format(inv, "{{\"cm\":{0:0.0},\"frames\":{1},\"foot\":\"{2}\",\"letGo\":{3},\"tags\":\"{4}\"}}", st.RawM * 100, st.Frames, st.Foot,
                     st.LetGo ? "true" : "false", TagList(st.Tags))))).Append(']');
+            lock (FootIK.WindowTraces)
+                if (FootIK.WindowTraces.Count > 0)
+                    sb.Append(",\"preIkTraces\":{\"columns\":\"frame,t,rootX,rootZ,yaw,rawX,rawZ,pinX,pinZ,contact,state,idleBlend,phase,speed,rate,tags\",\"windows\":[")
+                      .Append(string.Join(",", FootIK.WindowTraces.Select(w => "\"" + w.Replace("\"", "'") + "\""))).Append("]}");
             sb.Append(",\"pelvisDropCm\":").Append(crowd.PelvisDropCm.Json());
             sb.Append(",\"hipHeightPctOfLeg\":").Append(crowd.HipHeightPct.Json())
               .Append(string.Format(inv, ",\"hipHeightUnder90Pct\":{0:0.000}", crowd.HipHeightPct.ShareBelow(90) * 100));
@@ -517,13 +533,14 @@ namespace OpenCity.Player
             sb.Append(string.Format(inv,
                 ",\"bodies\":{{\"auditRadiusM\":{{\"simulation\":{0:0.00},\"drawn\":{1:0.00}}}" +
                 ",\"simulation\":{{\"walkerChecks\":{2},\"pairs\":{3},\"walkerOverlaps\":{4},\"brushesUnder50cm\":{5},\"playerOverlaps\":{6},\"solidOverlaps\":{7},\"minWalkerGapM\":{8},\"minPlayerGapM\":{9},\"minSolidClearanceM\":{10}}}" +
-                ",\"drawn\":{{\"frames\":{11},\"rigChecks\":{12},\"walkerOverlaps\":{13},\"brushesUnder50cm\":{14},\"playerOverlaps\":{15},\"solidOverlaps\":{16},\"minWalkerGapM\":{17},\"minPlayerGapM\":{18},\"minSolidClearanceM\":{19}}}" +
+                ",\"drawn\":{{\"frames\":{11},\"rigChecks\":{12},\"walkerOverlaps\":{13},\"brushesUnder50cm\":{14},\"playerOverlaps\":{15},\"solidOverlaps\":{16},\"minWalkerGapM\":{17},\"minPlayerGapM\":{18},\"minSolidClearanceM\":{19},\"onCarriageway\":{21},\"onCarriagewayByPlayer\":{22},\"keptOffCarriageway\":{23}}}" +
                 ",\"failures\":[{20}]}}",
                 CrowdDirector.SimAuditRadius, CrowdDirector.DrawnAuditRadius,
                 s.Walkers, s.Pairs, s.WalkerOverlaps, s.WalkerBrushes, s.PlayerOverlaps, s.SolidOverlaps, Num(s.MinWalkerGap), Num(s.MinPlayerGap), Num(s.MinSolidClearance),
                 crowd.DrawnFrames, crowd.DrawnRigs, crowd.DrawnOverlaps, crowd.DrawnBrushes, crowd.DrawnPlayerOverlaps, crowd.DrawnSolidOverlaps,
                 Num(crowd.DrawnMinGap), Num(crowd.DrawnMinPlayerGap), Num(crowd.DrawnMinSolid),
-                string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\""))));
+                string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
+                crowd.DrawnOnRoad, crowd.DrawnOnRoadByPlayer, crowd.DrawnKeptOff));
             List<string> standing;
             lock (crowd.StandingNotes) standing = crowd.StandingNotes.ToList();
             sb.Append(string.Format(inv, ",\"standingOnCarriageway\":{{\"checks\":{0},\"first\":[{1}]}}", crowd.AuditStandingOnRoad,
@@ -541,6 +558,8 @@ namespace OpenCity.Player
                 Fail(FailCode, $"simulation capsules overlap: {s}; {failures.FirstOrDefault(f => f.Contains("simulation"))}");
             if (crowd.DrawnOverlaps + crowd.DrawnPlayerOverlaps + crowd.DrawnSolidOverlaps > 0)
                 Fail(FailCode, FormattableString.Invariant($"drawn capsules overlap: {crowd.DrawnOverlaps} walker pairs (closest {crowd.DrawnMinGap:0.00} m), {crowd.DrawnPlayerOverlaps} with the player (closest {crowd.DrawnMinPlayerGap:0.00} m), {crowd.DrawnSolidOverlaps} with a solid; {failures.FirstOrDefault(f => f.Contains("drawn"))}"));
+            if (crowd.DrawnOnRoad > 0)
+                Fail(FailCode, $"near walkers drawn on a carriageway their simulation is not on: {crowd.DrawnOnRoad} rig frames; {failures.FirstOrDefault(f => f.Contains("carriageway"))}");
             if (crowd.FollowGait && raw.Count > 0 && Q(raw, 0.95) >= CrowdPreIkLimit)
                 Fail(FailCode, string.Format(inv, "near walkers' pose before IK slides {0:0.0} cm at p95 over a contact window (limit {1:0} cm)", Q(raw, 0.95) * 100, CrowdPreIkLimit * 100));
             if (crowd.FollowGait && crowd.PelvisDropCm.Count > 0 && crowd.PelvisDropCm.Percentile(0.95) > CrowdPelvisDropLimitCm)

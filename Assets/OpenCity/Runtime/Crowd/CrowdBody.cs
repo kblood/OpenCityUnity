@@ -338,6 +338,9 @@ namespace OpenCity.Crowd
             return c;
         }
 
+        /// <summary>Where the simulation had this walker at the last <see cref="Steer"/> (engine frame): its home for the drawn spacing.</summary>
+        public Vector3 SimTarget { get; private set; }
+
         /// <summary>
         /// A near walker's step, first of two (<see cref="Place"/> draws it, after the director has kept the bodies apart): the
         /// root moves back by the drift of the foot FootIK held last frame (its pose before IK put back on its pin, plus any
@@ -348,6 +351,7 @@ namespace OpenCity.Crowd
         public void Steer(Vector3 target, Vector3 velocity, float faceYaw, float groundSpeed, float dt)
         {
             DrivenFrame = Time.frameCount;
+            SimTarget = target;
             simY = target.y;
             if (Gait == null) Gait = new GaitFollower(CurveOf(gaits));
             Gait.BodyStride = strideScale;

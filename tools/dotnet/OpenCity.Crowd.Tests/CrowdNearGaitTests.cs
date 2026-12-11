@@ -17,7 +17,7 @@ namespace OpenCity.Crowd.Tests
     /// stance fraction by blend parameter). The pre-IK slide is how far a foot the animation holds planted moves over the
     /// ground during its contact window: the part FootIK has to hide.
     /// A fresh street per fixture (the shared one's signals carry other tests' clocks), and one clock on it across the cases.
-    /// GaitFollower and DrawnSpacing are GameSystems.Crowd's (0.3.3); their own unit tests are there (DrawnBodyTests).
+    /// GaitFollower and DrawnSpacing are GameSystems.Crowd's (0.3.6); their own unit tests are there (DrawnBodyTests).
     /// </summary>
     public class CrowdNearGaitTests
     {
@@ -57,7 +57,7 @@ namespace OpenCity.Crowd.Tests
         {
             public int Generation, Slot;
             public GaitFollower Gait;
-            public double Phase, Y;
+            public double Phase, Y, HX, HZ;
             public bool Seen;
             // The planted foot the root moves by: which, where it was planted (plus pushes since), and the shift for next frame.
             public int Anchor = -1;
@@ -70,7 +70,7 @@ namespace OpenCity.Crowd.Tests
         struct Result
         {
             public List<double> Windows, Pushes, Errors;
-            public long Overlaps, PlayerOverlaps, SolidOverlaps, Frames, RigFrames;
+            public long Overlaps, PlayerOverlaps, SolidOverlaps, Frames, RigFrames, OnRoad, KeptOff;
             public double MinGap, MinPlayerGap, MinSolid;
         }
 
@@ -84,7 +84,8 @@ namespace OpenCity.Crowd.Tests
             double dt = 1.0 / Fps, nextSignals = 0;
             var rigs = new Dictionary<int, Rig>();
             var rng = new Random(5);
-            var spacing = new DrawnSpacing { Solids = city.Solids };
+            // CrowdDirector's spacing: off the carriageway (a body's width from the kerb) unless the simulation is there itself.
+            var spacing = new DrawnSpacing { Solids = city.Solids, Off = (x, z) => city.OnRoad(x, z, -0.05), HomeOff = (x, z) => city.OnRoad(x, z) };
             var steered = new List<Rig>();
             var r = new Result
             {
@@ -121,6 +122,8 @@ namespace OpenCity.Crowd.Tests
                         }
                         rig.Seen = true;
                         rig.Y = w.y;
+                        rig.HX = rx;
+                        rig.HZ = rz;
                         var f = rig.Gait;
                         f.Shift(rig.CX, rig.CZ);
                         rig.CX = rig.CZ = 0;
@@ -138,8 +141,9 @@ namespace OpenCity.Crowd.Tests
                         steered.Add(rig);
                     }
                     spacing.Clear();
-                    foreach (var rig in steered) spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y);
+                    foreach (var rig in steered) spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y, rig.HX, rig.HZ);
                     spacing.Separate(true, ox, oz);
+                    r.KeptOff += spacing.FrameKeptOff;
                     int o = 0, b = 0, po = 0;
                     spacing.Audit(0.24, 0.6, true, ox, oz, true, ref o, ref b, ref po, ref r.MinGap, ref r.MinPlayerGap);
                     r.Overlaps += o;
@@ -159,6 +163,7 @@ namespace OpenCity.Crowd.Tests
                         double clear = city.Solids.Clearance(f.X, f.Z, rig.Y + 0.1, rig.Y + 1.75, 1, out _, out _);
                         r.MinSolid = Math.Min(r.MinSolid, clear);
                         if (clear < 0.24) r.SolidOverlaps++;
+                        if (city.OnRoad(f.X, f.Z) && !city.OnRoad(rig.HX, rig.HZ)) r.OnRoad++; // drawn on the road, simulated off it
                         r.RigFrames++;
                         r.Errors.Add(f.Error);
                         Measure(rig, g, f, r.Windows);
@@ -233,12 +238,14 @@ namespace OpenCity.Crowd.Tests
                 $"pre-IK slide over {r.Windows.Count} contact windows p50 {P(r.Windows, 0.5) * 100:F1} p95 {P(r.Windows, 0.95) * 100:F1} " +
                 $"p99 {P(r.Windows, 0.99) * 100:F1} cm; drawn overlaps {r.Overlaps} (closest {r.MinGap:F3} m), player {r.PlayerOverlaps} " +
                 $"(closest {r.MinPlayerGap:F3} m), solids {r.SolidOverlaps} (least clearance {r.MinSolid:F3} m); pushes {r.Pushes.Count} " +
-                $"p95 {P(r.Pushes, 0.95) * 100:F1} cm; distance from the simulation p95 {P(r.Errors, 0.95) * 100:F0} cm");
+                $"p95 {P(r.Pushes, 0.95) * 100:F1} cm; distance from the simulation p95 {P(r.Errors, 0.95) * 100:F0} cm; " +
+                $"drawn on a carriageway the simulation is not on {r.OnRoad} rig frames ({r.KeptOff} kept off)");
             Assert.That(r.Windows.Count, Is.GreaterThan(500), "near walkers walked");
             Assert.That(P(r.Windows, 0.95), Is.LessThan(0.05), "pre-IK slide p95 under 5 cm");
             Assert.That(r.Overlaps, Is.Zero, "no two drawn capsules overlap");
             Assert.That(r.PlayerOverlaps, Is.Zero, "no drawn capsule overlaps the player's");
             Assert.That(r.SolidOverlaps, Is.Zero, "no drawn capsule reaches into a solid");
+            Assert.That(r.OnRoad, Is.Zero, "no near walker drawn on a carriageway its simulation is not on");
             Assert.That(P(r.Pushes, 0.95), Is.LessThan(0.04), "the spacing only nudges");
         }
     }

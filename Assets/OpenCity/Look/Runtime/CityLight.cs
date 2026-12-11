@@ -40,6 +40,14 @@ namespace OpenCity.Look
             AmbientColour = new Color(0.381f, 0.468f, 0.665f);
         /// <summary>Scales the night skylight (a smoke's calibration override; 1 in the game).</summary>
         public static float NightSkyGain = 0.9f;
+        /// <summary>
+        /// How much brighter the night sky shows than its 0.04 exposure lights the reflections (a smoke's --night-sky-display):
+        /// the browser's night sky reads 2.5-3 x the dimmed skybox on every tier. The skybox's night exposure is scaled by it
+        /// and the sky probe's intensity by its inverse (<see cref="SkyDisplay"/>), so the wet street's reflections keep their level.
+        /// </summary>
+        public static float NightSkyDisplay = 2.8f;
+        /// <summary>The sky's display factor at the current night share: 1 by day, <see cref="NightSkyDisplay"/> at night.</summary>
+        public float SkyDisplay { get; private set; } = 1f;
         /// <summary>The night skylight (linear, Unity units) on a surface facing <paramref name="up"/> (1 up .. 0 down).</summary>
         public static Color NightSkylight(float up) =>
             (SkyNight * Color.Lerp(HemiGround, HemiSky, up) + AmbientNight * AmbientColour) * (NightSkyGain / Mathf.PI);
@@ -231,7 +239,8 @@ namespace OpenCity.Look
             RenderSettings.ambientGroundColor = Color.Lerp(ambientGround.linear, NightSkylight(0f), k).gamma;
             // The default reflection (what MINIMAL, which renders no realtime probe, reflects) is the day sky: dim it with the sky.
             RenderSettings.reflectionIntensity = reflection * Mathf.Lerp(1f, ReflectionNight, k);
-            if (skybox != null && skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(1f, SkyExposureNight, k));
+            SkyDisplay = Mathf.Lerp(1f, Mathf.Max(NightSkyDisplay, 0.01f), k);
+            if (skybox != null && skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(1f, SkyExposureNight, k) * SkyDisplay);
             RenderSettings.fogColor = Color.Lerp(dayFog, NightFog, k);
             NightExposure(k);
             LookGlobals.SetSky(Color.Lerp(DayZenith, NightZenith, k), Color.Lerp(DayHorizon, NightHorizon, k), Color.Lerp(DayGround, NightGround, k));

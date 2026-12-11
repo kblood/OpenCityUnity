@@ -99,6 +99,9 @@ namespace OpenCity.EditorTools
             PlayerSettings.runInBackground = true;
             PlayerSettings.visibleInBackground = true;
             PlayerSettings.enableFrameTimingStats = true;
+            // Cook the tiles' mesh colliders at build time: a streamed tile then activates without cooking them on the main
+            // thread (follow-up 3: the border walk's tile integration, EarlyUpdate.UpdatePreloading).
+            PlayerSettings.bakeCollisionMeshes = true;
             PlayerSettings.usePlayerLog = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

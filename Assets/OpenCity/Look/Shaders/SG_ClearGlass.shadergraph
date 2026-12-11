@@ -168,6 +168,20 @@
                 },
                 "m_SlotId": 0
             }
+        },
+        {
+            "m_OutputSlot": {
+                "m_Node": {
+                    "m_Id": "439467bc67403ca7d33ccaa844bca2fa"
+                },
+                "m_SlotId": 8
+            },
+            "m_InputSlot": {
+                "m_Node": {
+                    "m_Id": "0f828dabe5eb6c262d16ed7f36bf0299"
+                },
+                "m_SlotId": 0
+            }
         }
     ],
     "m_VertexContext": {
@@ -588,6 +602,21 @@
 }
 
 {
+    "m_SGVersion": 0,
+    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
+    "m_ObjectId": "3570b86f64ee56a61d41c235c73b6fac",
+    "m_Id": 8,
+    "m_DisplayName": "Occlusion",
+    "m_SlotType": 1,
+    "m_Hidden": false,
+    "m_ShaderOutputName": "Occlusion",
+    "m_StageCapability": 3,
+    "m_Value": 0,
+    "m_DefaultValue": 0,
+    "m_Labels": []
+}
+
+{
     "m_SGVersion": 1,
     "m_Type": "UnityEditor.ShaderGraph.CustomFunctionNode",
     "m_ObjectId": "439467bc67403ca7d33ccaa844bca2fa",
@@ -629,6 +658,9 @@
         },
         {
             "m_Id": "f78a957577eb274dc7a28b2615cd3bf2"
+        },
+        {
+            "m_Id": "3570b86f64ee56a61d41c235c73b6fac"
         }
     ],
     "synonyms": [

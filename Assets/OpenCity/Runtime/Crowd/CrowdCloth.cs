@@ -15,9 +15,11 @@ namespace OpenCity.Crowd
     {
         /// <summary>The share of a skirt's weights at the knees and below (0.65 in build 3: the hem below the knee still swung
         /// a third of the way with the shin, a flap the leg kicked out at full stride).</summary>
-        public const float Strength = 0.8f;
-        /// <summary>The skirt's weights: the hips, the thigh on the vertex's side, the other thigh.</summary>
-        const float HipsShare = 0.5f, NearThigh = 0.35f, FarThigh = 0.15f;
+        public const float Strength = 0.85f;
+        /// <summary>The skirt's weights: the hips, the thigh on the vertex's side, the other thigh. Half on the hips (build 8)
+        /// held the coat a stiff tube the back leg stepped out of at full stride; the near thigh's half carries the panel
+        /// with that leg's swing (the shin's share, under <see cref="Strength"/>, stays too small to kick it out).</summary>
+        const float HipsShare = 0.35f, NearThigh = 0.5f, FarThigh = 0.15f;
 
         /// <summary>A garment that hangs past the hips: a coat, a dress, a robe (by its materials' or renderer's name).</summary>
         public static bool IsLong(SkinnedMeshRenderer smr)

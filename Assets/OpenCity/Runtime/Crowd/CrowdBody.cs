@@ -284,6 +284,7 @@ namespace OpenCity.Crowd
                 Yaw = yaw;
                 PlanarSpeed = groundSpeed;
                 WalkVelocity = Vector3.zero;
+                CrossedAt = float.NegativeInfinity;
                 ApplyLook(look);
             }
             if (person) Note("person");
@@ -353,6 +354,10 @@ namespace OpenCity.Crowd
         /// <summary>Where the simulation had this walker at the last <see cref="Steer"/> (engine frame): its home for the drawn spacing.</summary>
         public Vector3 SimTarget { get; private set; }
 
+        /// <summary>When (Time.time) the simulation last had this walker on the carriageway (a crossing): the drawn walker, a
+        /// little behind it, walks off the crossing by its own feet for a while after (CrowdDirector.CrossingGrace).</summary>
+        public float CrossedAt = float.NegativeInfinity;
+
         /// <summary>
         /// A near walker's step, first of two (<see cref="Place"/> draws it, after the director has kept the bodies apart): the
         /// root moves back by the drift of the foot FootIK held last frame (its pose before IK put back on its pin, plus any
@@ -407,7 +412,7 @@ namespace OpenCity.Crowd
             bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
             bool wasWalking = Gait.Walking;
             double x0 = Gait.X, z0 = Gait.Z;
-            Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(), both);
+            Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(out bool animIdle), both);
             StoppedNow = wasWalking && !Gait.Walking;
             if (StoppedNow) Note("stop");
             if (Gait.Started && Animator.isActiveAndEnabled)
@@ -419,8 +424,7 @@ namespace OpenCity.Crowd
                 if (StartOnAnchor && Feet != null && Feet.isActiveAndEnabled) Feet.BeginWalk();
                 Note("start" + stance);
             }
-            else if (ReplayWalk && Gait.Walking && Animator.isActiveAndEnabled && Time.frameCount - replayedFrame > 10 &&
-                     Animator.GetCurrentAnimatorStateInfo(0).shortNameHash == IdleId)
+            else if (ReplayWalk && Gait.Walking && animIdle && Time.frameCount - replayedFrame > 10)
             {
                 // Walking with the Animator still standing (a new person or a root reset that walks on, a start the Animator
                 // missed): the walk starts here as at a start, not by the controller's fade from the clip's start.
@@ -462,11 +466,14 @@ namespace OpenCity.Crowd
             Feet.TraceNote = Feet.TraceNote == null ? what : Feet.TraceNote + "|" + what;
         }
 
-        /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state.</summary>
-        double LocoPhase()
+        /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state; <paramref name="idle"/>:
+        /// it is in its Idle state.</summary>
+        double LocoPhase(out bool idle)
         {
+            idle = false;
             if (!Animator.isActiveAndEnabled) return double.NaN;
             var st = Animator.GetCurrentAnimatorStateInfo(0);
+            idle = st.shortNameHash == IdleId;
             if (st.shortNameHash != LocomotionId) return double.NaN;
             return st.normalizedTime - System.Math.Floor(st.normalizedTime);
         }

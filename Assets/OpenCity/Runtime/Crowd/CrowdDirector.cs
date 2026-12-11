@@ -46,6 +46,9 @@ namespace OpenCity.Crowd
         public string tier = "";
         [Tooltip("Check every drawn walker after each tick: on a carriageway outside a crossing, inside a solid (smoke routes).")]
         public bool audit;
+        /// <summary>With <see cref="audit"/>: the drawn capsule audit each frame on the main thread (a smoke's cost windows turn it
+        /// off, as they do the drift logs: it is not shipped).</summary>
+        public bool DrawnAudit = true;
         [Tooltip("Keep every frame's crowd timings (smoke routes).")]
         public bool record;
         public double seed = 1704;
@@ -163,6 +166,10 @@ namespace OpenCity.Crowd
         /// <summary>Near rigs drawn on a carriageway their simulation is not on (beside the player: pressed between it and the
         /// kerb), and rig frames the spacing moved back off one.</summary>
         public long DrawnOnRoad, DrawnOnRoadByPlayer, DrawnKeptOff;
+        /// <summary>Rig frames drawn on a carriageway within <see cref="CrossingGrace"/> of their simulation leaving it (walking off
+        /// a crossing a little behind it; not kept off, not a failure).</summary>
+        public long DrawnOnRoadAfterCrossing;
+        readonly List<bool> justCrossed = new List<bool>();
         public double DrawnMinGap = double.PositiveInfinity, DrawnMinPlayerGap = double.PositiveInfinity, DrawnMinSolid = double.PositiveInfinity;
         /// <summary>The first 20 body audit failures (lock it to read: the worker adds to it).</summary>
         public readonly List<string> BodyFailures = new List<string>();
@@ -829,9 +836,13 @@ namespace OpenCity.Crowd
         /// The near rigs steered this frame: kept apart where they are drawn (each other, the figures among them, the player and
         /// the solids; browser frame), then placed. The audits and the gait record when recording. The rigs off screen.
         /// </summary>
+        /// <summary>Seconds after its simulation leaves the carriageway that a near walker may still be drawn on it (see PlaceNear).</summary>
+        public const float CrossingGrace = 2f;
+
         int PlaceNear(float dt)
         {
             spacing.Clear();
+            justCrossed.Clear();
             foreach (var rig in steering)
             {
                 var p = new Vector3((float)rig.Gait.X, rig.transform.position.y, (float)rig.Gait.Z);
@@ -841,7 +852,12 @@ namespace OpenCity.Crowd
                     FloatingOrigin.Active.ToWorld(p, out wx, out wy, out wz);
                     FloatingOrigin.Active.ToWorld(rig.SimTarget, out hx, out hy, out hz);
                 }
-                spacing.Add(-wx, wz, false, wy, -hx, hz);
+                // Kept off the carriageway only once its simulation has been off it for a while: just off a crossing, the drawn
+                // walker (a little behind its simulated place) walks off by its feet, as a push under its planted feet slid them.
+                if (City.OnRoad(-hx, hz)) rig.CrossedAt = Time.time;
+                bool crossing = Time.time - rig.CrossedAt < CrossingGrace;
+                justCrossed.Add(crossing);
+                spacing.Add(-wx, wz, false, wy, crossing ? double.NaN : -hx, hz);
             }
             foreach (var (x, z, y) in fixedNear) spacing.Add(x, z, true, y);
             bool player = PlayerState(out double px, out double pz, out _, out _);
@@ -873,7 +889,7 @@ namespace OpenCity.Crowd
                 if (record && rig.StoppedNow) GaitStops++;
                 if (rig.Culled) culled++;
             }
-            if (audit) AuditDrawn(player, px, pz);
+            if (audit && DrawnAudit) AuditDrawn(player, px, pz);
             return culled;
         }
 
@@ -913,6 +929,7 @@ namespace OpenCity.Crowd
             {
                 if (spacing.Fixed[i]) continue;
                 DrawnRigs++;
+                if (i < justCrossed.Count && justCrossed[i] && City.OnRoad(spacing.X[i], spacing.Z[i])) DrawnOnRoadAfterCrossing++;
                 if (spacing.HasHome[i] && City.OnRoad(spacing.X[i], spacing.Z[i]) && !City.OnRoad(spacing.HX[i], spacing.HZ[i]))
                 {
                     double ex = spacing.X[i] - px, ez = spacing.Z[i] - pz;

@@ -119,6 +119,7 @@ namespace OpenCity.Player
             int n = 0;
             bool driftLogs = crowd.MeasureFeet;
             crowd.MeasureFeet = false;
+            crowd.DrawnAudit = false; // the drawn audit is a smoke's, as the drift logs are: not in the crowd's cost
             yield return null; // the rigs take the switch as the director binds them
             BeginCrowdWindow(where);
             float until = Time.time + CrowdWindowSeconds;
@@ -133,6 +134,7 @@ namespace OpenCity.Player
                 n++;
             }
             EndCrowdWindow();
+            crowd.DrawnAudit = true;
             // The same view without the crowd.
             crowd.Pause(true);
             yield return Wait(0.5f);
@@ -198,9 +200,9 @@ namespace OpenCity.Player
             Keys(Key.W);
             yield return Wait(2.0f);
             yield return Shot("crowd-downtown-walk");
-            yield return Until(() => JsZ() <= CityCrossing, 15f, "reach the crossing");
+            yield return WalkThroughCrowd(() => JsZ() <= CityCrossing, 15f, "reach the crossing");
             yield return Shot("crowd-crossing");
-            yield return Until(() => JsZ() <= CityKerbSouth - 4.0, 8f, "cross the street");
+            yield return WalkThroughCrowd(() => JsZ() <= CityKerbSouth - 4.0, 12f, "cross the street");
             Release();
             yield return UntilStopped(s => stopSeconds = s);
             yield return Shot("crowd-downtown-stop");
@@ -265,6 +267,39 @@ namespace OpenCity.Player
         /// A fixed side view of the nearest near walker that is walking, for <paramref name="frames"/> frames at a fixed 1/30 s
         /// of game time (SHOT-seq-NAME-NN.png): a sliding foot shows against the pavement.
         /// </summary>
+        /// <summary>Sidesteps the player took walking through the crowd (blocked by walkers ahead).</summary>
+        int crowdSidesteps;
+
+        /// <summary>
+        /// Walks on (W held) until <paramref name="done"/>, as a player does through a crowd: the drawn walkers stop the player
+        /// (DrawnSpacing.ClipPlayer), and a file of crossers walking at it can hold it on a crossing, so after 0.8 s of
+        /// under 0.3 m it steps aside (W with D, then A the next time) for 0.6 s and walks on.
+        /// </summary>
+        IEnumerator WalkThroughCrowd(Func<bool> done, float seconds, string what)
+        {
+            float end = Time.time + seconds, since = Time.time;
+            Vector3 from = motor.transform.position;
+            bool right = true;
+            Keys(Key.W);
+            while (!done() && Time.time < end)
+            {
+                yield return null;
+                Vector3 moved = motor.transform.position - from;
+                moved.y = 0f;
+                if (moved.magnitude >= 0.3f) { from = motor.transform.position; since = Time.time; continue; }
+                if (Time.time - since < 0.8f) continue;
+                crowdSidesteps++;
+                Keys(Key.W, right ? Key.D : Key.A);
+                right = !right;
+                float back = Time.time + 0.6f;
+                while (!done() && Time.time < back) yield return null;
+                Keys(Key.W);
+                from = motor.transform.position;
+                since = Time.time;
+            }
+            if (!done()) Fail(FailCode, $"the player did not {what} within {seconds:0.#} s (sidesteps {crowdSidesteps})");
+        }
+
         IEnumerator CrowdSequence(string name, int frames = CrowdSequenceFrames, int cast = -1)
         {
             // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
@@ -445,7 +480,7 @@ namespace OpenCity.Player
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
                 crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
-                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false,\"nearCull\":{8},\"nearCulledMean\":{9:0.0}}}",
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false,\"costWindowDrawnAudit\":false,\"nearCull\":{8},\"nearCulledMean\":{9:0.0}}}",
                     crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames,
                     crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false",
                     crowd.Rigs != null && crowd.Rigs.NearCull ? "true" : "false", crowd.NearCulledSum / Math.Max(1, crowd.SplitFrames)),
@@ -488,6 +523,7 @@ namespace OpenCity.Player
             // Roots that jumped to the simulation (the feet start over), and catch-up steps that would have started out of reach.
             sb.Append(string.Format(inv, ",\"snaps\":{0},\"farSteps\":{1}", CrowdBody.Snaps,
                 (crowd.Rigs?.All ?? new List<CrowdBody>()).Sum(r => r.Feet != null ? r.Feet.FarSteps : 0)));
+            sb.Append(string.Format(inv, ",\"playerSidesteps\":{0}", crowdSidesteps));
             sb.Append(string.Format(inv, ",\"preIkSlideCm\":{{\"n\":{0},\"p50\":{1:0.00},\"p95\":{2:0.00},\"p99\":{3:0.00},\"max\":{4:0.00},\"limit\":{5:0.0}}}",
                 raw.Count, Q(raw, 0.5) * 100, Q(raw, 0.95) * 100, Q(raw, 0.99) * 100, raw.Count == 0 ? 0 : raw[raw.Count - 1] * 100, CrowdPreIkLimit * 100));
             // The windows by what happened in them (CrowdBody.Tag*, FootIK.TagHeldLifted): how many, p50 / p95 (cm), how many over
@@ -533,14 +569,14 @@ namespace OpenCity.Player
             sb.Append(string.Format(inv,
                 ",\"bodies\":{{\"auditRadiusM\":{{\"simulation\":{0:0.00},\"drawn\":{1:0.00}}}" +
                 ",\"simulation\":{{\"walkerChecks\":{2},\"pairs\":{3},\"walkerOverlaps\":{4},\"brushesUnder50cm\":{5},\"playerOverlaps\":{6},\"solidOverlaps\":{7},\"minWalkerGapM\":{8},\"minPlayerGapM\":{9},\"minSolidClearanceM\":{10}}}" +
-                ",\"drawn\":{{\"frames\":{11},\"rigChecks\":{12},\"walkerOverlaps\":{13},\"brushesUnder50cm\":{14},\"playerOverlaps\":{15},\"solidOverlaps\":{16},\"minWalkerGapM\":{17},\"minPlayerGapM\":{18},\"minSolidClearanceM\":{19},\"onCarriageway\":{21},\"onCarriagewayByPlayer\":{22},\"keptOffCarriageway\":{23}}}" +
+                ",\"drawn\":{{\"frames\":{11},\"rigChecks\":{12},\"walkerOverlaps\":{13},\"brushesUnder50cm\":{14},\"playerOverlaps\":{15},\"solidOverlaps\":{16},\"minWalkerGapM\":{17},\"minPlayerGapM\":{18},\"minSolidClearanceM\":{19},\"onCarriageway\":{21},\"onCarriagewayByPlayer\":{22},\"keptOffCarriageway\":{23},\"onCarriagewayJustOffCrossing\":{24}}}" +
                 ",\"failures\":[{20}]}}",
                 CrowdDirector.SimAuditRadius, CrowdDirector.DrawnAuditRadius,
                 s.Walkers, s.Pairs, s.WalkerOverlaps, s.WalkerBrushes, s.PlayerOverlaps, s.SolidOverlaps, Num(s.MinWalkerGap), Num(s.MinPlayerGap), Num(s.MinSolidClearance),
                 crowd.DrawnFrames, crowd.DrawnRigs, crowd.DrawnOverlaps, crowd.DrawnBrushes, crowd.DrawnPlayerOverlaps, crowd.DrawnSolidOverlaps,
                 Num(crowd.DrawnMinGap), Num(crowd.DrawnMinPlayerGap), Num(crowd.DrawnMinSolid),
                 string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
-                crowd.DrawnOnRoad, crowd.DrawnOnRoadByPlayer, crowd.DrawnKeptOff));
+                crowd.DrawnOnRoad, crowd.DrawnOnRoadByPlayer, crowd.DrawnKeptOff, crowd.DrawnOnRoadAfterCrossing));
             List<string> standing;
             lock (crowd.StandingNotes) standing = crowd.StandingNotes.ToList();
             sb.Append(string.Format(inv, ",\"standingOnCarriageway\":{{\"checks\":{0},\"first\":[{1}]}}", crowd.AuditStandingOnRoad,

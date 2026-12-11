@@ -112,10 +112,17 @@ The editor never touches the user's desktop: it runs `-batchmode -nographics` on
 (`tools/private-desktop.ps1`). Three guards keep an out-of-date copy from doing otherwise:
 - `tools/launcher-version.mjs` is the editor launcher marker (bump it with any change to how the editor is started).
   unity-run fetches origin/main at most every 5 min and refuses (exit 2, nothing started) when origin/main's marker is
-  newer than its own, or when the lane checkout it snapshots is older: rebase and run that checkout's own unity-run.
+  newer than its own, or when the lane checkout it snapshots has an older marker: rebase and run that checkout's own
+  unity-run. Only the markers are compared, not commits: a checkout behind origin/main whose marker equals origin/main's
+  runs (it starts the editor the same way). When git cannot read origin/main's marker within 10 s, unity-run (and
+  OpenCity's gpu-run) uses the last version it read from this repo (`~/.opencity/launcher-origin.json`); with none
+  cached it refuses with a retry message. The check fails closed, it is never skipped.
 - Every slot carries the slot guard, a git reference-transaction hook (`C:/UnitySlots/.guard/hooks`, set as each slot's
   `core.hooksPath` by unity-run). It refuses to check out a snapshot without the private-desktop launcher, so even an
-  old unity-run that checks nothing fails at the slot checkout before any editor starts.
+  old unity-run that checks nothing fails at the slot checkout before any editor starts. git has already written the
+  snapshot's files when the hook refuses the HEAD move, so the guard (v3, `SLOT_GUARD_VERSION`) then puts back exactly
+  the files that differ between the slot's HEAD and the refused snapshot, and the slot stays clean. It leaves them alone
+  when an editor's `Temp/UnityLockfile` is in the slot.
 - OpenCity's broker fast-forwards this repo's main checkout to origin/main (clean tree only) every 5 min.
 
 When the editor cannot reach the Package Manager ("Could not connect to IPC stream ... after 30 seconds"), unity-run

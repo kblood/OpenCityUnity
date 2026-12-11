@@ -53,6 +53,9 @@ namespace OpenCity.Crowd
         public GaitTable Gaits => gaits;
         public StairSense Stairs { get; } = new StairSense();
         public float StairWeight => 0f;
+        /// <summary>Sidewalks are flat enough that walkers keep the clip's stride (the follower warps it by speed instead).</summary>
+        public float StrideScale => 1f;
+        public float Grade => 0f;
         public bool StairStepTo => false;
 
         Renderer[] renderers;

@@ -8,7 +8,9 @@ namespace OpenCity.Look
     /// The browser sky's one cloud layer (GameSystems extensions/sky/three-dome.js, drawn by SG_Clouds): a dome round the
     /// camera whose density follows the weather's cloud cover (com.gamesystems.weather: clear 0.06 .. rain 0.92) and whose
     /// colours follow the sky (lit by the sun by day, by the city's haze at night). Cheap: one draw of a 768-triangle dome
-    /// with a 3-4 octave value noise. The browser's tiers: 4 octaves on HIGH, 3 on MEDIUM and LOW, none on MINIMAL.
+    /// with a 3-4 octave value noise. The browser's tiers: 4 octaves on HIGH, 3 on MEDIUM and LOW, none on MINIMAL. MINIMAL
+    /// draws no noise: after dark its dome is only the browser's haze, a band at the horizon that fades out a few degrees up,
+    /// so the sky overhead is the skybox's dark night blue as the browser's MINIMAL frame shows it; by day it draws nothing.
     /// </summary>
     public sealed class CloudLayer
     {
@@ -35,8 +37,20 @@ namespace OpenCity.Look
         public static readonly Color NightGlow = new Color(0.072f, 0.05f, 0.03f), NightGrey = new Color(0.012f, 0.016f, 0.026f);
         /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
         public static float NightGlowShare = 0.6f;
-        /// <summary>The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).</summary>
-        public static float NightGain = 1.8f;
+        /// <summary>
+        /// The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).
+        /// 1.4 since follow-up 3: the sky between the clouds now shows brighter (CityLight.NightSkyDisplay), and at 1.8 the rainy
+        /// night's clouds read 56,47,50 over the wide anchor against the browser's 36,33,38.
+        /// </summary>
+        public static float NightGain = 1.4f;
+        /// <summary>How opaque MINIMAL's night haze band is at the horizon (times the night share; 0 draws none).</summary>
+        public static float MinimalDeck = 1f;
+        /// <summary>
+        /// MINIMAL's night haze band against the browser's frames (a smoke's --deck A,B,H): it fades out from the horizon to
+        /// <see cref="DeckBand"/> radians up (3 degrees: the browser's thin MINIMAL haze strip), in the haze's glow times
+        /// <see cref="DeckHorizon"/>.
+        /// </summary>
+        public static float DeckBand = 0.05f, DeckHorizon = 1f;
 
         static readonly int CloudsId = Shader.PropertyToID("_OC_Clouds"), LitId = Shader.PropertyToID("_OC_CloudLit"),
             ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),
@@ -85,7 +99,8 @@ namespace OpenCity.Look
         public void Update(Camera camera, int tier, float night, float hour, float time, Color sky, Color horizon)
         {
             int octaves = Octaves[Mathf.Clamp(tier, 0, Octaves.Length - 1)];
-            bool on = octaves > 0 && camera != null;
+            bool deck = octaves == 0 && night * MinimalDeck > 0.01f;
+            bool on = (octaves > 0 || deck) && camera != null;
             if (renderer.enabled != on) renderer.enabled = on;
             if (!on) { Shader.SetGlobalVector(CloudsId, Vector4.zero); return; }
             dome.SetPositionAndRotation(camera.transform.position, Quaternion.identity);
@@ -108,8 +123,15 @@ namespace OpenCity.Look
             float gain = Mathf.Lerp(1f, NightGain, night);
             lit *= gain;
             shade *= gain;
-            Shader.SetGlobalVector(CloudsId, new Vector4(cover, time % 100000f, sunVisible, octaves));
+            // MINIMAL's deck (octaves 0) takes its opacity from x: the night share, not the cover.
+            Shader.SetGlobalVector(CloudsId, new Vector4(deck ? Mathf.Clamp01(night * MinimalDeck) : cover, time % 100000f, sunVisible, octaves));
             // Linear colours go in as vectors: SetGlobalColor takes a colour for gamma and would linearise it a second time.
+            if (deck)
+            {
+                // MINIMAL's band is the browser's haze with no cloud noise; shade.a carries the band's height (rad).
+                shade = new Color(0f, 0f, 0f, Mathf.Max(DeckBand, 1e-3f));
+                horizon = haze * DeckHorizon;
+            }
             Shader.SetGlobalVector(LitId, lit);
             Shader.SetGlobalVector(ShadeId, shade);
             Shader.SetGlobalVector(HorizonId, horizon);

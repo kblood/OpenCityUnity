@@ -106,6 +106,20 @@ floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` wit
 `test-results/` back. It refuses to start with less than 50 GB free on the slot disk. See the header of
 `tools/unity-run.mjs`.
 
+The editor never touches the user's desktop: it runs `-batchmode -nographics` on a private desktop
+(`tools/private-desktop.ps1`). Three guards keep an out-of-date copy from doing otherwise:
+- `tools/launcher-version.mjs` is the editor launcher marker (bump it with any change to how the editor is started).
+  unity-run fetches origin/main at most every 5 min and refuses (exit 2, nothing started) when origin/main's marker is
+  newer than its own, or when the lane checkout it snapshots is older: rebase and run that checkout's own unity-run.
+- Every slot carries the slot guard, a git reference-transaction hook (`C:/UnitySlots/.guard/hooks`, set as each slot's
+  `core.hooksPath` by unity-run). It refuses to check out a snapshot without the private-desktop launcher, so even an
+  old unity-run that checks nothing fails at the slot checkout before any editor starts.
+- OpenCity's broker fast-forwards this repo's main checkout to origin/main (clean tree only) every 5 min.
+
+When the editor cannot reach the Package Manager ("Could not connect to IPC stream ... after 30 seconds"), unity-run
+retries once (`--upm-retries=N`, `UNITY_RUN_UPM_RETRIES`), keeping `editor-attempt1.log` and `upm-attempt1.log`; the
+Package Manager log is `upm.log` in the job folder.
+
 ## Player smoke
 
 The player has a smoke harness that is off unless `--smoke` is on the command line. Players render, so every run goes

@@ -60,6 +60,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { syncLocked } from './locked-content.mjs';
+import { LAUNCHER_VERSION, checkLauncher, slotGuardHook } from './launcher-version.mjs';
 
 const UNITY_VERSION_FALLBACK = '6000.3.27f1';
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
@@ -70,6 +71,8 @@ const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 
 const say = message => console.error(`[unity-run] ${message}`);
 /** The launcher that runs one program on a private desktop of this session (argv in OPENCITY_DESKTOP_ARGV). */
 export const PRIVATE_DESKTOP_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'private-desktop.ps1');
+/** unity-run's own checkout (its launcher version is checked against origin/main before an editor starts). */
+const HERE = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
 /**
  * How unity-run starts the editor: [file, args, extra env, where]. Windows: on a private desktop through powershell and
@@ -88,6 +91,58 @@ export function editorLaunch(exe, args, { platform = process.platform, env = pro
     OPENCITY_DESKTOP_ARGV: JSON.stringify([exe, ...args]), OPENCITY_DESKTOP_SHOW: 'hide', OPENCITY_DESKTOP_PREFIX: 'OpenCityUnityRun',
     OPENCITY_DESKTOP_BREAKAWAY: '1', ...(pidFile ? { OPENCITY_DESKTOP_PIDFILE: pidFile } : {}),
   }, 'private desktop'];
+}
+
+/** Did the editor reach the Package Manager? { seconds, failed, line } from its log ("[Package Manager] ... IPC stream"). */
+export function upmConnection(text) {
+  const ok = /\[Package Manager\] Connected to IPC stream "[^"]*" after ([\d.]+) seconds/.exec(text);
+  if (ok) return { seconds: Number(ok[1]), failed: false, line: ok[0] };
+  const bad = /\[Package Manager\] (Could not connect to IPC stream "[^"]*" after ([\d.]+) seconds|Could not establish a connection with the Unity Package Manager[^\r\n]*)/.exec(text);
+  return bad ? { seconds: bad[2] ? -Number(bad[2]) : null, failed: true, line: bad[1] } : { seconds: null, failed: false, line: null };
+}
+
+/**
+ * Installs the slot guard (tools/launcher-version.mjs slotGuardHook) as <slots root>/.guard/hooks/reference-transaction
+ * and points every existing slot's core.hooksPath at it, so a slot refuses to check out a snapshot whose unity-run would
+ * start the editor on the user's desktop, whichever unity-run (old or new) asks. Never downgrades a newer guard.
+ * Returns the slots it set up.
+ */
+export function ensureSlotGuard(slotsRoot, { slots = 3, only = null, hook = slotGuardHook(), runGit = git } = {}) {
+  const dir = join(slotsRoot, '.guard', 'hooks');
+  const file = join(dir, 'reference-transaction');
+  const versionOf = text => Number(/editor-slot guard v(\d+)/.exec(String(text ?? ''))?.[1] ?? 0);
+  let current = null;
+  try { current = readFileSync(file, 'utf8'); } catch { /* none yet */ }
+  if (current !== hook && versionOf(current) <= versionOf(hook)) {
+    // A temp name of this process's own: two unity-runs starting together each write and rename their own copy.
+    const temp = `${file}.${process.pid}.new`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(temp, hook, { mode: 0o755 });
+    try { cpSync(temp, file); } finally { rmSync(temp, { force: true }); }
+  }
+  const hooksPath = dir.split('\\').join('/');
+  const done = [];
+  const failed = [];
+  for (let i = 1; i <= Math.max(3, slots); i += 1) {
+    if (only !== null && i !== only) continue;
+    const slot = join(slotsRoot, `s${i}`);
+    if (!existsSync(join(slot, '.git'))) continue;
+    // Another unity-run may be writing the same config (.git/config.lock): retry, and never let one slot stop the rest.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        let set = '';
+        try { set = runGit(slot, ['config', '--local', '--get', 'core.hooksPath']); } catch { /* unset */ }
+        if (set !== hooksPath) runGit(slot, ['config', '--local', 'core.hooksPath', hooksPath]);
+        done.push(`s${i}`);
+        break;
+      } catch (error) {
+        if (attempt >= 5) { failed.push(`s${i}: ${String(error.message).split('\n')[0]}`); break; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * attempt);
+      }
+    }
+  }
+  if (failed.length) throw new Error(`slot guard not set on ${failed.join('; ')}`);
+  return done;
 }
 
 /** Why `arg` is refused, or null: no parent dirs, no absolute paths, no shell syntax (same rule as the GPU farm). */
@@ -340,7 +395,7 @@ export function clearTree(dir, { rm = rmSync } = {}) {
   return held;
 }
 
-const git = (cwd, args, options = {}) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim();
+const git = (cwd, args, options = {}) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim();
 
 /** Commits the lane's working tree to refs/unity-run/<job> without touching HEAD, the index or a branch. */
 function snapshot(root, job) {
@@ -540,6 +595,11 @@ export async function unityRun(command, { root, options = {} }) {
   if (job.kind !== 'dotnet' && !existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
   if (job.kind !== 'dotnet') {
     try { editorLaunch(exe, []); } catch (error) { say(`refused: ${error.message}`); return 2; }
+    // A stale unity-run (this one, or the lane checkout it snapshots) must not start an editor: origin/main is fetched
+    // when its last fetch is older than 5 min, and its marker compared (tools/launcher-version.mjs).
+    const stale = checkLauncher({ here: HERE, root, fetch: !options['dry-run'] });
+    if (stale) { say(stale); return 2; }
+    try { ensureSlotGuard(slotsRoot, { slots }); } catch (error) { say(`warning: slot guard not installed: ${error.message.split('\n')[0]}`); }
   }
 
   const lane = String(options.lane ?? (() => {
@@ -550,7 +610,7 @@ export async function unityRun(command, { root, options = {} }) {
   const jobName = `${lane}-${id}`;
   const lockDir = join(slotsRoot, '.locks'); // machine-wide, never per lane (OPENCITY_LOCK_ROOT differs between lanes)
   const sem = new SlotSemaphore({ lockDir, slots });
-  const record = { job: id, lane, root, command, kind: job.kind, method: job.method ?? null, platform: job.platform ?? null, freeGb: Math.round(free) };
+  const record = { job: id, lane, root, launcher: LAUNCHER_VERSION, command, kind: job.kind, method: job.method ?? null, platform: job.platform ?? null, freeGb: Math.round(free) };
   const recordDir = join(root, 'test-results', 'unity-run');
   const writeRecord = () => { mkdirSync(recordDir, { recursive: true }); writeFileSync(join(recordDir, `${id}.json`), JSON.stringify(record, null, 2)); };
 
@@ -588,6 +648,8 @@ export async function unityRun(command, { root, options = {} }) {
       mkdirSync(slotDir, { recursive: true });
       git(slotsRoot, ['init', '--quiet', slotDir]);
     }
+    // The slot this job holds always has the guard before its checkout (nobody else writes its config now).
+    ensureSlotGuard(slotsRoot, { slots, only: slot });
     git(slotDir, ['fetch', '--quiet', '--no-tags', root, `${snap.ref}`]);
     const fetched = git(slotDir, ['rev-parse', 'FETCH_HEAD']);
     if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);
@@ -607,47 +669,70 @@ export async function unityRun(command, { root, options = {} }) {
     const out = join(slotDir, 'test-results', 'unity-run', id);
     mkdirSync(out, { recursive: true });
     const logFile = join(out, 'editor.log');
-    const args = ['-batchmode', '-nographics', '-projectPath', slotDir, '-logFile', logFile, ...job.unity];
+    // -upmLogFile: each job keeps its own Package Manager log (the shared %LOCALAPPDATA%/Unity/Editor/upm.log is rewritten
+    // by every editor start, so a failed connection could not be looked at afterwards).
+    const args = ['-batchmode', '-nographics', '-projectPath', slotDir, '-logFile', logFile, '-upmLogFile', join(out, 'upm.log'), ...job.unity];
     if (job.kind === 'tests') args.push('-testResults', join(out, 'results.xml'));
     else args.push('-quit');
     if (job.methodArgs.length) args.push('--', ...job.methodArgs);
     const pidFile = join(tmpdir(), `unity-run-${id}.pid`);
-    rmSync(pidFile, { force: true });
-    const [file, fileArgs, launchEnv, where] = editorLaunch(exe, args, { pidFile });
-    await sem.stagger();
-    say(`${record.warmLibrary ? 'warm' : 'COLD'} Library; starting Unity (${where})`);
-    const started = Date.now();
-    // stdio stays 'ignore': a pipe would be inherited by the licensing client the editor may start, which outlives it.
-    child = spawn(file, fileArgs, { cwd: slotDir, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env, ...launchEnv } });
-    record.desktop = where;
-    record.unityPid = child.pid;
-    if (where === 'private desktop') record.launcherPid = child.pid;
-    writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
-    writeRecord();
-    const timeoutMs = Number(options['timeout-min'] ?? 60) * 60_000;
-    const timer = setTimeout(() => { say(`timeout after ${timeoutMs / 60_000} min; stopping Unity pid ${child.pid}`); record.timedOut = true; killTree(child.pid); }, timeoutMs);
-    // Readiness: the first "[ci] start" (a Ci method began) or test-run line in the editor log.
+    const upmRetries = Math.max(0, Number(options['upm-retries'] ?? process.env.UNITY_RUN_UPM_RETRIES ?? 1));
+    let started = Date.now();
     let readyAt = null;
-    const watch = setInterval(() => {
+    for (let attempt = 1; ; attempt += 1) {
+      rmSync(pidFile, { force: true });
+      const [file, fileArgs, launchEnv, where] = editorLaunch(exe, args, { pidFile });
+      await sem.stagger();
+      say(`${record.warmLibrary ? 'warm' : 'COLD'} Library; starting Unity (${where})${attempt > 1 ? `, attempt ${attempt}` : ''}`);
+      started = Date.now();
+      // stdio stays 'ignore': a pipe would be inherited by the licensing client the editor may start, which outlives it.
+      child = spawn(file, fileArgs, { cwd: slotDir, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env, ...launchEnv } });
+      record.desktop = where;
+      record.unityPid = child.pid;
+      if (where === 'private desktop') record.launcherPid = child.pid;
+      writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
+      writeRecord();
+      const timeoutMs = Number(options['timeout-min'] ?? 60) * 60_000;
+      const timer = setTimeout(() => { say(`timeout after ${timeoutMs / 60_000} min; stopping Unity pid ${child.pid}`); record.timedOut = true; killTree(child.pid); }, timeoutMs);
+      // Readiness: the first "[ci] start" (a Ci method began) or test-run line in the editor log.
+      readyAt = null;
+      const watch = setInterval(() => {
+        if (record.launcherPid && record.unityPid === record.launcherPid) {
+          try { const pid = Number(readFileSync(pidFile, 'utf8')); if (pid > 0) record.unityPid = pid; } catch { /* not started yet */ }
+        }
+        if (readyAt) return;
+        try {
+          const text = readFileSync(logFile, 'utf8');
+          if (/\[ci\] start|Test run started|Executing IPrebuildSetup|RunStarted|Running tests/i.test(text)) readyAt = Date.now();
+        } catch { /* not yet */ }
+      }, 1000);
+      code = await new Promise(done => {
+        child.on('error', error => { say(`cannot start Unity: ${error.message}`); done(127); });
+        child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
+      });
+      clearTimeout(timer);
+      clearInterval(watch);
       if (record.launcherPid && record.unityPid === record.launcherPid) {
-        try { const pid = Number(readFileSync(pidFile, 'utf8')); if (pid > 0) record.unityPid = pid; } catch { /* not started yet */ }
+        try { record.unityPid = Number(readFileSync(pidFile, 'utf8')) || record.unityPid; } catch { /* never started */ }
       }
-      if (readyAt) return;
-      try {
-        const text = readFileSync(logFile, 'utf8');
-        if (/\[ci\] start|Test run started|Executing IPrebuildSetup|RunStarted|Running tests/i.test(text)) readyAt = Date.now();
-      } catch { /* not yet */ }
-    }, 1000);
-    code = await new Promise(done => {
-      child.on('error', error => { say(`cannot start Unity: ${error.message}`); done(127); });
-      child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
-    });
-    clearTimeout(timer);
-    clearInterval(watch);
-    if (record.launcherPid && record.unityPid === record.launcherPid) {
-      try { record.unityPid = Number(readFileSync(pidFile, 'utf8')) || record.unityPid; } catch { /* never started */ }
+      rmSync(pidFile, { force: true });
+      // The editor gave up on the Package Manager before anything ran ("Could not connect to IPC stream ... after 30.0
+      // seconds", exit 1): nothing in the slot changed, so start it again once (UNITY_RUN_UPM_RETRIES, default 1).
+      let logText = '';
+      try { logText = readFileSync(logFile, 'utf8'); } catch { /* no log */ }
+      const upm = upmConnection(logText);
+      record.upmConnectS = upm.seconds;
+      if (code !== 0 && upm.failed && !record.timedOut && attempt <= upmRetries) {
+        const kept = join(out, `editor-attempt${attempt}.log`);
+        try { cpSync(logFile, kept); rmSync(logFile, { force: true }); } catch { /* keep going */ }
+        try { cpSync(join(out, 'upm.log'), join(out, `upm-attempt${attempt}.log`)); } catch { /* none */ }
+        (record.upmRetries ??= []).push({ attempt, exitCode: code, editorS: Math.round((Date.now() - started) / 100) / 10, log: basename(kept) });
+        say(`the editor could not reach the Unity Package Manager (${upm.line}); starting it again (log kept as ${basename(kept)})`);
+        writeRecord();
+        continue;
+      }
+      break;
     }
-    rmSync(pidFile, { force: true });
     record.exitCode = code;
     record.editorS = Math.round((Date.now() - started) / 100) / 10;
     record.readyS = readyAt ? Math.round((readyAt - started) / 100) / 10 : null;
@@ -714,7 +799,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exitCode = 2;
   } else {
     let root = resolve(fileURLToPath(new URL('../', import.meta.url)));
-    try { root = resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()); } catch { /* not in git */ }
+    try { root = resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim()); } catch { /* not in git */ }
     process.exitCode = await unityRun(command, { root, options });
   }
 }

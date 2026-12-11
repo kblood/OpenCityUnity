@@ -323,8 +323,9 @@ export const GRAPHS = {
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion'] },
   // Not preserve-specular: like three.js's normal blending, the reflection and the glow are scaled by the opacity too, so
   // the glass is no grey veil of sky by day.
+  // Occlusion: a site pane's sky reflection by day (the inside of a building is not the open sky the probe holds).
   SG_ClearGlass: { fn: 'OCClearGlass', surface: 'transparent', preserveSpecular: false, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color']],
-    outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Alpha', 1], ['Emission', 3]],
+    outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Alpha', 1], ['Emission', 3], ['Occlusion', 1]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
   // Light pools (the browser's additive floor decals): unlit, so the specular workflow with no specular and a black base.
   SG_Pool: { fn: 'OCPool', surface: 'transparent', blend: 'additive', specular: true, inputs: [['Face', 'uv0'], ['Light', 'uv2'], ['Tint', 'color'], ['PosWS', 'pos']],
@@ -372,6 +373,12 @@ export const GRAPHS = {
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_FarLights: { fn: 'OCFarLight', surface: 'transparent', blend: 'additive', specular: true, faces: 'both', inputs: [['Corner', 'uv0'], ['Centre', 'uv1']],
     vertex: { fn: 'OCFarLightVertex', inputs: [['PosWS', 'pos'], ['Corner', 'uv0']] },
+    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
+  // Rain streaks (the weather kit's three-precip.js): camera-facing quads placed by the vertex stage, plain alpha blending.
+  SG_Rain: { fn: 'OCRain', surface: 'transparent', specular: true, preserveSpecular: false, faces: 'both',
+    inputs: [['Corner', 'uv0'], ['Seed', 'uv1'], ['PosWS', 'pos']],
+    vertex: { fn: 'OCRainVertex', inputs: [['Corner', 'uv0'], ['Seed', 'uv1']] },
     outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
 };
@@ -430,6 +437,8 @@ export const MATERIALS = {
   FarMass: ['SG_FarMass'], FarLand: ['SG_FarLand'], Water: ['SG_Water'],
   // After the clouds: a far light low over the horizon shows through the dome's haze, as the browser draws it last.
   FarLights: ['SG_FarLights', { queue: 2502 }],
+  // Last: the browser draws its rain after the scene (renderOrder 8), over the glass.
+  Rain: ['SG_Rain', { queue: 3050 }],
 };
 
 // The sky (Skybox/Procedural, a built-in shader: fileID 106 in the built-in extra resources), tuned towards the browser's

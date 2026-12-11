@@ -8,7 +8,7 @@ namespace OpenCity.Look
     /// <summary>The look kit's materials (Resources/OpenCityLook/Materials, every one a look Shader Graph).</summary>
     public sealed class KitMaterials
     {
-        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, Pool, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves, Clouds;
+        public Material Wall, Glass, ClearGlass, Ground, Painted, Sign, Pool, MarkingWhite, MarkingYellow, TreeBark, TreeLeaves, Clouds, Rain;
         public Material FarMass, FarLand, Water, FarLights;
         public string Problem;
 
@@ -24,7 +24,7 @@ namespace OpenCity.Look
             m.Wall = Get("Wall"); m.Glass = Get("Glass"); m.ClearGlass = Get("ClearGlass"); m.Ground = Get("Ground"); m.Painted = Get("Painted"); m.Sign = Get("Sign"); m.Pool = Get("Pool");
             m.MarkingWhite = Get("MarkingWhite"); m.MarkingYellow = Get("MarkingYellow");
             m.TreeBark = Get("TreeBark"); m.TreeLeaves = Get("TreeLeaves");
-            m.Clouds = Get("Clouds");
+            m.Clouds = Get("Clouds"); m.Rain = Get("Rain");
             m.FarMass = Get("FarMass"); m.FarLand = Get("FarLand"); m.Water = Get("Water"); m.FarLights = Get("FarLights");
             return m;
         }
@@ -108,6 +108,26 @@ namespace OpenCity.Look
         /// each mesh it adds. The site's object exists from the first step and gains its renderers as they are built, so the
         /// caller keeps <paramref name="parent"/> inactive until the last.
         /// </summary>
+        /// <summary>
+        /// A lit panel's class for SG_Painted (Light.z) from its light group's kind: 1 a water panel (a pool's group: the
+        /// browser reads a house pool through its screen cage, a dim grey-cyan, not a cyan lamp), 2 a fuel forecourt's canopy
+        /// downlights (the canopy kind on a gas station; the browser's canopy reads far dimmer than its 2.4 panel gain), 0 the rest.
+        /// </summary>
+        public static float PanelClass(LookStub stub, string archetype, float light)
+        {
+            int g = (int)light - 1;
+            var fields = stub.fields?.groups;
+            if (g < 0 || fields == null || stub.groups == null || stub.lightKinds == null) return 0f;
+            int width = fields.Length, k = System.Array.IndexOf(fields, "kind");
+            if (k < 0 || (g + 1) * width > stub.groups.Length) return 0f;
+            int kind = (int)stub.groups[g * width + k];
+            if (kind < 0 || kind >= stub.lightKinds.Length) return 0f;
+            string name = stub.lightKinds[kind].name;
+            if (name == "pool") return 1f;
+            if (name == "canopy" && archetype == "gas-station-real") return 2f;
+            return 0f;
+        }
+
         public static IEnumerable<string> SiteSteps(LookStub stub, LookStub.Site site, KitMaterials mats, Transform parent, KitReport report)
         {
             var f = stub.fields;
@@ -164,10 +184,12 @@ namespace OpenCity.Look
             }
             var l = new Rows(site.lit, f.lit);
             int lx = l.Field("x"), lw = l.Field("width"), lyaw = l.Field("yaw"), lcol = l.Field("colour"), llevel = l.Field("level"), llight = l.Field("light");
-            // A lit panel glows by its group (level x share x 2.4); one with no group never lights, as in the browser.
+            // A lit panel glows by its group (level x share x 2.4); one with no group never lights, as in the browser. Its class
+            // (Light.z, PanelClass) picks the water panels and the fuel canopies' downlights out for their own calibration.
             for (int i = 0; i < l.Count; i++)
                 painted.Box(new Vector3(l[i, lx], l[i, lx + 1], l[i, lx + 2]), new Vector3(l[i, lw], l[i, lw + 1], l[i, lw + 2]), l[i, lyaw], 0f,
-                    new Vector4(0.6f, 0f, l[i, llight] > 0.5f ? l[i, llevel] : 0f, PanelGain), new Vector4(l[i, llight], 0f, 0f, 0f), Linear(l[i, lcol]));
+                    new Vector4(0.6f, 0f, l[i, llight] > 0.5f ? l[i, llevel] : 0f, PanelGain),
+                    new Vector4(l[i, llight], 0f, PanelClass(stub, site.archetype, l[i, llight]), 0f), Linear(l[i, lcol]));
             // Signs: as the browser draws them, a face on the sign's street side 6 mm proud of its box carrying the lettering
             // from the sign atlas (SG_Sign), glowing by the sign's light group. Single-sided, so from inside a shop a sign is
             // never a dark board; a sign with no atlas rectangle keeps a plain panel in its background colour.
@@ -202,7 +224,7 @@ namespace OpenCity.Look
             }
 
             var pools = new KitMesh();
-            Pools(pools, new Rows(site.pools, f.pools));
+            Pools(pools, new Rows(site.pools, f.pools), light => PanelClass(stub, site.archetype, light));
 
             yield return "details";
             foreach (var _ in AddSteps(root, "clear glass", clear, mats.ClearGlass, ShadowCastingMode.Off, report, "clear", new KitMesh.Built())) yield return "clear glass mesh";
@@ -231,7 +253,11 @@ namespace OpenCity.Look
         /// Light pools (view.js pools): the soft disc each downlight throws, a quad laid on the floor facing up, under a ceiling
         /// facing down, or upright on a wall facing the pool's yaw (its depth running up the wall); 5 mm off the surface.
         /// </summary>
-        public static void Pools(KitMesh pools, Rows p)
+        /// <summary>
+        /// A site's light pools (forecourts, decks, porches) as decal-like quads glowing by their group; <paramref name="panelClass"/>
+        /// gives a pool its group's class in Light.w (2: a fuel canopy's pools, which SG_Pool scales on their own).
+        /// </summary>
+        public static void Pools(KitMesh pools, Rows p, System.Func<float, float> panelClass = null)
         {
             if (p.Count == 0) return;
             int px = p.Field("x"), pw = p.Field("width"), pd = p.Field("depth"), pyaw = p.Field("yaw"), psurf = p.Field("surface");
@@ -241,7 +267,7 @@ namespace OpenCity.Look
                 if (p[i, plight] < 0.5f) continue; // no group: never lit
                 var centre = new Vector3(p[i, px], p[i, px + 1], p[i, px + 2]);
                 float yaw = p[i, pyaw], w = p[i, pw], dep = p[i, pd];
-                var light = new Vector4(p[i, plight], p[i, plevel], 0f, 0f);
+                var light = new Vector4(p[i, plight], p[i, plevel], 0f, panelClass != null ? panelClass(p[i, plight]) : 0f);
                 var colour = Linear(p[i, pcol]);
                 switch ((int)(p[i, psurf] + 0.5f))
                 {

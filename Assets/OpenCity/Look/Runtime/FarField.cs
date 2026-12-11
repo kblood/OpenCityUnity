@@ -117,9 +117,10 @@ namespace OpenCity.Look
     {
         /// <summary>
         /// Calibration against the browser's horizon (_OC_FarTune): far window glow, light sprite gain, sea gain (the far
-        /// towers' lit windows read dimmer in the browser's haze, its sea a shade darker; calibrated on the wide anchor).
+        /// towers' lit windows read dimmer in the browser's haze, its sea a shade darker; calibrated on the wide anchor; the
+        /// island tower's night glow is faint in the browser's rain: x 0.2, follow-up 3).
         /// </summary>
-        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 1f, 0.85f, 0f);
+        public static readonly Vector4 DefaultTune = new Vector4(0.2f, 1f, 0.85f, 0f);
         public static Vector4 Tune = DefaultTune;
         /// <summary>The masses' merge cell (m): one mesh per cell, culled by its bounds.</summary>
         public const float Cell = 2048f;

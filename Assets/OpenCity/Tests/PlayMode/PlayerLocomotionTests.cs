@@ -185,6 +185,59 @@ namespace OpenCity.Tests
             yield return Course(quality, fps, (int)(fps * 0.38f) + 1, hitch);
         }
 
+        /// <summary>
+        /// Up the flight with a 1/3 s frame about every 0.38 s (a loaded farm machine, a screenshot's encode), at 60 and 240 fps:
+        /// after each long frame the body has walked on while a planned step starts from its old pin, and the swing foot used
+        /// to be 1.02 to 1.04 of the leg from its hip for 50 to 80 ms. No leg (pinned or in the air), measured from the bones
+        /// after IK every frame, is longer than the leg; the pinned feet hold.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StairsUpHitch([ValueSource(nameof(Qualities))] FootIK.Quality quality, [Values(60, 240)] int fps)
+        {
+            Time.captureFramerate = fps;
+            feet.quality = quality;
+            motor.Teleport(new Vector3(0f, 0.02f, LocomotionStub.StairsStart - 2.5f), 0f);
+            feet.ResetFeet();
+            for (int i = 0; i < 10; i++) yield return null;
+            feet.FlushStances();
+            feet.Segment = "approach";
+            motor.Intent = new PlayerIntent { Move = Vector2.up, Speed = PlayerInputReader.WalkSpeed };
+            int hitchEvery = (int)(fps * 0.38f) + 1, hitches = 0, over = 0;
+            float worst = 0f, afterHitch = 0f, worstAt = 0f;
+            for (int i = 0; i < fps * 12 && motor.transform.position.z < LocomotionStub.StairsTopStart + 0.6f; i++)
+            {
+                string seg = motor.transform.position.z < LocomotionStub.StairsStart ? "approach" : "stairs-up";
+                if (seg != feet.Segment) { feet.FlushStances(); feet.Segment = seg; }
+                bool longFrame = seg == "stairs-up" && i % hitchEvery == 0;
+                if (longFrame) { Time.captureDeltaTime = 1f / 3f; hitches++; afterHitch = 0f; }
+                yield return null;
+                if (longFrame) Time.captureFramerate = fps;
+                else afterHitch += 1f / fps;
+                if (seg != "stairs-up") continue;
+                float leg = LegReach();
+                if (leg > worst) { worst = leg; worstAt = afterHitch; }
+                if (leg > PlayerRoute.StairLegLimit) over++;
+            }
+            Assert.Greater(motor.transform.position.z, LocomotionStub.StairsTopStart, "walked up the flight");
+            Assert.Greater(hitches, 5, "long frames on the flight");
+            TestContext.WriteLine($"[hitch] {quality} {fps} fps stairs-up: {hitches} long frames, longest leg {worst:0.000} ({worstAt * 1000:0} ms after a long frame), {over} frames over {PlayerRoute.StairLegLimit:0.00}");
+            Assert.LessOrEqual(worst, PlayerRoute.StairLegLimit, $"stairs-up after a long frame: a leg reached {worst:0.000} of its length");
+            AssertDrift("stairs-up", 3);
+        }
+
+        /// <summary>Hip to ankle over the leg (thigh plus shin) from the bones as posed (after IK), the longer of the two legs.</summary>
+        float LegReach()
+        {
+            var an = feet.GetComponent<Animator>();
+            float Leg(HumanBodyBones up, HumanBodyBones low, HumanBodyBones foot)
+            {
+                Vector3 a = an.GetBoneTransform(up).position, b = an.GetBoneTransform(low).position, c = an.GetBoneTransform(foot).position;
+                return Vector3.Distance(a, c) / (Vector3.Distance(a, b) + Vector3.Distance(b, c));
+            }
+            return Mathf.Max(Leg(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot),
+                Leg(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot));
+        }
+
         /// <summary>Down the flight step-to (each foot one tread, both feet on every tread) instead of foot over foot: kept to
         /// measure the two gaits against each other (pose trace pose-trace-High-60-stepto.csv). Held to the drift and tread
         /// checks; its stance legs are logged, not held to the foot-over-foot bar.</summary>
@@ -257,7 +310,7 @@ namespace OpenCity.Tests
             feet.quality = quality;
             feet.ReachTrace = new System.Collections.Generic.List<string>();
             if (quality == FootIK.Quality.High) feet.StairTrace = new System.Collections.Generic.List<string>();
-            if (hitchEvery == 0) feet.PoseTrace = new System.Collections.Generic.List<string>();
+            feet.PoseTrace = new System.Collections.Generic.List<string>();
             motor.Teleport(new Vector3(0f, 0.02f, LocomotionStub.SlopeUpStart - 3f), 0f);
             feet.ResetFeet();
             for (int i = 0; i < 10; i++) yield return null;
@@ -265,6 +318,12 @@ namespace OpenCity.Tests
             float maxY = 0f;
             var pelvis = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
             var hips = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
+            var reach = new System.Collections.Generic.Dictionary<string, (float max, int over, int n)>();
+            // Down the ramp, once on it: how far the hips climbed in the world from the lowest they had been. HipsAboveGround
+            // comes from the last IK pass, which ran a frame ago with the body where it stood then, so it is added to that height:
+            // added to this frame's (the motor has already moved), a long frame read as an 8 cm dip and the next frame as a climb.
+            float downSince = -1f, downLowest = float.PositiveInfinity, downClimb = 0f, lastLong = -9f, climbAfterLong = -1f;
+            float ikBodyY = motor.transform.position.y;
             for (int i = 0; i < fps * 34 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
@@ -273,12 +332,27 @@ namespace OpenCity.Tests
                 bool longFrame = hitchEvery > 0 && i > 0 && i % hitchEvery == 0;
                 if (longFrame) Time.captureDeltaTime = hitch;
                 yield return null;
-                if (longFrame) Time.captureFramerate = fps;
+                if (longFrame) { Time.captureFramerate = fps; lastLong = Time.time; }
                 pelvis.TryGetValue(seg, out var p);
                 pelvis[seg] = (p.sum + feet.PelvisOffset, Mathf.Min(p.min, feet.PelvisOffset), p.n + 1);
                 hips.TryGetValue(seg, out var h);
                 hips[seg] = (h.sum + feet.HipsAboveGround, Mathf.Min(h.min == 0f ? 9f : h.min, feet.HipsAboveGround), h.n + 1);
+                float leg = LegReach();
+                reach.TryGetValue(seg, out var r);
+                reach[seg] = (Mathf.Max(r.max, leg), r.over + (leg > PlayerRoute.StairLegLimit ? 1 : 0), r.n + 1);
+                if (seg == "slope-down")
+                {
+                    if (downSince < 0f) downSince = Time.time;
+                    float hip = ikBodyY + feet.HipsAboveGround;
+                    if (Time.time - downSince > 0.6f)
+                    {
+                        downLowest = Mathf.Min(downLowest, hip);
+                        if (hip - downLowest > downClimb) { downClimb = hip - downLowest; climbAfterLong = Time.time - lastLong; }
+                    }
+                }
+                ikBodyY = motor.transform.position.y;
             }
+            foreach (var kv in reach) TestContext.WriteLine($"[reach] {quality} {fps} fps {kv.Key}: longest leg (either foot, every frame) {kv.Value.max:0.000}, {kv.Value.over} of {kv.Value.n} frames over {PlayerRoute.StairLegLimit:0.00}");
             foreach (var kv in pelvis) TestContext.WriteLine($"[pelvis] {quality} {kv.Key}: mean {kv.Value.sum / kv.Value.n * 100:0.0} cm, lowest {kv.Value.min * 100:0.0} cm; hips over the ground mean {hips[kv.Key].sum / hips[kv.Key].n * 100:0.0} cm, lowest {hips[kv.Key].min * 100:0.0} cm");
             TestContext.WriteLine($"[pelvis] {quality} releases {feet.Releases} (straight leg {feet.ReachReleases}), steps {feet.Steps}");
             Assert.Greater(motor.transform.position.z, LocomotionStub.StairsEnd + 1.5f, "got over the course");
@@ -293,15 +367,42 @@ namespace OpenCity.Tests
             }
             if (feet.PoseTrace != null)
             {
-                string file = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"pose-trace-{quality}-{fps}{tag}.csv");
+                string file = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"pose-trace-{quality}-{fps}{tag}{(hitchEvery > 0 ? $"-hitch{hitch * 1000f:0}" : "")}.csv");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
                 System.IO.File.WriteAllText(file, FootIK.PoseTraceHeader + "\n" + string.Join("\n", feet.PoseTrace) + "\n");
                 TestContext.WriteLine($"[pose] trace {file}");
             }
             foreach (var seg in new[] { "slope-up", "slope-down", "stairs-up", "stairs-down" }) AssertDrift(seg, 1);
+            // Down the 25 degree ramp the steps are short and the knees soft: the hips do not climb between footfalls (they
+            // rose 6 cm and then fell onto the next foot) and drop no more than 22 cm under the walk's height (26 cm, with the
+            // rear knee folded past a right angle, at the slowest gait's full step).
+            TestContext.WriteLine($"[downhill] {quality} {fps} fps: the hips climbed at most {downClimb * 100f:0.0} cm in the world{(hitchEvery > 0 ? $" ({climbAfterLong * 1000f:0} ms after a long frame)" : "")}, pelvis lowest {pelvis["slope-down"].min * 100f:0.0} cm");
+            Assert.LessOrEqual(downClimb, 0.01f, "down the ramp the hips climbed between footfalls");
+            if (hitchEvery == 0) Assert.Greater(pelvis["slope-down"].min, -0.22f, "down the ramp the hips dropped into a lunge");
+            // Up the ramp and on the flights no leg, pinned or in the air, is longer than the leg (up the ramp the rear leg
+            // lifting off was 1.01; on the flights a swing after a long frame was 1.04).
+            foreach (var seg in new[] { "slope-up", "stairs-up", "stairs-down" })
+                if (reach.TryGetValue(seg, out var r)) Assert.LessOrEqual(r.max, PlayerRoute.StairLegLimit, $"{seg}: a leg reached {r.max:0.000} of its length");
             AssertStairSteps(quality, fps);
             AssertStairsDownStraightens(quality, fps, tag.Length == 0);
+            AssertStairsUpStraightens(quality, fps, tag.Length == 0);
         }
+
+        /// <summary>
+        /// Walking up a flight the leading leg straightens as it lifts the body onto its tread (10 to 15 degrees of knee at the
+        /// end of its stance), not a crouch all the way up: the straightest pinned stance leg is at least
+        /// <see cref="StairUpStraightest"/> of the leg.
+        /// </summary>
+        void AssertStairsUpStraightens(FootIK.Quality quality, int fps, bool check)
+        {
+            var legs = feet.Drift.Stances.Where(x => x.Segment == "stairs-up").Select(x => x.Stretch).OrderBy(x => x).ToList();
+            Assert.GreaterOrEqual(legs.Count, 3, "stairs-up: stances");
+            float median = legs[legs.Count / 2], top = legs[legs.Count - 1];
+            TestContext.WriteLine($"[stairs-up] {quality} {fps} fps: {legs.Count} stances, straightest leg per stance {string.Join(" ", legs.Select(x => x.ToString("0.000")))}; median {median:0.000}, straightest {top:0.000}");
+            if (check) Assert.GreaterOrEqual(top, StairUpStraightest, "stairs-up: the stance leg never straightens");
+        }
+
+        const float StairUpStraightest = 0.95f;
 
         /// <summary>
         /// Walking down a flight the stance leg straightens as the weight comes on (people land on a nearly straight leg, knee

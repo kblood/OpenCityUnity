@@ -350,7 +350,8 @@ namespace OpenCity.Player
             var marks = new (float z, string kind, string name)[]
             {
                 (LocomotionStub.SlopeUpStart + 3.0f, "seq", "ramp-up"),
-                (LocomotionStub.SlopeUpStart + 4.5f, "shot", "slope-up"), (LocomotionStub.PlateauEnd + 2.3f, "shot", "slope-down"),
+                (LocomotionStub.SlopeUpStart + 4.5f, "shot", "slope-up"),
+                (LocomotionStub.PlateauEnd + 0.6f, "seq", "ramp-down"), (LocomotionStub.PlateauEnd + 2.3f, "shot", "slope-down"),
                 (LocomotionStub.StairsStart + 0.5f, "seq", "stairs-up"),
                 (LocomotionStub.StairsStart + 1.3f, "shot", "stairs-up"),
                 (LocomotionStub.StairsTopStart + 0.8f, "pitch", "down"),

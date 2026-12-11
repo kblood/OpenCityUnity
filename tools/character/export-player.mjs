@@ -91,13 +91,13 @@ function serve(dir) {
 }
 
 function stage(cc, modules, site) {
-  const head = execFileSync('git', ['-C', cc, 'rev-parse', `${CC_COMMIT}^{commit}`], { encoding: 'utf8' }).trim();
+  const head = execFileSync('git', ['-C', cc, 'rev-parse', `${CC_COMMIT}^{commit}`], { windowsHide: true, encoding: 'utf8' }).trim();
   if (head !== CC_COMMIT) throw new Error(`CharacterCreator commit ${CC_COMMIT} not found in ${cc}`);
   rmSync(site, { recursive: true, force: true });
   mkdirSync(site, { recursive: true });
   const tar = join(site, '..', 'cc-site.tar');
-  execFileSync('git', ['-C', cc, 'archive', '--format=tar', '-o', tar, CC_COMMIT, 'web', 'output']);
-  execFileSync('tar', ['-xf', 'cc-site.tar', '-C', 'site'], { cwd: join(site, '..'), stdio: 'inherit' }); // relative: GNU tar reads "C:" as a host
+  execFileSync('git', ['-C', cc, 'archive', '--format=tar', '-o', tar, CC_COMMIT, 'web', 'output'], { windowsHide: true });
+  execFileSync('tar', ['-xf', 'cc-site.tar', '-C', 'site'], { windowsHide: true, cwd: join(site, '..'), stdio: 'inherit' }); // relative: GNU tar reads "C:" as a host
   rmSync(tar, { force: true });
   // README "Run locally": web/* and output/*.glb, output/*.json side by side.
   cpSync(join(site, 'web'), site, { recursive: true });

@@ -1,5 +1,6 @@
 // OpenCity look: the Custom Function bodies of the look Shader Graphs (SG_FacadeWall, SG_FacadeGlass, SG_ClearGlass,
-// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves, SG_Clouds, SG_FarMass, SG_FarLand, SG_Water, SG_FarLights).
+// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves, SG_Clouds, SG_FarMass, SG_FarLand, SG_Water, SG_FarLights,
+// SG_Rain).
 // A port of the browser facades shader (GameSystems extensions/facades, the
 // scheme 0 walls, the membrane roofs and the scheme 5 panes with their room cards) plus the street surfaces and the wet layer.
 //
@@ -22,14 +23,23 @@
 //   _OC_GroundLayer[i]  1 / metres per tile, normal strength
 //   _OC_Kind[k]    first card, card count of room kind k (ROOM_KINDS order)
 //   _OC_Light      night (0 day .. 1 night), daylight room level, lamp level, reflection share
-//   _OC_Tier       parallax rooms (0/1), normal-map strength, weathering, unused
+//   _OC_Tier       parallax rooms (0/1), normal-map strength, weathering, paving grime (0: the browser's clean paving; the
+//                  textured, worn paving returns as a realism layer later, LookGlobals.TierValues)
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
 //   _OC_Lamps      street lamp pool level (view.js R7-7b: dark x (0.25 + rain x 0.22) x 1.7 or 3), the lamp spot lights'
 //                  radius round the camera (0: none; CityLight.LampRadius), unused, unused
 //   _OC_LampTint   the street pools' colour (linear; the browser's pool as its display frame shows it)
 //   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
 //                  glow, street pool gain (LookGlobals.DefaultTune)
-//   _OC_Tune2      more calibration: x the site glass's night glow (LookGlobals.DefaultTune2), y, z, w unused
+//   _OC_Tune2      more calibration (LookGlobals.DefaultTune2): x the site glass's night glow, y the street pools' share
+//                  inside the spot lights' radius, z the light pools' gain (view.js poolMaterial 0.9), w the water panels' and
+//                  house pools' glow
+//   _OC_Tune3      more calibration (LookGlobals.DefaultTune3): x the canopy panels' glow, y the site glass's day sky
+//                  reflection, z the canopy pools' gain, w unused
+//   _OC_Rain       the rain streaks (OpenCity.Look.RainLayer): x drawn share of the mesh's drops, y time (s), z alpha, w the
+//                  metres one pixel spans at 1 m; _OC_RainCentre xyz the volume's centre (engine frame), w light 0..1;
+//                  _OC_RainDir xyz the streak direction (engine frame, normalised), w the streak length (m); _OC_RainVel xyz
+//                  the fall velocity (engine frame, m/s), w the drop width (m); _OC_RainColour rgb (linear, lit)
 //   _OC_Origin     the floating origin (Unity frame, metres; xyz added to engine positions), 0 without one
 //   _OC_SkyZenith / _OC_SkyHorizon / _OC_SkyGround   linear sky colours for the glass skyline band
 //   _OC_Clouds     cloud cover 0..1 (the weather's cloudCover), drift time (s), sun visible 0..1, fbm octaves (0: none)
@@ -67,6 +77,12 @@ float4 _OC_Lamps;
 float4 _OC_LampTint;
 float4 _OC_Tune;
 float4 _OC_Tune2;
+float4 _OC_Tune3;
+float4 _OC_Rain;
+float4 _OC_RainCentre;
+float4 _OC_RainDir;
+float4 _OC_RainVel;
+float4 _OC_RainColour;
 float4 _OC_Origin;
 float4 _OC_SkyZenith;
 float4 _OC_SkyHorizon;
@@ -493,7 +509,7 @@ void OCGlass_float(float4 Face, float4 Room, float4 Pane, float4 Tint, float3 Po
 // alpha blending, not URP's preserve-specular, which would lay the sky's reflection over the pane at full strength). The shelter glass (transit/shelter-view.js) is a pale blue-grey at 0.22 with a
 // band of white frit dots (3.5 cm pitch) at 1.16-1.4 m, averaging out with distance instead of shimmering.
 void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseColor, out float Metallic, out float Smoothness, out float Alpha,
-    out float3 Emission)
+    out float3 Emission, out float Occlusion)
 {
     if (Light.w > 0.5)
     {
@@ -507,6 +523,7 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
         Smoothness = 0.88;
         Alpha = lerp(0.22, 0.88, frit);
         Emission = 0.0;
+        Occlusion = 1.0;
         return;
     }
     BaseColor = Tint.rgb;
@@ -514,14 +531,17 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
     Smoothness = 0.92;
     Alpha = Tint.a;
     Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * lerp(1.0, _OC_Tune2.x, _OC_Light.x);
+    // A site pane sees a building's inside, not the open sky Unity's probe reflects: by day the sky's reflection is cut to
+    // the browser's clear view through the glass (_OC_Tune3.y).
+    Occlusion = lerp(_OC_Tune3.y, 1.0, _OC_Light.x);
 }
 
 // ---- light pools (game/buildings/view.js poolMaterial; game/city/view.js street lamp pools) ---------------------------------
 //   Face:  KitMesh face coordinates (u L, v H, L, H)
-//   Light: light group + 1, the pool's share of it, street (1: a street lamp's pool), unused
+//   Light: light group + 1, the pool's share of it, street (1: a street lamp's pool), panel class (LookKit.PanelClass)
 //   Tint:  linear light colour
 // The soft disc a downlight throws on a floor, ceiling or wall: additive, unlit, a wide radial falloff (the browser's
-// gradient stops) times the colour, the group's level, the share and 0.9. A street lamp's pool is the browser's 32 x 32
+// gradient stops) times the colour, the group's level, the share and the pool gain (_OC_Tune2.z; the browser's 0.9). A street lamp's pool is the browser's 32 x 32
 // glow (alpha 1 - r, r 1 at the quad's edge) at the street pool level (_OC_Lamps.x; the browser's alpha, so at most 1), in
 // _OC_LampTint. Where the tier lights its lamps (MEDIUM, HIGH: one spot light per lamp within _OC_Lamps.y of the camera,
 // fading over the radius' last fifth) the pool fades in as the spot fades out, so near lamps are not lit twice.
@@ -537,14 +557,20 @@ void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out floa
         float glow = saturate(1.0 - length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0);
         float radius = _OC_Lamps.y;
         float far = radius > 0.0 ? saturate((length((PosWS - _WorldSpaceCameraPos).xz) - 0.8 * radius) / (0.2 * radius)) : 1.0;
-        Emission = _OC_LampTint.rgb * min(glow * _OC_Lamps.x, 1.0) * _OC_Tune.w * far;
+        // The browser draws every lamp's pool and lights the nearest bulbs as well: inside the spot radius a share stays.
+        Emission = _OC_LampTint.rgb * min(glow * _OC_Lamps.x, 1.0) * _OC_Tune.w * lerp(_OC_Tune2.y, 1.0, far);
         return;
     }
     float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
     // stops at r = 0, 0.2, 0.4, 0.6, 0.8, 1: 1, 0.86, 0.6, 0.32, 0.11, 0
     float a = r < 1.0 ? lerp(1.0, 0.86, r) : r < 2.0 ? lerp(0.86, 0.6, r - 1.0) : r < 3.0 ? lerp(0.6, 0.32, r - 2.0)
         : r < 4.0 ? lerp(0.32, 0.11, r - 3.0) : lerp(0.11, 0.0, r - 4.0);
-    Emission = Tint.rgb * a * OCGroup(Light.x) * Light.y * 0.9;
+    // Light.w 2: a fuel canopy's pools (the browser's read far dimmer from above than its 0.9 pool gain gives); 1: a house
+    // pool's water light, which the browser shows through its screen cage as a dim grey-blue, not a cyan lamp.
+    float3 c = Tint.rgb * a * OCGroup(Light.x) * Light.y * _OC_Tune2.z;
+    if (Light.w > 1.5) c *= _OC_Tune3.z;
+    else if (Light.w > 0.5) c = lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.3) * _OC_Tune2.w;
+    Emission = c;
 }
 
 // ---- street surfaces -------------------------------------------------------------------------------------------------------
@@ -557,18 +583,33 @@ void OCGround_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS, floa
     OCFrame(PosWS, NormalWS, TangentWS, P, Nw, Rw, Bw);
     int layer = (int)(Mat.x + 0.5);
     float2 fm = float2(dot(P, Rw), dot(P, Bw));
-    float2 uv = fm * _OC_GroundLayer[layer].x + Mat.z * float2(0.37, 0.61);
-    float3 tex = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundAlbedo, sampler_OC_GroundAlbedo, uv, layer).rgb;
-    float3 alb = lerp(tex, tex / max(_OC_GroundMean[layer].rgb, 0.02) * Tint.rgb, Mat.y);
-    float4 t = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundNormal, sampler_OC_GroundNormal, uv, layer);
-    // Dry asphalt is matt (the browser's roughness 0.93): the texture's rougher spots stay, its glossy ones are floored.
-    float rough = layer == 0 ? max(t.z, 0.82) : t.z;
-    float3 nT = normalize(float3((t.xy * 2.0 - 1.0) * _OC_GroundLayer[layer].y * _OC_Tier.y, 1.0));
-    // Large-scale variation so a street never reads as one tiled sheet: worn and patched stretches, stains.
-    float macro = OCNoise(fm * 0.05 + Mat.z) * 0.6 + OCNoise(fm * 0.21 + 7.0) * 0.4;
-    alb *= 0.86 + 0.28 * macro;
+    bool paved = layer <= 1;
+    // The paving (asphalt and sidewalk) is the browser's: the block's plain colour at roughness 0.93 (city view.js 'city'
+    // and 'asphalt' materials; the pavement decision of 2026-12-11). Grime (_OC_Tier.w, 0 on every tier for now) blends the
+    // textured, worn paving back in, and with it the tint share of the way from the texture's mean to the block's colour.
+    float grime = paved ? _OC_Tier.w : 1.0;
+    float3 alb = lerp(_OC_GroundMean[layer].rgb, Tint.rgb, lerp(1.0, Mat.y, grime));
+    float rough = 0.93;
+    float3 nT = float3(0.0, 0.0, 1.0);
+    if (grime > 0.0)
+    {
+        float2 uv = fm * _OC_GroundLayer[layer].x + Mat.z * float2(0.37, 0.61);
+        float3 tex = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundAlbedo, sampler_OC_GroundAlbedo, uv, layer).rgb;
+        float3 talb = lerp(tex, tex / max(_OC_GroundMean[layer].rgb, 0.02) * Tint.rgb, Mat.y);
+        float4 t = SAMPLE_TEXTURE2D_ARRAY(_OC_GroundNormal, sampler_OC_GroundNormal, uv, layer);
+        // Dry asphalt is matt (the browser's roughness 0.93): the texture's rougher spots stay, its glossy ones are floored.
+        float trough = layer == 0 ? max(t.z, 0.82) : t.z;
+        float3 tn = normalize(float3((t.xy * 2.0 - 1.0) * _OC_GroundLayer[layer].y * _OC_Tier.y, 1.0));
+        // Large-scale variation so a street never reads as one tiled sheet: worn and patched stretches, stains.
+        float macro = OCNoise(fm * 0.05 + Mat.z) * 0.6 + OCNoise(fm * 0.21 + 7.0) * 0.4;
+        talb *= 0.86 + 0.28 * macro;
+        alb = lerp(alb, talb, grime);
+        rough = lerp(rough, trough, grime);
+        nT = normalize(lerp(nT, tn, grime));
+    }
     float ao = 1.0;
-    OCWet(Mat.w, layer == 0 ? 0.75 : 0.55, fm, alb, rough, nT, ao);
+    // The browser's wet layer darkens every surface by the same 0.34 (three-wet.js); porous grass and soil a little less.
+    OCWet(Mat.w, paved ? 0.75 : 0.55, fm, alb, rough, nT, ao);
     BaseColor = saturate(alb);
     NormalTS = nT;
     Smoothness = 1.0 - rough;
@@ -577,7 +618,8 @@ void OCGround_float(float4 Mat, float4 Tint, float3 PosWS, float3 NormalWS, floa
 
 // ---- painted and plain parts: details, lit panels, doors, sign panels, street furniture --------------------------------
 //   Mat:   roughness, metalness, glow share, glow gain
-//   Light: light group + 1 (0 none), indoor fill (the share of the albedo a lit room's group adds after dark), unused, unused
+//   Light: light group + 1 (0 none), indoor fill (the share of the albedo a lit room's group adds after dark), lit panel class
+//          (0 plain, 1 water: a pool under its screen cage, 2 canopy: a forecourt canopy's fascia and downlights), unused
 //   Tint:  linear colour
 // A part with a group glows by its group's level x share x gain (the browser's lit panels: 2.4); one without glows after
 // dark only (lamp lenses, signal lamps). A detail inside a lit room takes the browser's indoor fill: albedo x the room's
@@ -598,7 +640,12 @@ void OCPainted_float(float4 Mat, float4 Light, float4 Tint, float3 PosWS, float3
     Smoothness = 1.0 - rough;
     float level = OCGroup(Light.x);
     float glow = Light.x > 0.5 ? level : _OC_Light.x;
-    Emission = Tint.rgb * Mat.z * Mat.w * glow * (Light.x > 0.5 ? _OC_Tune.z : 1.0) + Tint.rgb * level * _OC_Light.x * Light.y;
+    float3 panel = Tint.rgb * Mat.z * Mat.w * glow * (Light.x > 0.5 ? _OC_Tune.z : 1.0);
+    // Water reads through the browser's screen cage and its sheen as a pale, dim blue-grey, not a cyan lamp; a canopy's
+    // fascia and downlights at the browser's level as its wide frame shows them.
+    if (Light.z > 0.5 && Light.z < 1.5) panel = lerp(dot(panel, float3(0.2126, 0.7152, 0.0722)).xxx, panel, 0.3) * _OC_Tune2.w;
+    else if (Light.z > 1.5) panel *= _OC_Tune3.x;
+    Emission = panel + Tint.rgb * level * _OC_Light.x * Light.y;
 }
 
 // ---- sign faces (the browser's sign atlas, buildings/signs.js; painted by tools/look/build_signs.py) --------------------
@@ -706,10 +753,24 @@ void OCClouds_float(float3 PosWS, out float3 BaseColor, out float Smoothness, ou
 {
     BaseColor = 0.0; Smoothness = 0.0; Specular = 0.0; Emission = 0.0; Alpha = 0.0;
     float octaves = _OC_Clouds.w;
-    if (octaves < 0.5) return;
     // The view direction in the browser frame (x mirrored), so the layer drifts the browser's way.
     float3 d = normalize(PosWS - _WorldSpaceCameraPos) * OC_MIRROR;
     float e = asin(clamp(d.y, -1.0, 1.0));
+    if (octaves < 0.5)
+    {
+        // MINIMAL draws no cloud noise: after dark the dome is only the browser's haze, a band in the haze colour at the
+        // horizon fading out by _OC_CloudShade.w (rad) above it, so the night sky overhead is the skybox's own dark blue (the
+        // browser's MINIMAL sky), not the fog colour a dark deck clamps to. CloudLayer draws nothing by day.
+        float3 deck = _OC_CloudHorizon.rgb;
+        float band = 1.0 - smoothstep(0.0, max(_OC_CloudShade.w, 1e-3), e);
+#if !defined(SHADERGRAPH_PREVIEW) && (defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2))
+        float fogFlat = ComputeFogIntensity(ComputeFogFactor(TransformWorldToHClip(PosWS).z));
+        deck = max((deck - unity_FogColor.rgb * (1.0 - fogFlat)) / max(fogFlat, 0.02), 0.0);
+#endif
+        Emission = deck;
+        Alpha = saturate(_OC_Clouds.x) * band;
+        return;
+    }
     float cover = _OC_Clouds.x, sunVisible = _OC_Clouds.z;
     float above = smoothstep(-0.02, 0.06, e);
     float3 sunDir = _OC_CloudSun.xyz * OC_MIRROR;
@@ -910,6 +971,57 @@ void OCFarLight_float(float4 Corner, float4 Centre, out float3 BaseColor, out fl
     add = (add - unity_FogColor.rgb * (1.0 - fog)) / max(fog, 0.02);
 #endif
     Emission = add;
+}
+
+// ---- rain (GameSystems extensions/weather/three-precip.js; OpenCity.Look.RainLayer) ------------------------------------------
+// Every drop is one quad of a static mesh with a static random seed; its place is computed here from a few globals, wrapped
+// into a 38 x 26 x 38 m box that follows the camera, so a frame costs the CPU a handful of globals. A streak is stretched
+// along the fall relative to the camera, never thinner than about 1.2 pixels (its alpha falls instead, no sub-pixel
+// shimmer), and fades in over 2-6 m from the lens (nearer, a 3 cm streak reads as a thick bar the browser never shows) and
+// out at the far side of the box. Quads past the tier's share collapse to a point.
+//   Corner: x across (-0.5..0.5), y along (0 head .. 1 tail), z the drop's index / capacity, w unused
+//   Seed:   four uniform randoms
+static const float3 OC_RAIN_VOLUME = float3(38.0, 26.0, 38.0);
+
+float3 OCRainDrop(float4 Seed)
+{
+    float speed = 0.85 + 0.3 * Seed.w;
+    float3 p = Seed.xyz * OC_RAIN_VOLUME + _OC_RainVel.xyz * (_OC_Rain.y * speed);
+    float3 rel = p - _OC_RainCentre.xyz + 0.5 * OC_RAIN_VOLUME;
+    rel = rel - OC_RAIN_VOLUME * floor(rel / OC_RAIN_VOLUME) - 0.5 * OC_RAIN_VOLUME;
+    return _OC_RainCentre.xyz + rel;
+}
+
+void OCRainVertex_float(float4 Corner, float4 Seed, out float3 Position)
+{
+    float3 world = OCRainDrop(Seed);
+    if (Corner.z >= _OC_Rain.x) { Position = TransformWorldToObject(world - float3(0.0, 1000.0, 0.0)); return; }
+    float3 toCam = _WorldSpaceCameraPos - world;
+    float dist = max(length(toCam), 1e-4);
+    float3 dir = _OC_RainDir.xyz;
+    float3 side = cross(dir, toCam / dist);
+    float sl = length(side);
+    side = sl > 1e-4 ? side / sl : float3(1.0, 0.0, 0.0);
+    float width = _OC_RainVel.w * (0.7 + 0.6 * Seed.w);
+    float wide = max(width, dist * _OC_Rain.w * 1.2);
+    float len = _OC_RainDir.w * (0.75 + 0.5 * frac(Seed.w * 7.31));
+    Position = TransformWorldToObject(world + side * (Corner.x * wide) - dir * (Corner.y * len));
+}
+
+void OCRain_float(float4 Corner, float4 Seed, float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha,
+    out float3 Emission)
+{
+    BaseColor = 0.0; Smoothness = 0.0; Specular = 0.0;
+    float dist = length(PosWS - _WorldSpaceCameraPos);
+    float width = _OC_RainVel.w * (0.7 + 0.6 * Seed.w);
+    float wide = max(width, dist * _OC_Rain.w * 1.2);
+    float near = smoothstep(2.0, 6.0, dist);
+    float far = 1.0 - smoothstep(OC_RAIN_VOLUME.x * 0.5 * 0.55, OC_RAIN_VOLUME.x * 0.5, dist);
+    float across = 1.0 - abs(Corner.x * 2.0);
+    float v = saturate(Corner.y);
+    float streak = pow(saturate(across), 1.4) * lerp(1.0, 0.18, v) * smoothstep(0.0, 0.06, v);
+    Alpha = _OC_Rain.z * near * far * (width / wide) * (0.6 + 0.4 * Seed.w) * streak;
+    Emission = _OC_RainColour.rgb;
 }
 
 #endif

@@ -6,6 +6,8 @@ followup2 for the f2-* sheets).
         --after-day DIR --after-night DIR [--before-wide-day FILE] [--before-wide-night FILE] --out docs/evidence/u2/followup
 
 Each DIR holds the HIGH shots as high-<anchor>.png (the Unity look route's names, and OpenCity scripts/u2-anchor-shots.mjs's).
+A DIR may be a comma list, searched in order, and a tier's shots may sit in DIR/<tier>/ (a smoke run's output root): a
+row may name a tier (follow-up 3's rows do; the default is HIGH), found as <tier>-<anchor>.png.
 A row may crop all three pictures to the same rectangle (fractions of the frame), to zoom on one window. Pictures of
 different sizes (the browser shoots 1920x1080, the player 2560x1440) are scaled to one panel width: the frames share the
 camera, so the crops line up.
@@ -20,7 +22,7 @@ PANEL = 760          # panel width (px)
 LABEL = 26           # label strip height (px)
 GAP = 6
 
-# Sheet name -> (title, rows); a row is (anchor, day|night, crop or None, note).
+# Sheet name -> (title, rows); a row is (anchor, day|night, crop or None, note[, tier]).
 SHEETS = {
     'item1-shop-glass': ('1. Shop glass and interiors by business hours', [
         ('plaza-centre', 'night', None, 'hour 0'),
@@ -84,7 +86,67 @@ SHEETS = {
         ('wide', 'night', (0.0, 0.0, 1.0, 0.42), 'hour 0 rain, sky crop'),
         ('downtown-street', 'night', None, 'hour 0 rain'),
     ]),
+    # Follow-up 3 (docs/evidence/u2/followup3; --only f3-...). Night shots are hour 0 in rain (--night 1 --wet 1).
+    'f3-item1-lamp-pools': ('F3-1. Street-level lamp pools (fixture-yard), night in rain', [
+        ('fixture-yard', 'night', None, 'hour 0', 'high'),
+        ('fixture-yard', 'night', (0.0, 0.55, 1.0, 1.0), 'hour 0, pool crop', 'high'),
+        ('wide', 'night', (0.0, 0.5, 0.7, 1.0), 'hour 0, wide pools crop', 'high'),
+        ('fixture-yard', 'night', None, 'hour 0', 'medium'),
+        ('fixture-yard', 'night', None, 'hour 0', 'low'),
+        ('fixture-yard', 'night', None, 'hour 0', 'minimal'),
+    ]),
+    'f3-item2-pavement': ('F3-2. Clean pale paving (no grit by default)', [
+        ('downtown-street', 'day', None, 'hour 12', 'high'),
+        ('plaza-centre', 'day', (0.0, 0.55, 1.0, 1.0), 'hour 12, paving crop', 'high'),
+        ('fixture-yard', 'day', None, 'hour 12', 'high'),
+        ('plaza-centre', 'night', (0.0, 0.55, 1.0, 1.0), 'hour 0 rain, wet paving crop', 'high'),
+        ('downtown-street', 'day', None, 'hour 12', 'medium'),
+        ('downtown-street', 'day', None, 'hour 12', 'low'),
+        ('downtown-street', 'day', None, 'hour 12', 'minimal'),
+    ]),
+    'f3-item3-rain': ('F3-3. Rain streaks (weather kit budget per tier; none on MINIMAL)', [
+        ('downtown-street', 'night', None, 'hour 0 rain', 'high'),
+        ('fixture-yard', 'night', (0.0, 0.0, 0.6, 0.6), 'hour 0 rain, streak crop', 'high'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'medium'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'low'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'minimal'),
+    ]),
+    'f3-item4-light-levels': ('F3-4. House pools, forecourt pools, fuel canopy, island tower at night', [
+        ('wide', 'night', None, 'hour 0', 'high'),
+        ('wide', 'night', (0.0, 0.45, 0.55, 0.8), 'hour 0, house pools crop', 'high'),
+        ('wide', 'night', (0.45, 0.55, 0.95, 1.0), 'hour 0, fuel canopy crop', 'high'),
+        ('wide', 'night', (0.0, 0.25, 0.6, 0.5), 'hour 0, horizon towers crop', 'high'),
+        ('garage-ledger', 'night', None, 'hour 0, forecourt and deck pools', 'high'),
+        ('bus-stop-2', 'night', None, 'hour 0, tower forecourt pool', 'high'),
+        ('wide', 'night', None, 'hour 0', 'medium'),
+        ('wide', 'night', None, 'hour 0', 'low'),
+    ]),
+    'f3-item5-police-day': ('F3-5. Police station glass and interior by day', [
+        ('police-station', 'day', None, 'hour 12', 'high'),
+        ('police-station', 'day', (0.15, 0.1, 0.85, 0.75), 'hour 12, glass crop', 'high'),
+        ('police-station', 'day', None, 'hour 12', 'medium'),
+        ('police-station', 'day', None, 'hour 12', 'low'),
+        ('police-station', 'day', None, 'hour 12', 'minimal'),
+    ]),
+    'f3-item6-minimal-sky': ('F3-6. MINIMAL night sky', [
+        ('wide', 'night', None, 'hour 0 rain', 'minimal'),
+        ('downtown-street', 'night', None, 'hour 0 rain', 'minimal'),
+        ('plaza-centre', 'night', None, 'hour 0 rain', 'minimal'),
+        ('wide', 'night', None, 'hour 0 rain (HIGH for reference)', 'high'),
+    ]),
 }
+
+
+def find(dirs, tier, anchor):
+    """The first <tier>-<anchor>.png in a comma list of directories (or in their <tier>/ folder); the first guess when none."""
+    name = f'{tier}-{anchor}.png'
+    guesses = []
+    for d in dirs.split(','):
+        for p in (os.path.join(d, name), os.path.join(d, tier, name)):
+            if os.path.exists(p):
+                return p
+            guesses.append(p)
+    return guesses[0]
 
 
 def font(size):
@@ -130,19 +192,23 @@ def main():
     for name in names:
         title, rows = SHEETS[name]
         tiles = []
-        for anchor, light, crop, note in rows:
+        for row in rows:
+            anchor, light, crop, note = row[:4]
+            tier = row[4] if len(row) > 4 else 'high'
             def path(side):
-                if anchor == 'wide' and side == 'before':
+                if anchor == 'wide' and side == 'before' and tier == 'high':
                     explicit = getattr(a, f'before_wide_{light}')
                     if explicit:
                         return explicit
-                return os.path.join(getattr(a, f'{side}_{light}'), f'high-{anchor}.png')
-            labels = {'browser': f'browser {anchor} {note}', 'before': f'Unity before {anchor} {note}',
-                      'after': f'Unity after {anchor} {note}'}
+                return find(getattr(a, f'{side}_{light}'), tier, anchor)
+            t = '' if len(row) <= 4 else tier.upper() + ' '
+            labels = {'browser': f'browser {t}{anchor} {note}', 'before': f'Unity before {t}{anchor} {note}',
+                      'after': f'Unity after {t}{anchor} {note}'}
             tiles.append([panel(path(s), crop, labels[s], f) for s in ('browser', 'before', 'after')])
         th = tiles[0][0].height
         sheet = Image.new('RGB', (3 * PANEL + 2 * GAP, 40 + len(tiles) * (th + GAP)), (12, 12, 12))
-        ImageDraw.Draw(sheet).text((10, 8), title + '  (HIGH; browser | before | after)', fill=(255, 255, 255), font=ft)
+        tiers = 'HIGH' if all(len(r) <= 4 or r[4] == 'high' for r in rows) else 'tier per row'
+        ImageDraw.Draw(sheet).text((10, 8), title + f'  ({tiers}; browser | before | after)', fill=(255, 255, 255), font=ft)
         for r, row in enumerate(tiles):
             for c, t in enumerate(row):
                 sheet.paste(t, (c * (PANEL + GAP), 40 + r * (th + GAP)))

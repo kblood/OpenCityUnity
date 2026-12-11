@@ -26,5 +26,9 @@ namespace OpenCity.Player
         float StairWeight { get; }
         /// <summary>Going down a flight one tread per footfall, the trailing foot stepping to the leading one's tread.</summary>
         bool StairStepTo { get; }
+        /// <summary>The walk's steps as a share of the clip's (shorter on a slope, the clip played faster to match); 1 on the flat.</summary>
+        float StrideScale { get; }
+        /// <summary>Grade of the ground along the way (rise over run, positive uphill), eased; 0 for a body on the flat.</summary>
+        float Grade { get; }
     }
 }

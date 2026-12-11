@@ -65,6 +65,8 @@ namespace OpenCity.Look
         public LightGroups Groups { get; private set; }
         /// <summary>The sky's cloud layer (com.gamesystems.weather's cloud cover); null before <see cref="Init"/>.</summary>
         public CloudLayer Clouds { get; private set; }
+        /// <summary>The rain streaks round the camera (the weather kit's budget for the tier; none on MINIMAL).</summary>
+        public RainLayer Rain { get; private set; }
         /// <summary>The browser's horizon past the imported tiles (null when the far-field stub is missing: the flat horizon then).</summary>
         public FarField Far { get; private set; }
         Light sun;
@@ -164,6 +166,7 @@ namespace OpenCity.Look
                 // After the day light is set: the light captures it as its day state and swaps in its own sky instance.
                 Lights = CityLight.Capture();
                 Clouds = new CloudLayer(mats.Clouds, lookRoot, WeatherKind, ClockHour);
+                if (mats.Rain != null) Rain = new RainLayer(mats.Rain, lookRoot);
                 SkyProbe();
                 Ready = true;
                 for (int s = 0; s < SceneManager.sceneCount; s++) Queue(SceneManager.GetSceneAt(s));
@@ -342,7 +345,10 @@ namespace OpenCity.Look
         public void RefreshSky()
         {
             DynamicGI.UpdateEnvironment();
-            if (probe != null) probe.RenderProbe();
+            if (probe == null) return;
+            // The night sky is shown brighter than it lights (CityLight.NightSkyDisplay): the probe gives it back at its level.
+            probe.intensity = 1f / (Lights != null ? Lights.SkyDisplay : 1f);
+            probe.RenderProbe();
         }
 
         void OnShifted(Vector3 delta) => SetOrigin();
@@ -386,6 +392,7 @@ namespace OpenCity.Look
             Clouds.SetWeather(WeatherKind);
             Clouds.Weather.Step(Mathf.Min(Time.deltaTime, 1f)); // a hitch never becomes a jump in the weather
             Clouds.Update(cam, tierIndex, Night, ClockHour, Time.time, zenith, RenderSettings.fogColor.linear);
+            Rain?.Update(cam, tierIndex, Night, Clouds.Weather, Time.time, Time.deltaTime);
             Lights?.SetCover(Clouds.Cover, RefreshSky);
             if (Far != null)
             {
@@ -438,11 +445,14 @@ namespace OpenCity.Look
                 appliedPuddles = Puddles;
                 LookGlobals.SetWet(Wetness, Puddles);
             }
-            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex), Lights != null && Lights.LampCount > 0 ? CityLight.RadiusAt(tierIndex) : 0f);
+            // MINIMAL and LOW light no lamps: their near pools take a share of their own (LookGlobals.UnlitNearPoolShare).
+            float spot = CityLight.RadiusAt(tierIndex);
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex),
+                Lights != null && Lights.LampCount > 0 ? (spot > 0f ? spot : LookGlobals.UnlitPoolRadius) : 0f);
             if (pools != appliedPools)
             {
                 appliedPools = pools;
-                LookGlobals.SetLamps(pools.x, pools.y);
+                LookGlobals.SetLamps(pools.x, pools.y, spot > 0f ? -1f : LookGlobals.UnlitNearPoolShare);
             }
         }
     }

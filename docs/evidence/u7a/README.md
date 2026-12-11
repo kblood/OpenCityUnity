@@ -595,3 +595,243 @@ those lines do not touch.
   does not tilt the foot to the ground and LOW casts no ball ray (tier design).
 - **Ramp let-go count** and the **chase camera's close-in after a stop** (camera parity) carry over from the first
   follow-up.
+
+
+## Follow-up 3: the ramps, stairs up, swings after a hitch (2026-12-11)
+
+Follow-up 2 left three things. Up the ramp, the walk still read as a wide-stance lunge. Up the stairs, the stance was
+crouched. After a long frame on the up flight, the swing foot over-reached. This pass fixes all three. Going down the
+25 degree ramp turned out to need the same kind of work: long steps, a rear knee folded past a right angle, and the
+hips climbing onto each stance foot. Records are in [`followup3/`](followup3/).
+
+### What changed
+
+Commit `fec4383`, in `FootIK`:
+
+- **The ramp landing** (`UphillClear`, `SwingClearFade`, `SettlePin`). Up a slope, a foot in the air is lifted so its
+  sole stays 7 cm over the rising ground at 15 degrees, scaled by the grade (`uphillSwingClear`; 4 cm in `fec4383`,
+  7 cm in `e5c15dc`).
+  - The lift fades in over 0.1 s after the foot leaves the ground. It fades out over the 0.1 s before the clip lands
+    the foot, so the foot lands where the walk puts it.
+  - The ball and toe never go into the slope once the foot is off the ground. MINIMAL, which does not tilt the foot,
+    dipped its toe 2 cm into the ramp the frame before it landed.
+  - The heel is left alone. The clip's right foot lands toe up with the heel low, and lifting the heel out of the
+    ramp held the whole foot 10 cm up in a trial run.
+  - A foot that lands above the ramp is pinned where the swing left it and lowered onto the ramp as the clip rolls it
+    flat, the heel staying on the ground.
+- **The rear leg up the ramp.** Through the clip's toe-off (its contact curve falling) the heel may rise up to 40
+  degrees, not 25, to keep the ankle in reach. The straight rear leg waits for the clip's lift instead of letting go.
+- **Stairs up, the hips follow the feet** (`StairUpHips`, `StairUpPelvis`, `stairUpFollowsFeet`).
+  - The hips rise until the leading planted leg (the higher tread) is 0.965 of its length. They rise at most 0.6
+    m/s, and no higher than the walk's own height over that tread plus 2 cm.
+  - The trailing foot's heel rises (up to 40 degrees) to keep that leg within 0.98. Only past that do the hips wait
+    for it.
+  - Before, the hips followed the tread line, and both knees stayed bent through each double support.
+- **Stairs up, the swing is put down from above** (`stairUpArc`, `stairUpPlace`). The swing foot is carried 9 cm over
+  its tread and put down in the last fifth of the swing. Before, it hung 3–6 cm over the tread for the last 40% of the
+  swing (about 5 frames at 30 fps), so it looked down well before the clip landed it.
+- **Every foot in the air is kept in reach** (`KeepInReach`). Once the pelvis is set each frame, a free foot, a
+  planned stair swing or a catch-up step is kept within 0.99 of the leg from this frame's hip. The old clamp covered
+  free feet only, against last frame's hips, so a planned swing after a long frame reached 1.04.
+- **Foot heights over the root.** The ball and ankle heights a pinned foot is set at on a tread or a ramp were
+  measured from the floor. The controller's skin holds the root 2 cm over the floor, so every tread pin stood 2 cm
+  high. They are now measured over the root, as the walk places the feet on the flat.
+- **A ramp-down sequence** joins the stub route's sequences.
+
+Commit `e5c15dc`, in `PlayerMotor` and `FootIK`:
+
+- **Shorter steps on a slope** (`PlayerMotor.StrideScale`, `slopeUpStride` 0.55, `slopeDownStride` 0.65;
+  `FootIK.WarpStride`). On a slope each foot's animated position is drawn toward the body along the travel, and the
+  clip plays faster by the same factor, so a planted foot does not slide. That is 0.85 up the 15 degree ramp (steps
+  0.71 to 0.61 m at the same 1.53 m/s) and 0.70 down the 25 degree ramp. People take shorter, quicker steps on a slope
+  rather than the same steps slower.
+- **Slower down a steep slope** (`slopeDownSlow` 0.3 to 1.0). Down the 25 degree ramp the walk is 1.04 m/s, about the
+  slowest clean gait (`walk_slow`, 0.98 m/s), instead of 1.68 m/s.
+- **The hips down a slope** (`downhillCrouch` 0.12, `downhillGrade` 0.47, `downhillRiseRate` 0; `Downhill`,
+  `DownhillHips`). Down a slope the pelvis drops up to 12 cm (at 25 degrees, scaled by the grade) and the hips may not
+  climb in the world while the player walks down. Before, they rose 6 cm onto each stance foot and fell onto the next.
+- **The player prefab picks up new script defaults** (`Editor/Characters/PlayerPrefabDefaults`). The player prefab does
+  not serialize most `FootIK` and `PlayerMotor` fields, so its import result carries the defaults the scripts had when
+  it was last imported. Changing only a default keeps the scripts' type trees, so Unity never reimports the prefab, and
+  a warm editor slot kept running the old values (the 4 cm lift ran on after the code said 7 cm). An
+  `AssetPostprocessor` whose version is the runtime assembly's build id reimports the prefab whenever that assembly
+  changes.
+
+Commit `9b5bcbc` (tests only): the ramp-down climb check reads the hips where the IK pass put them. It added the last
+IK pass's hip height to this frame's body height, so after a long frame the body's 8 cm drop read as a dip and the next
+frame as a 6–7 cm climb. The hips bone in the pose traces climbs at most 0.5 cm on every run, hitched or not.
+
+New PlayMode checks:
+
+- `StairsUpHitch` walks up the flight with a 1/3 s frame every 0.38 s, at 60 and 240 fps on all 4 qualities. It fails
+  above `StairLegLimit` (1.0) on any frame.
+- `RampsAndStairs` and `LongFramesOverTheCourse` log the longest leg on every segment. They fail above 1.0 up the ramp
+  and on both flights, and below a straightest stance leg of 0.95 going up.
+- The same two fail if the hips climb more than 1 cm in the world down the 25 degree ramp (after its first 0.6 s), or
+  (without long frames) if the pelvis drops more than 22 cm there. The long-frame runs now write pose traces too
+  (`pose-trace-<quality>-<fps>-hitch<ms>.csv`).
+
+### Measured (PlayMode pose traces)
+
+Before is `3d03cbc` (follow-up 2). Now is `e5c15dc`, from the full PlayMode run's traces. Both on the ground by eye means
+the frames where both feet are pinned, or within 1.5 cm (toe) and 3 cm (ankle) of their pinned height, as in follow-up
+2. The 4 qualities agree unless a row says otherwise.
+
+**Ramp up 15 degrees** (rootZ 38.5–42.5 m, 30 fps):
+
+| | Before | Now |
+|---|---|---|
+| Speed | 1.53 m/s | 1.53 m/s |
+| Step | 0.71 m | **0.61 m** |
+| Both on the ground by eye, HIGH, MEDIUM, MINIMAL | 39% HIGH and MEDIUM (runs of 7 and 4), 28% MINIMAL (runs of 4) | **27%** (runs of 3) |
+| The same, LOW | 28% (runs of 4) | 32% (runs of 3 and 4) |
+| The flat walk, for reference | 22% HIGH, 18% LOW | 25% HIGH, 20% LOW (runs of 1–5) |
+| Both feet pinned | 17 of 79 frames | 21 of 79 frames (more, shorter steps) |
+| Landing foot's toe under 4 cm before it is pinned | 3–4 frames on every left landing | **0 frames** (it holds about 9 cm up until 2 frames before) |
+| Longest leg, either foot, any frame | 1.016–1.027 | **0.988** (0.983–0.994 at 60 and 240 fps) |
+| Pins let go before the clip lifts the foot | 1–4 of 11 in the smokes | **0 of 14** on every quality at 30, 60 and 240 fps |
+
+**Ramp down 25 degrees** (from rootZ 49.5 m, 30 fps):
+
+| | Before | Now |
+|---|---|---|
+| Speed | 1.68 m/s | **1.04 m/s** |
+| Step | 0.74 m (0.50–1.01) | **0.42 m** (0.42–0.45) |
+| Hips climb in the world between footfalls | 6.0 cm | **0.4 cm** |
+| Pelvis under the walk's height, mean and lowest | 10.9 and 22.7 cm | 13.1 and 18.0 cm |
+| Most folded pinned leg | 0.58 | **0.64** (MINIMAL 0.61) |
+| Median stance's most folded | 0.60 | **0.66** |
+| Longest leg, either foot, any frame | – | 0.973 (0.971–0.986 at 60 and 240 fps) |
+| Pins let go before the clip lifts the foot | – | 0 of 12 |
+
+The rear leg still folds to about 0.65 of its length (a knee of about 100 degrees) at its toe-off, while the front foot
+is still in the air. With 0.42 m steps down a 25 degree slope the front foot lands about 20 cm below the rear one, so the
+rear knee has to bend that far for the hips to reach the front foot. See [high-ramp-down](followup3/pose/high-ramp-down.jpg)
+against [before](followup3/pose/high-ramp-down-before.jpg).
+
+**Stairs up** (8 two-tread steps, 30 fps):
+
+| | Before | Now |
+|---|---|---|
+| Straightest stance leg | 0.929 | **0.971** (0.971 at 60 fps) |
+| Median stance's straightest | 0.916 | **0.965** |
+| Weakest full stance's straightest | 0.875 | **0.951** |
+| Both feet pinned, per step | 3 frames | **1 frame** (3 on the last step) |
+| Both feet on a tread, per step | 4–5 frames | **1–4 frames** (21 frames on the flight, was 38) |
+
+The last stance on the flight reads 0.831 because it runs past the segment's end onto the landing. The double support
+depends on the phase at which the walk reaches the flight. Here the right foot takes the first tread. A trial run of
+this pass that reached the flight at another phase pinned both feet 3 frames per step. The stance leg's straightness
+did not change.
+
+**A long frame on the up flight** (`StairsUpHitch`, 7 hitches of 1/3 s each, 4 qualities):
+
+| | Before | Now |
+|---|---|---|
+| Longest leg after a hitch, 60 fps | 1.02–1.04 for 50–80 ms | **0.988**, 0 frames over 1.0 |
+| The same, 240 fps | 1.04 for 83 ms | **0.990**, 0 frames over 1.0 |
+
+**Stairs down** is otherwise unchanged. The straightest stance leg is 0.972 at 30 fps (0.974 before) and 0.981 at 60
+fps (0.980). The median stance is 0.956–0.958 (0.961–0.964). The player now reaches the flight at a different phase,
+after the slower ramp.
+
+**Drift** stays 0.00 cm worst on every segment, quality and frame rate.
+
+### Player smokes (`player-walk` and `player-city`, real input, 4 tiers)
+
+The player is IL2CPP, built with the city from `e5c15dc` (unity-run job `umxiye5s2d131`, `win64-5311aca5e5.zip`, 127
+MB). The snapshot differs from `e5c15dc` in docs only. `9b5bcbc` changes a test only, so the player runs the same code.
+The 8 smokes ran through gpu-run, one at a time, headless, at 2560x1440 on D3D12. All exit 0. Records and shot sheets
+are in [`followup3/stub/`](followup3/stub/) and [`followup3/city/`](followup3/city/).
+
+| Run | Exit | Worst contact drift (cm) | Straightest stance leg: stairs down / up / run | Stairs hip-to-foot max | Ramp-up windows let go | Frame p50 (ms) | Farm job | GPU |
+|---|---|---|---|---|---|---|---|---|
+| walk HIGH | 0 | 0.00 (121 windows) | 0.976 / 0.974 / 0.976 | 0.976 | 0 of 13 | 1.00 | `jmxj09fqk53f5` | 5090 |
+| walk MEDIUM | 0 | 0.00 (121) | 0.976 / 0.974 / 0.976 | 0.976 | 0 of 13 | 1.00 | `jmxj0ljz78625` | 5090 |
+| walk LOW | 0 | 0.00 (120) | 0.976 / 0.975 / 0.976 | 0.976 | 0 of 13 | 1.00 | `jmxj0tc91dcab` | 5090 |
+| walk MINIMAL | 0 | 0.00 (121) | 0.976 / 0.974 / 0.976 | 0.976 | 0 of 13 | 1.00 | `jmxj0e5839962` | 5090 |
+| city HIGH | 0 | 0.01 (64) | – / – / 0.974 | – | – | 2.15 | `jmxj0xlbw34e3` | 5090 |
+| city MEDIUM | 0 | 0.01 (64) | – / – / 0.974 | – | – | 2.03 | `jmxj19gkq29d2` | 5090 |
+| city LOW | 0 | 0.01 (64) | – / – / 0.974 | – | – | 1.42 | `jmxj1hhyb28c6` | 5090 |
+| city MINIMAL | 0 | 0.01 (64) | – / – / 0.973 | – | – | 1.00 | `jmxj156xb5973` | 5090 |
+
+- **Stairs up in the smokes:** the straightest stance leg is 0.974–0.975 on every tier. It was 0.889–0.933 in follow-up 2.
+- **Ramp up:** 0 of 13 pins let go before the clip lifted the foot, on every tier. Follow-up 2 had 0–4 of 11.
+- Hip to foot stays under 1.0 on every flight, and no run lost focus (0 unfocused frames).
+
+### Sequence sheets, read frame by frame (30 fps, fixed side camera)
+
+The sheets are in [`followup3/sequences/`](followup3/sequences/), from the HIGH and MINIMAL smokes. Each one was read
+against follow-up 2's sheets and the reference in follow-up 2.
+
+- [stub-high-ramp-up](followup3/sequences/stub-high-ramp-up.jpg) and
+  [stub-minimal-ramp-up](followup3/sequences/stub-minimal-ramp-up.jpg): **the player walks up the ramp.** It no
+  longer reads as a lunge.
+  - The swing foot is carried clear over the ramp (frames 02–05) and lands at 06–07.
+  - Both feet are down about 4 frames per step (07–10, then 19–23). The last 2–3 of those are the rear foot's
+    toe-off, its heel already up. Follow-up 2 had 6–7 frames in one double support per stride.
+  - The trunk is upright and the steps are shorter. MINIMAL reads the same, with the feet flat (that tier does not
+    tilt them).
+- [stub-high-stairs-up](followup3/sequences/stub-high-stairs-up.jpg) and
+  [stub-minimal-stairs-up](followup3/sequences/stub-minimal-stairs-up.jpg): **a climb with a straight stance leg.**
+  - The knee lifts the swing foot over the nosing. The foot is carried over its tread (frames 06–11) and put down
+    (12).
+  - Both feet are down about 4 frames (13–16) while the rear heel rises, and the rear foot lifts at 17. Follow-up 2
+    had about 9 frames.
+  - The body rises over the planted leg, which straightens. The trunk leans in. There is no crouch.
+- [stub-high-ramp-down](followup3/sequences/stub-high-ramp-down.jpg) and
+  [stub-minimal-ramp-down](followup3/sequences/stub-minimal-ramp-down.jpg): **short, careful steps down the 25 degree
+  ramp.** The knees stay soft, the trunk upright, and the body descends steadily with no bob onto each foot.
+  - While the front foot reaches down, the rear knee bends deeply (Left, below). It reads as walking down a steep
+    slope, not as a crouch.
+- [stub-high-stairs-down](followup3/sequences/stub-high-stairs-down.jpg) and
+  [stub-minimal-stairs-down](followup3/sequences/stub-minimal-stairs-down.jpg): unchanged from follow-up 2.
+  - Foot over foot, the lead foot reaching down toe first.
+  - The trunk leans a little, and the head is bent to the treads.
+- [city-high-kerb-down](followup3/sequences/city-high-kerb-down.jpg) and
+  [city-minimal-kerb-down](followup3/sequences/city-minimal-kerb-down.jpg): **the step off the kerb.**
+  - Frames 16–17: the lead foot steps off the paving's edge and lands on the asphalt (18).
+  - Frames 18–21: the rear foot pushes off the paving.
+  - Frames 22–25: it swings down past the kerb face, then lands on the asphalt at 26–29.
+- [city-high-kerb-up](followup3/sequences/city-high-kerb-up.jpg) and
+  [city-minimal-kerb-up](followup3/sequences/city-minimal-kerb-up.jpg): **the step onto the kerb.**
+  - Frame 15: the knee lifts the lead foot onto the paving, and it is planted at 16.
+  - Frames 17–21: the body rises over it while the rear foot's heel comes up on the asphalt.
+  - Frames 22–23: the rear foot lifts off.
+  - **Seen on HIGH only:** in kerb-down frames 27–28, the swing foot passing low over a crossing stripe takes the
+    stripe's paint on the shoe and the trouser hem (Left, below). MINIMAL draws the same frames clean.
+
+The chase-camera shots of every run were read too (`<tier>-shots.jpg` in [followup3/stub/](followup3/stub/) and
+[followup3/city/](followup3/city/)).
+
+### Editor tests
+
+PlayMode passes 64 of 64 at `9b5bcbc` (job `umxizqcr6b135`) ([followup3/editor/playmode.txt](followup3/editor/playmode.txt)).
+EditMode passes 45 of 45 (job `umxj09eey9250`) ([followup3/editor/editmode.txt](followup3/editor/editmode.txt)). Both
+ran on `9b5bcbc` plus the new evidence files and the SLICE_PLAN edit.
+
+- PlayMode gained `StairsUpHitch` (8 cases), the longest-leg limits on the ramp and the flights, the stairs-up stance
+  limit, and the ramp-down climb and pelvis checks.
+- The first full run at `e5c15dc` failed 16 of 64, all in `LongFramesOverTheCourse`, on a 5.3–7.4 cm climb down the
+  ramp. The pose traces showed the hips bone climbing 0.5 cm at most, so the check was reading the hips against the
+  wrong frame's body height. `9b5bcbc` fixes the check (above), and the rerun passed 64 of 64.
+- The drift cases still read 0.00 cm worst on all 4 qualities.
+
+### Left
+
+- **Ramp down 25 degrees, the rear knee.** At its toe-off the rear leg folds to about 0.65 of its length (a knee of
+  about 100 degrees; 0.61 on MINIMAL) while the front foot is still in the air. The front foot lands about 20 cm lower
+  with 0.42 m steps. Shorter steps would need a gait slower than `walk_slow`, and below it the blend goes toward idle.
+- **Stairs-up double support depends on the phase at which the walk reaches the flight** (1 frame with both feet pinned
+  per step here, 3 in a trial run that reached it at another phase). The stance leg's straightness did not change.
+- **A long frame down the ramp.** The pelvis floor (22 cm) is checked only on runs without long frames. In the 1/3 s
+  hitch runs the pelvis reads up to 22.9 cm under the walk's height for one frame. The hips do not climb (0.1 cm worst).
+- **The clip's right foot lands toe up** with the heel low, so the uphill lift leaves the heel alone and the right
+  landing rolls flat onto the ramp.
+- **Crossing paint on the foot (HIGH, rendering, not the gait).** The road markings' decal projectors
+  (`LookKit`, `DecalProjector` 0.3 m deep, centred on the ground, no rendering-layer mask) paint anything within 15 cm
+  of a stripe. A swing foot passing low over a crossing stripe takes the stripe's paint on the shoe and the trouser
+  hem (city-high-kerb-down frames 27–28). A shallower projector or decal layers that leave out the characters would
+  fix it. MINIMAL draws markings as a mesh and is clean.
+- **MINIMAL and LOW toe on ramps** (no foot tilt or ball ray, by tier design) and **camera parity** (the browser's chase
+  camera closes in on a standing player) carry over from follow-up 2. Ramp let-gos are now 0 of 14 in PlayMode.

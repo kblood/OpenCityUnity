@@ -46,8 +46,8 @@ const hex = c => (typeof c === 'number' ? c : parseInt(String(c ?? '#cfc8ba').re
 
 function sourceOf(dir) {
   try {
-    const commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    const dirty = execFileSync('git', ['-C', dir, 'status', '--porcelain', '--', 'src'], { encoding: 'utf8' }).trim() !== '';
+    const commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { windowsHide: true, encoding: 'utf8' }).trim();
+    const dirty = execFileSync('git', ['-C', dir, 'status', '--porcelain', '--', 'src'], { windowsHide: true, encoding: 'utf8' }).trim() !== '';
     return { commit, dirty };
   } catch { return { commit: null, dirty: true }; }
 }

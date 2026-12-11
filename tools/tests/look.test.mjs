@@ -63,7 +63,7 @@ test('check-asset-ledger: entries, licences, hashes and stale paths', () => {
 test('check-asset-ledger: a pinned text file passes in a CRLF checkout (the pin is on the staged blob)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   try {
-    const git = (...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+    const git = (...args) => { const r = spawnSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
     git('init', '--quiet');
     git('config', 'core.autocrlf', 'false');
     const text = ['MIT licence', 'line two', ''].join(String.fromCharCode(10));
@@ -117,10 +117,10 @@ test('far-field stub: the browser horizon export FarField.cs reads (rows whole, 
 
 test('the repository passes its material and ledger lints, and the look assets are generated', () => {
   for (const tool of ['tools/check-materials.mjs', 'tools/check-asset-ledger.mjs']) {
-    const run = spawnSync(process.execPath, [join(root, tool)], { encoding: 'utf8' });
+    const run = spawnSync(process.execPath, [join(root, tool)], { windowsHide: true, encoding: 'utf8' });
     assert.equal(run.status, 0, `${tool}\n${run.stderr}${run.stdout}`);
   }
-  const make = spawnSync(process.execPath, [join(root, 'tools', 'look', 'make-assets.mjs'), '--check'], { encoding: 'utf8' });
+  const make = spawnSync(process.execPath, [join(root, 'tools', 'look', 'make-assets.mjs'), '--check'], { windowsHide: true, encoding: 'utf8' });
   assert.equal(make.status, 0, make.stderr + make.stdout);
 });
 

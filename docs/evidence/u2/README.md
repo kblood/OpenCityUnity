@@ -221,7 +221,8 @@ the plaza walls and flats read a little brighter at night (22,19,17 against 19,1
 Player: IL2CPP, built from `lane/u2` at `497d632` (unity-run snapshot `1043e51`, the same tree). Rig as before: 2560x1440,
 D3D12, 300 warm-up + 1200 timed frames, `--smoke look --city --wide` (hour 12, clear) and `--city --wide --night 1
 --wet 1` (hour 0, rain). The 8 static smokes and a HIGH walk ran on the farm's 5090 through gpu-run (OpenCity
-`3fd635ec`, launcher v3); the HIGH walk ran again on this PC's 3080 Ti, the machine of the earlier numbers. The "before" column of the sheets is follow-up 2's player (`26d1ac7`). The browser column is new: the
+`3fd635ec`, launcher v3); the HIGH walk and HIGH day and night + wet ran again on this PC's 3080 Ti, the machine of
+the earlier numbers. The "before" column of the sheets is follow-up 2's player (`26d1ac7`). The browser column is new: the
 same anchors on all 4 tiers, by day and at hour 0 in rain, shot on the 5090 through gpu-run with OpenCity's
 `scripts/u2-anchor-shots.mjs` at `3fd635ec` (plus a boot wait, see Left). Numbers are means over fixed regions of the
 frames at 1920x1080 (browser / before / after), HIGH unless a tier is named.
@@ -243,7 +244,7 @@ Calibration (`0bf2bb6`, `497d632`), from flag runs on the anchors against the br
 `--unlit-pool-share`, `--night-sky-display`, `--deck A,B,H`.
 
 Static runs (`followup3/smoke/summary.json`, per tier `followup3/smoke/{day,nightwet}-<tier>.results.json`, 5090): all 8
-pass. The 5090 numbers do not compare with the follow-up 2 table's, which ran on the 3080 Ti.
+pass. The 5090 numbers do not compare with the follow-up 2 table's; the two 3080 Ti rows at the end do.
 
 | Run | Tier | GPU p50 / p95 ms | Frame p50 ms | Rain streaks |
 |---|---|---|---|---|
@@ -255,6 +256,12 @@ pass. The 5090 numbers do not compare with the follow-up 2 table's, which ran on
 | night 1, wet 1, rain | MEDIUM | 0.56 / 0.56 | 1.08 | 724 |
 | night 1, wet 1, rain | LOW | 0.28 / 0.29 | 1.04 | 342 |
 | night 1, wet 1, rain | MINIMAL | 0.16 / 0.17 | 1.00 | 0 |
+| day, 3080 Ti | HIGH | **2.23** / 2.61 (follow-up 2: 2.30) | 4.29 | 0 |
+| night 1, wet 1, rain, 3080 Ti | HIGH | **2.42** / 2.78 (follow-up 2: 2.50) | 5.43 | 1316 |
+
+The 3080 Ti pair (`followup3/smoke/{day,nightwet}-3080ti-high.results.json`) ran once no editor was running on this PC.
+A first pair ran while another lane's IL2CPP build compiled shaders here (frame p50 26.9 and 13.1 ms, GPU p50 9.81 and
+3.44 ms); it is not used.
 
 Every run: 23 of 23 tiles, all 23 baked; 160 of 160 site markers, 0 missing; 11.5 M vertices, 479 lamps, 570 light
 groups, 22 719 far masses on HIGH. Cloud cover 0.06 (clear) and 0.92 (rain, intensity 0.55).

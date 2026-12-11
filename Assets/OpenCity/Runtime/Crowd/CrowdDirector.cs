@@ -15,8 +15,9 @@ namespace OpenCity.Crowd
     /// <summary>
     /// The city's pedestrians (lane U7b): the GameSystems crowd simulation (a port of the browser's life.js people: walk lines,
     /// crossings at the actuated walk signals, stalls and step-backs, district densities, pairs and talks) on the export's
-    /// sidewalk graph, drawn in three bands by distance rank (docs/SLICE_PLAN.md 3.1): near rigs with foot IK, mid rigs without
-    /// it, far baked figures instanced.
+    /// sidewalk graph, drawn in three bands by distance rank (docs/SLICE_PLAN.md 3.1): near rigs with foot IK, mid figures
+    /// (baked poses of each cast's body, finer and with more walk frames than the far ones) and far figures, both instanced.
+    /// --crowd-mid=rigs draws the mid band with rigs without IK instead (an A/B: on HIGH they cost 6.5 ms of main thread).
     /// The simulation runs on a worker thread: each frame the main thread takes the last tick's snapshot (who is drawn, their
     /// two samples and band), starts the next tick at the focus and draws from the snapshot while the worker ticks. The main
     /// thread never touches the simulation's objects. Streets come from Resources/CrowdGraph and CrowdStreet (baked into the
@@ -59,6 +60,8 @@ namespace OpenCity.Crowd
         public CrowdTier Tier { get; private set; }
         public CrowdRigs Rigs { get; private set; }
         public CrowdFar Far { get; private set; }
+        /// <summary>The mid band's figures (null with --crowd-mid=rigs or when they did not bake: then the mid band is rigs).</summary>
+        public CrowdFar Mid { get; private set; }
         public string Problem { get; private set; }
         public bool Running => Sim != null;
         /// <summary>Paused: nothing drawn, no rig bound or animated, no tick started (a smoke's crowd-off frame-time window).</summary>
@@ -148,20 +151,50 @@ namespace OpenCity.Crowd
             for (int i = 0; i < slots; i++) { tintGeneration[i] = -1; tints[i] = new Vector4[CrowdFar.Parts]; }
             int margin = Margin(Tier.Near) + Margin(Tier.Near + Tier.Mid);
             bool midShadows = Switch("--crowd-mid-shadows", Tier.Name == "HIGH");
-            float poseHz = Number("--crowd-pose-hz", MidPoseHz(Tier.Name));
+            bool midRigs = Text("--crowd-mid", "figures") == "rigs";
+            float poseHz = Number("--crowd-pose-hz", 0f);
             Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows) { MidPoseHz = poseHz };
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
+            if (!midRigs)
+            {
+                MidFigure(Tier.Name, out int frames, out float detail);
+                Mid = new CrowdFar(Rigs, frames, detail, "mid") { CastShadows = midShadows };
+                if (Mid.Problem != null) { Debug.LogWarning("[crowd] mid figures: " + Mid.Problem + "; the mid band is rigs"); Mid.Dispose(); Mid = null; }
+            }
+            // Rigs for the near band only (its edge margin, and a rig per cast to spare for cast changes) when the mid band is figures.
+            if (Mid != null) Rigs.Capacity = Tier.Near + Margin(Tier.Near) + CrowdRigs.Casts;
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
-                $"mid rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}, mid shadows {(midShadows ? "on" : "off")}; " +
-                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}");
+                (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
+                $", mid shadows {(midShadows ? "on" : "off")}; " +
+                $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}" +
+                (Mid != null ? "; " + Mid.Report : ""));
+        }
+
+        /// <summary>The mid figures per tier: walk frames per cycle and triangle detail (times the far figure's ~2k).</summary>
+        public static void MidFigure(string tier, out int frames, out float detail)
+        {
+            frames = tier == "HIGH" ? 16 : tier == "MEDIUM" ? 12 : 10;
+            detail = tier == "HIGH" ? 4f : tier == "MEDIUM" ? 3f : 2f;
         }
 
         static int Margin(int boundary) => Math.Max(2, (int)(boundary * 0.05));
 
-        /// <summary>The mid rigs' pose rate per tier: the browser's poseHz for a rig on its first mesh level (combat/quality.js).</summary>
+        /// <summary>
+        /// The browser's pose rate for a rig on its first mesh level (combat/quality.js poseHz), for --crowd-pose-hz with mid rigs.
+        /// Not the default: switching 300 Animators off and on between poses cost about 1 ms of main thread on HIGH and saved
+        /// nothing measurable (the Animator evaluates in jobs).
+        /// </summary>
         public static float MidPoseHz(string tier) => tier == "HIGH" ? 45f : tier == "MEDIUM" ? 30f : tier == "LOW" ? 24f : 15f;
+
+        /// <summary>A command-line word (name=value), for A/B smokes.</summary>
+        static string Text(string name, string fallback)
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(name + "=", StringComparison.Ordinal)) return a.Substring(name.Length + 1);
+            return fallback;
+        }
 
         /// <summary>A command-line override (name=on|off), for A/B smokes.</summary>
         static bool Switch(string name, bool fallback)
@@ -338,8 +371,9 @@ namespace OpenCity.Crowd
         void Draw(double now, float dt)
         {
             int near = 0, mid = 0, farCount = 0, unrigged = 0;
-            bool farReady = Far != null && Far.Ready;
+            bool farReady = Far != null && Far.Ready, midFigures = Mid != null && Mid.Ready;
             if (farReady) Far.Begin();
+            if (midFigures) Mid.Begin();
             for (int i = 0; i < frontCount; i++)
             {
                 ref var w = ref front[i];
@@ -355,7 +389,7 @@ namespace OpenCity.Crowd
                 }
                 var position = Engine(rx, ry, rz);
                 float yaw = CityPlacement.YawDegrees(w.Yaw);
-                if (w.Band <= CrowdBody.MidBand && Rigs != null && Rigs.Ready)
+                if ((w.Band == CrowdBody.NearBand || w.Band == CrowdBody.MidBand && !midFigures) && Rigs != null && Rigs.Ready)
                 {
                     var rig = Rigs.For(w.Slot, w.Cast);
                     if (rig != null)
@@ -367,7 +401,9 @@ namespace OpenCity.Crowd
                     }
                     unrigged++;
                 }
-                if (w.Band > 2 || !farReady) continue;
+                // Near walkers without a rig yet and the mid band: mid figures; the far band (and everyone without mid figures): far.
+                var figures = w.Band <= CrowdBody.MidBand && midFigures ? Mid : Far;
+                if (w.Band > 2 || figures == null || !figures.Ready) continue;
                 int slot = w.Slot;
                 if (tintGeneration[slot] != w.Generation)
                 {
@@ -377,12 +413,13 @@ namespace OpenCity.Crowd
                     else for (int k = 0; k < CrowdFar.Parts; k++) tints[slot][k] = new Vector4(0.3f, 0.3f, 0.3f, 0.2f);
                 }
                 bool moving = w.GroundSpeed > 0.15f;
-                if (moving) phase[slot] += w.GroundSpeed * dt / Far.CycleMetres(w.Cast);
-                Far.Add(position, yaw, w.Cast, Far.PoseFor(phase[slot], moving), tints[slot]);
-                farCount++;
+                if (moving) phase[slot] += w.GroundSpeed * dt / figures.CycleMetres(w.Cast);
+                figures.Add(position, yaw, w.Cast, figures.PoseFor(phase[slot], moving), tints[slot]);
+                if (w.Band == 2) farCount++; else if (w.Band == CrowdBody.MidBand) mid++;
             }
             Rigs?.ReleaseUndriven();
             if (farReady) Far.Draw(gameObject.layer);
+            if (midFigures) Mid.Draw(gameObject.layer);
             Visible = frontCount;
             NearShown = near;
             MidShown = mid;
@@ -397,6 +434,7 @@ namespace OpenCity.Crowd
             if (shiftHooked && FloatingOrigin.Active != null) FloatingOrigin.Active.Shifted -= OnShifted;
             try { ticking?.Wait(2000); } catch (Exception) { /* the tick's own failure was reported */ }
             Far?.Dispose();
+            Mid?.Dispose();
         }
 
         /// <summary>The rigs drawing near walkers now (their foot IK's drift logs are the smoke's foot-slide measure).</summary>

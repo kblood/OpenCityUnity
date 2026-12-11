@@ -14,6 +14,9 @@ namespace OpenCity.Crowd
     /// through the frames by the distance walked, as the browser's impostors do. One draw per cast, pose and
     /// <see cref="Chunk"/> figures with the look Shader Graph SG_CrowdFigure, which takes each figure's part colours from the
     /// per-draw tint array (_OC_CrowdTint[instance * Parts + part]).
+    /// The mid band is the same kind of figure, baked finer: <see cref="Detail"/> times the far triangle targets and more walk
+    /// frames (CrowdDirector). Rigs for the mid band cost the main thread a skinned mesh per garment and an Animator each:
+    /// 300 of them took 6.5 ms of a HIGH frame (U7b smokes, 2026-12-11).
     /// </summary>
     public sealed class CrowdFar
     {
@@ -29,6 +32,10 @@ namespace OpenCity.Crowd
         static readonly float[] Albedo = { 0.9f, 0.75f, 0.8f, 0.8f, 0.75f, 0.8f };
 
         public readonly int WalkFrames;
+        /// <summary>Triangle targets times this (1: the far figure's ~2k triangles).</summary>
+        public readonly float Detail;
+        /// <summary>"far" or "mid": the report's and the meshes' name.</summary>
+        public readonly string Label;
         public int Poses => WalkFrames + 1;
         public int TrianglesPerFigure { get; private set; }
         public int BodiesBaked { get; private set; }
@@ -48,9 +55,11 @@ namespace OpenCity.Crowd
         public int Count { get; private set; }
         public int Draws { get; private set; }
 
-        public CrowdFar(CrowdRigs rigs, int walkFrames)
+        public CrowdFar(CrowdRigs rigs, int walkFrames, float detail = 1f, string label = "far")
         {
             WalkFrames = Mathf.Max(2, walkFrames);
+            Detail = Mathf.Max(0.25f, detail);
+            Label = label;
             meshes = new Mesh[Sets, Poses];
             matrices = new List<Matrix4x4>[Sets, Poses];
             tints = new List<Vector4>[Sets, Poses];
@@ -76,7 +85,7 @@ namespace OpenCity.Crowd
                 else skipped.Add($"{CrowdRigs.CastResource(c)} ({Problem})");
             }
             Problem = null; // a cast that did not bake is drawn with the stand-in
-            Report = $"far figures: {BodiesBaked} bodies x {Poses} poses ({WalkFrames} walk + standing): " + string.Join("; ", lines) +
+            Report = $"{Label} figures: {BodiesBaked} bodies x {Poses} poses ({WalkFrames} walk + standing): " + string.Join("; ", lines) +
                 (skipped.Count > 0 ? "; not baked (drawn as the stand-in): " + string.Join(", ", skipped) : "");
         }
 
@@ -120,7 +129,7 @@ namespace OpenCity.Crowd
         /// <summary>Bakes one body's poses into set <paramref name="set"/>; its report line, or null (<see cref="Problem"/> says why).</summary>
         string Bake(CrowdRigs rigs, int cast, int set)
         {
-            var body = rigs.Make("Crowd far bake " + set, cast);
+            var body = rigs.Make($"Crowd {Label} bake {set}", cast);
             try
             {
                 var feet = body.GetComponentInChildren<FootIK>(true);
@@ -134,7 +143,7 @@ namespace OpenCity.Crowd
                 {
                     int part = PartIndex(smr);
                     if (part < 0 || smr.sharedMesh == null) continue;
-                    var s = Coarse(smr, part);
+                    var s = Coarse(smr, part, Detail);
                     if (s != null) sources.Add(s);
                 }
                 if (sources.Count == 0) { Problem = "no readable body meshes to bake"; return null; }
@@ -179,8 +188,9 @@ namespace OpenCity.Crowd
             }
         }
 
-        /// <summary>The coarsest Mesh LOD level of the renderer's mesh with at least the part's triangle target, compacted.</summary>
-        static Source Coarse(SkinnedMeshRenderer smr, int part)
+        /// <summary>The coarsest Mesh LOD level of the renderer's mesh with at least the part's triangle target (times
+        /// <paramref name="detail"/>), compacted.</summary>
+        static Source Coarse(SkinnedMeshRenderer smr, int part, float detail)
         {
             var mesh = smr.sharedMesh;
             if (!mesh.isReadable && !Application.isEditor) return null;
@@ -189,7 +199,7 @@ namespace OpenCity.Crowd
             if (mesh.lodCount > 1)
             {
                 for (int l = mesh.lodCount - 1; l >= 0; l--)
-                    if (mesh.GetLod(0, l).indexCount / 3 >= TargetTriangles[part] || l == 0) { level = l; break; }
+                    if (mesh.GetLod(0, l).indexCount / 3 >= TargetTriangles[part] * detail || l == 0) { level = l; break; }
                 var range = mesh.GetLod(0, level);
                 start = (int)range.indexStart;
                 count = (int)range.indexCount;
@@ -248,7 +258,7 @@ namespace OpenCity.Crowd
                 }
                 foreach (int i in s.Triangles) triangles.Add(first + i);
             }
-            var mesh = new Mesh { name = $"Crowd far body {set} pose {pose}" };
+            var mesh = new Mesh { name = $"Crowd {Label} body {set} pose {pose}" };
             if (vertices.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);

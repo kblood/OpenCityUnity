@@ -1,0 +1,253 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using GameSystems.Traffic;
+using OpenCity.City;
+using OpenCity.Look;
+using OpenCity.Smoke;
+using OpenCity.Tiers;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace OpenCity.Traffic
+{
+    /// <summary>
+    /// Traffic smoke routes (lane U6):
+    ///   traffic-sim    headless, the library on the export's lane graph: one run per seed (--seeds 7,1704,20261210, --seconds 240,
+    ///                  --density 1, --tier from the harness), like OpenCity tools/real-traffic-sim.mjs; writes traffic-sim.json (entries by
+    ///                  control, red-light runs, conflicts, stuck cars, gridlock recoveries, near-band cars). The 10-minute soak is
+    ///                  --seconds 600 --density 1.3462 (35 cars at HIGH).
+    ///   traffic-city   the dressed city with the live traffic: the camera stands at a signalled junction (--cam X,Y,Z --at X,Y,Z in the
+    ///                  browser frame to override), the sim fast-forwards --warm seconds, shots of the junction, its far band and
+    ///                  the signals a few seconds later, then --measure frames of the runner's own CPU time (traffic.cpu*, fails over --cpu-max ms).
+    ///                  --night F --hour H as the look route.
+    /// </summary>
+    public static class TrafficRoute
+    {
+        public const string GraphFile = "Generated/city-graph.json";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Register()
+        {
+            SmokeRoutes.Register("traffic-sim", Sim);
+            SmokeRoutes.Register("traffic-city", City);
+        }
+
+        public static LaneGraph LoadGraph()
+        {
+            string path = Path.Combine(Application.streamingAssetsPath, GraphFile);
+            return CityLaneGraph.Parse(File.ReadAllText(path));
+        }
+
+        static Quality CurrentQuality()
+        {
+            switch (QualityTiers.Current.ToUpperInvariant())
+            {
+                case "HIGH": return Quality.High;
+                case "MEDIUM": return Quality.Medium;
+                case "LOW": return Quality.Low;
+                default: return Quality.Minimal;
+            }
+        }
+
+        static double Num(SmokeRouteContext ctx, string name, double fallback) =>
+            double.TryParse(ctx.Option(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : fallback;
+
+        static double[] Nums(SmokeRouteContext ctx, string name)
+        {
+            string text = ctx.Option(name);
+            if (string.IsNullOrEmpty(text)) return null;
+            return text.Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        // ---- traffic-sim ---------------------------------------------------------------------------------------------------------
+
+        static IEnumerator Sim(SmokeRouteContext ctx)
+        {
+            LaneGraph graph;
+            try { graph = LoadGraph(); }
+            catch (Exception e) { ctx.Fail(9, "city-graph.json: " + e.Message); yield break; }
+            double sx = 0, sz = 0;
+            var manifest = CityManifest.Load();
+            if (manifest != null) { sx = manifest.spawnX; sz = manifest.spawnZ; }
+            double[] at = Nums(ctx, "observer");
+            if (at != null) { sx = at[0]; sz = at[1]; }
+            var seeds = (ctx.Option("seeds") ?? "7,1704,20261210").Split(',').Select(s => long.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            double seconds = Num(ctx, "seconds", 240), density = Num(ctx, "density", 1);
+            var quality = CurrentQuality();
+            ctx.Note("traffic.edges", graph.Edges.Count.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.observer", $"{F(sx)},{F(sz)}");
+            var json = new StringBuilder("{\"tier\":\"" + QualityTiers.Current + "\",\"seconds\":" + F(seconds) + ",\"density\":" + F(density) + ",\"observer\":[" + F(sx) + "," + F(sz) + "],\"runs\":[");
+            bool first = true;
+            foreach (long seed in seeds)
+            {
+                yield return null;
+                int nearMax = 0;
+                long nearSum = 0, nearSteps = 0;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var report = TrafficRun.Run(new TrafficRunOptions
+                {
+                    Graph = graph, Seconds = seconds, Seed = seed, ObserverX = sx, ObserverZ = sz, Quality = quality, Density = density,
+                    OnStep = (traffic, step, now) =>
+                    {
+                        if (step % 20 != 0) return;
+                        int near = 0;
+                        foreach (var car in traffic.Cars)
+                        {
+                            double dx = car.Pose.X - sx, dz = car.Pose.Z - sz;
+                            if (dx * dx + dz * dz <= 58 * 58) near++;
+                        }
+                        nearMax = Math.Max(nearMax, near);
+                        nearSum += near;
+                        nearSteps++;
+                    },
+                });
+                double wall = watch.Elapsed.TotalSeconds;
+                if (!first) json.Append(',');
+                first = false;
+                json.Append("{\"seed\":" + seed + ",\"entries\":{\"signal\":" + report.Entries["signal"] + ",\"stop\":" + report.Entries["stop"] + ",\"yield\":" + report.Entries["yield"] + "}"
+                    + ",\"redLight\":" + report.RedLight + ",\"rolledStop\":" + report.RolledStop + ",\"stoppedAtStop\":" + report.StoppedAtStop
+                    + ",\"turnOk\":" + report.TurnOk + ",\"turnBad\":" + report.TurnBad + ",\"conflicts\":" + report.Conflicts + ",\"maxCars\":" + report.MaxCars
+                    + ",\"carsSeen\":" + report.CarsSeen.Count + ",\"stuckCars\":" + report.StuckCars.Count + ",\"longestStandstill\":" + F(report.LongestStandstill)
+                    + ",\"recoveries\":" + report.Stats.Recoveries + ",\"spawned\":" + report.Stats.Spawned + ",\"completed\":" + report.Stats.Completed
+                    + ",\"nearMax\":" + nearMax + ",\"nearMean\":" + F(nearSteps > 0 ? (double)nearSum / nearSteps : 0) + ",\"steps\":" + report.Steps
+                    + ",\"wallSeconds\":" + F(wall) + "}");
+                string k = "traffic.seed" + seed;
+                ctx.Note(k + ".entries", $"{report.Entries["signal"]}/{report.Entries["stop"]}/{report.Entries["yield"]}");
+                ctx.Note(k + ".conflicts", report.Conflicts.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".redLight", report.RedLight.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".stuck", report.StuckCars.Count.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".recoveries", report.Stats.Recoveries.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".maxCars", report.MaxCars.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".nearMax", nearMax.ToString(CultureInfo.InvariantCulture));
+                ctx.Note(k + ".wallSeconds", F(wall));
+            }
+            json.Append("]}");
+            File.WriteAllText(Path.Combine(ctx.OutDir, "traffic-sim.json"), json.ToString());
+        }
+
+        // ---- traffic-city --------------------------------------------------------------------------------------------------------
+
+        static IEnumerator City(SmokeRouteContext ctx)
+        {
+            LaneGraph graph;
+            try { graph = LoadGraph(); }
+            catch (Exception e) { ctx.Fail(9, "city-graph.json: " + e.Message); yield break; }
+            var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
+            if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
+            while (!load.isDone) yield return null;
+            var streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
+            var origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
+            var look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
+            var cam = Camera.main;
+            if (streamer == null || origin == null || cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
+            var manifest = CityManifest.Load();
+            if (look != null)
+            {
+                look.Night = (float)Num(ctx, "night", 0);
+                look.ClockHour = (float)Num(ctx, "hour", look.Night >= 0.5f ? 0 : 12);
+                if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
+            }
+            streamer.streamInUpdate = false;
+            var loading = streamer.LoadAll();
+            while (loading.MoveNext()) yield return loading.Current;
+            if (look != null) { look.DressPending(); look.Apply(); }
+
+            // the signalled junction nearest the spawn, or the browser-frame --cam / --at
+            LaneIntersection junction = null;
+            double best = double.MaxValue;
+            foreach (var j in graph.Intersections)
+            {
+                if (j.Mode != "signal") continue;
+                double d = (j.X - manifest.spawnX) * (j.X - manifest.spawnX) + (j.Z - manifest.spawnZ) * (j.Z - manifest.spawnZ);
+                if (d < best) { best = d; junction = j; }
+            }
+            if (junction == null) { ctx.Fail(8, "the lane graph has no signalled junction"); yield break; }
+            var camAt = Nums(ctx, "cam") ?? new[] { junction.X, 3.4, junction.Z + 24 };
+            var lookAt = Nums(ctx, "at") ?? new[] { junction.X, 2.4, junction.Z };
+            ctx.Note("traffic.junction", junction.Id);
+
+            var go = new GameObject("TrafficRunner");
+            var runner = go.AddComponent<TrafficRunner>();
+            runner.origin = origin;
+            runner.observer = cam.transform;
+            runner.Density = Num(ctx, "density", 1);
+            void Place(double[] eye, double[] target)
+            {
+                var e = origin.ToEngine(-eye[0], eye[1], eye[2]);
+                var t = origin.ToEngine(-target[0], target[1], target[2]);
+                cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(t - e, Vector3.up));
+                cam.fieldOfView = 59f;
+            }
+            Place(camAt, lookAt);
+            yield return null;
+            Place(camAt, lookAt);
+            if (!runner.Begin(graph, (long)Num(ctx, "seed", 7), CurrentQuality())) { ctx.Fail(1, "traffic did not start"); yield break; }
+            ctx.Note("traffic.signalJunctions", runner.Signals.Junctions.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.signalFaces", runner.Signals.Faces.ToString(CultureInfo.InvariantCulture));
+
+            // fast-forward the sim (cars spawn at their band rates), then let frames pass so the views and signals settle
+            runner.FastForward(Num(ctx, "warm", 90));
+            for (int i = 0; i < 30; i++) yield return null;
+            Place(camAt, lookAt);
+            string tier = QualityTiers.Current.ToLowerInvariant();
+            yield return new WaitForEndOfFrame();
+            var shot = ctx.Shot($"{tier}-junction");
+            if (shot.Problem != null) { ctx.Fail(1, "shot junction: " + shot.Problem); yield break; }
+            ctx.Note("traffic.drawn", runner.Drawn.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.drawnFar", runner.DrawnFar.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.cars", runner.Traffic.Count.ToString(CultureInfo.InvariantCulture));
+            runner.Signals.Shown(junction.Id, out var lx, out var lz);
+            ctx.Note("traffic.signalShot1", $"x={lx} z={lz}");
+
+            // the far band: from above the junction along the street, cars at distance in the far mesh
+            var farEye = Nums(ctx, "far-cam") ?? new[] { junction.X, 16, junction.Z + 30 };
+            var farAt = Nums(ctx, "far-at") ?? new[] { junction.X, 0, junction.Z - 110 };
+            Place(farEye, farAt);
+            for (int i = 0; i < 10; i++) yield return null;
+            Place(farEye, farAt);
+            yield return new WaitForEndOfFrame();
+            shot = ctx.Shot($"{tier}-far");
+            if (shot.Problem != null) { ctx.Fail(1, "shot far: " + shot.Problem); yield break; }
+            ctx.Note("traffic.drawnFarShot", runner.DrawnFar.ToString(CultureInfo.InvariantCulture));
+
+            // a phase later: the same junction, lamps changed
+            Place(camAt, lookAt);
+            runner.FastForward(Num(ctx, "later", 14));
+            for (int i = 0; i < 20; i++) yield return null;
+            Place(camAt, lookAt);
+            yield return new WaitForEndOfFrame();
+            shot = ctx.Shot($"{tier}-later");
+            if (shot.Problem != null) { ctx.Fail(1, "shot later: " + shot.Problem); yield break; }
+            runner.Signals.Shown(junction.Id, out lx, out lz);
+            ctx.Note("traffic.signalShot2", $"x={lx} z={lz}");
+
+            // the runner's own CPU time per frame at this tier
+            runner.FrameMs.Clear();
+            runner.TickMs.Clear();
+            int frames = (int)Num(ctx, "measure", 600);
+            for (int i = 0; i < frames; i++) yield return null;
+            var s = FrameStats.Summarize(runner.FrameMs.Select(v => (double)v));
+            var t = FrameStats.Summarize(runner.TickMs.Select(v => (double)v));
+            ctx.Note("traffic.cpuMeanMs", F(s.Mean));
+            ctx.Note("traffic.cpuP95Ms", F(s.P95));
+            ctx.Note("traffic.cpuMaxMs", F(s.Max));
+            ctx.Note("traffic.tickMeanMs", F(t.Mean));
+            ctx.Note("traffic.tickP95Ms", F(t.P95));
+            ctx.Note("traffic.drawnEnd", runner.Drawn.ToString(CultureInfo.InvariantCulture));
+            var stats = runner.Traffic.Stats();
+            ctx.Note("traffic.spawned", stats.Spawned.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.entries", stats.Entries.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("traffic.simSeconds", F(runner.SimTime));
+            double cpuMax = Num(ctx, "cpu-max", 1.5);
+            if (s.Mean > cpuMax) ctx.Fail(7, $"traffic CPU {s.Mean:F2} ms per frame over {cpuMax} ms at {tier}");
+        }
+    }
+}

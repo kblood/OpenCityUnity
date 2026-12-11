@@ -350,6 +350,9 @@ export const GRAPHS = {
   SG_Sign: { fn: 'OCSign', inputs: [['Face', 'uv0'], ['Rect', 'uv1'], ['Glow', 'uv2'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  // Traffic cars and signal faces (lane U6): the part id in the vertex colour, the paint and the lit lamps in the Renderer Shader User Value.
+  SG_Car: { fn: 'OCCar', inputs: [['Part', 'color']], outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_RoadMarking: { fn: 'OCMarking', decal: true, inputs: [['PosWS', 'pos'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['Alpha', 1]], blocks: ['BaseColor', 'Alpha'] },
   // The cloud layer (a dome round the camera): emission only, plain alpha blending (no preserved specular, which would add
@@ -418,7 +421,7 @@ const lin = c => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.
 const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice(i, i + 2), 16)).toFixed(4)), a];
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
-  Sign: ['SG_Sign'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
+  Sign: ['SG_Sign'], Car: ['SG_Car'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
   // First of the transparent queue: after the opaque city and the skybox, before any glass or pool (the dome sits on the

@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using GameSystems.Traffic;
+using NUnit.Framework;
+using OpenCity.Traffic;
+
+namespace OpenCity.Traffic.Tests
+{
+    static class Project
+    {
+        static string root;
+
+        public static string Root
+        {
+            get
+            {
+                if (root != null) return root;
+                for (var d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); d != null; d = d.Parent)
+                    if (File.Exists(Path.Combine(d.FullName, "opencity.lock.json"))) return root = d.FullName;
+                throw new DirectoryNotFoundException("no opencity.lock.json above the test directory");
+            }
+        }
+
+        public static string ExportDir => Path.Combine(Root, "Assets", "OpenCity", "Imported", "CityExport~");
+        public static LaneGraph Graph => graph ??= CityLaneGraph.Parse(File.ReadAllText(Path.Combine(ExportDir, "graph.json")));
+        static LaneGraph graph;
+        public static JsonElement Reference => JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "docs", "evidence", "u6", "js-reference.json"))).RootElement;
+        /// <summary>The run's observer: the signalled junction nearest the player spawn.</summary>
+        public static double[] Spawn
+        {
+            get
+            {
+                var p = JsonDocument.Parse(File.ReadAllText(Path.Combine(ExportDir, "layout.json"))).RootElement.GetProperty("spawns").GetProperty("player").GetProperty("position");
+                var j = CityLaneGraph.NearestSignal(Graph, p[0].GetDouble(), p[2].GetDouble());
+                return new[] { j.X, j.Z };
+            }
+        }
+    }
+
+    public class TrafficTests
+    {
+        [Test]
+        public void GraphLoaderReadsTheExport()
+        {
+            var g = Project.Graph;
+            Assert.That(g.Edges.Count, Is.EqualTo(1232));
+            Assert.That(g.Nodes.Count, Is.EqualTo(680));
+            Assert.That(g.Intersections.Count, Is.EqualTo(86));
+            Assert.That(g.Intersections.Count(j => j.Mode == "signal"), Is.EqualTo(43));
+            var connector = g.Edges.First(e => e.Kind == "connector");
+            Assert.That(connector.Path.Count, Is.GreaterThanOrEqualTo(2));
+            Assert.That(connector.Intersection, Is.Not.Null);
+            Assert.That(g.Edges.First(e => e.Kind == "lane").Path[0].X, Is.Not.EqualTo(0).Or.Not.EqualTo(double.NaN));
+            var net = new TrafficGraph(g, new TrafficGraphOptions { ParallelSpacing = 0 });
+            Assert.That(net.Lanes.Count, Is.EqualTo(g.Edges.Count(e => e.Kind == "lane")));
+        }
+
+        [Test]
+        public void SignalFacesStandOnTheExportsPoles()
+        {
+            var g = Project.Graph;
+            var byId = g.Edges.ToDictionary(e => e.Id);
+            var junctions = g.Intersections.ToDictionary(j => j.Id);
+            int poles = 0;
+            foreach (string file in Directory.GetFiles(Path.Combine(Project.ExportDir, "tiles"), "*.json"))
+            {
+                var tile = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+                if (!tile.TryGetProperty("signalPoles", out var list)) continue;
+                foreach (var pole in list.EnumerateArray())
+                {
+                    var j = junctions[pole.GetProperty("intersection").GetString()];
+                    var classes = new List<string>();
+                    foreach (string id in j.Incoming) if (byId.TryGetValue(id, out var e) && e.Class != null && !classes.Contains(e.Class)) classes.Add(e.Class);
+                    int sx = pole.GetProperty("dx").GetDouble() < 0 ? 1 : -1, sz = pole.GetProperty("dz").GetDouble() < 0 ? 1 : -1;
+                    SignalHeadLayout.PoleFoot(j, classes, sx, sz, out double x, out double z);
+                    Assert.That(x, Is.EqualTo(pole.GetProperty("x").GetDouble()).Within(0.001), pole.GetProperty("id").GetString());
+                    Assert.That(z, Is.EqualTo(pole.GetProperty("z").GetDouble()).Within(0.001), pole.GetProperty("id").GetString());
+                    poles++;
+                }
+            }
+            Assert.That(poles, Is.EqualTo(172));
+            Assert.That(poles, Is.EqualTo(g.Intersections.Count(j => j.Mode == "signal") * 4));
+        }
+
+        [Test]
+        public void CarMeshesParse()
+        {
+            string dir = Path.Combine(Project.Root, "Assets", "OpenCity", "Traffic", "Resources", "OpenCityTraffic", "Cars");
+            foreach (string model in CarCatalog.Models)
+            {
+                var near = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".near.bytes")));
+                var far = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".far.bytes")));
+                TestContext.Progress.WriteLine($"{model}: near {near.Triangles} tris {near.Vertices} verts, far {far.Triangles} tris; {near.Length:0.00} x {near.Width:0.00} x {near.Height:0.00}");
+                Assert.That(near.Triangles, Is.GreaterThan(3000));
+                Assert.That(far.Triangles, Is.InRange(300, 1700));
+                Assert.That(near.Length, Is.InRange(3.5, 5.5));
+                Assert.That(near.Width, Is.InRange(1.5, 2.4));
+                Assert.That(near.Part.Distinct().OrderBy(p => p), Is.EquivalentTo(new byte[] { 0, 1, 2, 3, 4 }));
+                Assert.That(far.Part.Contains((byte)0) && far.Part.Contains((byte)2), Is.True, "the far mesh keeps paint and glass");
+                Assert.That(near.Index.All(i => i < near.Vertices));
+            }
+        }
+
+        [Test]
+        public void CatalogIsDeterministicAndCoversTheModels()
+        {
+            var counts = new int[3];
+            for (int i = 0; i < 3000; i++) counts[CarCatalog.ModelOf("traffic-" + i)]++;
+            Assert.That(counts.All(c => c > 400), Is.True, string.Join(",", counts));
+            Assert.That(CarCatalog.ModelOf("traffic-17"), Is.EqualTo(CarCatalog.ModelOf("traffic-17")));
+            Assert.That(CarCatalog.PaintOf(0.999), Is.EqualTo(7));
+            Assert.That(CarCatalog.PaintOf(0), Is.EqualTo(0));
+            Assert.That(CarCatalog.Pack(5, 9, true), Is.EqualTo(5u | (9u << 3) | 128u));
+            Assert.That(CarCatalog.PackLamp(SignalLamp.Green), Is.EqualTo(4u));
+            Assert.That(CarCatalog.PackLamp(SignalLamp.Amber), Is.EqualTo(2u));
+            Assert.That(CarCatalog.PackLamp(SignalLamp.Red), Is.EqualTo(1u));
+        }
+
+        /// <summary>The acceptance bound is 2% of the JS count; the port is exact on .NET, so the bound only has to hold (and is reported when it is not zero).</summary>
+        static void Within2(double actual, double expected, string what)
+        {
+            double tolerance = Math.Abs(expected) * 0.02;
+            Assert.That(actual, Is.EqualTo(expected).Within(tolerance), what);
+        }
+
+        [Test]
+        public void RunsMatchTheJsReferenceOnEveryTier([Values("HIGH", "MEDIUM", "LOW", "MINIMAL")] string tier, [Values(7, 1704, 20261210)] int seed)
+        {
+            var reference = Project.Reference;
+            var expected = reference.GetProperty("tiers").GetProperty(tier).GetProperty(seed.ToString());
+            var spawn = Project.Spawn;
+            var quality = (Quality)Enum.Parse(typeof(Quality), tier, true);
+            var report = TrafficRun.Run(new TrafficRunOptions { Graph = Project.Graph, Seconds = reference.GetProperty("seconds").GetDouble(), Seed = seed, ObserverX = spawn[0], ObserverZ = spawn[1], Quality = quality });
+            TestContext.Progress.WriteLine($"{tier} {seed}: entries {report.Entries["signal"]}/{report.Entries["stop"]}/{report.Entries["yield"]} (js {expected.GetProperty("entries").GetProperty("signal")}/{expected.GetProperty("entries").GetProperty("stop")}/{expected.GetProperty("entries").GetProperty("yield")}), conflicts {report.Conflicts} (js {expected.GetProperty("conflicts")}), red {report.RedLight}");
+            foreach (string mode in new[] { "signal", "stop", "yield" }) Within2(report.Entries[mode], expected.GetProperty("entries").GetProperty(mode).GetInt32(), "entries " + mode);
+            Within2(report.Conflicts, expected.GetProperty("conflicts").GetInt32(), "conflicts");
+            Assert.That(report.RedLight, Is.EqualTo(expected.GetProperty("redLight").GetInt32()), "red-light runs");
+            Assert.That(report.StuckCars.Count, Is.EqualTo(expected.GetProperty("stuckCars").GetInt32()), "stuck cars");
+        }
+
+        [Test]
+        public void SoakMatchesTheJsReference()
+        {
+            var reference = Project.Reference;
+            var soak = reference.GetProperty("soak");
+            var spawn = Project.Spawn;
+            var report = TrafficRun.Run(new TrafficRunOptions
+            {
+                Graph = Project.Graph, Seconds = soak.GetProperty("seconds").GetDouble(), Seed = soak.GetProperty("seed").GetInt64(), ObserverX = spawn[0], ObserverZ = spawn[1],
+                Quality = Quality.High, Density = soak.GetProperty("density").GetDouble(),
+            });
+            TestContext.Progress.WriteLine($"soak: max {report.MaxCars}, entries {string.Join(",", report.Entries)}, conflicts {report.Conflicts}, red {report.RedLight}, stuck {report.StuckCars.Count}, recoveries {report.Stats.Recoveries} (js {soak.GetProperty("recoveries")})");
+            Assert.That(report.StuckCars, Is.Empty);
+            Assert.That(report.RedLight, Is.EqualTo(soak.GetProperty("redLight").GetInt32()));
+            Within2(report.Entries["signal"], soak.GetProperty("entries").GetProperty("signal").GetInt32(), "signal entries");
+            Within2(report.Conflicts, soak.GetProperty("conflicts").GetInt32(), "conflicts");
+            Assert.That(report.MaxCars, Is.EqualTo(soak.GetProperty("maxCars").GetInt32()));
+        }
+    }
+}

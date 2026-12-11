@@ -1,0 +1,22 @@
+{
+    "name": "OpenCity.Traffic",
+    "rootNamespace": "OpenCity.Traffic",
+    "references": [
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "OpenCity.Runtime",
+        "OpenCity.Look",
+        "OpenCity.CityData",
+        "OpenCity.TrafficCore",
+        "GameSystems.Traffic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

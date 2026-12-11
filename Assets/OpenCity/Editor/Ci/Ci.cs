@@ -119,6 +119,7 @@ namespace OpenCity.EditorTools
             var previous = PlayerSettings.GetScriptingBackend(standalone);
             PlayerSettings.SetScriptingBackend(standalone, backend);
             WriteBuildInfo(dev, backend);
+            CopyCityGraph();
 
             var scenes = scenesOverride ?? EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) { Debug.LogError("[ci] no enabled scenes in Build Settings"); return 1; }
@@ -203,6 +204,17 @@ namespace OpenCity.EditorTools
             Directory.CreateDirectory(dir);
             var info = new BuildInfo { commit = GitHead(), built = DateTime.UtcNow.ToString("o"), development = dev, backend = backend.ToString(), unity = Application.unityVersion };
             File.WriteAllText(Path.Combine(dir, "build-info.json"), JsonUtility.ToJson(info));
+            AssetDatabase.Refresh();
+        }
+
+        /// <summary>StreamingAssets/Generated/city-graph.json: the export's lane graph, which OpenCity.Traffic reads at run time (lane U6).</summary>
+        static void CopyCityGraph()
+        {
+            string source = Path.Combine(ProjectRoot, "Assets", "OpenCity", "Imported", "CityExport~", "graph.json");
+            if (!File.Exists(source)) return;
+            string dir = Path.Combine(Application.dataPath, "StreamingAssets", "Generated");
+            Directory.CreateDirectory(dir);
+            File.Copy(source, Path.Combine(dir, "city-graph.json"), true);
             AssetDatabase.Refresh();
         }
 

@@ -37,15 +37,20 @@ namespace OpenCity.Look
         public static readonly Color NightGlow = new Color(0.072f, 0.05f, 0.03f), NightGrey = new Color(0.012f, 0.016f, 0.026f);
         /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
         public static float NightGlowShare = 0.6f;
-        /// <summary>The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).</summary>
-        public static float NightGain = 1.8f;
+        /// <summary>
+        /// The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).
+        /// 1.4 since follow-up 3: the sky between the clouds now shows brighter (CityLight.NightSkyDisplay), and at 1.8 the rainy
+        /// night's clouds read 56,47,50 over the wide anchor against the browser's 36,33,38.
+        /// </summary>
+        public static float NightGain = 1.4f;
         /// <summary>How opaque MINIMAL's night haze band is at the horizon (times the night share; 0 draws none).</summary>
         public static float MinimalDeck = 1f;
         /// <summary>
         /// MINIMAL's night haze band against the browser's frames (a smoke's --deck A,B,H): it fades out from the horizon to
-        /// <see cref="DeckBand"/> radians up (8 degrees: the browser's MINIMAL haze), in the haze's glow times <see cref="DeckHorizon"/>.
+        /// <see cref="DeckBand"/> radians up (3 degrees: the browser's thin MINIMAL haze strip), in the haze's glow times
+        /// <see cref="DeckHorizon"/>.
         /// </summary>
-        public static float DeckBand = 0.14f, DeckHorizon = 1f;
+        public static float DeckBand = 0.05f, DeckHorizon = 1f;
 
         static readonly int CloudsId = Shader.PropertyToID("_OC_Clouds"), LitId = Shader.PropertyToID("_OC_CloudLit"),
             ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),

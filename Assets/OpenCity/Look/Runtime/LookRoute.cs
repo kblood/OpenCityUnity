@@ -31,7 +31,7 @@ namespace OpenCity.Look
     ///                     --tune2 X,Y,Z,W (LookGlobals.Tune2: glass glow, near street pool share, light pool gain, water
     ///                     panel glow); --tune3 X,Y,Z,W (LookGlobals.Tune3: fuel canopy glow, site glass day sky reflection,
     ///                     fuel canopy pool gain);
-    ///                     --rain-gain F (RainLayer.Gain); --deck A,B,H (CloudLayer.MinimalDeck, DeckBand, DeckHorizon);
+    ///                     --rain-gain F (RainLayer.Gain); --unlit-pool-share F (LookGlobals.UnlitNearPoolShare); --deck A,B,H (CloudLayer.MinimalDeck, DeckBand, DeckHorizon);
     ///                     --far-tune X,Y,Z (FarField.Tune: far window glow, far light gain, sea gain); --pool-tint R,G,B
     ///                     (linear, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
@@ -405,7 +405,7 @@ namespace OpenCity.Look
             else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
         }
 
-        /// <summary>The calibration overrides (--tune, --tune2, --tune3, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --night-sky-display, --haze-gain, --glass-glow, --rain-gain, --deck, --night-fog), noted when given.</summary>
+        /// <summary>The calibration overrides (--tune, --tune2, --tune3, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --night-sky-display, --haze-gain, --glass-glow, --rain-gain, --unlit-pool-share, --deck, --night-fog), noted when given.</summary>
         static void Calibrate(SmokeRouteContext ctx)
         {
             var tune = Floats(ctx, "tune", 4);
@@ -449,6 +449,11 @@ namespace OpenCity.Look
                 ctx.Note("glassGlow", ctx.Option("glass-glow"));
             }
             if (ctx.Option("rain-gain") != null) { RainLayer.Gain = Float(ctx, "rain-gain", 1f); ctx.Note("rainGain", ctx.Option("rain-gain")); }
+            if (ctx.Option("unlit-pool-share") != null)
+            {
+                LookGlobals.UnlitNearPoolShare = Float(ctx, "unlit-pool-share", LookGlobals.UnlitNearPoolShare);
+                ctx.Note("unlitPoolShare", ctx.Option("unlit-pool-share"));
+            }
             var deck = Floats(ctx, "deck", 3);
             if (deck != null)
             {

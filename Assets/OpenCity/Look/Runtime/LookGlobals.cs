@@ -163,12 +163,31 @@ namespace OpenCity.Look
         public static readonly Color DefaultStreetPoolColour = new Color(1f, 0.85f, 0.55f);
         public static Color StreetPoolColour = DefaultStreetPoolColour;
 
-        /// <summary>The street pools' level and the radius round the camera where lamp spot lights take over (0: none).</summary>
-        public static void SetLamps(float poolLevel, float spotRadius = 0f)
+        /// <summary>
+        /// The near street pools on the tiers that light no lamps (MINIMAL, LOW): within <see cref="UnlitPoolRadius"/> of the
+        /// camera they take <see cref="UnlitNearPoolShare"/> in place of _OC_Tune2.y. The browser's near pools read brighter
+        /// there than on its shadow tiers, whose nearest bulbs light the street instead (follow-up 3, the fixture yard at hour
+        /// 0 in rain: LOW 184, MINIMAL 198 against HIGH's 169). A smoke may override the share (--unlit-pool-share).
+        /// </summary>
+        public const float UnlitPoolRadius = 50f;
+        public static float UnlitNearPoolShare = 2.4f;
+        static float nearPoolShare = -1f;
+
+        /// <summary>
+        /// The street pools' level and the radius round the camera where the near pools take their own share: the lamp spot
+        /// lights' radius on MEDIUM and HIGH, <see cref="UnlitPoolRadius"/> on MINIMAL and LOW (0: none). <paramref name="nearShare"/>
+        /// is the near pools' share (below 0: _OC_Tune2.y, the share beside the spot lights).
+        /// </summary>
+        public static void SetLamps(float poolLevel, float spotRadius = 0f, float nearShare = -1f)
         {
             Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, 0f, 0f));
             Shader.SetGlobalVector(LampTintId, StreetPoolColour);
+            nearPoolShare = nearShare;
+            Shader.SetGlobalVector(Tune2Id, ShownTune2);
         }
+
+        /// <summary><see cref="Tune2"/> as the shaders get it: y is the tier's near pool share when it lights no lamps.</summary>
+        static Vector4 ShownTune2 => nearPoolShare >= 0f ? new Vector4(Tune2.x, nearPoolShare, Tune2.z, Tune2.w) : Tune2;
 
         /// <summary>
         /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (1 is the browser
@@ -185,7 +204,7 @@ namespace OpenCity.Look
         {
             Tune = tune;
             Shader.SetGlobalVector(TuneId, tune);
-            Shader.SetGlobalVector(Tune2Id, Tune2);
+            Shader.SetGlobalVector(Tune2Id, ShownTune2);
             Shader.SetGlobalVector(Tune3Id, Tune3);
         }
 

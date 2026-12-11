@@ -42,10 +42,10 @@ namespace OpenCity.Look
         public static float NightSkyGain = 0.9f;
         /// <summary>
         /// How much brighter the night sky shows than its 0.04 exposure lights the reflections (a smoke's --night-sky-display):
-        /// the browser's night sky reads 2.5-3 x the dimmed skybox on every tier. The skybox's night exposure is scaled by it
+        /// 1.8 puts MINIMAL's open sky and HIGH's gaps between the clouds at the browser's dark blue (wide anchor, hour 0, rain). The skybox's night exposure is scaled by it
         /// and the sky probe's intensity by its inverse (<see cref="SkyDisplay"/>), so the wet street's reflections keep their level.
         /// </summary>
-        public static float NightSkyDisplay = 2.8f;
+        public static float NightSkyDisplay = 1.8f;
         /// <summary>The sky's display factor at the current night share: 1 by day, <see cref="NightSkyDisplay"/> at night.</summary>
         public float SkyDisplay { get; private set; } = 1f;
         /// <summary>The night skylight (linear, Unity units) on a surface facing <paramref name="up"/> (1 up .. 0 down).</summary>

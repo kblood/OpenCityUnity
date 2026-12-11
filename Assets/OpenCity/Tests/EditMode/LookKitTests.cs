@@ -593,6 +593,23 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void UnlitTiersGiveTheNearStreetPoolsTheirOwnShare()
+        {
+            try
+            {
+                LookGlobals.SetLamps(1f, CityLight.RadiusAt(3));
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.Tune2.y).Within(1e-5f), "HIGH: the share beside the spot lights");
+                LookGlobals.SetLamps(1f, LookGlobals.UnlitPoolRadius, LookGlobals.UnlitNearPoolShare);
+                Assert.That(Shader.GetGlobalVector("_OC_Lamps").y, Is.EqualTo(LookGlobals.UnlitPoolRadius));
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.UnlitNearPoolShare).Within(1e-5f), "LOW: the unlit share");
+                LookGlobals.SetTune(LookGlobals.Tune);
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.UnlitNearPoolShare).Within(1e-5f), "a calibration reload keeps the tier's share");
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").z, Is.EqualTo(LookGlobals.Tune2.z).Within(1e-5f));
+            }
+            finally { LookGlobals.SetLamps(0f); }
+        }
+
+        [Test]
         public void TileGroundStopsAtTheBaysQuay()
         {
             // The browser cuts its ground plane by the city's water holes (view.js); the street kit cuts the tiles' ground the same way.

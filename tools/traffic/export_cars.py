@@ -40,6 +40,12 @@ for model in MODELS:
     flip = head_n > 0 and head_z < 0
     # a model that keeps its glass in a shared atlas material (Halden): the glass objects get a material of their own
     glass_mat = bpy.data.materials.new('Glass_Object')
+    trim_mat = bpy.data.materials.new('Trim_Object')
+    # a lamp material on a body, door or hatch mesh is the side marker or the rim detail, not a head or tail lamp: it becomes trim
+    for o in meshes:
+        if o.name.lower().startswith('lamp'): continue
+        for i, slot in enumerate(o.material_slots):
+            if slot.material and 'lamp' in slot.material.name.lower(): slot.material = trim_mat
     for o in meshes:
         if 'glass' in o.name.lower():
             o.data.materials.clear()

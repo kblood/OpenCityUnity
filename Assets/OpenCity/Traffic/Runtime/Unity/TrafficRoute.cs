@@ -77,6 +77,9 @@ namespace OpenCity.Traffic
             double sx = 0, sz = 0;
             var manifest = CityManifest.Load();
             if (manifest != null) { sx = manifest.spawnX; sz = manifest.spawnZ; }
+            // the observer stands at the signalled junction nearest the player spawn, as in tools/traffic/traffic-reference.mjs
+            var home = CityLaneGraph.NearestSignal(graph, sx, sz);
+            if (home != null) { sx = home.X; sz = home.Z; ctx.Note("traffic.observerJunction", home.Id); }
             double[] at = Nums(ctx, "observer");
             if (at != null) { sx = at[0]; sz = at[1]; }
             var seeds = (ctx.Option("seeds") ?? "7,1704,20261210").Split(',').Select(s => long.Parse(s, CultureInfo.InvariantCulture)).ToArray();

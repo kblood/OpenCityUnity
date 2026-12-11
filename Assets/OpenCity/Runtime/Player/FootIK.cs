@@ -78,6 +78,10 @@ namespace OpenCity.Player
         [Tooltip("Up a slope the swing foot's sole (heel and ball) is kept this far (m) above the ground under it at a grade of uphillLeanGrade (scaled by the grade, from early in the swing until uphillLandTime before the clip lands it), and never in it. The clip's swing is made for flat ground: up a 15 degree ramp the landing foot skimmed the rising ground for its last 5 or 6 frames before the clip landed it, so both feet looked down for a third of the stride. With 4 cm the far foot (seen from the side) still hung 3 to 6 cm over the ramp for its last 5 frames at 30 fps and read as down.")]
         public float uphillSwingClear = 0.07f;
         public float uphillLandTime = 0.1f;
+        [Tooltip("Up a slope the lift off the ground fades in over this long (s) after the foot leaves it.")]
+        public float uphillLiftTime = 0.05f;
+        [Tooltip("Up a slope the rear foot lets go once the other foot is pinned and the clip's contact curve has fallen below this (its toe-off begun), not at 0.5: the clip's overlap of the two contacts is made for the flat, and up the 15 degree ramp both feet read as down for 5 or 6 frames at 30 fps, a wide stance with the rear heel up. 0.5 or less turns it off.")]
+        public float uphillReleaseContact = 0.85f;
         [Tooltip("Up a slope a foot lands heel first: it is pinned where the swing left it and the ball comes down as the clip rolls the foot flat, the heel kept on the ground, until the ball is on the ground (it was pinned where the clip's ball was, in the air or in the ramp, and the heel went into the ramp).")]
         public bool uphillHeelLanding = true;
 
@@ -87,6 +91,8 @@ namespace OpenCity.Player
         public float downhillGrade = 0.47f;
         [Tooltip("Down a slope the hips climb in the world at most this fast (m/s) at downhillGrade (they still drop at once to keep a foot in reach). Between footfalls down the 25 degree ramp they rose 6 cm while the body went down.")]
         public float downhillRiseRate = 0f;
+        [Tooltip("Down a slope a pinned foot stays flat on the ground: its heel is at most this far (degrees, about the ball) over the ground while it bears the weight, rising to downhillToeOffRise while the other foot is down too (the push-off), at heelRiseRate; scaled by the downhill weight. The clip's toe-off is made for a leg trailing far behind on the flat: down the 25 degree ramp the rear foot stood on its toes (the heel 47 degrees up) with the ankle 13 cm over the ramp, and the leg folded to 0.64.")]
+        public float downhillHeelRise = 6f, downhillToeOffRise = 20f;
 
         [Header("Stairs down")]
         [Tooltip("Going down a flight the hips follow the feet, not the tread line: they sit as high as the lowest planted leg at this length allows (hip to ankle over the leg), so a stance leg straightens as the weight comes onto it.")]
@@ -178,7 +184,7 @@ namespace OpenCity.Player
             {
                 var sb = new System.Text.StringBuilder("frame,t,segment,rootX,rootY,rootZ,yaw,pelvis,stairMode,lean,L.state,R.state,L.stretch,R.stretch,L.contact,R.contact");
                 foreach (var b in TraceBones) sb.Append($",{b}.x,{b}.y,{b}.z");
-                sb.Append(",phase,L.lift,R.lift,L.fade,R.fade,L.uphill,R.uphill,L.cut,R.cut,stride,downhill");
+                sb.Append(",phase,L.lift,R.lift,L.fade,R.fade,L.uphill,R.uphill,L.cut,R.cut,stride,downhill,L.heel,R.heel,L.heelCut,R.heelCut");
                 return sb.ToString();
             }
         }
@@ -193,6 +199,10 @@ namespace OpenCity.Player
         /// through the middles of the treads on a flight.</summary>
         public float HipsAboveGround { get; private set; }
         public bool Calibrated => calibrated >= CalibrationFrames;
+        /// <summary>This frame: whether the foot is pinned, and its heel over the ground under it (degrees about the ball, +
+        /// heel up; HeelOver) as the IK goal was set.</summary>
+        public bool Pinned(bool leftFoot) => (leftFoot ? left : right).Locked;
+        public float HeelOverGround(bool leftFoot) => (leftFoot ? left : right).HeelOverGround;
 
         const int CalibrationFrames = 6;
         static readonly int FootLId = Animator.StringToHash("FootL"), FootRId = Animator.StringToHash("FootR");
@@ -230,7 +240,9 @@ namespace OpenCity.Player
             // this frame
             public Vector3 AnimPos, TargetPos, OutPos;
             public Quaternion AnimRot, TargetRot, OutRot;
-            public float Contact;
+            public float Contact, PrevContact;
+            // up a slope: let go at the start of the clip's toe-off (Pin); not pinned again until the contact has fallen past 0.5
+            public bool EarlyLift;
             // lock / step
             public bool Planted, Locked, Stepping;
             public Vector3 LockBall, StepFrom, ReleaseOffset;
@@ -257,6 +269,11 @@ namespace OpenCity.Player
             public float PlanToRise, PlanU, PlanSpan, PlanAcc, PlanLastPhase, PlanTime, HeelRise, LandPhase;
             // flat mode: degrees the heel is raised about the ball on top of the pose (HeelUp)
             public float FlatRise;
+            // down a slope: the heel limit of a pinned foot (degrees, DownhillHeel), how far it lowered the heel this frame,
+            // and the lowering a foot just let go carries into its swing (faded with ReleaseWeight)
+            public float HeelLimit, HeelCut, ReleaseHeel;
+            // after IK, for tests and traces: the heel over the ground (degrees about the ball, + heel up) of this frame's output
+            public float HeelOverGround;
             // the idle pose (calibration): the foot flat on the ground, relative to the root
             public Quaternion FlatRel = Quaternion.identity;
             public float BallAbove, AnkleAbove, BallSide;
@@ -300,8 +317,8 @@ namespace OpenCity.Player
         {
             foreach (var f in new[] { left, right })
             {
-                f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = f.Settle = false;
-                f.ReleaseWeight = f.HeelRise = f.FlatRise = f.Lift = 0f;
+                f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = f.Settle = f.EarlyLift = false;
+                f.ReleaseWeight = f.HeelRise = f.FlatRise = f.Lift = f.HeelCut = f.ReleaseHeel = f.HeelOverGround = 0f;
                 f.LetGoTime = f.FreeTime = -1f;
             }
             PelvisOffset = pelvisVel = hipWorldVel = descend = ascend = Lean = look = 0f;
@@ -362,6 +379,7 @@ namespace OpenCity.Player
 
             foreach (var f in new[] { left, right })
             {
+                f.PrevContact = f.Contact;
                 f.Contact = anim.GetFloat(f.ContactId);
                 Ground(f, rootY);
             }
@@ -484,6 +502,7 @@ namespace OpenCity.Player
             if (look > 0f) anim.SetLookAtPosition(lookAt);
             foreach (var f in new[] { left, right })
             {
+                f.HeelOverGround = HeelOver(f, f.OutRot, f.GroundN);
                 anim.SetIKPositionWeight(f.Goal, w);
                 anim.SetIKRotationWeight(f.Goal, w);
                 anim.SetIKPosition(f.Goal, f.OutPos);
@@ -1107,6 +1126,49 @@ namespace OpenCity.Player
             return axis.sqrMagnitude < 0.5f ? rot : Quaternion.AngleAxis(degrees, axis) * rot;
         }
 
+        /// <summary><paramref name="rot"/> with the heel raised (negative: lowered) <paramref name="degrees"/> about the axis
+        /// across the foot on the plane with normal <paramref name="n"/>.</summary>
+        Quaternion RaiseHeel(Foot f, Quaternion rot, float degrees, Vector3 n)
+        {
+            if (Mathf.Abs(degrees) < 1e-4f) return rot;
+            Vector3 axis = Vector3.Cross(n, Vector3.ProjectOnPlane(rot * f.BallLocal, n)).normalized;
+            return axis.sqrMagnitude < 0.5f ? rot : Quaternion.AngleAxis(degrees, axis) * rot;
+        }
+
+        /// <summary>
+        /// How far (degrees, about the ball; + heel up) <paramref name="rot"/>'s heel is over the foot lying flat on the plane
+        /// with normal <paramref name="n"/> (the idle pose's foot, tilted onto the plane, with rot's heading).
+        /// </summary>
+        float HeelOver(Foot f, Quaternion rot, Vector3 n)
+        {
+            if (n.y <= 0.6f) n = Vector3.up;
+            Vector3 a = Quaternion.FromToRotation(Vector3.up, n) * (FlatOf(f, rot) * f.BallLocal), b = rot * f.BallLocal;
+            Vector3 axis = Vector3.Cross(n, Vector3.ProjectOnPlane(a, n)).normalized;
+            return axis.sqrMagnitude < 0.5f ? 0f : Vector3.SignedAngle(a, Vector3.ProjectOnPlane(b, axis), axis);
+        }
+
+        /// <summary>
+        /// Down a slope a pinned foot stays (nearly) flat on the ground: its heel is lowered about the ball to at most
+        /// HeelLimit over the ground, which is downhillHeelRise while it bears the weight alone and rises to
+        /// downhillToeOffRise at heelRiseRate once the other foot is pinned too (the push-off), scaled by the downhill
+        /// weight. The clip's toe-off assumes a leg trailing far behind on the flat; with the short steps down a 25 degree
+        /// ramp the rear foot stood on its toes (the heel 47 degrees up), the ankle 13 cm over the ramp and the rear leg
+        /// folded to 0.64. With the heel down the ankle is lower, so the same hips leave the rear leg straighter. On release the
+        /// lowering eases out over releaseTime (Output), so the foot does not flick to the clip's toe-off.
+        /// </summary>
+        void DownhillHeel(Foot f, float dt, bool grounded)
+        {
+            f.HeelCut = 0f;
+            float down = grounded ? Downhill() : 0f;
+            if (down <= 0f) return;
+            f.HeelLimit = Mathf.MoveTowards(f.HeelLimit, Other(f).Locked ? downhillToeOffRise : downhillHeelRise, heelRiseRate * dt);
+            Vector3 n = f.GroundN.y > 0.6f ? f.GroundN : Vector3.up;
+            float over = HeelOver(f, f.OutRot, n);
+            if (over <= f.HeelLimit) return;
+            f.HeelCut = (over - f.HeelLimit) * down;
+            f.OutRot = RaiseHeel(f, f.OutRot, -f.HeelCut, n);
+        }
+
         /// <summary>The ground correction under the animated foot (negative: lower), as far as the foot is planted.</summary>
         float PlantedCorrection(Foot f)
         {
@@ -1258,8 +1320,8 @@ namespace OpenCity.Player
             return Mathf.Min(tIn, tOut);
         }
 
-        /// <summary>0 as the foot leaves the ground, 1 from uphillLandTime later.</summary>
-        float SwingIn(Foot f) => f.FreeTime < 0f ? 1f : Mathf.Clamp01((Time.time - f.FreeTime) / uphillLandTime);
+        /// <summary>0 as the foot leaves the ground, 1 from uphillLiftTime later.</summary>
+        float SwingIn(Foot f) => f.FreeTime < 0f ? 1f : Mathf.Clamp01((Time.time - f.FreeTime) / Mathf.Max(1e-3f, uphillLiftTime));
 
         /// <summary>
         /// Up a slope, a foot in the air is lifted so the lowest point of its sole is uphillSwingClear above the plane under it
@@ -1308,6 +1370,12 @@ namespace OpenCity.Player
             bool plantNow = f.Contact > 0.5f;
             if (f.Stepping) { f.Planted = plantNow; return; }
             bool standing = idleBlend > 0.5f;
+            // Up a slope the rear foot lets go as the clip's toe-off begins, once the other foot carries the body.
+            if (!plantNow || standing) f.EarlyLift = false;
+            else if (!f.EarlyLift && f.Locked && f.Planted && uphillReleaseContact > 0.5f && f.Contact < uphillReleaseContact && f.Contact < f.PrevContact
+                     && Other(f).Locked && Uphill(f) > 0.5f)
+                f.EarlyLift = true;
+            if (f.EarlyLift) plantNow = false;
             if (plantNow && !f.Planted && !f.Locked) Lock(f);
             else if (!plantNow && f.Planted && f.Locked && !standing) Release(f, f.OutPos);
             f.Planted = plantNow;
@@ -1334,6 +1402,8 @@ namespace OpenCity.Player
         void Lock(Foot f)
         {
             f.Locked = true;
+            f.HeelLimit = downhillHeelRise;
+            f.ReleaseHeel = 0f;
             f.LockId++;
             f.LockBall = TargetBall(f);
             f.LockRot = f.TargetRot;
@@ -1371,7 +1441,9 @@ namespace OpenCity.Player
             f.Settle = false;
             f.FreeTime = Time.time;
             f.ReleaseOffset = lastOut - f.TargetPos;
-            f.ReleaseWeight = f.ReleaseOffset.sqrMagnitude > 1e-8f ? 1f : 0f;
+            f.ReleaseHeel = f.HeelCut;
+            f.HeelCut = 0f;
+            f.ReleaseWeight = f.ReleaseOffset.sqrMagnitude > 1e-8f || f.ReleaseHeel > 0f ? 1f : 0f;
         }
 
         /// <summary>Standing: the foot farthest from where the idle pose wants it steps, one at a time.</summary>
@@ -1428,6 +1500,7 @@ namespace OpenCity.Player
             {
                 f.OutRot = Quaternion.Slerp(f.TargetRot, f.LockRot, idleBlend);
                 if (f.Settle) SettlePin(f, dt);
+                DownhillHeel(f, dt, grounded);
                 f.OutPos = f.LockBall - f.OutRot * f.BallLocal;
                 f.SwingY = f.OutPos.y; f.SwingYSet = true;
                 return;
@@ -1445,14 +1518,17 @@ namespace OpenCity.Player
             }
             p.y = f.SwingY;
             f.SwingYSet = true;
+            f.HeelCut = 0f;
+            f.OutRot = f.TargetRot;
             if (f.ReleaseWeight > 0f)
             {
                 p += f.ReleaseOffset * f.ReleaseWeight;
+                // A heel DownhillHeel held down eases into the clip's swing (the ankle is p, so the ankle stays put).
+                if (f.ReleaseHeel > 0f) f.OutRot = RaiseHeel(f, f.OutRot, -f.ReleaseHeel * f.ReleaseWeight, Vector3.up);
                 f.ReleaseWeight = Mathf.Max(0f, f.ReleaseWeight - dt / releaseTime);
             }
             // Kept within swingReach of the leg from its hip once the pelvis is set (KeepInReach).
             f.OutPos = p;
-            f.OutRot = f.TargetRot;
         }
 
         void LateUpdate()
@@ -1635,6 +1711,7 @@ namespace OpenCity.Player
                 SwingClearFade(left), SwingClearFade(right), Uphill(left), Uphill(right)));
             sb.Append(string.Format(inv, ",{0:0.0000},{1:0.0000},{2:0.000},{3:0.00}", left.ReachCut, right.ReachCut,
                 motor != null ? motor.StrideScale : 1f, Downhill()));
+            sb.Append(string.Format(inv, ",{0:0.0},{1:0.0},{2:0.0},{3:0.0}", left.HeelOverGround, right.HeelOverGround, left.HeelCut, right.HeelCut));
             PoseTrace.Add(sb.ToString());
         }
 

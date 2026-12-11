@@ -181,7 +181,8 @@ namespace OpenCity.EditorTools
                 SetBool(so, "m_Settings.Downsample", t.SsaoDownsample);
                 SetEnum(so, "m_Settings.Source", "DepthNormals");
             });
-            if (t.Decals != null) AddFeature(renderer, "DecalRendererFeature", "Decals", so => SetEnum(so, "m_Settings.technique", t.Decals));
+            // Decal layers: road markings paint only the street ground (RenderLayers.StreetPaint), not feet, trousers or tyres.
+            if (t.Decals != null) AddFeature(renderer, "DecalRendererFeature", "Decals", so => { SetEnum(so, "m_Settings.technique", t.Decals); SetBool(so, "m_Settings.decalLayers", true); });
 
             var a = new SerializedObject(asset);
             SetBool(a, "m_SupportsHDR", true);

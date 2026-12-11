@@ -97,6 +97,8 @@ namespace OpenCity.Player
         public float stairLookDown = 0.45f, stairLookUp = 0.25f, stairLookAhead = 1.6f;
         [Tooltip("Measure how deep heel and toe go below the ground under them (2 rays per foot per frame; smoke routes).")]
         public bool measureClearance;
+        [Tooltip("Keep the drift logs (stances, contact windows, let-go leads) in the late update. Off for a crowd rig outside a smoke: reading the posed bones each frame was most of a near rig's foot IK time.")]
+        public bool measure = true;
 
         /// <summary>Steps are being planned onto treads (a flight under or just ahead).</summary>
         public bool StairMode { get; private set; }
@@ -1216,6 +1218,7 @@ namespace OpenCity.Player
                     }
                 return;
             }
+            if (!measure) return;
             bool grounded = motor == null || motor.Grounded;
             TraceStairs();
             TracePose();

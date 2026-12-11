@@ -113,6 +113,8 @@ namespace OpenCity.Crowd
         /// ground tilt; the feet stay pinned) for the rest of the near band.</summary>
         public FootIK.Quality IkQuality { get; private set; }
         public int IkFull { get; private set; }
+        /// <summary>Near rigs keep FootIK's drift logs (a smoke's measure; --crowd-measure=on|off, on when recording).</summary>
+        public bool MeasureFeet { get; private set; }
         public long AuditChecks { get; private set; }
         public long AuditRoad { get; private set; }
         public long AuditSolid { get; private set; }
@@ -168,6 +170,7 @@ namespace OpenCity.Crowd
                 { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true) };
             IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
             IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
+            MeasureFeet = Switch("--crowd-measure", record);
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -181,7 +184,7 @@ namespace OpenCity.Crowd
             if (Mid != null) Rigs.Capacity = Tier.Near + Margin(Tier.Near) + CrowdRigs.Casts;
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
-                $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond)" +
+                $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}" +
                 $", mid shadows {(midShadows ? "on" : "off")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
@@ -427,7 +430,11 @@ namespace OpenCity.Crowd
                     if (rig != null)
                     {
                         rig.Bind(w.Slot, w.Generation, w.Band, w.Look, position, yaw, w.GroundSpeed);
-                        if (rig.Feet != null) rig.Feet.quality = w.Rank < IkFull ? IkQuality : FootIK.Quality.Minimal;
+                        if (rig.Feet != null)
+                        {
+                            rig.Feet.quality = w.Rank < IkFull ? IkQuality : FootIK.Quality.Minimal;
+                            if (rig.Feet.measure != MeasureFeet) { rig.Feet.FlushStances(); rig.Feet.measure = MeasureFeet; }
+                        }
                         rig.Drive(position, yaw, w.GroundSpeed, dt);
                         if (w.Band == CrowdBody.NearBand) near++; else mid++;
                         continue;

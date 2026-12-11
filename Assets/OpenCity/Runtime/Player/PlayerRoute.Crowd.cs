@@ -337,9 +337,9 @@ namespace OpenCity.Player
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
                 crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
-                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6}}}",
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7}}}",
                     crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames,
-                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull)));
+                    crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false")));
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");

@@ -159,7 +159,8 @@ namespace OpenCity.Crowd
             bool midShadows = Switch("--crowd-mid-shadows", Tier.Name == "HIGH");
             bool midRigs = Text("--crowd-mid", "figures") == "rigs";
             float poseHz = Number("--crowd-pose-hz", 0f);
-            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows) { MidPoseHz = poseHz };
+            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows)
+                { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true) };
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);

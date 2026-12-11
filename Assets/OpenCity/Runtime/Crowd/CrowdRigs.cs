@@ -50,6 +50,8 @@ namespace OpenCity.Crowd
         public int MakePerFrame { get; set; } = 6;
         /// <summary>The mid rigs' pose rate (<see cref="CrowdBody.MidPoseHz"/>; 0: every frame).</summary>
         public float MidPoseHz { get; set; }
+        /// <summary>Near rigs cast shadows (<see cref="CrowdBody.NearShadows"/>).</summary>
+        public bool NearShadows { get; set; } = true;
         public int MeshesSwapped { get; private set; }
         public int CastTemplates { get; private set; }
         public GaitTable Gaits { get; private set; }
@@ -179,6 +181,7 @@ namespace OpenCity.Crowd
                 madeThisFrame++;
                 var made = Make($"Crowd rig {All.Count} ({t.Name})", t.Cast);
                 made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
+                made.NearShadows = NearShadows;
                 made.MidPoseHz = MidPoseHz;
                 All.Add(made);
                 templateOf[made] = t;

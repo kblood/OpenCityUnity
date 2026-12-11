@@ -80,6 +80,8 @@ namespace OpenCity.Crowd
         public int Cast { get; private set; } = -1;
         Vector3 lastPosition;
         bool midShadows;
+        /// <summary>Near rigs cast shadows (on by default; off only for an A/B smoke, --crowd-near-shadows=off).</summary>
+        public bool NearShadows { get; set; } = true;
 
         /// <summary>Takes the rig's parts and its own material instances. Call once, after the rig is made.</summary>
         /// <param name="exportColors">The colours the body was exported in, per look part (<see cref="StandInColors"/>, <see cref="CastColors"/>).</param>
@@ -177,7 +179,7 @@ namespace OpenCity.Crowd
             bool near = band == NearBand;
             foreach (var r in renderers) r.forceRenderingOff = false;
             foreach (var r in faceParts) r.forceRenderingOff = !near;
-            var shadows = near || midShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var shadows = (near ? NearShadows : midShadows) ? ShadowCastingMode.On : ShadowCastingMode.Off;
             foreach (var r in renderers) r.shadowCastingMode = shadows;
             foreach (var s in skins)
             {

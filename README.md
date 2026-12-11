@@ -145,6 +145,15 @@ ProfilerRecorder memory (System Used, GC Reserved, Gfx Used) and render counters
 triangles; development builds give the full set), writes `results.json` and a PNG, and quits: 0 pass, 2 bad arguments,
 3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time, 8 a city-rebase check failed, 9 the city is missing from the build.
 
+**Development builds stay off the network.** A development player's `boot.config` asks for a listening player
+connection (editor attach, profiler) on every interface plus multicast, and on the owner's PC that showed a Windows
+Firewall "allow access" prompt for each new build (2026-12-11). `Assets/OpenCity/Editor/Ci/PlayerConnectionGuard.cs`
+(a build postprocessor) rewrites it to `player-connection-listen-address=127.0.0.1`, `player-connection-multicast=false`,
+`player-connection-debug=0`, `wait-for-managed-debugger=0` and drops the `player-connection-ip` lines; OpenCity's
+gpu-run and farm runners do the same to older builds before they run (launcher v5) and refuse player arguments that
+open the connection or a debugger. Attach to player and the profiler still work from this PC; for a profile without a
+live connection pass `-profiler-enable -profiler-log-file test-results/<x>/profile.raw` to the player.
+
 ### Headless and windowed smokes
 
 A smoke runs in one of two display modes; `results.json` names it under `display.mode`.

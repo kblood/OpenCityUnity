@@ -40,11 +40,33 @@ test('launcher marker: a slow or failed read of origin/main uses the last versio
   try {
     const none = originMarker(dir, 'origin/main', { cacheFile, read: slow });
     assert.equal(none.source, 'unknown');
-    assert.match(none.problem, /took longer than 10 s.*no earlier read/);
+    assert.match(none.problem, /took longer than 4 s.*no earlier read/);
     assert.match(originMarker(dir, 'origin/main', { cacheFile, read: noRef }).problem, /there is no origin\/main/);
-    assert.deepEqual(originMarker(dir, 'origin/main', { cacheFile, read: () => 2 }), { version: 2, source: 'git', problem: null });
-    const cached = originMarker(dir, 'origin/main', { cacheFile, read: slow });
+    const t0 = Date.now();
+    assert.deepEqual(originMarker(dir, 'origin/main', { cacheFile, read: () => 2, now: t0 }), { version: 2, source: 'git', problem: null, latest: null });
+    const cached = originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 29 * 60_000 });
     assert.deepEqual([cached.version, cached.source], [2, 'cache']);
+    assert.match(cached.problem, /read from it 29 min ago, v2/);
+    // Bounded: a read older than 30 min no longer stands in (fails closed).
+    const old = originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 31 * 60_000 });
+    assert.deepEqual([old.version, old.source], [null, 'unknown']);
+    assert.match(old.problem, /is 31 min old, more than 30 min/);
+    // The same commit as the cached read: exact at any age, and no git at all.
+    const sha = 'a'.repeat(40);
+    const read = () => ({ version: 3, sha, committed: 1000 });
+    originMarker(dir, 'origin/main', { cacheFile, read, now: t0, refSha: () => sha, repo: 'kblood/opencityunity' });
+    const exact = originMarker(dir, 'origin/main', { cacheFile, read: () => { throw new Error('no git expected'); }, now: t0 + 86400_000, refSha: () => sha, repo: 'kblood/opencityunity' });
+    assert.deepEqual([exact.version, exact.source], [3, 'exact']);
+    // Moved on: the ref names another commit, git is slow, the cache is too old: refused.
+    assert.equal(originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 86400_000, refSha: () => 'b'.repeat(40) }).source, 'unknown');
+    // latest: a newer commit read in another clone of the same repo wins over this checkout's older origin/main.
+    const other = mkdtempSync(join(tmpdir(), 'ocu-origin-b-'));
+    try {
+      originMarker(other, 'origin/main', { cacheFile, read: () => ({ version: LAUNCHER_VERSION + 1, sha: 'c'.repeat(40), committed: 5000 }), now: t0, repo: 'kblood/opencityunity' });
+      const behind = originMarker(dir, 'origin/main', { cacheFile, read: () => ({ version: LAUNCHER_VERSION, sha: 'd'.repeat(40), committed: 2000 }), now: t0, repo: 'kblood/opencityunity' });
+      assert.equal(behind.latest.version, LAUNCHER_VERSION + 1, 'an older commit never replaces the newest seen');
+      assert.match(checkLauncher({ here: dir, fetch: false, marker: () => behind, log: () => {} }), /REFUSED.*origin\/main had editor launcher v\d+.*git fetch/);
+    } finally { rmSync(other, { recursive: true, force: true }); }
     // checkLauncher: unknown refuses, a cached version is compared like a fresh one.
     const unknown = () => ({ version: null, source: 'unknown', problem: 'slow' });
     assert.match(checkLauncher({ here: dir, fetch: false, marker: unknown, log: () => {} }), /REFUSED \(stale editor launcher, nothing was started\): cannot tell/);
@@ -59,7 +81,9 @@ test('launcher marker: a slow or failed read of origin/main uses the last versio
     git(dir, ['add', '-A']);
     git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'x']);
     git(dir, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
-    assert.deepEqual(originMarker(dir, 'origin/main', { cacheFile }), { version: 4, source: 'git', problem: null });
+    const real = originMarker(dir, 'origin/main', { cacheFile: join(dir, 'cache2.json') });
+    assert.deepEqual([real.version, real.source], [4, 'git']);
+    assert.deepEqual([originMarker(dir, 'origin/main', { cacheFile: join(dir, 'cache2.json') }).source], ['exact'], 'unchanged ref: no git');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

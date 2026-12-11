@@ -156,11 +156,19 @@ namespace OpenCity.Player
                 Fail(FailCode, $"{where}: bands near {near} (tier {t.Near}), mid {mid}, far {far}");
         }
 
+        /// <summary>In a development player: the engine's animation, skinning and IK markers in each cost window
+        /// (OpenCity.Smoke.MarkerTimer), all threads summed, for the results' "markerCostMs" (crowd on less off).</summary>
+        static readonly string[] CrowdMarkerPatterns = { "Anim", "Skin", "IK", "Director", "Avatar", "Humanoid", "Retarget", "Bone", "Transform" };
+        readonly Dictionary<string, Dictionary<string, double>> crowdMarkers = new Dictionary<string, Dictionary<string, double>>();
+        OpenCity.Smoke.MarkerTimer crowdMarkerTimer;
+        int crowdMarkerCount;
+
         void BeginCrowdWindow(string name)
         {
             crowdFrames[name] = new CrowdTimes();
             crowdWindow = name;
             crowdLoopMark = LoopTimer.Mark();
+            if (Debug.isDebugBuild) { crowdMarkerTimer?.Dispose(); crowdMarkerTimer = OpenCity.Smoke.MarkerTimer.Begin(CrowdMarkerPatterns); crowdMarkerCount = crowdMarkerTimer.Count; }
         }
 
         void EndCrowdWindow()
@@ -168,6 +176,7 @@ namespace OpenCity.Player
             if (crowdWindow == null) return;
             var ms = LoopTimer.Between(crowdLoopMark, LoopTimer.Mark());
             crowdLoops[crowdWindow] = ms;
+            if (crowdMarkerTimer != null) { crowdMarkers[crowdWindow] = crowdMarkerTimer.Means(); crowdMarkerTimer.Dispose(); crowdMarkerTimer = null; }
             if (crowdWindow.EndsWith("-off") && crowdLoops.TryGetValue(crowdWindow.Substring(0, crowdWindow.Length - 4), out var on))
                 Debug.Log($"[player] crowd cost by subsystem at {crowdWindow.Substring(0, crowdWindow.Length - 4)} (ms a frame, crowd on less off): " +
                     LoopTimer.Json(LoopTimer.Difference(on, ms), 0.02));
@@ -244,6 +253,7 @@ namespace OpenCity.Player
         void TrackCrowd()
         {
             if (crowdWindow == null || !crowdFrames.TryGetValue(crowdWindow, out var w)) return;
+            crowdMarkerTimer?.Sample();
             w.Frame.Add(Time.unscaledDeltaTime * 1000f);
             FrameTimingManager.CaptureFrameTimings();
             if (FrameTimingManager.GetLatestTimings(1, crowdTiming) > 0 && crowdTiming[0].frameStartTimestamp != crowdTimingStamp)
@@ -280,15 +290,20 @@ namespace OpenCity.Player
             float end = Time.time + seconds, since = Time.time;
             Vector3 from = motor.transform.position;
             bool right = true;
+            string heldCensus = null;
             Keys(Key.W);
             while (!done() && Time.time < end)
             {
                 yield return null;
+                // Who held the player (the census of the walkers round it, taken on the crowd's next tick after a hold):
+                // recorded as held-1, held-2 ... (the first three).
+                if (heldCensus != null && crowd.Census != null) { censuses.Add($"\"{heldCensus}\":{crowd.Census}"); heldCensus = null; }
                 Vector3 moved = motor.transform.position - from;
                 moved.y = 0f;
                 if (moved.magnitude >= 0.3f) { from = motor.transform.position; since = Time.time; continue; }
                 if (Time.time - since < 0.8f) continue;
                 crowdSidesteps++;
+                if (crowdSidesteps <= 3 && heldCensus == null) { heldCensus = $"held-{crowdSidesteps}"; crowd.Census = null; crowd.CensusWanted = true; }
                 Keys(Key.W, right ? Key.D : Key.A);
                 right = !right;
                 float back = Time.time + 0.6f;
@@ -486,10 +501,12 @@ namespace OpenCity.Player
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,
                 sim.Recycled, sim.Crossings, sim.Jaywalks, sim.StallEvents, crowd.City.Signals.Calls, crowdSequenceCount, sim.Reseeds,
                 crowd.Mid == null ? "\"rigs\"" : string.Format(inv, "{{\"report\":\"{0}\",\"triangles\":{1},\"draws\":{2}}}", crowd.Mid.Report.Replace("\"", "'"), crowd.Mid.TrianglesPerFigure, crowd.Mid.Draws),
-                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{2:0.000},\"footIkPass\":{4:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false,\"costWindowDrawnAudit\":false,\"nearCull\":{8},\"nearCulledMean\":{9:0.0}}}",
+                string.Format(inv, "{{\"loop\":{0:0.000},\"figureDraws\":{1:0.000},\"footIk\":{10:0.000},\"footIkMeasure\":{11:0.000},\"footIkWithMeasure\":{2:0.000},\"footIkPass\":{4:0.000},\"drawnSpacing\":{12:0.000},\"frames\":{3},\"ikQuality\":\"{5}\",\"ikFull\":{6},\"driftLogs\":{7},\"costWindowDriftLogs\":false,\"costWindowDrawnAudit\":false,\"nearCull\":{8},\"nearCulledMean\":{9:0.0}}}",
                     crowd.LoopMsSum / Math.Max(1, crowd.SplitFrames), crowd.SubmitMsSum / Math.Max(1, crowd.SplitFrames), crowd.FootIkMsSum / Math.Max(1, crowd.SplitFrames), crowd.SplitFrames,
                     crowd.FootIkPassMsSum / Math.Max(1, crowd.SplitFrames), crowd.IkQuality, crowd.IkFull, crowd.MeasureFeet ? "true" : "false",
-                    crowd.Rigs != null && crowd.Rigs.NearCull ? "true" : "false", crowd.NearCulledSum / Math.Max(1, crowd.SplitFrames)),
+                    crowd.Rigs != null && crowd.Rigs.NearCull ? "true" : "false", crowd.NearCulledSum / Math.Max(1, crowd.SplitFrames),
+                    (crowd.FootIkMsSum - crowd.FootIkMeasureMsSum) / Math.Max(1, crowd.SplitFrames), crowd.FootIkMeasureMsSum / Math.Max(1, crowd.SplitFrames),
+                    crowd.SpacingMsSum / Math.Max(1, crowd.SplitFrames)),
                 crowd.Rigs?.MergeReport().Replace("\"", "'") ?? ""));
             AppendBodies(sb, stances);
             sb.Append('}');
@@ -567,6 +584,8 @@ namespace OpenCity.Player
             sb.Append(",\"pelvisDropCm\":").Append(crowd.PelvisDropCm.Json());
             sb.Append(",\"hipHeightPctOfLeg\":").Append(crowd.HipHeightPct.Json())
               .Append(string.Format(inv, ",\"hipHeightUnder90Pct\":{0:0.000}", crowd.HipHeightPct.ShareBelow(90) * 100));
+            sb.Append(",\"stanceKneeDeg\":").Append(crowd.StanceKneeDeg.Json());
+            sb.Append(",\"uprightLiftCm\":").Append(crowd.UprightLiftCm.Json());
             sb.Append(",\"anchorShiftCm\":").Append(crowd.AnchorShiftCm.Json());
             sb.Append(",\"pushCm\":").Append(crowd.PushCm.Json());
             sb.Append(",\"pullCm\":").Append(crowd.PullCm.Json());
@@ -593,6 +612,10 @@ namespace OpenCity.Player
             sb.Append(string.Format(inv, ",\"skeletons\":{{\"optimize\":{0},\"optimizedRigs\":{1},\"rigs\":{2}}}",
                 crowd.Rigs.OptimizeSkeletons ? "true" : "false", crowd.Rigs.Optimized, crowd.Rigs.All.Count));
             sb.Append(",\"loopMs\":{").Append(string.Join(",", crowdLoops.Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(kv.Value, 0.01)))).Append('}');
+            if (crowdMarkers.Count > 0)
+                sb.Append(",\"markerRecorders\":").Append(crowdMarkerCount).Append(",\"markerCostMs\":{").Append(string.Join(",", crowdMarkers.Where(kv => !kv.Key.EndsWith("-off") && crowdMarkers.ContainsKey(kv.Key + "-off"))
+                    .Select(kv => "\"" + kv.Key + "\":" + OpenCity.Smoke.MarkerTimer.Json(OpenCity.Smoke.MarkerTimer.Difference(kv.Value, crowdMarkers[kv.Key + "-off"]), 0.005)))).Append('}')
+                  .Append(",\"markersMs\":{").Append(string.Join(",", crowdMarkers.Select(kv => "\"" + kv.Key + "\":" + OpenCity.Smoke.MarkerTimer.Json(kv.Value, 0.005)))).Append('}');
             sb.Append(",\"loopCostMs\":{").Append(string.Join(",", crowdLoops.Where(kv => !kv.Key.EndsWith("-off") && crowdLoops.ContainsKey(kv.Key + "-off"))
                 .Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(LoopTimer.Difference(kv.Value, crowdLoops[kv.Key + "-off"]), 0.01)))).Append('}');
 

@@ -45,6 +45,8 @@ namespace OpenCity.Crowd
         readonly FootIK.Quality footQuality;
         /// <summary>The near rigs' standing step triggers (FootIK.stepTrigger, m, and stepYawTrigger, degrees); 0: FootIK's own.</summary>
         public static float StandStepTrigger, StandStepYaw;
+        /// <summary>The near rigs' FootIK.uprightReach (0: off).</summary>
+        public static float UprightReach;
         readonly bool midShadows;
         readonly bool merge;
         readonly GameObject holder;
@@ -166,6 +168,7 @@ namespace OpenCity.Crowd
                 feet.measureClearance = false;
                 if (StandStepTrigger > 0f) feet.stepTrigger = StandStepTrigger;
                 if (StandStepYaw > 0f) feet.stepYawTrigger = StandStepYaw;
+                feet.uprightReach = UprightReach;
                 feet.Segment = "crowd";
             }
             var anim = rig.GetComponentInChildren<Animator>(true);

@@ -132,6 +132,13 @@ namespace OpenCity.Crowd
         bool gaitReset = true, gaitFromSim = true;
         Vector3 pushed;
         int anchorFoot = -1, anchorLock = -1;
+        // Blended anchor (BlendAnchor): each foot's push since it was pinned, and its pin's id.
+        readonly Vector3[] footPushed = new Vector3[2];
+        readonly int[] footLock = { -1, -1 };
+        readonly FootIK.AnchorFoot[] anchorFeet = new FootIK.AnchorFoot[2];
+        /// <summary>The root follows both pinned feet of a double support, weighted by their contact (FootIK.AnchorFeet);
+        /// false: the foot pinned first only (before U7b follow-up 2). Switch --crowd-anchor-blend=0.</summary>
+        public static bool BlendAnchor = true;
         float simY;
         bool midShadows;
         /// <summary>Near rigs cast shadows (on by default; off only for an A/B smoke, --crowd-near-shadows=off).</summary>
@@ -398,8 +405,41 @@ namespace OpenCity.Crowd
                 Gait.HasPivot = false;
                 pushed = Vector3.zero;
                 anchorFoot = anchorLock = -1;
+                footPushed[0] = footPushed[1] = Vector3.zero;
+                footLock[0] = footLock[1] = -1;
             }
-            else if (Feet != null && Feet.isActiveAndEnabled && !Culled && Feet.IkFrame == Time.frameCount - 1 &&
+            else if (BlendAnchor && Feet != null && Feet.isActiveAndEnabled && !Culled && Feet.IkFrame == Time.frameCount - 1 &&
+                     Feet.AnchorFeet(anchorFeet) is int count && count > 0)
+            {
+                Vector3 c = Vector3.zero, pivot = Vector3.zero;
+                float sum = 0f;
+                bool held0 = false, held1 = false;
+                for (int k = 0; k < count; k++)
+                {
+                    var a = anchorFeet[k];
+                    if (a.LockId != footLock[a.Foot]) { footPushed[a.Foot] = Vector3.zero; footLock[a.Foot] = a.LockId; }
+                    if (a.Foot == 0) held0 = true; else held1 = true;
+                    Vector3 at = a.Pin + footPushed[a.Foot];
+                    c += (at - a.Raw) * a.Weight;
+                    pivot += at * a.Weight;
+                    sum += a.Weight;
+                }
+                if (!held0) footLock[0] = -1;
+                if (!held1) footLock[1] = -1;
+                c /= sum; pivot /= sum;
+                c.y = 0f;
+                float m = c.magnitude;
+                if (m < MaxAnchorShift) { Gait.Shift(c.x, c.z); AnchorShift = m; }
+                else tags |= TagAnchorRefused;
+                Gait.HasPivot = true;
+                Gait.PivotX = pivot.x;
+                Gait.PivotZ = pivot.z;
+                Anchored = true;
+                anchorFoot = anchorFeet[0].Foot; // the foot pinned first (a start's stance foot)
+                anchorLock = anchorFeet[0].LockId;
+                pushed = footPushed[anchorFoot];
+            }
+            else if (!BlendAnchor && Feet != null && Feet.isActiveAndEnabled && !Culled && Feet.IkFrame == Time.frameCount - 1 &&
                      Feet.Anchor(out Vector3 pin, out Vector3 raw, out int foot, out int lockId))
             {
                 if (foot != anchorFoot || lockId != anchorLock) { pushed = Vector3.zero; anchorFoot = foot; anchorLock = lockId; }
@@ -418,6 +458,8 @@ namespace OpenCity.Crowd
                 Gait.HasPivot = false;
                 pushed = Vector3.zero;
                 anchorFoot = anchorLock = -1;
+                footPushed[0] = footPushed[1] = Vector3.zero;
+                footLock[0] = footLock[1] = -1;
             }
             bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
             bool wasWalking = Gait.Walking;
@@ -496,6 +538,7 @@ namespace OpenCity.Crowd
             if (d.sqrMagnitude < 1e-12f || Gait == null) return;
             Gait.Shift(d.x, d.z);
             pushed += d;
+            footPushed[0] += d; footPushed[1] += d;
             PushedNow = d.magnitude;
             if (PushedNow > 0.01f) Note("push" + PushedNow.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
             if (PushedNow > 0.01f) tags |= TagPushed;

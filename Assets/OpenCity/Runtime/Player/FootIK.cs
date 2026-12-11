@@ -57,6 +57,10 @@ namespace OpenCity.Player
         public float reachFraction = 0.97f;
         [Tooltip("How much lower than the ground correction the hips may go to keep a pinned foot in reach before it lets go (m).")]
         public float reachMaxDrop = 0.08f;
+        [Tooltip("Walking, the hips rise (at most uprightMaxLift) until each leg is this fraction of its length from hip to ankle; 0 turns it off. A crowd walker's shortened slow stride (PlayerMotor.StrideScale) bent the knees through the whole cycle (U7b follow-up 2: the crouch).")]
+        public float uprightReach = 0f;
+        [Tooltip("Most the upright lift raises the hips (m).")]
+        public float uprightMaxLift = 0.08f;
 
         [Header("Stairs")]
         [Tooltip("Plan each step onto a tread on a flight (needs PlayerMotor's stair sensing).")]
@@ -415,6 +419,9 @@ namespace OpenCity.Player
         /// <summary>Main-thread time of every FootIK so far (Stopwatch ticks), for the crowd's pace log: <see cref="MainTicks"/>
         /// in all, <see cref="IkTicks"/> of it in the IK pass (the rest is the late update: the drift measures).</summary>
         public static long MainTicks, IkTicks;
+        /// <summary>The part of <see cref="MainTicks"/> spent in the drift measures (<see cref="measure"/>: a smoke's logs, off
+        /// in a game): the late update from the measure on.</summary>
+        public static long MeasureTicks;
 
         void OnAnimatorIK(int layer)
         {
@@ -453,6 +460,45 @@ namespace OpenCity.Player
             lockId = best.LockId;
             return true;
         }
+
+        /// <summary>A pinned foot the body stands on (<see cref="AnchorFeet"/>).</summary>
+        public struct AnchorFoot
+        {
+            public Vector3 Pin, Raw;
+            public int Foot, LockId;
+            public float Weight;
+        }
+
+        /// <summary>
+        /// The feet the body stands on after the last IK pass, into <paramref name="into"/> (length 2), the one pinned first
+        /// first; how many. Walking, both pinned feet of a double support count, each weighted by how far its contact curve is
+        /// past half (0 at 0.5, 1 at 1): the foot rolling off hands the body to the one landing over the double support. With
+        /// <see cref="Anchor"/>'s single foot (the one pinned first until it let go) the landing foot's pose drifted off its pin
+        /// until then, up to 7 cm at a brisk walk (U7b follow-up 2, the pre-IK slide's 'walking|blend' tail), and the root
+        /// jumped back by as much when the anchor changed feet. Standing: the foot pinned first only, as Anchor.
+        /// </summary>
+        public int AnchorFeet(AnchorFoot[] into)
+        {
+            if (!Calibrated || feet == null) return 0;
+            int n = 0;
+            bool standing = idleBlend > 0.5f;
+            foreach (var f in feet)
+            {
+                if (!f.Locked || f.Stepping || f.Swinging || !(!AnchorOnPlanted || standing || f.Contact > 0.5f)) continue;
+                var a = new AnchorFoot
+                {
+                    Pin = f.LockBall, Raw = f.AnimPos + f.AnimRot * f.BallLocal, Foot = f == left ? 0 : 1, LockId = f.LockId,
+                    Weight = standing || !AnchorOnPlanted ? 1f : Mathf.Max(1e-3f, (f.Contact - 0.5f) * 2f),
+                };
+                if (n == 1 && f.LockFrame < LockFrameOf(into[0].Foot)) { into[1] = into[0]; into[0] = a; }
+                else into[n] = a;
+                n++;
+            }
+            if (n == 2 && standing) n = 1;
+            return n;
+        }
+
+        int LockFrameOf(int foot) => (foot == 0 ? left : right).LockFrame;
 
         void AnimatorIK(int layer)
         {
@@ -592,9 +638,15 @@ namespace OpenCity.Player
             PelvisOffset = Mathf.Clamp(PelvisOffset - rootStep, -pelvisMaxDrop, pelvisMaxDrop);
             // Down a slope the knees stay soft and the hips do not climb between footfalls (DownhillHips).
             float down = grounded ? Downhill() : 0f;
-            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(Mathf.Min(drop, reach), -downhillCrouch * down), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            float goal = Mathf.Min(drop, reach), cap = reach;
+            float rise = grounded && down <= 0f ? UprightRise() : 0f;
+            if (rise > 0f) { goal = rise; cap = rise; }
+            UprightLift = rise;
+            // Downhill the hips stay at least downhillCrouch low; on the flat the goal stands (the upright lift is above 0: before,
+            // the minimum with -downhillCrouch * 0 held every goal at or below the clip's hip height, and the lift never applied).
+            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, down > 0f ? Mathf.Min(goal, -downhillCrouch * down) : goal, ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
             DownhillHips(down, dt);
-            PelvisOffset = Mathf.Min(PelvisOffset, reach);
+            PelvisOffset = Mathf.Min(PelvisOffset, cap);
             lastReach = reach; lastDrop = drop;
             HipsAboveGround = bodyPos.y + PelvisOffset - rootY;
             ApplyGoals(grounded ? 1f : 0f);
@@ -1264,6 +1316,52 @@ namespace OpenCity.Player
             return step;
         }
 
+        /// <summary>
+        /// Walking, the knee bend (degrees, 0 straight) of the straighter of the legs on the ground in the posed bones (the
+        /// last frame's output): a crouched walk keeps even its stance knee bent. -1 with no foot on the ground or before
+        /// calibration.
+        /// </summary>
+        public float StanceKneeFlex()
+        {
+            if (!Calibrated || feet == null) return -1f;
+            float best = -1f;
+            foreach (var f in feet)
+            {
+                if (f.Stepping || f.Swinging || !(f.Locked || f.Contact > 0.5f) || f.UpperLeg == null || f.LowerLeg == null || f.FootBone == null) continue;
+                float flex = Vector3.Angle(f.LowerLeg.position - f.UpperLeg.position, f.FootBone.position - f.LowerLeg.position);
+                best = best < 0f ? flex : Mathf.Min(best, flex);
+            }
+            return best;
+        }
+
+        /// <summary>The upright lift this frame (m, last set by the IK pass; 0 when off, standing or not needed).</summary>
+        public float UprightLift { get; private set; }
+
+        /// <summary>
+        /// Walking on the flat with uprightReach on: how far the hips may rise (0 to uprightMaxLift) so every leg is at most
+        /// uprightReach of its length from hip to ankle goal, faded out toward standing. The clip's knees are kept where they
+        /// are when its legs are already that straight (0). The crowd's slow walk (the clip's, with the stride shortened by
+        /// WarpStride at the clip's hip height) kept the stance knee bent about 40 degrees through the whole cycle: a crouch.
+        /// The lift is largest at mid-stance and eases off toward each heel strike, as a person's hips bob.
+        /// </summary>
+        float UprightRise()
+        {
+            if (uprightReach <= 0f || StairMode || idleBlend >= 1f) return 0f;
+            float rise = uprightMaxLift;
+            bool any = false;
+            foreach (var f in feet)
+            {
+                // Every foot, planted or in the air: a swinging foot's goal comes down ahead of the hips as it lands, so the lift
+                // eases off before the heel strikes instead of dropping when the foot is planted (the hips fell in one frame).
+                if (f.UpperLeg == null) continue;
+                any = true;
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal;
+                float r = f.LegLength * uprightReach, h = Horizontal(f.OutPos - hip), v = hip.y - f.OutPos.y;
+                rise = Mathf.Min(rise, h >= r ? 0f : Mathf.Sqrt(r * r - h * h) - v);
+            }
+            return any ? Mathf.Max(0f, rise) * (1f - idleBlend) : 0f;
+        }
+
         /// <summary>How far the pelvis must drop (negative) so this foot's goal is within reachFraction of the leg length.</summary>
         float ReachDrop(Foot f)
         {
@@ -1640,6 +1738,14 @@ namespace OpenCity.Player
                 return;
             }
             if (!measure) return;
+            long m0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { Measure(); }
+            finally { MeasureTicks += System.Diagnostics.Stopwatch.GetTimestamp() - m0; }
+        }
+
+        /// <summary>The drift measures of this frame's output (<see cref="measure"/> on).</summary>
+        void Measure()
+        {
             bool grounded = motor == null || motor.Grounded;
             TraceStairs();
             TracePose();

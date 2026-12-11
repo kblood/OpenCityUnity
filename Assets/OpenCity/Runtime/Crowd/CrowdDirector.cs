@@ -130,7 +130,8 @@ namespace OpenCity.Crowd
         public readonly List<float> SimSamples = new List<float>(), MainSamples = new List<float>();
         /// <summary>Recorded frames' main-thread split (ms summed): the walker loop (rigs bound and driven, figures placed), the
         /// figure draws' submission, and every FootIK (the near rigs' and the player's).</summary>
-        public double LoopMsSum, SubmitMsSum, FootIkMsSum, FootIkPassMsSum, NearCulledSum;
+        public double LoopMsSum, SubmitMsSum, FootIkMsSum, FootIkPassMsSum, FootIkMeasureMsSum, SpacingMsSum, NearCulledSum;
+        long footIkMeasureMark = -1, spacingTicks;
         public int SplitFrames;
         double loopMs, submitMs;
         long footIkMark = -1, footIkPassMark = -1;
@@ -187,6 +188,8 @@ namespace OpenCity.Crowd
         /// <summary>The hips' height above the ground after IK in leg lengths (hip to ankle) per near rig and frame, x100: a
         /// walker upright reads about 100-110, a crouch or a lunge well under 90.</summary>
         public readonly CrowdHistogram HipHeightPct = new CrowdHistogram(0, 150, 0.5);
+        /// <summary>Walking near rigs: the stance knee's bend (FootIK.StanceKneeFlex, degrees) and the upright lift (cm).</summary>
+        public readonly CrowdHistogram StanceKneeDeg = new CrowdHistogram(0, 90, 0.5), UprightLiftCm = new CrowdHistogram(0, 20, 0.1);
         public long GaitStarts, GaitStops, GaitFrames;
         readonly DrawnSpacing spacing = new DrawnSpacing();
         /// <summary>
@@ -253,16 +256,23 @@ namespace OpenCity.Crowd
             float standStep = Number("--crowd-stand-step", 0.045f);
             CrowdRigs.StandStepTrigger = standStep > 0f ? standStep : 0f;
             CrowdRigs.StandStepYaw = standStep > 0f ? 12f * standStep / 0.045f : 0f;
+            // Walking, the hips rise until each leg is this much of its length (FootIK.uprightReach): the slow walk's
+            // shortened stride otherwise bent the knees the whole cycle (--crowd-upright=0: the clip's hip height).
+            CrowdRigs.UprightReach = Mathf.Clamp(Number("--crowd-upright", 0.995f), 0f, 0.995f);
             Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows, Switch("--crowd-merge", true))
                 { MidPoseHz = poseHz, NearShadows = Switch("--crowd-near-shadows", true), NearCull = Switch("--crowd-near-cull", true) };
             IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
-            IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
+            // The tier's IK quality for the nearest few only (HIGH 16, MEDIUM 12, LOW 10, MINIMAL 8), Minimal (one ray a foot,
+            // no heel or uphill work) for the rest of the near band: past them a walker is 8 to 15 m off, where the two-ray
+            // ground fit is not seen (U7b follow-up 2; before, every near rig, 63 on HIGH).
+            IkFull = (int)Number("--crowd-ik-full", Math.Min(Tier.Near + Margin(Tier.Near), FullIkFor(Tier.Name)));
             MeasureFeet = Switch("--crowd-measure", record);
             SubmitFigures = Switch("--crowd-figures", true);
             FigureCull = Switch("--crowd-figure-cull", true);
             FollowGait = Text("--crowd-gait", "follow") != "glide";
             CrowdBody.MinStrideWarp = Mathf.Clamp(Number("--crowd-stride-warp", 0.6f), 0.3f, 1f);
             CrowdBody.Snaps = 0;
+            CrowdBody.BlendAnchor = Switch("--crowd-anchor-blend", true);
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             CrowdBody.ReplayWalk = Switch("--crowd-replay-walk", true);
             Spacing = Switch("--crowd-spacing", true);
@@ -311,6 +321,9 @@ namespace OpenCity.Crowd
         }
 
         static int Margin(int boundary) => Math.Max(2, (int)(boundary * 0.05));
+
+        /// <summary>How many of the nearest walkers get the tier's foot IK quality (the rest Minimal).</summary>
+        static int FullIkFor(string tier) => tier == "HIGH" ? 16 : tier == "MEDIUM" ? 12 : tier == "LOW" ? 10 : 8;
 
         /// <summary>
         /// The browser's pose rate for a rig on its first mesh level (combat/quality.js poseHz), for --crowd-pose-hz with mid rigs.
@@ -447,11 +460,15 @@ namespace OpenCity.Crowd
                 ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
-            long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks;
+            long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks, ikMeasure = FootIK.MeasureTicks;
             double footIkMs = footIkMark < 0 ? 0 : (ik - footIkMark) * 1000.0 / Stopwatch.Frequency;
             double footIkPassMs = footIkPassMark < 0 ? 0 : (ikPass - footIkPassMark) * 1000.0 / Stopwatch.Frequency;
+            double footIkMeasureMs = footIkMeasureMark < 0 ? 0 : (ikMeasure - footIkMeasureMark) * 1000.0 / Stopwatch.Frequency;
+            double spacingMs = spacingTicks * 1000.0 / Stopwatch.Frequency;
+            spacingTicks = 0;
             footIkMark = ik;
             footIkPassMark = ikPass;
+            footIkMeasureMark = ikMeasure;
             if (record)
             {
                 MainSamples.Add((float)MainMs);
@@ -459,6 +476,8 @@ namespace OpenCity.Crowd
                 SubmitMsSum += submitMs;
                 FootIkMsSum += footIkMs;
                 FootIkPassMsSum += footIkPassMs;
+                FootIkMeasureMsSum += footIkMeasureMs;
+                SpacingMsSum += spacingMs;
                 NearCulledSum += NearCulled;
                 SplitFrames++;
                 LogPace(footIkMs, footIkPassMs);
@@ -579,10 +598,10 @@ namespace OpenCity.Crowd
                 if (d > 9) continue;
                 var e = a.Edge;
                 parts.Add(string.Format(inv, "{{\"id\":\"{0}#{1}\",\"mode\":\"{2}\",\"x\":{3:0.00},\"y\":{4:0.00},\"z\":{5:0.00},\"fromPlayerM\":{6:0.00},\"speed\":{7:0.00}," +
-                    "\"onRoad\":{8},\"edge\":\"{9}\",\"crossing\":\"{10}\",\"crossingWait\":{11},\"spot\":{12},\"held\":{13:0.0}}}",
+                    "\"onRoad\":{8},\"edge\":\"{9}\",\"crossing\":\"{10}\",\"crossingWait\":{11},\"spot\":{12},\"held\":{13:0.0},\"fixture\":{14},\"activity\":\"{15}\"}}",
                     a.Id, a.Generation, a.Mode, a.X, a.Y, a.Z, d, a.GroundSpeed, City.OnRoad(a.X, a.Z) ? "true" : "false",
                     e != null ? e.Kind : "", e != null && e.IsCrossing ? e.Crossing : "", a.CrossingWait.HasValue ? a.CrossingWait.Value.ToString("0.0", inv) : "null",
-                    a.HasSpot ? a.SpotKind : -1, a.BodyBlocked));
+                    a.HasSpot ? a.SpotKind : -1, a.BodyBlocked, a.Fixture != null ? "true" : "false", a.Activity));
             }
             Census = "[" + string.Join(",", parts) + "]";
             CensusWanted = false;
@@ -879,8 +898,10 @@ namespace OpenCity.Crowd
             bool player = PlayerState(out double px, out double pz, out _, out _);
             if (Spacing)
             {
+                long s0 = Stopwatch.GetTimestamp();
                 spacing.Steer(dt, player, px, pz);
                 spacing.Separate(player, px, pz);
+                spacingTicks += Stopwatch.GetTimestamp() - s0;
             }
             int culled = 0;
             for (int i = 0; i < steering.Count; i++)
@@ -900,6 +921,12 @@ namespace OpenCity.Crowd
                     {
                         PelvisDropCm.Add(Mathf.Max(0f, -feet.PelvisOffset) * 100);
                         if (feet.LegSpan > 0.1f) HipHeightPct.Add(feet.HipsAboveGround / feet.LegSpan * 100);
+                        if (g.Walking)
+                        {
+                            float knee = feet.StanceKneeFlex();
+                            if (knee >= 0f) StanceKneeDeg.Add(knee);
+                            UprightLiftCm.Add(feet.UprightLift * 100);
+                        }
                     }
                 }
                 if (Spacing)

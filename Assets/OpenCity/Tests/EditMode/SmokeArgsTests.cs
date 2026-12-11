@@ -81,6 +81,16 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void ReadsTheFrameBudget()
+        {
+            // Unset: -1, the route's default (16.6 ms on player-crowd, off elsewhere); 0 turns it off; a bad value is refused.
+            Assert.AreEqual(-1f, SmokeArgs.Parse(new[] { "--", "--smoke", "player-crowd" }).FrameP95BudgetMs);
+            Assert.AreEqual(16.6f, SmokeArgs.Parse(new[] { "--", "--smoke", "player-crowd", "--frame-p95-budget=16.6" }).FrameP95BudgetMs);
+            Assert.AreEqual(0f, SmokeArgs.Parse(new[] { "--", "--smoke", "--frame-p95-budget", "0" }).FrameP95BudgetMs);
+            Assert.AreEqual(1, SmokeArgs.Parse(new[] { "--", "--smoke", "--frame-p95-budget=fast" }).Problems.Count);
+        }
+
+        [Test]
         public void PercentilesAndHitches()
         {
             var s = FrameStats.Summarize(new double[] { 10, 10, 10, 10, 10, 10, 10, 10, 40, 120 });

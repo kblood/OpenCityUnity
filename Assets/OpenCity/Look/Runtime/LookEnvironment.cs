@@ -53,7 +53,7 @@ namespace OpenCity.Look
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogDensity = 1f / 5200f;
-            RenderSettings.fogColor = new Color(0.74f, 0.83f, 0.89f);
+            RenderSettings.fogColor = new Color(0.68f, 0.775f, 0.85f);
         }
 
         /// <summary>The scene's sun: <see cref="RenderSettings.sun"/>, else the first directional light (null when there is none).</summary>

@@ -1,5 +1,6 @@
 // OpenCity look: the Custom Function bodies of the look Shader Graphs (SG_FacadeWall, SG_FacadeGlass, SG_ClearGlass,
-// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves). A port of the browser facades shader (GameSystems extensions/facades, the
+// SG_Ground, SG_Painted, SG_Sign, SG_Pool, SG_RoadMarking, SG_TreeBark, SG_TreeLeaves, SG_Clouds, SG_FarMass, SG_FarLand, SG_Water, SG_FarLights).
+// A port of the browser facades shader (GameSystems extensions/facades, the
 // scheme 0 walls, the membrane roofs and the scheme 5 panes with their room cards) plus the street surfaces and the wet layer.
 //
 // Frames: the kit writes its meshes in Unity space, which is the browser's right-handed frame with x negated. Every function
@@ -23,8 +24,24 @@
 //   _OC_Light      night (0 day .. 1 night), daylight room level, lamp level, reflection share
 //   _OC_Tier       parallax rooms (0/1), normal-map strength, weathering, unused
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
+//   _OC_Lamps      street lamp pool level (view.js R7-7b: dark x (0.25 + rain x 0.22) x 1.7 or 3), the lamp spot lights'
+//                  radius round the camera (0: none; CityLight.LampRadius), unused, unused
+//   _OC_LampTint   the street pools' colour (linear; the browser's pool as its display frame shows it)
+//   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
+//                  glow, street pool gain (LookGlobals.DefaultTune)
+//   _OC_Tune2      more calibration: x the site glass's night glow (LookGlobals.DefaultTune2), y, z, w unused
 //   _OC_Origin     the floating origin (Unity frame, metres; xyz added to engine positions), 0 without one
 //   _OC_SkyZenith / _OC_SkyHorizon / _OC_SkyGround   linear sky colours for the glass skyline band
+//   _OC_Clouds     cloud cover 0..1 (the weather's cloudCover), drift time (s), sun visible 0..1, fbm octaves (0: none)
+//   _OC_CloudLit / _OC_CloudShade / _OC_CloudHorizon   linear cloud colours (lit side, thick core, the haze at the horizon)
+//   _OC_CloudSun   xyz towards the sun (Unity frame), w unused; _OC_CloudSunColour rgb; _OC_CloudWind xy drift (browser uv / s)
+//   _OC_Far        the far field (OpenCity.Look.FarField): x dark (0 day .. 1 night), y time (s: the aviation lights' beat),
+//                  z sprite pixels (screen height / 2 tan(fov / 2)), w the street lights' reach (m: the tier's aerial x 1.6)
+//   _OC_FarTune    calibration against the browser's horizon: far window glow, light sprite gain, sea gain, unused
+//   _OC_Sea        x the shelf's share of the shallow colour, y model (0 flat, 1 calm, 2 waves), z sun strength 0..1, w unused
+//   _OC_SeaRect    the near sea's rectangle (the bay's bounds, browser frame x0, z0, x1, z1)
+//   _OC_SeaDeep / _OC_SeaShallow / _OC_SeaSky / _OC_SeaHorizon   linear sea colours (deep and shallow body, zenith, horizon)
+//   _OC_SeaSun     xyz towards the sun (Unity frame); _OC_SeaSunColour rgb (the sun's colour x its strength)
 #ifndef OPENCITY_LOOK_INCLUDED
 #define OPENCITY_LOOK_INCLUDED
 
@@ -46,10 +63,31 @@ float4 _OC_Kind[8];
 float4 _OC_Light;
 float4 _OC_Tier;
 float4 _OC_Wet;
+float4 _OC_Lamps;
+float4 _OC_LampTint;
+float4 _OC_Tune;
+float4 _OC_Tune2;
 float4 _OC_Origin;
 float4 _OC_SkyZenith;
 float4 _OC_SkyHorizon;
 float4 _OC_SkyGround;
+float4 _OC_Clouds;
+float4 _OC_CloudLit;
+float4 _OC_CloudShade;
+float4 _OC_CloudHorizon;
+float4 _OC_CloudSun;
+float4 _OC_CloudSunColour;
+float4 _OC_CloudWind;
+float4 _OC_Far;
+float4 _OC_FarTune;
+float4 _OC_Sea;
+float4 _OC_SeaRect;
+float4 _OC_SeaDeep;
+float4 _OC_SeaShallow;
+float4 _OC_SeaSky;
+float4 _OC_SeaHorizon;
+float4 _OC_SeaSun;
+float4 _OC_SeaSunColour;
 
 #define OC_CONCRETE 1
 #define OC_BLOCK 3
@@ -296,6 +334,9 @@ void OCRoom(float2 p, float3 room, float kind, float3 cell, float2 glassUV, floa
     float lvDay = lerp(frac(h1 * 7.3), 0.5, fa), lvNight = lerp(frac(h1 * 13.1), lerp(frac(rh * 13.1), 0.5, rFar), fa);
     float level = lerp(_OC_Light.y * (0.7 + 0.6 * lvDay),
         lerp(0.045, _OC_Light.z * (0.3 + 0.95 * lvNight) * (1.0 - 0.6 * tv) * (1.0 + 0.6 * fa), lit), night);
+    // Calibration (_OC_Tune.xy): a lit room after dark lands on the browser's display value (its ACES fit, not URP's ACES).
+    level *= lerp(1.0, _OC_Tune.x, night * lit);
+    lamp = lerp(lamp, dot(lamp, float3(0.2126, 0.7152, 0.0722)), _OC_Tune.y * lit);
     float3 tone = lerp(float3(1.0, 1.0, 1.0), lamp, night);
     float lampAt = frac(h1 * 29.3);
     float pool = 0.45 + 0.85 * exp(-5.0 * (glassUV.x - lampAt) * (glassUV.x - lampAt)) * (0.7 + 0.3 * saturate(glassUV.y));
@@ -343,6 +384,8 @@ void OCRoom(float2 p, float3 room, float kind, float3 cell, float2 glassUV, floa
             step(0.8, frac(h3 * 23.7)));
         float3 cover = blinds > 0.5 ? slats * slat : fabric * folds;
         float coverLight = lerp(_OC_Light.y * 0.95, lerp(0.02, _OC_Light.z * 0.42 * pool * (1.0 - 0.5 * tv), lit), night);
+        // A blind lit from behind after dark takes the lit room's calibration too (_OC_Tune.x).
+        coverLight *= lerp(1.0, _OC_Tune.x, night * lit);
         interior = lerp(interior, cover * coverLight * tone, shade * (1.0 - 0.5 * far));
         interior = lerp(interior, float3(0.86, 0.85, 0.8) * coverLight * tone, nets * 0.6 * (1.0 - 0.5 * far));
     }
@@ -446,8 +489,8 @@ void OCGlass_float(float4 Face, float4 Room, float4 Pane, float4 Tint, float3 Po
 //   Tint:  linear glass colour, a = opacity
 // As the browser's (game/buildings/view.js): the site glass is roughness 0.08, metalness 0.35, opacity 0.42 (doors 0.3 and
 // 0.38) and glows in one warm interior colour (#ffd9a8) by its group's level x share x 1.7; doors and unlit panes never
-// glow. The browser blends the whole lit colour by the opacity, so the glow is scaled by it here too (URP keeps emission
-// and the reflection out of the alpha blend). The shelter glass (transit/shelter-view.js) is a pale blue-grey at 0.22 with a
+// glow. The browser blends the whole lit colour, reflection and glow included, by the opacity; so does this graph (normal
+// alpha blending, not URP's preserve-specular, which would lay the sky's reflection over the pane at full strength). The shelter glass (transit/shelter-view.js) is a pale blue-grey at 0.22 with a
 // band of white frit dots (3.5 cm pitch) at 1.16-1.4 m, averaging out with distance instead of shimmering.
 void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseColor, out float Metallic, out float Smoothness, out float Alpha,
     out float3 Emission)
@@ -470,26 +513,37 @@ void OCClearGlass_float(float4 Face, float4 Light, float4 Tint, out float3 BaseC
     Metallic = Light.z;
     Smoothness = 0.92;
     Alpha = Tint.a;
-    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * Alpha;
+    Emission = float3(1.0, 0.6939, 0.3916) * OCGroup(Light.x) * Light.y * 1.7 * lerp(1.0, _OC_Tune2.x, _OC_Light.x);
 }
 
-// ---- light pools (game/buildings/view.js poolMaterial) -----------------------------------------------------------------
+// ---- light pools (game/buildings/view.js poolMaterial; game/city/view.js street lamp pools) ---------------------------------
 //   Face:  KitMesh face coordinates (u L, v H, L, H)
-//   Light: light group + 1, the pool's share of it, unused, unused
+//   Light: light group + 1, the pool's share of it, street (1: a street lamp's pool), unused
 //   Tint:  linear light colour
 // The soft disc a downlight throws on a floor, ceiling or wall: additive, unlit, a wide radial falloff (the browser's
-// gradient stops) times the colour, the group's level, the share and 0.9.
-void OCPool_float(float4 Face, float4 Light, float4 Tint, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha,
-    out float3 Emission)
+// gradient stops) times the colour, the group's level, the share and 0.9. A street lamp's pool is the browser's 32 x 32
+// glow (alpha 1 - r, r 1 at the quad's edge) at the street pool level (_OC_Lamps.x; the browser's alpha, so at most 1), in
+// _OC_LampTint. Where the tier lights its lamps (MEDIUM, HIGH: one spot light per lamp within _OC_Lamps.y of the camera,
+// fading over the radius' last fifth) the pool fades in as the spot fades out, so near lamps are not lit twice.
+void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular,
+    out float Alpha, out float3 Emission)
 {
-    float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
-    // stops at r = 0, 0.2, 0.4, 0.6, 0.8, 1: 1, 0.86, 0.6, 0.32, 0.11, 0
-    float a = r < 1.0 ? lerp(1.0, 0.86, r) : r < 2.0 ? lerp(0.86, 0.6, r - 1.0) : r < 3.0 ? lerp(0.6, 0.32, r - 2.0)
-        : r < 4.0 ? lerp(0.32, 0.11, r - 3.0) : lerp(0.11, 0.0, r - 4.0);
     BaseColor = 0.0;
     Smoothness = 0.0;
     Specular = 0.0;
     Alpha = 1.0;
+    if (Light.z > 0.5)
+    {
+        float glow = saturate(1.0 - length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0);
+        float radius = _OC_Lamps.y;
+        float far = radius > 0.0 ? saturate((length((PosWS - _WorldSpaceCameraPos).xz) - 0.8 * radius) / (0.2 * radius)) : 1.0;
+        Emission = _OC_LampTint.rgb * min(glow * _OC_Lamps.x, 1.0) * _OC_Tune.w * far;
+        return;
+    }
+    float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
+    // stops at r = 0, 0.2, 0.4, 0.6, 0.8, 1: 1, 0.86, 0.6, 0.32, 0.11, 0
+    float a = r < 1.0 ? lerp(1.0, 0.86, r) : r < 2.0 ? lerp(0.86, 0.6, r - 1.0) : r < 3.0 ? lerp(0.6, 0.32, r - 2.0)
+        : r < 4.0 ? lerp(0.32, 0.11, r - 3.0) : lerp(0.11, 0.0, r - 4.0);
     Emission = Tint.rgb * a * OCGroup(Light.x) * Light.y * 0.9;
 }
 
@@ -544,7 +598,7 @@ void OCPainted_float(float4 Mat, float4 Light, float4 Tint, float3 PosWS, float3
     Smoothness = 1.0 - rough;
     float level = OCGroup(Light.x);
     float glow = Light.x > 0.5 ? level : _OC_Light.x;
-    Emission = Tint.rgb * Mat.z * Mat.w * glow + Tint.rgb * level * _OC_Light.x * Light.y;
+    Emission = Tint.rgb * Mat.z * Mat.w * glow * (Light.x > 0.5 ? _OC_Tune.z : 1.0) + Tint.rgb * level * _OC_Light.x * Light.y;
 }
 
 // ---- sign faces (the browser's sign atlas, buildings/signs.js; painted by tools/look/build_signs.py) --------------------
@@ -616,6 +670,246 @@ void OCMarking_float(float3 PosWS, float4 Tint, out float3 BaseColor, out float 
     float wear = smoothstep(0.5, 0.85, OCNoise(P.xz * 1.9) * 0.65 + OCNoise(P.xz * 7.3) * 0.35);
     BaseColor = Tint.rgb * (0.85 + 0.15 * OCNoise(P.xz * 3.1));
     Alpha = Tint.a * (1.0 - 0.55 * wear);
+}
+
+// ---- clouds (the sky kit's one cloud layer, GameSystems extensions/sky/three-dome.js) ------------------------------------
+//   A dome round the camera (OpenCity.Look.CloudLayer) under the skybox's colours: the layer's density and colour by view
+//   direction, as the browser's dome draws it over its gradient. Emission only, alpha blended. The fog Unity mixes into a
+//   transparent surface is taken back out, so the far dome shows the browser's cloud colour (its own haze at the horizon).
+float OCSkyHash2(float2 p)
+{
+    p = frac(p * float2(0.1031, 0.1030));
+    p += dot(p, p.yx + 33.33);
+    return frac((p.x + p.y) * p.x);
+}
+
+float OCSkyNoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(OCSkyHash2(i), OCSkyHash2(i + float2(1, 0)), f.x), lerp(OCSkyHash2(i + float2(0, 1)), OCSkyHash2(i + float2(1, 1)), f.x), f.y);
+}
+
+float OCSkyFbm(float2 p, float octaves)
+{
+    float s = 0.0, a = 0.5;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        if (i < octaves) s += a * OCSkyNoise(p);
+        p = p * 2.03 + float2(17.1, 9.7);
+        a *= 0.5;
+    }
+    return s / (1.0 - pow(0.5, max(octaves, 1.0)));
+}
+
+void OCClouds_float(float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha, out float3 Emission)
+{
+    BaseColor = 0.0; Smoothness = 0.0; Specular = 0.0; Emission = 0.0; Alpha = 0.0;
+    float octaves = _OC_Clouds.w;
+    if (octaves < 0.5) return;
+    // The view direction in the browser frame (x mirrored), so the layer drifts the browser's way.
+    float3 d = normalize(PosWS - _WorldSpaceCameraPos) * OC_MIRROR;
+    float e = asin(clamp(d.y, -1.0, 1.0));
+    float cover = _OC_Clouds.x, sunVisible = _OC_Clouds.z;
+    float above = smoothstep(-0.02, 0.06, e);
+    float3 sunDir = _OC_CloudSun.xyz * OC_MIRROR;
+    float cosSun = dot(d, sunDir);
+    // One layer at a fixed height: the ray meets it at d.xz / d.y (flattened towards the horizon so it never runs away).
+    float2 uv = d.xz / (max(d.y, -0.1) + 0.12) * 3.0 + _OC_CloudWind.xy * _OC_Clouds.y;
+    float n = OCSkyFbm(uv, octaves);
+    // Cover 0: a few wisps; 1: a closed deck. The density ramps over a band so the edges stay soft.
+    float threshold = lerp(0.70, 0.22, cover);
+    float density = smoothstep(threshold, threshold + 0.22, n) * above;
+    density *= 1.0 - smoothstep(0.0, 0.06, -e);
+    // Lit from the sun's side, a silver edge towards it, darker cores where it is thick; haze takes it at the horizon.
+    float lit = 0.55 + 0.45 * saturate(0.5 + 0.5 * cosSun);
+    float thick = smoothstep(threshold, threshold + 0.5, n);
+    float3 cloud = lerp(_OC_CloudLit.rgb * lit, _OC_CloudShade.rgb, thick * (0.4 + 0.5 * cover));
+    cloud += _OC_CloudSunColour.rgb * sunVisible * pow(max(cosSun, 0.0), 12.0) * 0.6 * (1.0 - thick);
+    cloud = lerp(cloud, _OC_CloudHorizon.rgb, 1.0 - smoothstep(0.0, 0.25, e));
+#if !defined(SHADERGRAPH_PREVIEW) && (defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2))
+    // URP mixes the fog colour in after this (MixFog): undo it, so the result on screen is the cloud colour.
+    float fog = ComputeFogIntensity(ComputeFogFactor(TransformWorldToHClip(PosWS).z));
+    cloud = max((cloud - unity_FogColor.rgb * (1.0 - fog)) / max(fog, 0.02), 0.0);
+#endif
+    Emission = cloud;
+    Alpha = density;
+}
+
+// ---- far field (GameSystems extensions/far-field runtime.js: the browser's horizon past the imported tiles) ------------------
+//   OpenCity.Look.FarField builds the meshes from far-field.stub (tools/look/far-field.mjs): merged masses (SG_FarMass), the
+//   land ring (SG_FarLand), the sea and the bay (SG_Water) and the night street lights (SG_FarLights). Unity's exponential fog
+//   at 1 / the tier's aerial length is the haze, as for the near city.
+
+// A far mass (a box, a pitched roof or a tree clump): the browser's facade shader without parallax rooms (the wall and roof
+// layers, the window grid, lit rooms after dark); a mass without facade numbers (tree clumps, ground slabs) is its colour.
+//   Face: u, v (metres along the face from its left edge, and up from the mass's foot), kind (0 wall, 1 flat top, 2 tree
+//         clump, 3 pitched roof slope), the mass's height
+//   Grid: bay, storey, ground floor height, scheme (facades SCHEMES: 1 punched, 2 ribbon, 3 curtain, 4 industrial, 5 pane;
+//         others none)
+//   Win:  window width, sill, head, lit share
+//   Info: facade layer of the face (-1 none: Tint is the colour as it is), seed, unused, unused
+//   Tint: linear colour (the mass's)
+void OCFarMass_float(float4 Face, float4 Grid, float4 Win, float4 Info, float4 Tint,
+    out float3 BaseColor, out float Smoothness, out float3 Emission)
+{
+    float kind = Face.z;
+    int layer = (int)floor(Info.x + 0.5);
+    float3 alb = Tint.rgb;
+    if (layer >= 0 && layer < 8) alb = lerp(_OC_Mean[layer].rgb, Tint.rgb, _OC_Layer[layer].y);
+    Smoothness = 0.1;
+    Emission = 0.0;
+    float scheme = Grid.w;
+    if (kind < 0.5 && scheme > 0.5 && scheme < 5.5 && Grid.x > 0.1 && Grid.y > 0.1)
+    {
+        float bay = Grid.x, storey = Grid.y, ground = Grid.z;
+        float up = Face.y - ground;
+        float floors = floor((Face.w - ground - 0.4) / storey);
+        float2 cell = float2(Face.x / bay, up / storey);
+        float2 fw = max(fwidth(cell), 1e-4);
+        float2 lo, hi;
+        if ((scheme > 2.5 && scheme < 3.5) || scheme > 4.5) { lo = float2(0.04, 0.05); hi = float2(0.96, 0.95); }
+        else if (scheme > 1.5 && scheme < 2.5) { lo = float2(0.0, Win.y / storey); hi = float2(1.0, Win.z / storey); }
+        else { float halfWidth = saturate(Win.x / bay) * 0.5; lo = float2(0.5 - halfWidth, Win.y / storey); hi = float2(0.5 + halfWidth, Win.z / storey); }
+        float within = step(0.0, up) * step(cell.y, floors);
+        float window = OCBox(frac(cell), lo, hi, fw * 1.5);
+        float mean = saturate(hi.x - lo.x) * saturate(hi.y - lo.y);
+        // Under about a pixel a window cell is its mean coverage (no shimmering grid a kilometre out).
+        float fine = 1.0 - smoothstep(0.35, 0.9, max(fw.x, fw.y));
+        window = lerp(mean, window, fine) * within;
+        float seed = Info.y;
+        float on = step(OCHash(float3(floor(cell), seed * 97.0 + 3.1)), Win.w);
+        float litShare = lerp(Win.w, on, fine);
+        alb = lerp(alb, float3(0.045, 0.055, 0.066), window);
+        Smoothness = lerp(Smoothness, 0.82, window);
+        float3 lamp = lerp(float3(1.0, 0.74, 0.44), float3(0.95, 0.9, 0.8), step(0.7, frac(seed * 13.7)));
+        Emission = lamp * window * litShare * _OC_Light.x * _OC_FarTune.x;
+    }
+    BaseColor = alb;
+}
+
+// The land ring and the ground between the imported tiles and the ring (runtime.js landMaterial): vertex colours with a
+// patchwork of fields and lots (~150 m) and a speckle of trees and roofs (~12 m), each fading to its mean once it is under
+// a pixel. Info.x 1: the sea painted into the land (MINIMAL draws no sea mesh): a flat shaded plane of the shelf's colour.
+void OCFarLand_float(float4 Info, float4 Tint, float3 PosWS, out float3 BaseColor, out float Smoothness)
+{
+    Smoothness = 0.0;
+    if (Info.x > 0.5)
+    {
+        BaseColor = float3(0.03, 0.085, 0.11);
+        Smoothness = 0.55;
+        return;
+    }
+    float2 p = OC_WORLD(PosWS).xz;
+    float px = length(fwidth(p));
+    float patchwork = OCSkyNoise(floor(p / 140.0) * 1.7 + 0.5);
+    float speckle = OCSkyNoise(p / 11.0) * 0.6 + OCSkyNoise(p / 4.3) * 0.4;
+    float fade1 = 1.0 - smoothstep(40.0, 160.0, px);
+    float fade2 = 1.0 - smoothstep(2.0, 9.0, px);
+    BaseColor = Tint.rgb * (1.0 + (patchwork - 0.5) * 0.32 * fade1 + (speckle - 0.5) * 0.5 * fade2);
+}
+
+// The sea and the bay (the water kit's open sea, runtime.js farSeaColour): the body's scattered light (shallow over the shelf
+// and the bay's bed, deep 1.5 km out), the sky mirrored by Schlick Fresnel at the waves' tilt, the sun's glint. Emission
+// only (the specular workflow, black base, no specular); Unity's fog hazes it like the land.
+//   Info: x depth (m) under the bay's surface, < 0 on the open sea; yzw unused
+// Model (_OC_Sea.y): 2 waves (a swell texture varies the tilt), 1 calm (an even tilt), 0 flat (MINIMAL: a lit flat colour).
+void OCWater_float(float4 Info, float3 PosWS, out float3 BaseColor, out float Smoothness, out float3 Specular, out float3 Emission)
+{
+    float3 W = OC_WORLD(PosWS);
+    float2 past2 = max(_OC_SeaRect.xy - W.xz, W.xz - _OC_SeaRect.zw);
+    float past = max(past2.x, past2.y);
+    float share = _OC_Sea.x * (1.0 - smoothstep(0.0, 1500.0, past));
+    // The bay: the water kit's shallows over its bed (exp(-depth x 0.28)), never under the shelf's own share.
+    if (Info.x >= 0.0) share = max(share, exp(-Info.x * 0.28));
+    float3 body = lerp(_OC_SeaDeep.rgb, _OC_SeaShallow.rgb, share);
+    BaseColor = 0.0;
+    Smoothness = 0.0;
+    Specular = 0.0;
+    Emission = 0.0;
+    if (_OC_Sea.y < 0.5)
+    {
+        BaseColor = lerp(float3(0.03, 0.085, 0.11), body, 0.5);
+        Smoothness = 0.6;
+        Specular = 0.02;
+        return;
+    }
+    float3 C = OC_WORLD(_WorldSpaceCameraPos);
+    float d = length(C.xz - W.xz);
+    float slope = 0.1 * smoothstep(80.0, 400.0, d);
+    if (_OC_Sea.y > 1.5)
+    {
+        // Swells and calm patches in cells that grow with the distance (two octaves blended by log2 of it).
+        float lod = log2(max(d, 50.0) / 50.0);
+        float2 p = W.xz / (6.0 * exp2(floor(lod)));
+        slope *= 0.55 + 0.9 * lerp(OCSkyNoise(p), OCSkyNoise(p * 0.5), frac(lod));
+    }
+    float3 V = normalize(C - W);
+    float cosV = saturate(V.y + slope);
+    float F = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+    float3 R = normalize(float3(-V.x, abs(V.y) + 2.0 * slope, -V.z));
+    float3 sky = lerp(_OC_SeaHorizon.rgb, _OC_SeaSky.rgb, smoothstep(0.0, 0.55, R.y));
+    float3 sunDir = _OC_SeaSun.xyz * OC_MIRROR;
+    float s = max(dot(R, sunDir), 0.0);
+    float light = (0.55 + 0.45 * max(sunDir.y, 0.0))
+        * lerp(max(dot(_OC_SeaSky.rgb, float3(0.2126, 0.7152, 0.0722)) * 1.4, 0.06), 1.0, saturate(_OC_Sea.z));
+    float3 glint = _OC_SeaSunColour.rgb * (pow(s, 900.0) * 9.0 + pow(s, 90.0) * 0.18);
+    // The browser mixes the two after its tone mapping, in the output colour space: mixed linearly, the bright sky swamps
+    // the dark body at grazing angles and the sea turns grey. Mixing in a gamma space keeps the body's share as it reads.
+    float3 a = pow(max(body * 0.8 * light, 0.0), 1.0 / 2.2), b = pow(max(sky + glint, 0.0), 1.0 / 2.2);
+    Emission = pow(lerp(a, b, F), 2.2) * _OC_FarTune.z;
+}
+
+// The night street lights (runtime.js lightMaterial): camera-facing quads a few pixels across, a quad's four corners all on
+// its light; the vertex stage spreads them by the sprite's size in pixels (1.25 .. 4, aviation lights 2.2 .. 4.5).
+//   PosWS: the light (every corner carries it); Corner: xy the corner (-1 .. 1), z tone (0 sodium, 1 warm LED, 2 neutral
+//   LED, 3 aviation), w unused
+float OCFarLightPixels(float depth, float beacon)
+{
+    float size = _OC_Far.z * 1.8 / depth;
+    return clamp(size * lerp(1.0, 1.6, beacon), lerp(1.25, 2.2, beacon), lerp(4.0, 4.5, beacon));
+}
+
+void OCFarLightVertex_float(float3 PosWS, float4 Corner, out float3 Position)
+{
+    float3 v = TransformWorldToView(PosWS);
+    float depth = max(-v.z, 1.0);
+    float beacon = step(2.5, Corner.z);
+    float metresPerPixel = 2.0 * depth / max(_ScreenParams.y * abs(UNITY_MATRIX_P[1][1]), 1.0);
+    // By day the quads collapse to their light (nothing rasterised).
+    float size = _OC_Far.x > 0.02 ? OCFarLightPixels(depth, beacon) : 0.0;
+    v.xy += Corner.xy * 0.5 * size * metresPerPixel;
+    Position = TransformWorldToObject(mul(UNITY_MATRIX_I_V, float4(v, 1.0)).xyz);
+}
+
+// The glow: dark x flash x exp(-depth / reach) x a small sprite's share, saturating softly (1 - exp) so a dense street
+// reads as a warm line; added (additive blending) after taking back the fog Unity mixes in (the browser's lights take none).
+//   Corner: as above; Centre: xyz the light (object space, the same on all four corners), w unused
+void OCFarLight_float(float4 Corner, float4 Centre, out float3 BaseColor, out float Smoothness, out float3 Specular, out float Alpha,
+    out float3 Emission)
+{
+    BaseColor = 0.0; Smoothness = 0.0; Specular = 0.0; Alpha = 1.0;
+    float3 c = TransformObjectToWorld(Centre.xyz);
+    float depth = max(-TransformWorldToView(c).z, 1.0);
+    float tone = Corner.z;
+    float beacon = step(2.5, tone);
+    float size = _OC_Far.z * 1.8 / depth;
+    float reach = _OC_Far.w * lerp(1.0, 2.0, beacon);
+    float3 b = OC_WORLD(c);
+    // Aviation lights: about 20 a minute (on 0.9 s, dark 2.1 s), in step across a 2 km district, each on its own beat.
+    float phase = frac(sin(dot(floor(b.xz / 2000.0), float2(12.9898, 78.233))) * 43758.5453);
+    float beat = frac(_OC_Far.y / 3.0 + phase);
+    float flash = lerp(1.0, smoothstep(0.0, 0.05, beat) * (1.0 - smoothstep(0.25, 0.32, beat)), beacon);
+    float glow = _OC_Far.x * flash * exp(-depth / reach) * min(1.0, size * size / 2.25 + beacon);
+    float3 lamp = tone < 0.5 ? float3(1.0, 0.52, 0.16) : tone < 1.5 ? float3(1.0, 0.78, 0.5) : tone < 2.5 ? float3(0.95, 0.88, 0.74)
+        : float3(1.0, 0.06, 0.03);
+    float a = exp(-dot(Corner.xy, Corner.xy) * 3.2);
+    float3 add = lamp * (1.0 - exp(-a * glow * 2.4)) * _OC_FarTune.y;
+#if !defined(SHADERGRAPH_PREVIEW) && (defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2))
+    float fog = ComputeFogIntensity(ComputeFogFactor(TransformWorldToHClip(c).z));
+    add = (add - unity_FogColor.rgb * (1.0 - fog)) / max(fog, 0.02);
+#endif
+    Emission = add;
 }
 
 #endif

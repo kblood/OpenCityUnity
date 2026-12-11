@@ -39,6 +39,7 @@ namespace OpenCity.Look
         StreetKit.Markings markings;
         int appliedLevel = -1, tierIndex = 2;
         float appliedNight = -1f, appliedWet = -1f, appliedPuddles = -1f;
+        Vector2 appliedPools = new Vector2(-1f, -1f);
         ReflectionProbe sky;
 
         void Start()
@@ -166,6 +167,12 @@ namespace OpenCity.Look
                 appliedWet = Wetness;
                 appliedPuddles = Puddles;
                 LookGlobals.SetWet(Wetness, Puddles);
+            }
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex), Lights != null && Lights.LampCount > 0 ? CityLight.RadiusAt(tierIndex) : 0f);
+            if (pools != appliedPools)
+            {
+                appliedPools = pools;
+                LookGlobals.SetLamps(pools.x, pools.y);
             }
         }
     }

@@ -12,7 +12,7 @@ namespace OpenCity.City
         public int i, j;
         public string cell;
         public double worldX, worldZ;
-        /// <summary>Streets-only context tile (roads, kerbs, ground; no buildings) around the imported district.</summary>
+        /// <summary>Context tile: the ring round the imported district (streets and, since importer v4, its buildings too).</summary>
         public bool context;
         public int boxes, solids;
 

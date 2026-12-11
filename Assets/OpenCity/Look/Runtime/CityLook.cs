@@ -12,18 +12,21 @@ using Debug = UnityEngine.Debug;
 namespace OpenCity.Look
 {
     /// <summary>
-    /// The look kit on U1's imported city (CityBoot). Each core tile is dressed when it loads: its BuildingSite markers get the
+    /// The look kit on U1's imported city (CityBoot). Each tile is dressed when it loads: its BuildingSite markers get the
     /// site's building from the look stub (by site id, placed by the marker: U1's lot and yaw), and the tile gets its share of
     /// the street layer (ground, roads, slabs, markings, furniture, trees, lamps, structures, bus stop panes;
-    /// <see cref="LookStub.Clip"/>). A context tile (the ring round the core, streets only) gets its street layer the same way.
+    /// <see cref="LookStub.Clip"/>). A context tile (the ring round the core) is dressed the same way.
     /// The importer's flat-colour mesh is hidden on a dressed tile and its colliders stay. The look follows the floating
     /// origin: tiles move with their roots, and the shaders get the origin (<see cref="LookGlobals.SetOrigin"/>) so their
     /// patterns stay put across a rebase. Light groups follow <see cref="Night"/> and <see cref="ClockHour"/>.
     ///
-    /// Dressing is spread over frames: a tile is built in steps (its trees, its streets, its structures and lamps, then one
-    /// site at a time) under an inactive holder, at most <see cref="dressBudgetMs"/> of steps a frame, and switched on in one
-    /// go when its last step is done (the importer's mesh shows until then). <see cref="DressPending"/> dresses at once.
-    /// Off with <see cref="CityDressing"/> (U1's city-* routes, --no-look).
+    /// The city importer bakes the look into the tile scenes (<see cref="TileDress.Bake"/>): a baked tile streams in dressed
+    /// and is only taken over here (its sites checked, its lamps and tier switches registered), so dressing costs the main
+    /// thread nothing. A tile without a baked look is dressed here over frames: built in steps (<see cref="TileDress.Steps"/>:
+    /// its trees, its streets, its structures and lamps, then one site at a time) under an inactive holder, at most
+    /// <see cref="dressBudgetMs"/> of steps a frame, and switched on in one go when its last step is done (the importer's
+    /// mesh shows until then). <see cref="DressPending"/> dresses at once.
+    /// Off with <see cref="CityDressing"/> (U1's city-* routes, --no-look); a baked tile then shows its flat mesh.
     /// </summary>
     public sealed class CityLook : MonoBehaviour
     {
@@ -36,6 +39,8 @@ namespace OpenCity.Look
         [Range(0f, 24f)] public float ClockHour = 12f;
         [Range(0f, 1f)] public float Wetness;
         [Range(0f, 1f)] public float Puddles;
+        [Tooltip("The cloud layer's weather kind (GameSystems weather: clear, cloudy, overcast, rain, storm, fog, snow); empty: rain when Wetness is over 0.5, else clear.")]
+        public string weather = "";
         [Tooltip("Milliseconds of tile dressing per frame while the city streams in (a whole tile takes about 0.1-0.2 s).")]
         public float dressBudgetMs = 6f;
         [Tooltip("Dress the context ring round the core (its street layer); off leaves the importer's flat mesh there.")]
@@ -48,6 +53,8 @@ namespace OpenCity.Look
         public string Problem { get; private set; }
         public bool DecalsOn { get; private set; }
         public int TilesDressed { get; private set; }
+        /// <summary>Of <see cref="TilesDressed"/>, the tiles that came dressed from the import (nothing built at runtime).</summary>
+        public int TilesBaked { get; private set; }
         public int SitesPlaced { get; private set; }
         public double DressMs { get; private set; }
         /// <summary>Dressing time in the last frame (ms) and the longest single step so far (a site, a tile's streets).</summary>
@@ -56,6 +63,11 @@ namespace OpenCity.Look
         public string WorstStep { get; private set; }
         /// <summary>The light groups' levels (null until <see cref="Init"/>).</summary>
         public LightGroups Groups { get; private set; }
+        /// <summary>The sky's cloud layer (com.gamesystems.weather's cloud cover); null before <see cref="Init"/>.</summary>
+        public CloudLayer Clouds { get; private set; }
+        /// <summary>The browser's horizon past the imported tiles (null when the far-field stub is missing: the flat horizon then).</summary>
+        public FarField Far { get; private set; }
+        Light sun;
         /// <summary>Tiles queued or being dressed.</summary>
         public int TilesPending => pending.Count + (current != null ? 1 : 0);
         /// <summary>Site markers with no building in the stub.</summary>
@@ -79,8 +91,8 @@ namespace OpenCity.Look
         IEnumerator<string> current;
         readonly Stopwatch stepClock = new Stopwatch();
         readonly Dictionary<string, double> stepMax = new Dictionary<string, double>();
-        double lastStepMs;
-        Dictionary<string, LookStub.Site> sitesById;
+        double lastStepMs, adoptMs;
+        TileDress.Kit kit;
         KitMaterials mats;
         CityManifest manifest;
         FloatingOrigin origin;
@@ -88,6 +100,7 @@ namespace OpenCity.Look
         ReflectionProbe probe;
         int appliedLevel = -1, tierIndex = 2;
         float appliedNight = -1f, appliedWet = -1f, appliedPuddles = -1f;
+        Vector2 appliedPools = new Vector2(-1f, -1f);
 
         void OnEnable() => SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -118,8 +131,7 @@ namespace OpenCity.Look
                 manifest = CityManifest.Load();
                 Groups = new LightGroups(Stub);
                 LookGlobals.SetGroups(Groups);
-                sitesById = new Dictionary<string, LookStub.Site>();
-                foreach (var site in Stub.sites) sitesById[site.id] = site;
+                kit = TileDress.Kit.From(Stub, mats);
                 Report = new KitReport();
                 // The tree models parse here, with the load, rather than in the first tile's dressing (about 50 ms).
                 for (int species = 0; species < TreeKit.Species.Length; species++) TreeKit.Load(species, out _);
@@ -132,14 +144,26 @@ namespace OpenCity.Look
                 lookRoot = new GameObject("City Look").transform;
                 SceneManager.MoveGameObjectToScene(lookRoot.gameObject, gameObject.scene);
                 lookRoot.position = origin != null ? origin.ToEngine(0, 0, 0) : Vector3.zero;
-                var horizon = new KitMesh();
-                float cx = (Stub.area[0] + Stub.area[2]) / 2, cz = (Stub.area[1] + Stub.area[3]) / 2;
-                StreetKit.Horizon(horizon, cx, cz);
-                BuildingKit.Add(lookRoot, "horizon", horizon, mats.Ground, ShadowCastingMode.Off, Report, "ground");
+                // The horizon: the browser's far field (land, sea, masses, lights) when its stub ships, else a flat ground.
+                var farData = FarData.LoadDefault();
+                if (farData != null)
+                {
+                    Far = new FarField(farData, mats, lookRoot);
+                    StreetKit.SetWater(farData); // tiles dressed at run time stop their ground at the same quay
+                }
+                else
+                {
+                    var horizon = new KitMesh();
+                    float cx = (Stub.area[0] + Stub.area[2]) / 2, cz = (Stub.area[1] + Stub.area[3]) / 2;
+                    StreetKit.Horizon(horizon, cx, cz);
+                    BuildingKit.Add(lookRoot, "horizon", horizon, mats.Ground, ShadowCastingMode.Off, Report, "ground");
+                }
 
-                LookEnvironment.Apply(LookEnvironment.FindSun(), sky, hour);
+                sun = LookEnvironment.FindSun();
+                LookEnvironment.Apply(sun, sky, hour);
                 // After the day light is set: the light captures it as its day state and swaps in its own sky instance.
                 Lights = CityLight.Capture();
+                Clouds = new CloudLayer(mats.Clouds, lookRoot, WeatherKind, ClockHour);
                 SkyProbe();
                 Ready = true;
                 for (int s = 0; s < SceneManager.sceneCount; s++) Queue(SceneManager.GetSceneAt(s));
@@ -169,7 +193,11 @@ namespace OpenCity.Look
             if (!scene.isLoaded) return;
             scene.GetRootGameObjects(rootBuffer);
             foreach (var go in rootBuffer)
-                if (go.TryGetComponent(out TileRoot root) && !go.TryGetComponent(out LookTile _)) pending.Enqueue(root);
+            {
+                if (!go.TryGetComponent(out TileRoot root)) continue;
+                if (!go.TryGetComponent(out LookTile tag)) pending.Enqueue(root);
+                else if (tag.baked && !tag.adopted) AdoptBaked(root, tag);
+            }
         }
 
         /// <summary>Dresses the tile in progress and up to <paramref name="max"/> queued tiles now; returns how many it dressed.</summary>
@@ -253,84 +281,42 @@ namespace OpenCity.Look
             double half = (manifest != null ? manifest.tileSize : 192) / 2;
             float x0 = (float)(entry?.minX ?? -root.worldX - half), z0 = (float)(entry?.minZ ?? root.worldZ - half);
             float x1 = (float)(entry?.maxX ?? -root.worldX + half), z1 = (float)(entry?.maxZ ?? root.worldZ + half);
-            var sub = Stub.Clip(x0, z0, x1, z1);
-
-            // The kit builds in the Unity world frame; this holder puts that frame at the root's world origin. It stays off
-            // (and so does each site's look) until the tile is complete.
-            var holder = new GameObject("Look").transform;
-            holder.gameObject.SetActive(false);
-            holder.SetParent(root.transform, false);
-            holder.localPosition = new Vector3((float)-root.worldX, 0f, (float)-root.worldZ);
-            var tile = new Tile { Root = root };
-            var looks = new List<GameObject>();
-            yield return "clip";
-            if (root == null) yield break;
-
-            var forest = TreeKit.Begin(sub, out string treeProblem);
-            if (forest == null) Debug.LogWarning($"[look] tile {root.key}: street trees fall back to simple crowns: {treeProblem}");
-            else
-            {
-                foreach (var part in TreeKit.Plant(forest, sub, mats, holder, Report))
-                {
-                    yield return part;
-                    if (root == null) yield break;
-                }
-                tile.Trees = forest;
-            }
-            if (root == null) yield break;
-            tile.Markings = new StreetKit.Markings();
-            foreach (var part in StreetKit.BuildSteps(sub, mats, holder, Report, tile.Markings, kitTrees: forest != null, horizon: false))
-            {
-                yield return "streets " + part;
-                if (root == null) yield break;
-            }
-            if (sub.structures != null && sub.structures.Length > 0)
-            {
-                var wall = new KitMesh();
-                BuildingKit.Boxes(wall, new Rows(sub.structures, Stub.fields.structures));
-                BuildingKit.Add(holder, "structures", wall, mats.Wall, ShadowCastingMode.On, Report, "wall");
-            }
-            Lights.AddLamps(sub, holder);
-            yield return "structures";
-
-            // Buildings where U1 placed them: each site's look hangs under its marker, the stub's lot frame mapped onto the
-            // marker's (identity when they agree; the worst difference is reported). A context tile has no markers.
-            var markers = root == null ? Array.Empty<BuildingSite>() : root.GetComponentsInChildren<BuildingSite>(true);
-            foreach (var marker in markers)
-            {
-                if (root == null) yield break;
-                if (marker == null) continue;
-                if (!sitesById.TryGetValue(marker.siteId ?? "", out var site) || site.lot == null) { SitesMissing.Add(marker.siteId); continue; }
-                var lotAt = KitMesh.Mirror(new Vector3(site.lot.x, site.lot.y, site.lot.z));
-                var lotRotation = Quaternion.Euler(0f, -site.lot.yaw * Mathf.Rad2Deg, 0f);
-                var inverse = Quaternion.Inverse(lotRotation);
-                var look = new GameObject("look");
-                look.SetActive(false);
-                looks.Add(look);
-                look.transform.SetParent(marker.transform, false);
-                look.transform.SetLocalPositionAndRotation(-(inverse * lotAt), inverse);
-                foreach (var part in BuildingKit.SiteSteps(Stub, site, mats, look.transform, Report))
-                {
-                    yield return $"site {site.archetype} {part}";
-                    if (root == null) yield break;
-                }
-                var expected = lotAt - new Vector3((float)root.worldX, 0f, (float)root.worldZ);
-                var actual = root.transform.InverseTransformPoint(marker.transform.position);
-                PlacementWorstMm = Mathf.Max(PlacementWorstMm, (actual - expected).magnitude * 1000f);
-                float yaw = (Quaternion.Inverse(root.transform.rotation) * marker.transform.rotation).eulerAngles.y;
-                PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, Mathf.Abs(Mathf.DeltaAngle(yaw, lotRotation.eulerAngles.y)));
-                SitesPlaced++;
-                yield return $"site {site.archetype} meshes";
-            }
-            if (root == null) yield break;
-
-            // Complete: the look on, the importer's flat mesh off, in the same frame.
-            holder.gameObject.SetActive(true);
-            foreach (var look in looks) if (look != null) look.SetActive(true);
-            var visual = root.transform.Find("Visual");
-            if (visual != null && visual.TryGetComponent(out MeshRenderer flat)) flat.enabled = false;
+            var dress = new TileDress();
+            foreach (var step in TileDress.Steps(kit, root, x0, z0, x1, z1, Report, dress)) yield return step;
+            if (root == null || !dress.Complete) yield break;
             tag.dressed = true;
-            tiles.Add(tile);
+            Adopt(root, dress);
+        }
+
+        /// <summary>
+        /// Takes over a tile the importer dressed (<see cref="LookTile.baked"/>): nothing is built; its sites are checked
+        /// against the stub as a dressed tile's are, its lamps join the lamp lights and its tier switches the tile list.
+        /// </summary>
+        void AdoptBaked(TileRoot root, LookTile tag)
+        {
+            tag.adopted = true;
+            if (root.context && !dressContext) { tag.ShowLook(false); return; }
+            var clock = Stopwatch.StartNew();
+            var dress = tag.Restore(Report);
+            foreach (var marker in root.GetComponentsInChildren<BuildingSite>(true))
+                if (marker != null) dress.Check(kit, root, marker, out _);
+            Adopt(root, dress);
+            TilesBaked++;
+            double ms = clock.Elapsed.TotalMilliseconds;
+            DressMs += ms;
+            adoptMs += ms;
+            if (ms > WorstStepMs) { WorstStepMs = ms; WorstStep = "baked"; }
+            if (!stepMax.TryGetValue("baked", out double max) || ms > max) stepMax["baked"] = ms;
+        }
+
+        void Adopt(TileRoot root, TileDress dress)
+        {
+            SitesMissing.AddRange(dress.SitesMissing);
+            SitesPlaced += dress.SitesPlaced;
+            PlacementWorstMm = Mathf.Max(PlacementWorstMm, dress.PlacementWorstMm);
+            PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, dress.PlacementWorstDeg);
+            Lights?.Register(dress.Lamps);
+            tiles.Add(new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees });
             TilesDressed++;
             appliedLevel = -1; // the new tile's trees and markings take the current tier
         }
@@ -375,14 +361,46 @@ namespace OpenCity.Look
                 TexturesReloaded++;
                 appliedLevel = -1;
                 appliedNight = appliedWet = appliedPuddles = -1f;
+                appliedPools = new Vector2(-1f, -1f);
                 SetOrigin();
                 Lights?.Reapply(RefreshSky);
             }
-            LastFrameDressMs = DressFor(dressBudgetMs);
+            // Baked tiles taken over since the last frame (on scene load) count as this frame's dressing.
+            LastFrameDressMs = DressFor(dressBudgetMs) + adoptMs;
+            adoptMs = 0;
             tiles.RemoveAll(t => t.Root == null);
             Apply();
             var cam = Camera.main;
             if (cam != null) Lights?.UpdateLamps(cam.transform.position, tierIndex);
+        }
+
+        /// <summary>The weather kind the clouds follow: <see cref="weather"/>, else rain on a wet street, else clear.</summary>
+        public string WeatherKind => !string.IsNullOrEmpty(weather) ? weather : Wetness > 0.5f ? "rain" : "clear";
+
+        // After the camera has moved (the dome sits on it).
+        void LateUpdate()
+        {
+            if (!Ready || Clouds == null) return;
+            var cam = Camera.main;
+            var zenith = Lights != null ? Lights.CloudSky : new Color(0.18f, 0.32f, 0.62f);
+            Clouds.SetWeather(WeatherKind);
+            Clouds.Weather.Step(Mathf.Min(Time.deltaTime, 1f)); // a hitch never becomes a jump in the weather
+            Clouds.Update(cam, tierIndex, Night, ClockHour, Time.time, zenith, RenderSettings.fogColor.linear);
+            Lights?.SetCover(Clouds.Cover, RefreshSky);
+            if (Far != null)
+            {
+                // The haze follows the weather's fog and the camera's height (the browser's applyFarFog, once a frame).
+                float density = FarField.HazeDensity(Far.Aerial, (float)Clouds.Weather.FogDensity, cam != null ? cam.transform.position.y : 2f,
+                    FarField.ViewDistance[Mathf.Clamp(tierIndex, 0, FarField.ViewDistance.Length - 1)], out float share);
+                Far.Weather = share;
+                if (Mathf.Abs(density - RenderSettings.fogDensity) > 0.002f * density) RenderSettings.fogDensity = density;
+                // The far sea's light as the game's water gets it (main.js setSeaLighting): the sun's share of its noon.
+                float noon = LookEnvironment.BrowserSun / Mathf.PI;
+                float strength = sun != null && sun.isActiveAndEnabled ? sun.intensity / noon : 0f;
+                var toSun = sun != null ? -sun.transform.forward : Vector3.up;
+                var sunColour = sun != null ? sun.color.linear : Color.white;
+                Far.Update(cam, Night, Time.time, zenith, RenderSettings.fogColor.linear, toSun, sunColour, strength);
+            }
         }
 
         /// <summary>Pushes tier, light and wet state to the look globals and the dressed tiles when they changed.</summary>
@@ -397,6 +415,7 @@ namespace OpenCity.Look
                 if (tier < 0) tier = 2;
                 tierIndex = tier;
                 LookGlobals.SetTier(tier);
+                Far?.SetTier(tier);
                 // Decals need the tier's decal renderer feature (LOW, MEDIUM, HIGH); MINIMAL draws the painted mesh.
                 DecalsOn = tier >= 1;
                 var cam = Camera.main;
@@ -418,6 +437,12 @@ namespace OpenCity.Look
                 appliedWet = Wetness;
                 appliedPuddles = Puddles;
                 LookGlobals.SetWet(Wetness, Puddles);
+            }
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex), Lights != null && Lights.LampCount > 0 ? CityLight.RadiusAt(tierIndex) : 0f);
+            if (pools != appliedPools)
+            {
+                appliedPools = pools;
+                LookGlobals.SetLamps(pools.x, pools.y);
             }
         }
     }

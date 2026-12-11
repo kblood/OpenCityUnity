@@ -461,12 +461,29 @@ uses the browser's tone, brightness and joint pattern, on every tier. Grit, stai
 tier-switchable realism layer (decals or a detail mask, off on MINIMAL) once the parity sign-off is done; they are not
 baked into the base paving material. U2 owns the change.
 
+**Follow-up 2 (2026-12-11, `lane/u2` at `26d1ac7`, evidence [`docs/evidence/u2/followup2/`](evidence/u2/README.md#follow-up-2-ring-buildings-sea-and-horizon-lamp-pools-night-tune-dressing-at-import-clouds-followup2)).** IL2CPP player built from `26d1ac7`, 8 static smokes and the HIGH walk on the 3080 Ti through gpu-run at 2560x1440. Each item has a browser | before | after sheet at the same anchors; "before" is the follow-up's player `bb396dc`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F2-1 | Context-ring buildings | **DONE** | The stub carries every ledger site over the whole street area (importer v4): 160 sites placed on the 23 tiles, 0 missing, worst 0.52 mm off (`7df9fd4`). `followup2/f2-item1-ring-buildings.jpg` |
+| F2-2 | Sea and coastline: far field export, Shader Graph water per tier, the browser's horizon from the wide anchor by day and night | **DONE** | `tools/look/far-field.mjs` exports the browser's far field (masses, land ring, sea and bay, night lights); `FarField` builds it per tier. `SG_Water`: waves on MEDIUM and HIGH, a calm tilt on LOW, a flat shaded plane on MINIMAL. Builds keep the exponential fog variants (players had no haze before). The haze follows the weather's fog and the camera height like the browser's `applyFarFog`. Wide anchor, browser / after: day horizon band 165,182,194 / 172,189,199, day sea 111,148,158 / 116,152,163, night band 45,41,39 / 46,43,39. `followup2/f2-item2-horizon.jpg` (hour 12 and hour 0) |
+| F2-3 | Night lamp pools under every lamp, per-tier strength and draw distance, cheap | **DONE** | Every lamp paints the browser's two pools in one additive batch on every tier; MEDIUM and HIGH hand the lamps near the camera to spot lights and fade the pools in as the spots fade out. Wide anchor's brightest 2%: browser 111,99,81, after 116,109,91 (before 70,72,71). `followup2/f2-item3-lamp-pools.jpg` |
+| F2-4 | Tune: wet night ground, plaza upper windows, fridge row, police day glass | **DONE** for the ground, windows and fridge; police glass **partly** | Night skylight is the browser's hemisphere at 0.2 plus its 0.08 ambient, blended in linear: plaza ground 18,20,24 against the browser's 17,18,23 (before 23,27,41, blue). Upper windows 101,82,58 against 89,78,64 (before 147,125,92). Fridge row 99th percentile 189,198,200 against 198,190,178 (before 222,227,229). The police pane view is 100,98,92 against the browser's 89,92,85 (before 104,104,101): still greyer. `followup2/f2-item4-tune.jpg` |
+| F2-5 | Bake dressing at import; walking tile borders on HIGH gives 0 frames over 33 ms from dressing, also with a second Unity job running | **PASS** | `CityImporter` v5 bakes each tile's dressing (`LookBaker`); 23 of 23 tiles baked. Walk: 0 frames over 33 ms from dressing when quiet (worst dressing 0.15 ms in a frame), with an EditMode run in another editor (0.19 ms), and with two other Unity jobs (0.98 ms). `followup2/smoke/walk-*.results.json`, `followup2/f2-item5-baked-dressing.jpg` |
+| F2-6 | Clouds driven by `com.gamesystems.weather` `CloudCover` | **DONE** | `CloudLayer`: the browser's cloud dome, cover from the weather kit (clear 0.06, rain 0.92), 4 / 3 / 3 / 0 octaves by tier as the browser's; night colours from the browser's `tintSky` and haze glow; the moon dims under cover. `followup2/f2-item6-clouds.jpg` |
+| — | City look smoke, day and night + wet, 4 tiers; HIGH static GPU p50 ≤ 6 ms | **PASS, 2.30 / 2.50 ms** | All 8 pass. HIGH p95 2.36 / 2.57; MEDIUM 1.51 / 1.62, LOW 0.87 / 0.90, MINIMAL 0.62 / 0.65 ms (day / night + wet). `followup2/smoke/summary.json` |
+| — | Fresh-worktree CI | **PASS** | A new detached worktree of `lane/u2` at `26d1ac7`: the six CI steps (node tests 28 of 28) and EditMode 44 of 44 through unity-run (`umxig276s265b`) |
+
+Calibrated defaults (`a117027`, `26d1ac7`): night fog 80,69,60 (sRGB; URP fogs before the tone mapping, the browser after), night skylight 0.9, lit rooms 1, lit panels 0.6, site glass night glow 0.6, far windows 0.6, sea 0.85, night cloud gain 1.8, day fog 0.68,0.775,0.85. The look route's flags override each one for a run.
+
 **Left (U2 keeps running on `lane/u2`):**
 
-- **Ring buildings.** The context tiles get the street layer only. U1's importer writes no site markers there, so the browser's houses, petrol station and flats on the ring are missing. The importer (U1) needs to place the ring's sites, and the stub needs their buildings.
 - **Pavement.** Retone the paving to the browser's clean pale look (decision above), then re-shoot the anchor views.
 - **Light pools** read dimmer than the browser's under the storefront canopy and at the garage deck. Tune `SG_Pool`'s gain against the browser at hour 0.
-- **Dressing at import.** Time-sliced dressing meets the 33 ms bar on the 3080 Ti, but a tile still takes about 100 ms of main-thread time in all (spread over about 20 frames). Baking the dressing into the tile scenes at import (an editor pass in `CityImporter`) would remove it before 0.4 streaming leans on it.
+- **House pools** glow bright cyan at night; the browser's are dim pale blue. They are the wide anchor's brightest pixels.
+- **Police station by day.** The glass and the interior read greyer than the browser's bluish indoor skylight.
+- **Night towers and walls.** The downtown towers' lit windows reach about 80% of the browser's (99th percentile 115-125 against 143). The plaza walls and the flats read a little brighter (22,19,17 against 19,15,14). The fridge row is as bright as the browser's but cooler.
+- **Tile activation.** One walk had a 79.7 ms frame just before a tile load, with no dressing in it. 0.4 streaming should measure scene activation on its own.
 - **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
 
 ### 6.5 U7a acceptance record: player locomotion and foot IK, on the stub scene and in the city (2026-12-10)

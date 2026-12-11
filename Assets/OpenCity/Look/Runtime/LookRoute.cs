@@ -23,6 +23,13 @@ namespace OpenCity.Look
     ///   --settle N        frames before each shot, for the temporal upscaler's history (default 45)
     ///   --night F --wet F --puddles F   light and wet state, 0..1
     ///   --hour H          clock hour for the shops' business hours (default 0 when --night is 0.5 or more, else 12)
+    ///   --weather KIND    (with --city) the cloud layer's weather (GameSystems weather kinds; default rain when --wet is over
+    ///                     0.5, else clear, as the browser's shots)
+    ///   --tune X,Y,Z,W    calibration override (LookGlobals.Tune: lit room night level, its grey share, lit panel glow, street
+    ///                     pool gain); --lamp-gain F, --night-ev F, --night-sky F, --night-fog R,G,B (sRGB 0-255) the same
+    ///                     for CityLight; --haze-gain F (FarField.HazeGain); --glass-glow F (LookGlobals.Tune2.x);
+    ///                     --far-tune X,Y,Z (FarField.Tune: far window glow, far light gain, sea gain); --pool-tint R,G,B
+    ///                     (linear, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
     ///                     buildings stand on U1's site markers; fails (8) when a marker has no building or an archetype none
     ///   --anchors none    (with --city) no anchor shots
@@ -47,6 +54,7 @@ namespace OpenCity.Look
 
         static IEnumerator Run(SmokeRouteContext ctx)
         {
+            Calibrate(ctx);
             if (ctx.Option("city") != null)
             {
                 var steps = RunCity(ctx);
@@ -125,6 +133,7 @@ namespace OpenCity.Look
             look.Wetness = Float(ctx, "wet", 0f);
             look.Puddles = Float(ctx, "puddles", look.Wetness > 0f ? 0.6f : 0f);
             look.ClockHour = Float(ctx, "hour", look.Night >= 0.5f ? 0f : 12f);
+            look.weather = ctx.Option("weather") ?? "";
             look.dressContext = !ctx.Flag("no-ring");
             look.dressBudgetMs = Float(ctx, "dress-budget", look.dressBudgetMs);
             if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
@@ -150,6 +159,7 @@ namespace OpenCity.Look
             ctx.Note("dressMs", look.DressMs.ToString("F0", CultureInfo.InvariantCulture));
             ctx.Note("tiles", streamer.States.Count.ToString(CultureInfo.InvariantCulture));
             ctx.Note("tilesDressed", look.TilesDressed.ToString(CultureInfo.InvariantCulture));
+            ctx.Note("tilesBaked", look.TilesBaked.ToString(CultureInfo.InvariantCulture));
             ctx.Note("sitesPlaced", look.SitesPlaced.ToString(CultureInfo.InvariantCulture));
             ctx.Note("sitesMissing", look.SitesMissing.Count.ToString(CultureInfo.InvariantCulture));
             ctx.Note("placementWorstMm", look.PlacementWorstMm.ToString("F3", CultureInfo.InvariantCulture));
@@ -161,6 +171,21 @@ namespace OpenCity.Look
             ctx.Note("night", look.Night.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("hour", look.ClockHour.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("wet", look.Wetness.ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("weather", look.Clouds?.Weather.Kind ?? "");
+            ctx.Note("cloudCover", (look.Clouds?.Cover ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("nightExposureWeight", (look.Lights?.NightExposureWeight ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
+            if (look.Far != null)
+            {
+                ctx.Note("farTier", look.Far.Tier.ToString(CultureInfo.InvariantCulture));
+                ctx.Note("farMasses", look.Far.MassCount.ToString(CultureInfo.InvariantCulture));
+                ctx.Note("farLights", look.Far.LightCount.ToString(CultureInfo.InvariantCulture));
+                ctx.Note("farMeshes", look.Far.MeshCount.ToString(CultureInfo.InvariantCulture));
+                ctx.Note("farVertices", look.Far.Vertices.ToString(CultureInfo.InvariantCulture));
+                ctx.Note("farBuildMs", look.Far.BuildMs.ToString("F0", CultureInfo.InvariantCulture));
+                ctx.Note("farPlane", look.Far.Far.ToString("F0", CultureInfo.InvariantCulture));
+                ctx.Note("fogDensity", RenderSettings.fogDensity.ToString("G4", CultureInfo.InvariantCulture));
+                ctx.Note("hazeWeather", look.Far.Weather.ToString("F3", CultureInfo.InvariantCulture));
+            }
             ctx.Note("lamps", (look.Lights?.LampCount ?? 0).ToString(CultureInfo.InvariantCulture));
             ctx.Note("lightGroups", (look.Groups?.Count ?? 0).ToString(CultureInfo.InvariantCulture));
             ctx.Note("contextTilesDressed", streamer.States.Values.Count(s => s.Root != null && s.Root.context && s.Root.TryGetComponent(out LookTile t) && t.dressed).ToString(CultureInfo.InvariantCulture));
@@ -274,7 +299,7 @@ namespace OpenCity.Look
             }
             double settleSeconds = Time.realtimeSinceStartupAsDouble - started;
             look.ResetStepStats();
-            int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, shiftsAtStart = origin.ShiftCount;
+            int loadsAtStart = streamer.LoadTimes.Count, dressedAtStart = look.TilesDressed, bakedAtStart = look.TilesBaked, shiftsAtStart = origin.ShiftCount;
             double dressAtStart = look.DressMs;
 
             var frameMs = new List<double>();
@@ -339,12 +364,62 @@ namespace OpenCity.Look
             ctx.Note("walk.slowDressSteps", SlowSteps(look));
             ctx.Note("walk.tilesLoaded", I(streamer.LoadTimes.Count - loadsAtStart));
             ctx.Note("walk.tilesDressed", I(look.TilesDressed - dressedAtStart));
+            ctx.Note("walk.tilesBaked", I(look.TilesBaked - bakedAtStart));
             ctx.Note("walk.dressMsTotal", F(look.DressMs - dressAtStart));
             ctx.Note("walk.originShifts", I(origin.ShiftCount - shiftsAtStart));
             try { File.WriteAllText(Path.Combine(ctx.OutDir, "walk-frames.csv"), csv.ToString()); }
             catch (Exception e) { ctx.Note("walk.csvProblem", e.Message); }
             if (stats.Count == 0) ctx.Fail(8, "the walk recorded no frames");
             else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
+        }
+
+        /// <summary>The calibration overrides (--tune, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --haze-gain, --glass-glow, --night-fog), noted when given.</summary>
+        static void Calibrate(SmokeRouteContext ctx)
+        {
+            var tune = Floats(ctx, "tune", 4);
+            if (tune != null)
+            {
+                LookGlobals.SetTune(new Vector4(tune[0], tune[1], tune[2], tune[3]));
+                ctx.Note("tune", ctx.Option("tune"));
+            }
+            var far = Floats(ctx, "far-tune", 3);
+            if (far != null)
+            {
+                FarField.Tune = new Vector4(far[0], far[1], far[2], 0f);
+                ctx.Note("farTune", ctx.Option("far-tune"));
+            }
+            var pool = Floats(ctx, "pool-tint", 3);
+            if (pool != null)
+            {
+                LookGlobals.StreetPoolColour = new Color(pool[0], pool[1], pool[2]);
+                ctx.Note("poolTint", ctx.Option("pool-tint"));
+            }
+            if (ctx.Option("cloud-glow") != null) { CloudLayer.NightGlowShare = Float(ctx, "cloud-glow", 0.6f); ctx.Note("cloudGlow", ctx.Option("cloud-glow")); }
+            if (ctx.Option("cloud-gain") != null) { CloudLayer.NightGain = Float(ctx, "cloud-gain", 1f); ctx.Note("cloudGain", ctx.Option("cloud-gain")); }
+            if (ctx.Option("lamp-gain") != null) { CityLight.LampGain = Float(ctx, "lamp-gain", 1f); ctx.Note("lampGain", ctx.Option("lamp-gain")); }
+            if (ctx.Option("night-ev") != null) { CityLight.NightExposureEv = Float(ctx, "night-ev", CityLight.NightExposureEv); ctx.Note("nightEv", ctx.Option("night-ev")); }
+            if (ctx.Option("night-sky") != null) { CityLight.NightSkyGain = Float(ctx, "night-sky", 1f); ctx.Note("nightSky", ctx.Option("night-sky")); }
+            if (ctx.Option("glass-glow") != null) { LookGlobals.Tune2 = new Vector4(Float(ctx, "glass-glow", 1f), 0f, 0f, 0f); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("glassGlow", ctx.Option("glass-glow")); }
+            if (ctx.Option("haze-gain") != null) { FarField.HazeGain = Float(ctx, "haze-gain", 1f); ctx.Note("hazeGain", ctx.Option("haze-gain")); }
+            var fog = Floats(ctx, "night-fog", 3);
+            if (fog != null)
+            {
+                CityLight.NightFog = new Color(fog[0] / 255f, fog[1] / 255f, fog[2] / 255f);
+                ctx.Note("nightFog", ctx.Option("night-fog"));
+            }
+        }
+
+        /// <summary>A comma list of exactly <paramref name="count"/> floats, or null.</summary>
+        static float[] Floats(SmokeRouteContext ctx, string name, int count)
+        {
+            string text = ctx.Option(name);
+            if (string.IsNullOrEmpty(text)) return null;
+            var parts = text.Split(',');
+            if (parts.Length != count) return null;
+            var v = new float[count];
+            for (int i = 0; i < count; i++)
+                if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i])) return null;
+            return v;
         }
 
         static float Float(SmokeRouteContext ctx, string name, float fallback)

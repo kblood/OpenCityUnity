@@ -1,38 +1,74 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace OpenCity.Look
 {
     /// <summary>
     /// Day to night for the look scene and the street lamps, after the browser (src/game/time-weather.js with the GameSystems
     /// sky kit's 'realistic' preset, src/game/city/view.js). By day the scene keeps its own calibration (sun, trilight ambient,
-    /// sky); by night the sun becomes the moon (0.45 against the sun's 3.8, #a5bdff), the skylight drops to 0.2 of the day's
-    /// plus the preset's 0.08 ambient (#a6b6d5), and the sky, its reflection and the glass skyline go dark. Every night value is
-    /// derived from the day state captured once, so the day calibration stays the single source.
+    /// sky); by night the sun becomes the moon (0.45 against the sun's 3.8, less 0.3 x the cloud cover, #a5bdff), the skylight
+    /// becomes the browser's hemisphere light at 0.2 plus the preset's 0.08 ambient (#a6b6d5), near neutral, and the sky, its
+    /// reflection and the glass skyline go dark. The other night values are derived from the day state captured once, so the
+    /// day calibration stays their single source. After dark the fog turns from
+    /// the day's blue haze to the browser's neutral night haze (its horizon band over the wet street reads dark grey, not
+    /// blue), and the exposure follows time-weather.js (0.92 + 0.2 x daylight: a fifth of a stop under the day's 1.12) through
+    /// one global volume of the look's own, weighted by the night level.
     ///
-    /// Street lamps: one downward spot light per lamp (Forward+, no shadows) within a tier radius of the camera, faded out over
-    /// its last fifth so lamps never pop; past it the lamp's glowing lens (SG_Painted's glow) carries the lamp, as the browser's
-    /// far lamps do. The browser lights only the nearest two bulbs and paints additive pools; real lights give the wet street
-    /// its reflections and light facades and trees too.
+    /// Street lamps: every lamp paints the browser's two additive pools (StreetKit.LampPools, at LookGlobals.StreetPoolLevel),
+    /// on every tier and at any distance, as the browser's one pool batch does. The tiers with dynamic light (MEDIUM, HIGH; the
+    /// browser's shadow tiers, which light the nearest two bulbs) get one downward spot light per lamp (Forward+, no shadows)
+    /// within a tier radius of the camera, faded out over its last fifth so lamps never pop: real lights give the wet street
+    /// its reflections and light facades and trees too. The pools fade in over the same band (SG_Pool), so a lamp is lit by
+    /// its spot light near the camera and by its pools past it, never by both. MINIMAL and LOW have no lamp lights, like the
+    /// browser.
     /// </summary>
     public sealed class CityLight
     {
-        const float MoonShare = 0.45f / 3.8f, SkyNight = 0.2f, SkyExposureNight = 0.04f, ReflectionNight = 0.1f;
+        const float SkyNight = 0.2f, SkyExposureNight = 0.04f, ReflectionNight = 0.1f;
+        /// <summary>The moon against the sun under <paramref name="cover"/> cloud (sky core.js skyLighting, 'realistic': moon 0.45 less
+        /// 0.3 x the cover, sun 3.8): a rainy night's moonlight is a third of a clear one's, so the street does not turn blue.</summary>
+        public static float MoonShare(float cover) => Mathf.Max(0f, 0.45f - 0.3f * Mathf.Clamp01(cover)) / 3.8f;
         static readonly Color MoonColour = new Color(0xa5 / 255f, 0xbd / 255f, 1f);
-        // The preset's night ambient (0.08 x #a6b6d5) against its day skylight (1.0 x #e0eef0), on the scene's trilight scale.
-        static readonly Color NightAmbient = new Color(0.030f, 0.037f, 0.053f) * (1f / 0.84f);
+        // The browser's night skylight (sky core.js 'realistic'): the 0.2 skylight on the hemisphere light (main.js #e0eef0 over
+        // #8f7e68), which carries it once the night sky's environment is dark, plus the 0.08 ambient (#a6b6d5). Linear, in
+        // Unity's units (three's diffuse is albedo / pi * E): a white floor under the open night sky reads 0.057, 0.066, 0.072,
+        // near neutral. The day's trilight is the blue sky environment's, so scaling it down would leave the night street blue.
+        const float AmbientNight = 0.08f;
+        static readonly Color HemiSky = new Color(0.745f, 0.855f, 0.871f), HemiGround = new Color(0.275f, 0.209f, 0.138f),
+            AmbientColour = new Color(0.381f, 0.468f, 0.665f);
+        /// <summary>Scales the night skylight (a smoke's calibration override; 1 in the game).</summary>
+        public static float NightSkyGain = 0.9f;
+        /// <summary>The night skylight (linear, Unity units) on a surface facing <paramref name="up"/> (1 up .. 0 down).</summary>
+        public static Color NightSkylight(float up) =>
+            (SkyNight * Color.Lerp(HemiGround, HemiSky, up) + AmbientNight * AmbientColour) * (NightSkyGain / Mathf.PI);
         // Night sky for the glass skyline band: the browser's night sky #14213e, a city-glow horizon, the unlit street.
         static readonly Color NightZenith = new Color(0.007f, 0.015f, 0.048f), NightHorizon = new Color(0.03f, 0.03f, 0.04f),
             NightGround = new Color(0.012f, 0.010f, 0.008f);
         static readonly Color DayZenith = new Color(0.18f, 0.32f, 0.62f), DayHorizon = new Color(0.62f, 0.68f, 0.74f), DayGround = new Color(0.16f, 0.15f, 0.14f);
+        /// <summary>
+        /// The night fog (sRGB, as RenderSettings.fogColor): the browser's night horizon band, a dull warm grey (its haze
+        /// mixes toward the city's glow, fog.js hazeColor). Brighter than the band on screen: URP fogs before the tone
+        /// mapping and the night exposure, the browser after (calibrated on the wide anchor, rain at hour 0: band 45, 41, 39).
+        /// </summary>
+        public static Color NightFog = new Color(80 / 255f, 69 / 255f, 60 / 255f);
+        /// <summary>The night's exposure against the day's, in stops: time-weather.js, log2(0.92 / 1.12).</summary>
+        public static float NightExposureEv = -0.2838f;
+        /// <summary>Scales <see cref="LampIntensity"/> (a smoke's calibration override; 1 in the game).</summary>
+        public static float LampGain = 1f;
+        /// <summary>The volume priority of the night exposure: above the tier volumes (priority 0).</summary>
+        public const float NightVolumePriority = 50f;
 
         // Street lamps: the browser's lamp colour (#ffcd8b); about 0.2 linear on pale pavement under a lamp, fading to a fifth
         // of that midway between lamps 30 m apart (the browser's pools meet there).
         public static readonly Color LampColour = new Color(1f, 0xcd / 255f, 0x8b / 255f);
         public const float LampIntensity = 18f, LampRange = 28f, LampOuterAngle = 140f, LampInnerAngle = 80f;
-        /// <summary>Lamp light radius per tier (MINIMAL, LOW, MEDIUM, HIGH), metres from the camera.</summary>
-        public static readonly float[] LampRadius = { 40f, 70f, 110f, 160f };
+        /// <summary>Lamp light radius per tier (MINIMAL, LOW, MEDIUM, HIGH), metres from the camera (0: no lamp lights).</summary>
+        public static readonly float[] LampRadius = { 0f, 0f, 50f, 90f };
+
+        /// <summary>The lamp light radius of tier <paramref name="tierIndex"/> (0 MINIMAL .. 3 HIGH).</summary>
+        public static float RadiusAt(int tierIndex) => LampRadius[Mathf.Clamp(tierIndex, 0, LampRadius.Length - 1)];
 
         readonly Light sun;
         readonly float sunIntensity;
@@ -40,13 +76,20 @@ namespace OpenCity.Look
         readonly Color ambientSky, ambientEquator, ambientGround;
         readonly float reflection, skyExposure;
         readonly Material skybox;
+        readonly Color dayFog;
+        readonly float dayExposure;
+        Volume nightVolume;
         readonly List<Light> lamps = new List<Light>();
-        float night = -1f;
+        float night = -1f, cover;
         int tier = -1;
         Vector3 lastCamera = new Vector3(float.MaxValue, 0f, 0f);
 
         public int LampCount => lamps.Count;
         public int LampsOn { get; private set; }
+        /// <summary>The sky's colour over the clouds (linear): the glass skyline band's zenith, day to night.</summary>
+        public Color CloudSky => Color.Lerp(DayZenith, NightZenith, Mathf.Max(night, 0f));
+        /// <summary>The night exposure volume's weight (0 by day, the night level after dark).</summary>
+        public float NightExposureWeight => nightVolume != null ? nightVolume.weight : 0f;
 
         CityLight(Light sun)
         {
@@ -56,6 +99,8 @@ namespace OpenCity.Look
             ambientEquator = RenderSettings.ambientEquatorColor;
             ambientGround = RenderSettings.ambientGroundColor;
             reflection = RenderSettings.reflectionIntensity;
+            dayFog = RenderSettings.fogColor;
+            dayExposure = DayExposure();
             // An instance, so dimming the sky never edits the Sky material asset.
             if (RenderSettings.skybox != null)
             {
@@ -63,6 +108,40 @@ namespace OpenCity.Look
                 RenderSettings.skybox = skybox;
                 skyExposure = skybox.HasProperty("_Exposure") ? skybox.GetFloat("_Exposure") : 1f;
             }
+        }
+
+        /// <summary>The post exposure (stops) of the highest global volume that sets one: the tier's calibration (0 without).</summary>
+        static float DayExposure()
+        {
+            float ev = 0f, best = float.MinValue;
+            foreach (var volume in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+            {
+                if (!volume.isGlobal || volume.priority <= best || volume.priority >= NightVolumePriority) continue;
+                var profile = volume.sharedProfile;
+                if (profile != null && profile.TryGet(out ColorAdjustments adjust) && adjust.postExposure.overrideState)
+                {
+                    ev = adjust.postExposure.value;
+                    best = volume.priority;
+                }
+            }
+            return ev;
+        }
+
+        void NightExposure(float k)
+        {
+            if (nightVolume == null)
+            {
+                if (k <= 0f) return;
+                var go = new GameObject("night exposure");
+                nightVolume = go.AddComponent<Volume>();
+                nightVolume.isGlobal = true;
+                nightVolume.priority = NightVolumePriority;
+                var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                profile.name = "night exposure";
+                profile.Add<ColorAdjustments>().postExposure.Override(dayExposure + NightExposureEv);
+                nightVolume.sharedProfile = profile;
+            }
+            nightVolume.weight = k;
         }
 
         /// <summary>Captures the scene's day light and adds a lamp light (off) per stub lamp under <paramref name="parent"/>.</summary>
@@ -87,8 +166,12 @@ namespace OpenCity.Look
         /// Adds a lamp light (off) per stub lamp under a "street lights" child of <paramref name="parent"/> (a city tile adds
         /// its own). Lamps are tracked by their transforms, so a floating-origin shift or an unloaded tile needs nothing here.
         /// </summary>
-        public void AddLamps(LookStub stub, Transform parent)
+        public void AddLamps(LookStub stub, Transform parent) => Register(MakeLamps(stub, parent));
+
+        /// <summary>A lamp light (off) per stub lamp under a "street lights" child of <paramref name="parent"/>, not yet driven.</summary>
+        public static List<Light> MakeLamps(LookStub stub, Transform parent)
         {
+            var made = new List<Light>();
             var root = new GameObject("street lights").transform;
             root.SetParent(parent, false);
             var rows = new Rows(stub.lamps, stub.fields.lamps);
@@ -111,8 +194,15 @@ namespace OpenCity.Look
                 light.shadows = LightShadows.None;
                 light.renderMode = LightRenderMode.ForcePixel;
                 light.enabled = false;
-                lamps.Add(light);
+                made.Add(light);
             }
+            return made;
+        }
+
+        /// <summary>Drives these lamp lights from now on (a tile's, built or baked).</summary>
+        public void Register(IEnumerable<Light> more)
+        {
+            foreach (var light in more) if (light != null) lamps.Add(light);
             lastCamera = new Vector3(float.MaxValue, 0f, 0f);
         }
 
@@ -132,20 +222,30 @@ namespace OpenCity.Look
             night = k;
             if (sun != null)
             {
-                sun.intensity = sunIntensity * Mathf.Lerp(1f, MoonShare, k);
+                sun.intensity = sunIntensity * Mathf.Lerp(1f, MoonShare(cover), k);
                 sun.color = Color.Lerp(sunColour, MoonColour, k);
             }
-            float sky = Mathf.Lerp(1f, SkyNight, k);
-            var add = NightAmbient * k;
-            RenderSettings.ambientSkyColor = ambientSky * sky + add;
-            RenderSettings.ambientEquatorColor = ambientEquator * sky + add;
-            RenderSettings.ambientGroundColor = ambientGround * sky + add;
+            // The trilight colours are gamma (as the Lighting window takes them): blend day to night in linear.
+            RenderSettings.ambientSkyColor = Color.Lerp(ambientSky.linear, NightSkylight(1f), k).gamma;
+            RenderSettings.ambientEquatorColor = Color.Lerp(ambientEquator.linear, NightSkylight(0.5f), k).gamma;
+            RenderSettings.ambientGroundColor = Color.Lerp(ambientGround.linear, NightSkylight(0f), k).gamma;
             // The default reflection (what MINIMAL, which renders no realtime probe, reflects) is the day sky: dim it with the sky.
             RenderSettings.reflectionIntensity = reflection * Mathf.Lerp(1f, ReflectionNight, k);
             if (skybox != null && skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(1f, SkyExposureNight, k));
+            RenderSettings.fogColor = Color.Lerp(dayFog, NightFog, k);
+            NightExposure(k);
             LookGlobals.SetSky(Color.Lerp(DayZenith, NightZenith, k), Color.Lerp(DayHorizon, NightHorizon, k), Color.Lerp(DayGround, NightGround, k));
             refreshSky?.Invoke();
             lastCamera = new Vector3(float.MaxValue, 0f, 0f);
+        }
+
+        /// <summary>The cloud cover the moon shines through (0 clear .. 1 overcast; the weather's CloudCover): dims the moon after dark.</summary>
+        public void SetCover(float value, System.Action refreshSky)
+        {
+            value = Mathf.Clamp01(value);
+            if (Mathf.Abs(value - cover) < 0.01f) return;
+            cover = value;
+            if (night > 0.001f) Reapply(refreshSky);
         }
 
         /// <summary>Lamp lights near <paramref name="camera"/> on, faded by distance; all off by day. Cheap: one pass over the lamps when the camera moved.</summary>
@@ -154,7 +254,7 @@ namespace OpenCity.Look
             if (tierIndex != tier) { tier = tierIndex; lastCamera = new Vector3(float.MaxValue, 0f, 0f); }
             if ((camera - lastCamera).sqrMagnitude < 1f) return;
             lastCamera = camera;
-            float radius = LampRadius[Mathf.Clamp(tier, 0, LampRadius.Length - 1)];
+            float radius = RadiusAt(tier);
             float level = night <= 0.001f ? 0f : night;
             int on = 0;
             lamps.RemoveAll(l => l == null);
@@ -162,11 +262,11 @@ namespace OpenCity.Look
             {
                 var d = lamps[i].transform.position - camera;
                 d.y = 0f;
-                float fade = level > 0f ? Mathf.Clamp01((radius - d.magnitude) / (radius * 0.2f)) : 0f;
+                float fade = level > 0f && radius > 0f ? Mathf.Clamp01((radius - d.magnitude) / (radius * 0.2f)) : 0f;
                 var light = lamps[i];
                 bool lit = fade > 0f;
                 if (light.enabled != lit) light.enabled = lit;
-                if (lit) { light.intensity = LampIntensity * level * fade; on++; }
+                if (lit) { light.intensity = LampIntensity * LampGain * level * fade; on++; }
             }
             LampsOn = on;
         }

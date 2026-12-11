@@ -11,8 +11,8 @@ namespace OpenCity.Look
     /// The street-scene stub the look kit builds from (tools/look/look-stub.mjs writes it from the browser build's own
     /// generator, schema opencity-unity.look-stub.v2). Rows are flat float arrays, one number per field in <see cref="Fields"/>
     /// order, in the browser's right-handed frame (the kit mirrors x). Kept JsonUtility-shaped: no nested arrays, no
-    /// dictionaries. Sites, structures and bus stop panes cover <see cref="area"/> (U1's core tiles); the street layer also
-    /// covers <see cref="streetArea"/> (the context ring round them). v2 adds the light groups (each lit part names its group;
+    /// dictionaries. <see cref="area"/> is U1's core tiles (the look route's anchors); sites, structures, bus stop panes and the
+    /// street layer cover <see cref="streetArea"/> (the core and the context ring round it). v2 adds the light groups (each lit part names its group;
     /// <see cref="LightGroups"/> turns kind, business hours, darkness and the clock into levels), the light pools and the
     /// bus stop panes with their drawings (<see cref="paneAtlas"/>).
     /// </summary>

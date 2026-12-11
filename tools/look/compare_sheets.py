@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Comparison sheets for the U2 follow-up: browser | before | after, one row per shot (docs/evidence/u2/followup).
+"""Comparison sheets for the U2 follow-ups: browser | before | after, one row per shot (docs/evidence/u2/followup, and
+followup2 for the f2-* sheets).
 
     python tools/look/compare_sheets.py --browser-day DIR --browser-night DIR --before-day DIR --before-night DIR \
         --after-day DIR --after-night DIR [--before-wide-day FILE] [--before-wide-night FILE] --out docs/evidence/u2/followup
@@ -52,6 +53,36 @@ SHEETS = {
     'item8-context-ring': ('8. The core next to the context ring', [
         ('wide', 'day', None, 'hour 12'),
         ('wide', 'night', None, 'hour 0'),
+    ]),
+    # Follow-up 2 (docs/evidence/u2/followup2; --only f2-...).
+    'f2-item1-ring-buildings': ('F2-1. Context-ring buildings', [
+        ('wide', 'day', None, 'hour 12'),
+        ('wide', 'day', (0.0, 0.3, 0.5, 0.75), 'hour 12, ring crop'),
+    ]),
+    'f2-item2-horizon': ('F2-2. Sea, coastline and the far horizon (wide anchor)', [
+        ('wide', 'day', None, 'hour 12'),
+        ('wide', 'day', (0.0, 0.24, 0.62, 0.56), 'hour 12, sea and islands crop'),
+        ('wide', 'night', None, 'hour 0'),
+        ('wide', 'night', (0.0, 0.24, 0.62, 0.56), 'hour 0, horizon lights crop'),
+    ]),
+    'f2-item3-lamp-pools': ('F2-3. Street lamp pools at night', [
+        ('downtown-street', 'night', None, 'hour 0'),
+        ('bus-stop-2', 'night', None, 'hour 0'),
+        ('wide', 'night', (0.0, 0.5, 0.7, 1.0), 'hour 0, pools crop'),
+    ]),
+    'f2-item4-tune': ('F2-4. Night ground, plaza windows, fridge row, police glass', [
+        ('plaza-centre', 'night', None, 'hour 0, wet ground and upper windows'),
+        ('plaza-centre', 'night', (0.18, 0.22, 0.54, 0.5), 'hour 0, fridge row crop'),
+        ('police-station', 'day', None, 'hour 12'),
+    ]),
+    'f2-item5-baked-dressing': ('F2-5. Dressing baked into the tile scenes (same look)', [
+        ('downtown-street', 'day', None, 'hour 12'),
+        ('garage-ledger', 'night', None, 'hour 0'),
+    ]),
+    'f2-item6-clouds': ("F2-6. Clouds by the weather kit's cloud cover", [
+        ('wide', 'day', (0.0, 0.0, 1.0, 0.42), 'hour 12 clear, sky crop'),
+        ('wide', 'night', (0.0, 0.0, 1.0, 0.42), 'hour 0 rain, sky crop'),
+        ('downtown-street', 'night', None, 'hour 0 rain'),
     ]),
 }
 

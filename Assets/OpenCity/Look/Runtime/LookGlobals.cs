@@ -231,7 +231,9 @@ namespace OpenCity.Look
         /// pools' gain (forecourts, garage decks, porches: the browser's poolMaterial 0.9, added in its display frame); w the
         /// water panels' and house pools' glow (a house pool read through its screen cage: dim grey-blue, not a cyan lamp).
         /// Follow-up 3 (wide, fixture-yard, bus-stop-2 and garage-ledger at night in the rain): y 1.7 brings the fixture
-        /// yard's near pool to the browser's cream, z 2.0 lifts the forecourt pools, w 0.15 dims the house pools.
+        /// yard's near pool to the browser's cream, z 2.0 lifts the forecourt pools, w 0.15 dims the house pools. Follow-up 4:
+        /// y 1, since the near share scales the browser's alpha in display space (OCStreetPool) and the fixture yard's pool
+        /// reaches its cream without a lift (HIGH 163,147,115 against the browser's 169,144,112).
         /// </summary>
         public static readonly Vector4 DefaultTune2 = new Vector4(0.6f, 1f, 2f, 0.15f);
 

@@ -172,7 +172,7 @@ namespace OpenCity.Look
         /// colour moves to grey at night, z the lit panels' glow (fridges, menu boards, ceiling panels), w the street pools'
         /// gain (the browser adds its pools to the display-encoded frame; the look adds linear light before tone mapping).
         /// </summary>
-        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 0.3f, 0.8f, 0.25f);
+        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 0.3f, 0.6f, 0.25f);
 
         /// <summary>The calibration in use; a smoke may override it (look route --tune) before the look loads.</summary>
         public static Vector4 Tune = DefaultTune;
@@ -188,7 +188,7 @@ namespace OpenCity.Look
         /// More calibration (_OC_Tune2): x the site glass's glow after dark (upper-floor windows, shop glass: the browser's
         /// glass glows by its group, blended by its opacity, in its display frame); y, z, w unused.
         /// </summary>
-        public static readonly Vector4 DefaultTune2 = new Vector4(1f, 0f, 0f, 0f);
+        public static readonly Vector4 DefaultTune2 = new Vector4(0.6f, 0f, 0f, 0f);
 
         /// <summary>The second calibration in use; a smoke may override it (look route --glass-glow) before the look loads.</summary>
         public static Vector4 Tune2 = DefaultTune2;

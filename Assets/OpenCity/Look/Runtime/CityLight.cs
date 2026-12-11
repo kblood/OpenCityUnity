@@ -39,7 +39,7 @@ namespace OpenCity.Look
         static readonly Color HemiSky = new Color(0.745f, 0.855f, 0.871f), HemiGround = new Color(0.275f, 0.209f, 0.138f),
             AmbientColour = new Color(0.381f, 0.468f, 0.665f);
         /// <summary>Scales the night skylight (a smoke's calibration override; 1 in the game).</summary>
-        public static float NightSkyGain = 1f;
+        public static float NightSkyGain = 0.9f;
         /// <summary>The night skylight (linear, Unity units) on a surface facing <paramref name="up"/> (1 up .. 0 down).</summary>
         public static Color NightSkylight(float up) =>
             (SkyNight * Color.Lerp(HemiGround, HemiSky, up) + AmbientNight * AmbientColour) * (NightSkyGain / Mathf.PI);
@@ -47,8 +47,12 @@ namespace OpenCity.Look
         static readonly Color NightZenith = new Color(0.007f, 0.015f, 0.048f), NightHorizon = new Color(0.03f, 0.03f, 0.04f),
             NightGround = new Color(0.012f, 0.010f, 0.008f);
         static readonly Color DayZenith = new Color(0.18f, 0.32f, 0.62f), DayHorizon = new Color(0.62f, 0.68f, 0.74f), DayGround = new Color(0.16f, 0.15f, 0.14f);
-        /// <summary>The night fog (sRGB, as RenderSettings.fogColor): the browser's night horizon band, a neutral dark grey.</summary>
-        public static Color NightFog = new Color(44 / 255f, 41 / 255f, 40 / 255f);
+        /// <summary>
+        /// The night fog (sRGB, as RenderSettings.fogColor): the browser's night horizon band, a dull warm grey (its haze
+        /// mixes toward the city's glow, fog.js hazeColor). Brighter than the band on screen: URP fogs before the tone
+        /// mapping and the night exposure, the browser after (calibrated on the wide anchor, rain at hour 0: band 45, 41, 39).
+        /// </summary>
+        public static Color NightFog = new Color(80 / 255f, 69 / 255f, 60 / 255f);
         /// <summary>The night's exposure against the day's, in stops: time-weather.js, log2(0.92 / 1.12).</summary>
         public static float NightExposureEv = -0.2838f;
         /// <summary>Scales <see cref="LampIntensity"/> (a smoke's calibration override; 1 in the game).</summary>

@@ -562,7 +562,11 @@ namespace OpenCity.Tests
                 clouds.Update(cam, 3, 0f, 12f, 1f, Color.blue, Color.white);
                 Assert.That(dome.enabled, Is.True);
                 Assert.That(dome.transform.position, Is.EqualTo(cam.transform.position), "the dome sits on the camera");
-                Assert.That(dome.transform.lossyScale.x, Is.EqualTo(CloudLayer.FarShare * 3000f).Within(0.01f), "just inside the far plane, behind the far field");
+                Assert.That(dome.transform.lossyScale.x, Is.EqualTo(CloudLayer.DomeRadius(3000f, RenderSettings.fog && RenderSettings.fogMode == FogMode.Exponential ? RenderSettings.fogDensity : 0f)).Within(0.01f));
+                Assert.That(CloudLayer.DomeRadius(3000f, 0f), Is.EqualTo(CloudLayer.FarShare * 3000f).Within(0.01f), "just inside the far plane, behind the far field");
+                Assert.That(CloudLayer.DomeRadius(30000f, 1f / 5200f), Is.EqualTo(CloudLayer.MaxRadius * 0.721f).Within(20f), "a clear day's haze: 14.4 km");
+                float thick = 0.0007f, r = CloudLayer.DomeRadius(30000f, thick);
+                Assert.That(Mathf.Exp(-thick * r), Is.GreaterThanOrEqualTo(1f / 16f - 1e-4f), "a rainy night's haze leaves 1 / 16 of the cloud to take the fog back from");
                 var g = Shader.GetGlobalVector("_OC_Clouds");
                 Assert.That(g.x, Is.EqualTo(0.06f).Within(1e-4f));
                 Assert.That(g.w, Is.EqualTo(4f), "HIGH: four octaves, as the browser");
@@ -692,7 +696,8 @@ namespace OpenCity.Tests
                 light.SetNight(1f, null);
                 Assert.That(RenderSettings.fogColor, Is.EqualTo(CityLight.NightFog), "the night's neutral haze");
                 var c = RenderSettings.fogColor;
-                Assert.That(Mathf.Abs(c.b - c.r), Is.LessThan(0.02f), "neutral, not blue");
+                Assert.That(c.b, Is.LessThanOrEqualTo(c.r), "a warm grey (the city's glow), not blue");
+                Assert.That(c.r - c.b, Is.LessThan(0.1f), "a dull grey, not orange");
                 Assert.That(light.NightExposureWeight, Is.EqualTo(1f));
                 var volume = Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None).First(v => v.name == "night exposure");
                 Assert.That(volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments adjust), Is.True);

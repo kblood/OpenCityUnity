@@ -115,8 +115,11 @@ namespace OpenCity.Look
     /// </summary>
     public sealed class FarField
     {
-        /// <summary>Calibration against the browser's horizon (_OC_FarTune): far window glow, light sprite gain, sea gain.</summary>
-        public static readonly Vector4 DefaultTune = new Vector4(1f, 1f, 1f, 0f);
+        /// <summary>
+        /// Calibration against the browser's horizon (_OC_FarTune): far window glow, light sprite gain, sea gain (the far
+        /// towers' lit windows read dimmer in the browser's haze, its sea a shade darker; calibrated on the wide anchor).
+        /// </summary>
+        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 1f, 0.85f, 0f);
         public static Vector4 Tune = DefaultTune;
         /// <summary>The masses' merge cell (m): one mesh per cell, culled by its bounds.</summary>
         public const float Cell = 2048f;

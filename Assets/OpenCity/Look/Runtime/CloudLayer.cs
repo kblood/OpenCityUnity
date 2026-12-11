@@ -16,10 +16,14 @@ namespace OpenCity.Look
         public static readonly int[] Octaves = { 0, 3, 3, 4 };
         /// <summary>
         /// The dome's radius cap. The dome stands just inside the far plane (the browser pins its dome to the far plane), past
-        /// the far field's masses, so the horizon's towers stand in front of the clouds; the fog it takes back out is at most
-        /// about 1 / 16 there (HIGH: 16 km against a 5.2 km haze).
+        /// the far field's masses, so the horizon's towers stand in front of the clouds. URP fogs the dome and SG_Clouds takes
+        /// the fog back out, which only works while some of the cloud is left: the dome also stays where the haze keeps at
+        /// least 1 / 16 of it (<see cref="FogReach"/>), so a rainy night's thick haze does not turn the sky into the fog's colour.
+        /// What stands past that is under more than 15 / 16 haze anyway.
         /// </summary>
         public const float MaxRadius = 20000f;
+        /// <summary>The optical depth the dome stays inside (ln 16: the haze leaves 1 / 16 of the cloud at the dome).</summary>
+        public const float FogReach = 2.7726f;
         /// <summary>The dome's radius as a share of the camera's far plane.</summary>
         public const float FarShare = 0.98f;
         /// <summary>The browser's default wind for the dome (uv units a second; skyWind).</summary>
@@ -32,7 +36,7 @@ namespace OpenCity.Look
         /// <summary>How much of <see cref="NightGlow"/> the night clouds take (0.6 in the browser); a smoke may override it (--cloud-glow).</summary>
         public static float NightGlowShare = 0.6f;
         /// <summary>The night clouds' brightness against the browser's frames (lit and shade scaled at night; a smoke's --cloud-gain).</summary>
-        public static float NightGain = 1f;
+        public static float NightGain = 1.8f;
 
         static readonly int CloudsId = Shader.PropertyToID("_OC_Clouds"), LitId = Shader.PropertyToID("_OC_CloudLit"),
             ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),
@@ -85,7 +89,8 @@ namespace OpenCity.Look
             if (renderer.enabled != on) renderer.enabled = on;
             if (!on) { Shader.SetGlobalVector(CloudsId, Vector4.zero); return; }
             dome.SetPositionAndRotation(camera.transform.position, Quaternion.identity);
-            dome.localScale = Vector3.one * Mathf.Min(camera.farClipPlane * FarShare, MaxRadius);
+            dome.localScale = Vector3.one * DomeRadius(camera.farClipPlane, RenderSettings.fog && RenderSettings.fogMode == FogMode.Exponential
+                ? RenderSettings.fogDensity : 0f);
 
             // three-dome.js update(): the sun as time-weather.js places it; clouds near white by day, the haze's glow at night.
             Vector3 toSun = LookEnvironment.BrowserSunDirection(hour);
@@ -111,6 +116,17 @@ namespace OpenCity.Look
             Shader.SetGlobalVector(SunId, KitMesh.Mirror(toSun));
             Shader.SetGlobalVector(SunColourId, sunColour);
             Shader.SetGlobalVector(WindId, Wind);
+        }
+
+        /// <summary>
+        /// The dome's radius for a camera's far plane and the exponential fog's density (0: no fog): just inside the far plane,
+        /// at most <see cref="MaxRadius"/>, and inside <see cref="FogReach"/> / density so the fog it takes back out is invertible.
+        /// </summary>
+        public static float DomeRadius(float farClip, float fogDensity)
+        {
+            float r = Mathf.Min(farClip * FarShare, MaxRadius);
+            if (fogDensity > 0f) r = Mathf.Min(r, FogReach / fogDensity);
+            return Mathf.Max(r, 50f);
         }
 
         static float Smooth(float x, float a, float b)

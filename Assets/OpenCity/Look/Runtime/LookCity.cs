@@ -168,11 +168,14 @@ namespace OpenCity.Look
                 appliedPuddles = Puddles;
                 LookGlobals.SetWet(Wetness, Puddles);
             }
-            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex), Lights != null && Lights.LampCount > 0 ? CityLight.RadiusAt(tierIndex) : 0f);
+            // MINIMAL and LOW light no lamps: their near pools take a share of their own (LookGlobals.UnlitNearPoolShare).
+            float spot = CityLight.RadiusAt(tierIndex);
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex),
+                Lights != null && Lights.LampCount > 0 ? (spot > 0f ? spot : LookGlobals.UnlitPoolRadius) : 0f);
             if (pools != appliedPools)
             {
                 appliedPools = pools;
-                LookGlobals.SetLamps(pools.x, pools.y);
+                LookGlobals.SetLamps(pools.x, pools.y, spot > 0f ? -1f : LookGlobals.UnlitNearPoolShare);
             }
         }
     }

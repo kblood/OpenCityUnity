@@ -486,6 +486,34 @@ Calibrated defaults (`a117027`, `26d1ac7`): night fog 80,69,60 (sRGB; URP fogs b
 - **Tile activation.** One walk had a 79.7 ms frame just before a tile load, with no dressing in it. 0.4 streaming should measure scene activation on its own.
 - **Clock hour.** `LightGroups` takes the hour from `CityLook.ClockHour` (the route's `--hour`); the day/night work should drive it.
 
+**Follow-up 3 (2026-12-11, `lane/u2` at `497d632`, evidence [`docs/evidence/u2/followup3/`](evidence/u2/README.md#follow-up-3-lamp-pools-clean-paving-rain-light-levels-police-by-day-minimal-night-sky-walk-spike-followup3)).** IL2CPP player built from `497d632`. The 8 static smokes and a HIGH walk ran on the farm's 5090; the HIGH walk and HIGH day and night + wet ran again on the 3080 Ti. All through gpu-run at 2560x1440. Each item has a browser | before | after sheet on the 4 tiers, by day and at hour 0 in rain. "Before" is follow-up 2's player `26d1ac7`; the browser column is new shots of the same anchors on all 4 tiers (OpenCity `3fd635ec`). Numbers are browser / before / after.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F3-1 | Street lamp pools reach the browser's cream pool, wide view not blown out | **DONE** | Near pool share 1.7 on the lit tiers, 2.4 within 50 m on the unlit ones (MINIMAL, LOW); pool gain 2.0. Fixture-yard ground HIGH 169,144,112 / 88,65,43 / 162,146,116, MINIMAL 198,187,156 / 136,127,103 / 192,183,160. Wide view's brightest 2% 121,115,99 / 130,129,114 / 132,124,103. `followup3/f3-item1-lamp-pools.jpg` |
+| F3-2 | Pavement retone: clean pale paving, grime a per-tier toggle, off | **DONE**, joints left | The paving is the block's plain colour at roughness 0.93 on every tier (`_OC_Tier.w` 0); grime blends the textured paving back per tier. Plaza by day 205,199,190 / 198,189,174 / 205,196,180, fine grain 0.00 / 6.29 / 0.00. `followup3/f3-item2-pavement.jpg` |
+| F3-3 | Rain streaks visible as in the browser, cheap per tier | **DONE** | `RainLayer`: the browser's streaks from the weather kit's budget, one draw, 0 / 342 / 724 / 1316 streaks on MINIMAL / LOW / MEDIUM / HIGH in the smoke's rain. `followup3/f3-item3-rain.jpg` |
+| F3-4 | House pools cyan to dim, forecourt pools up, fuel canopy down, island tower faint | **DONE**; one forecourt over | House pools pale, not cyan (mean 94,110,112 / 57,115,126 / 90,115,117). Fuel canopy's brightest 5% 40,43,55 / 157,162,158 / 77,82,81 (its teal sign). Island tower brightest 10% 83,74,68 / 133,114,86 / 80,66,50. Garage-ledger forecourt 16,17,21 / 14,16,19 / 15,16,19; bus-stop-2 overshoots, 35,34,34 / 15,16,19 / 48,46,41. `followup3/f3-item4-light-levels.jpg` |
+| F3-5 | Police station by day: bluish glass and interior, not grey haze | **PARTLY** | The glass keeps no day sky reflection: the haze is gone. The interior stays greyer: floor 96,109,118 / 80,85,87 / 87,91,91. The browser lights it with the sky's blue irradiance; URP's trilight ambient has a warm ground colour. `followup3/f3-item5-police-day.jpg` |
+| F3-6 | MINIMAL night sky like the browser's, not flat blue | **DONE** | A thin haze band at the horizon over the night skybox, shown brighter than it lights. Top / middle sky 8,15,32 and 12,17,32 / 2,6,15 and 5,11,22 / 6,14,29 and 12,22,38. `followup3/f3-item6-minimal-sky.jpg` |
+| F3-7 | 80 ms frame on the HIGH border walk at x 276: cause, fix, 0 frames over 33 ms on 2 walks | **PASS** | Cause: the tile's activation (`EarlyUpdate.UpdatePreloading`, the frame before the load completes) cooked its mesh colliders on the main thread. Fix: `PlayerSettings.bakeCollisionMeshes`. That step at x 276 went from 5.9 ms to 0.9 ms on the 5090; on the 3080 Ti it is 1.9 ms. Walks: 0 frames over 33 ms on `497d632` on the 5090 (max 8.37 ms) and on the 3080 Ti (max 24.05 ms), and on `0bf2bb6` on the 5090 (max 9.20 ms). `followup3/f3-item7-walk.jpg`, `followup3/smoke/walk-*.results.json` |
+| — | City look smoke, day and night + wet, 4 tiers; HIGH static GPU p50 under 6 ms | **PASS** | All 8 pass on the 5090: HIGH 0.80 / 0.86 ms, MEDIUM 0.51 / 0.56, LOW 0.27 / 0.28, MINIMAL 0.16 / 0.16 (day / night + wet). On the 3080 Ti, HIGH is 2.23 / 2.42 ms (follow-up 2: 2.30 / 2.50). `followup3/smoke/summary.json` |
+| — | EditMode and CI | **PASS** | EditMode 45 of 45 at `497d632` (unity-run `umxiphdul5f54`); the six CI steps (node tests 28 of 28) |
+
+Calibrated defaults (`0bf2bb6`, `497d632`): near pool share 1.7 (2.4 on the unlit tiers within 50 m), pool gain 2.0, house pools 0.15, fuel canopy glow and pools 0.04, site glass day sky reflection 0, far windows 0.2, rain gain 0.6, night sky display 1.8, MINIMAL haze band 0.05 rad, night cloud gain 1.4. The look route's flags override each one for a run.
+
+**Left (after follow-up 3; replaces the list above):**
+
+- **Police station interior by day.** Light it with the sky's irradiance (an ambient probe or a sky-coloured ground term), as the browser's environment map does.
+- **Paving joints.** The downtown paving has no joint pattern yet (fine grain 4.83 against the browser's 9.13).
+- **Bus-stop-2 forecourt pool** overshoots (48,46,41 against 35,34,34). The garage-ledger's is right, so tune that pool's group, not the gain.
+- **Night clouds and MINIMAL horizon.** The rainy HIGH night's clouds read brighter than the browser's (median 54,45,40 against 36,33,38), and MINIMAL's horizon is a little bluer. The night fog colour holds both.
+- **House pools** now show fewer pale pixels than the browser's (52 against 673); raise them a little once the wide anchor is re-shot.
+- **GPU Resident Drawer dispatcher.** `ObjectDispatcherPostLateUpdate` costs up to 13-21 ms in a frame on the 3080 Ti under other lanes' load. 0.4 streaming should profile it.
+- **RainLayer upstream.** Port it into the GameSystems weather kit (`com.gamesystems.weather`) as a generic precipitation layer.
+- **OpenCity anchor shots.** `scripts/u2-anchor-shots.mjs` needs a boot wait (a still MINIMAL day scene draws no frames until something wakes the loop). It is a patch in this lane's OpenCity worktree, not committed to OpenCity.
+- **Night towers and walls**, **clock hour**: as above.
+
 ### 6.5 U7a acceptance record: player locomotion and foot IK, on the stub scene and in the city (2026-12-10)
 
 Evidence: [`docs/evidence/u7a/`](evidence/u7a/README.md). The player is IL2CPP, built from `lane/u7a-locomotion` at `18fd62b` with `Ci.BuildWindows --no-city` (unity-run `umxhtrefv2891`). All 4 smokes ran on the 3080 Ti through gpu-run at 2560x1440, one at a time. The scene is `LocomotionStub`: a flat grid, a 15 degree ramp up, a plateau, a 25 degree ramp down, and eight 0.18 m by 0.28 m steps up to a landing and eight down.

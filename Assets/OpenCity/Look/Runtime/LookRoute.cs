@@ -26,8 +26,12 @@ namespace OpenCity.Look
     ///   --weather KIND    (with --city) the cloud layer's weather (GameSystems weather kinds; default rain when --wet is over
     ///                     0.5, else clear, as the browser's shots)
     ///   --tune X,Y,Z,W    calibration override (LookGlobals.Tune: lit room night level, its grey share, lit panel glow, street
-    ///                     pool gain); --lamp-gain F, --night-ev F, --night-sky F, --night-fog R,G,B (sRGB 0-255) the same
-    ///                     for CityLight; --haze-gain F (FarField.HazeGain); --glass-glow F (LookGlobals.Tune2.x);
+    ///                     pool gain); --lamp-gain F, --night-ev F, --night-sky F, --night-sky-display F, --night-fog R,G,B (sRGB
+    ///                     0-255) the same for CityLight; --haze-gain F (FarField.HazeGain); --glass-glow F (LookGlobals.Tune2.x);
+    ///                     --tune2 X,Y,Z,W (LookGlobals.Tune2: glass glow, near street pool share, light pool gain, water
+    ///                     panel glow); --tune3 X,Y,Z,W (LookGlobals.Tune3: fuel canopy glow, site glass day sky reflection,
+    ///                     fuel canopy pool gain);
+    ///                     --rain-gain F (RainLayer.Gain); --unlit-pool-share F (LookGlobals.UnlitNearPoolShare); --deck A,B,H (CloudLayer.MinimalDeck, DeckBand, DeckHorizon);
     ///                     --far-tune X,Y,Z (FarField.Tune: far window glow, far light gain, sea gain); --pool-tint R,G,B
     ///                     (linear, LookGlobals.StreetPoolColour); --cloud-glow F (CloudLayer.NightGlowShare); --cloud-gain F (CloudLayer.NightGain)
     ///   --city            dress U1's imported city instead (CityBoot, every tile loaded, <see cref="CityLook"/>): the
@@ -40,7 +44,10 @@ namespace OpenCity.Look
     ///   --walk            (with --city) instead of loading every tile: the camera walks from --walk-from X,Z to --walk-to X,Z
     ///                     (browser frame, eye height) at --walk-speed M/S (default 20) while the city streams and dresses
     ///                     around it, after the first tiles have settled; notes the frame-time stats (walk.*) and writes
-    ///                     walk-frames.csv (each frame's time, its dressing time and tile loads)
+    ///                     walk-frames.csv (each frame's time, its dressing time and tile loads, the player loop's phase
+    ///                     times and its two slowest systems (<see cref="FramePhases"/>), the garbage collections, the managed
+    ///                     heap and the tiles in flight)
+    ///   --load-priority P (with --walk) Application.backgroundLoadingPriority: low, belownormal, normal or high
     /// </summary>
     public static class LookRoute
     {
@@ -173,6 +180,8 @@ namespace OpenCity.Look
             ctx.Note("wet", look.Wetness.ToString("F2", CultureInfo.InvariantCulture));
             ctx.Note("weather", look.Clouds?.Weather.Kind ?? "");
             ctx.Note("cloudCover", (look.Clouds?.Cover ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("rainIntensity", (look.Clouds != null ? (float)look.Clouds.Weather.RainIntensity : 0f).ToString("F2", CultureInfo.InvariantCulture));
+            ctx.Note("rainStreaks", (look.Rain?.Drawn ?? 0).ToString(CultureInfo.InvariantCulture));
             ctx.Note("nightExposureWeight", (look.Lights?.NightExposureWeight ?? 0f).ToString("F2", CultureInfo.InvariantCulture));
             if (look.Far != null)
             {
@@ -284,6 +293,13 @@ namespace OpenCity.Look
             }
             cam.fieldOfView = Fov;
             cam.nearClipPlane = 0.11f;
+            string priority = ctx.Option("load-priority");
+            if (!string.IsNullOrEmpty(priority))
+            {
+                if (Enum.TryParse(priority, true, out ThreadPriority prio)) Application.backgroundLoadingPriority = prio;
+                else ctx.Note("walk.loadPriorityProblem", $"unknown priority {priority}");
+            }
+            ctx.Note("walk.loadPriority", Application.backgroundLoadingPriority.ToString());
             streamer.streamInUpdate = true;
             Place(0f);
 
@@ -303,7 +319,9 @@ namespace OpenCity.Look
             double dressAtStart = look.DressMs;
 
             var frameMs = new List<double>();
-            var csv = new StringBuilder("frame,x,z,frame_ms,dress_ms,tile_loads\n");
+            var csv = new StringBuilder("frame,x,z,frame_ms,dress_ms,tile_loads," + string.Join(",", FramePhases.Names.Select(n => n + "_ms")) + ",gc0,heap_mb,in_flight,worst_system,worst_system_ms,second_system,second_system_ms\n");
+            var slow = new List<string>();
+            FramePhases.Install();
             int over33FromDress = 0, over33WithDress = 0, over33WithLoad = 0, dressFrames = 0;
             double dressFrameMax = 0;
             float travelled = 0f;
@@ -329,10 +347,23 @@ namespace OpenCity.Look
                     if (lastDress > 0 && ms - lastDress <= 33.3) over33FromDress++;
                     if (loads > 0) over33WithLoad++;
                 }
-                csv.Append(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.00},{4:0.00},{5}\n", frameMs.Count, at.x, at.y, ms, lastDress, loads));
+                csv.Append(string.Format(CultureInfo.InvariantCulture, "{0},{1:0.0},{2:0.0},{3:0.00},{4:0.00},{5}", frameMs.Count, at.x, at.y, ms, lastDress, loads));
+                var phases = FramePhases.Last;
+                foreach (double t in phases) csv.Append(',').Append(t.ToString("0.00", CultureInfo.InvariantCulture));
+                int inFlight = streamer.States.Values.Count(st => st.Op != null && !st.Loaded);
+                csv.Append(string.Format(CultureInfo.InvariantCulture, ",{0},{1:0.0},{2},{3},{4:0.00},{5},{6:0.00}\n", FramePhases.LastGc, FramePhases.HeapMb, inFlight,
+                    FramePhases.LastWorst, FramePhases.LastWorstMs, FramePhases.LastSecond, FramePhases.LastSecondMs));
+                if (ms > 33.3 && slow.Count < 12)
+                {
+                    int worst = 0;
+                    for (int q = 1; q < phases.Length; q++) if (phases[q] > phases[worst]) worst = q;
+                    slow.Add(string.Format(CultureInfo.InvariantCulture, "x {0:0.0}: {1:0.0} ms, {2} {3:0.0} ms ({4} {5:0.0} ms), gc {6}", at.x, ms, FramePhases.Names[worst],
+                        phases[worst], FramePhases.LastWorst, FramePhases.LastWorstMs, FramePhases.LastGc));
+                }
                 lastDress = look.LastFrameDressMs;
                 lastLoads = streamer.LoadTimes.Count;
             }
+            FramePhases.Uninstall();
             // Let the last tiles finish (not measured), so the shot and the static measurement see a dressed city.
             started = Time.realtimeSinceStartupAsDouble;
             while (look.TilesPending > 0 && Time.realtimeSinceStartupAsDouble - started < 30) yield return null;
@@ -367,13 +398,14 @@ namespace OpenCity.Look
             ctx.Note("walk.tilesBaked", I(look.TilesBaked - bakedAtStart));
             ctx.Note("walk.dressMsTotal", F(look.DressMs - dressAtStart));
             ctx.Note("walk.originShifts", I(origin.ShiftCount - shiftsAtStart));
+            ctx.Note("walk.slowFrames", string.Join("; ", slow));
             try { File.WriteAllText(Path.Combine(ctx.OutDir, "walk-frames.csv"), csv.ToString()); }
             catch (Exception e) { ctx.Note("walk.csvProblem", e.Message); }
             if (stats.Count == 0) ctx.Fail(8, "the walk recorded no frames");
             else if (look.TilesDressed - dressedAtStart == 0) ctx.Fail(8, "no tile was dressed during the walk (nothing streamed in?)");
         }
 
-        /// <summary>The calibration overrides (--tune, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --haze-gain, --glass-glow, --night-fog), noted when given.</summary>
+        /// <summary>The calibration overrides (--tune, --tune2, --tune3, --far-tune, --pool-tint, --cloud-glow, --cloud-gain, --lamp-gain, --night-ev, --night-sky, --night-sky-display, --haze-gain, --glass-glow, --rain-gain, --unlit-pool-share, --deck, --night-fog), noted when given.</summary>
         static void Calibrate(SmokeRouteContext ctx)
         {
             var tune = Floats(ctx, "tune", 4);
@@ -399,7 +431,35 @@ namespace OpenCity.Look
             if (ctx.Option("lamp-gain") != null) { CityLight.LampGain = Float(ctx, "lamp-gain", 1f); ctx.Note("lampGain", ctx.Option("lamp-gain")); }
             if (ctx.Option("night-ev") != null) { CityLight.NightExposureEv = Float(ctx, "night-ev", CityLight.NightExposureEv); ctx.Note("nightEv", ctx.Option("night-ev")); }
             if (ctx.Option("night-sky") != null) { CityLight.NightSkyGain = Float(ctx, "night-sky", 1f); ctx.Note("nightSky", ctx.Option("night-sky")); }
-            if (ctx.Option("glass-glow") != null) { LookGlobals.Tune2 = new Vector4(Float(ctx, "glass-glow", 1f), 0f, 0f, 0f); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("glassGlow", ctx.Option("glass-glow")); }
+            if (ctx.Option("night-sky-display") != null)
+            {
+                CityLight.NightSkyDisplay = Float(ctx, "night-sky-display", CityLight.NightSkyDisplay);
+                ctx.Note("nightSkyDisplay", ctx.Option("night-sky-display"));
+            }
+            var tune2 = Floats(ctx, "tune2", 4);
+            if (tune2 != null) { LookGlobals.Tune2 = new Vector4(tune2[0], tune2[1], tune2[2], tune2[3]); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("tune2", ctx.Option("tune2")); }
+            var tune3 = Floats(ctx, "tune3", 4);
+            if (tune3 != null) { LookGlobals.Tune3 = new Vector4(tune3[0], tune3[1], tune3[2], tune3[3]); LookGlobals.SetTune(LookGlobals.Tune); ctx.Note("tune3", ctx.Option("tune3")); }
+            if (ctx.Option("glass-glow") != null)
+            {
+                var t2 = LookGlobals.Tune2;
+                t2.x = Float(ctx, "glass-glow", t2.x);
+                LookGlobals.Tune2 = t2;
+                LookGlobals.SetTune(LookGlobals.Tune);
+                ctx.Note("glassGlow", ctx.Option("glass-glow"));
+            }
+            if (ctx.Option("rain-gain") != null) { RainLayer.Gain = Float(ctx, "rain-gain", 1f); ctx.Note("rainGain", ctx.Option("rain-gain")); }
+            if (ctx.Option("unlit-pool-share") != null)
+            {
+                LookGlobals.UnlitNearPoolShare = Float(ctx, "unlit-pool-share", LookGlobals.UnlitNearPoolShare);
+                ctx.Note("unlitPoolShare", ctx.Option("unlit-pool-share"));
+            }
+            var deck = Floats(ctx, "deck", 3);
+            if (deck != null)
+            {
+                CloudLayer.MinimalDeck = deck[0]; CloudLayer.DeckBand = deck[1]; CloudLayer.DeckHorizon = deck[2];
+                ctx.Note("deck", ctx.Option("deck"));
+            }
             if (ctx.Option("haze-gain") != null) { FarField.HazeGain = Float(ctx, "haze-gain", 1f); ctx.Note("hazeGain", ctx.Option("haze-gain")); }
             var fog = Floats(ctx, "night-fog", 3);
             if (fog != null)

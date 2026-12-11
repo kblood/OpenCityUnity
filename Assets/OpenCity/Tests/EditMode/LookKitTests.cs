@@ -532,7 +532,7 @@ namespace OpenCity.Tests
             var mats = KitMaterials.Load();
             Assert.That(mats.Problem, Is.Null);
             foreach (var m in new[] { mats.Wall, mats.Glass, mats.ClearGlass, mats.Ground, mats.Painted, mats.Sign, mats.MarkingWhite, mats.MarkingYellow, mats.TreeBark, mats.TreeLeaves, mats.Clouds,
-                mats.FarMass, mats.FarLand, mats.Water, mats.FarLights })
+                mats.FarMass, mats.FarLand, mats.Water, mats.FarLights, mats.Rain })
             {
                 Assert.That(m.shader.name, Does.StartWith("OpenCity/SG_"), m.name);
                 Assert.That(m.shader.isSupported, Is.True, m.shader.name);
@@ -580,9 +580,33 @@ namespace OpenCity.Tests
                 Assert.That(shade.z, Is.LessThan(0.4f), "a rainy night's sky dulls to grey (tintSky), so the clouds' base is not blue");
                 Assert.That(shade.x, Is.GreaterThan(0.08f), "the base takes the haze's glow");
                 clouds.Update(cam, 0, 0f, 12f, 1f, Color.blue, Color.white);
-                Assert.That(dome.enabled, Is.False, "MINIMAL has no clouds");
+                Assert.That(dome.enabled, Is.False, "MINIMAL has no clouds by day");
+                clouds.Update(cam, 0, 1f, 0f, 1f, Color.blue, Color.white);
+                Assert.That(dome.enabled, Is.True, "MINIMAL's night sky has the haze band at the horizon");
+                var deck = Shader.GetGlobalVector("_OC_Clouds");
+                Assert.That(deck.w, Is.EqualTo(0f), "no noise octaves on MINIMAL");
+                Assert.That(deck.x, Is.EqualTo(1f).Within(1e-4f), "a full band at midnight");
+                Assert.That(Shader.GetGlobalVector("_OC_CloudShade").w, Is.EqualTo(CloudLayer.DeckBand).Within(1e-5f),
+                    "the band fades out by DeckBand above the horizon, so the skybox's night blue shows overhead");
             }
             finally { Object.DestroyImmediate(parent.gameObject); Object.DestroyImmediate(camGo); }
+        }
+
+        [Test]
+        public void UnlitTiersGiveTheNearStreetPoolsTheirOwnShare()
+        {
+            try
+            {
+                LookGlobals.SetLamps(1f, CityLight.RadiusAt(3));
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.Tune2.y).Within(1e-5f), "HIGH: the share beside the spot lights");
+                LookGlobals.SetLamps(1f, LookGlobals.UnlitPoolRadius, LookGlobals.UnlitNearPoolShare);
+                Assert.That(Shader.GetGlobalVector("_OC_Lamps").y, Is.EqualTo(LookGlobals.UnlitPoolRadius));
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.UnlitNearPoolShare).Within(1e-5f), "LOW: the unlit share");
+                LookGlobals.SetTune(LookGlobals.Tune);
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").y, Is.EqualTo(LookGlobals.UnlitNearPoolShare).Within(1e-5f), "a calibration reload keeps the tier's share");
+                Assert.That(Shader.GetGlobalVector("_OC_Tune2").z, Is.EqualTo(LookGlobals.Tune2.z).Within(1e-5f));
+            }
+            finally { LookGlobals.SetLamps(0f); }
         }
 
         [Test]

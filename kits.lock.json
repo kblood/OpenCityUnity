@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "cf97749ebbc76ab3cafbfa6ea595a67472cb909b",
+  "commit": "f4e4826b2a84bf79ddf973afb79836427d4772f6",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,20 +25,20 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.crowd/v0.3.0",
+      "version": "0.3.2",
+      "tag": "com.gamesystems.crowd/v0.3.2",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
         "Runtime.meta": "6c50af5aca4d16ebb3d0347c0e2b1d73f4a427a1afc3ce888b3ba9b3ade14e5d",
         "Runtime/Core.meta": "7ffb8691ed0b2a5f491a69a64647bb66e28ac0f88fb7348b5b5773ca822f7414",
-        "Runtime/Core/Bodies.cs": "f548e711b45ab1b93ec0455ccb86f65d9d1c2318c34c2842eec0f8daad77d191",
+        "Runtime/Core/Bodies.cs": "c0aa3f2ce28e5191ffe04a77d46ff1777d6aa1cd83980c4c6e52104a36efa917",
         "Runtime/Core/Bodies.cs.meta": "ff6cf9cac5344b540bd17c0262adf77b450d0d37bd7452e250376ed39bb12ae7",
         "Runtime/Core/Conversations.cs": "31947dd5069d7b2206b05a1e4c3bf88b80975ea38b760f8493a6a5aa5e572479",
         "Runtime/Core/Conversations.cs.meta": "6e15876b28fd6a04361ba0c977458a6c097006c06cf60b489e032aa26f754be9",
-        "Runtime/Core/CrowdActor.cs": "e4d6de47ed6c8bd756db75f2b6dc2b0fbe7d85a47b559492d8739607db5960bc",
+        "Runtime/Core/CrowdActor.cs": "e15aa8c9d57814be32255e83b51f3d341882a5626ece857ed5ea5005f9a0f7ce",
         "Runtime/Core/CrowdActor.cs.meta": "d5dd28cfadb5d408ae933da8cf1d4fcbc99528754b40cb22e9f3a29d3cb0ea90",
-        "Runtime/Core/CrowdSim.cs": "ecdcc59bb7b18c3761c520e49216f597966cdbfcc82602a59fce98ac1cb36afc",
+        "Runtime/Core/CrowdSim.cs": "b2cbec296517da2d6e62e365b0561fb59ceb15d6ddcffdbabe5a30026c730f3a",
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
@@ -60,7 +60,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "5ac3bb55d862e56f3a7ea4d7ece549bebdc6e15f008f9b7aecc05f7e1776bf2f",
+        "package.json": "49179c119bdfd391229f86e89738e26f897fc3b16aad449f98b4fe25183d0408",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },

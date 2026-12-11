@@ -19,7 +19,7 @@ const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const REPO = 'https://github.com/kblood/GameSystems.git';
 const LOCK = join(ROOT, 'kits.lock.json');
 const say = m => console.log(`fetch-kits: ${m}`);
-const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
 
 /** A checkout of `ref` with only unity/Packages/<names> materialised. Returns { dir, commit }. */
 function checkout(ref, names, from) {

@@ -128,8 +128,8 @@ export function pinnedCommits(opencity) {
 function archive(gamesystems, commit, ext, dir) {
   const tar = join(dir, `${ext}.tar`);
   mkdirSync(dir, { recursive: true });
-  execFileSync('git', ['-C', gamesystems, 'archive', '--format=tar', '-o', tar, commit, `extensions/${ext}`]);
-  execFileSync('tar', ['-xf', `${ext}.tar`], { cwd: dir }); // relative: GNU tar reads "C:" as a host
+  execFileSync('git', ['-C', gamesystems, 'archive', '--format=tar', '-o', tar, commit, `extensions/${ext}`], { windowsHide: true });
+  execFileSync('tar', ['-xf', `${ext}.tar`], { windowsHide: true, cwd: dir }); // relative: GNU tar reads "C:" as a host
   rmSync(tar, { force: true });
 }
 

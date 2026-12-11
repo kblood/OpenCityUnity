@@ -140,7 +140,7 @@ test('asset store check: paths, local manifest, GUID references, size cap', () =
   assert.deepEqual([...guidsIn('m_Shader: {fileID: 4800000, guid: 0123456789abcdef0123456789abcdef, type: 3}')], ['0123456789abcdef0123456789abcdef']);
 
   const root = mkdtempSync(join(tmpdir(), 'asset-store-check-'));
-  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { windowsHide: true, encoding: 'utf8' });
   try {
     git('init', '-q');
     mkdirSync(join(root, 'Assets', 'AssetStore', 'Pub'), { recursive: true });
@@ -191,7 +191,7 @@ test('unity-run: --job names the record and must be a plain id', async () => {
 test('pre-commit hook refuses a tracked dummy file under Assets/AssetStore/', () => {
   const tools = join(dirname(fileURLToPath(import.meta.url)), '..');
   const root = mkdtempSync(join(tmpdir(), 'asset-store-hook-'));
-  const git = (...args) => spawnSync('git', ['-C', root, '-c', 'user.name=hook-test', '-c', 'user.email=hook-test@example.invalid', ...args], { encoding: 'utf8' });
+  const git = (...args) => spawnSync('git', ['-C', root, '-c', 'user.name=hook-test', '-c', 'user.email=hook-test@example.invalid', ...args], { windowsHide: true, encoding: 'utf8' });
   try {
     git('init', '-q');
     mkdirSync(join(root, 'tools', 'hooks'), { recursive: true });

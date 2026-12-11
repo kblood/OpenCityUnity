@@ -58,7 +58,7 @@ function localStoreGuids(root, localPaths) {
 
 export function check({ root, maxMb = 5 }) {
   const problems = [];
-  const git = (args, input) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, input });
+  const git = (args, input) => execFileSync('git', ['-C', root, ...args], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 30, input });
   let localPaths = [];
   const manifest = join(root, 'asset-store.local.json');
   if (existsSync(manifest)) {
@@ -98,7 +98,7 @@ export function check({ root, maxMb = 5 }) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const opts = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')));
   let root = opts.root ? resolve(opts.root) : null;
-  if (!root) root = resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
+  if (!root) root = resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim());
   const { problems, tracked, storeGuids } = check({ root, maxMb: Number(opts['max-mb'] ?? 5) });
   if (problems.length) {
     console.error(`check-asset-store: FAILED (${problems.length})`);

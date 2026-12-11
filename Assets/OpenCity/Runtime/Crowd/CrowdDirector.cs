@@ -155,6 +155,13 @@ namespace OpenCity.Crowd
         public bool FollowGait { get; private set; } = true;
         /// <summary>The drawn bodies are kept apart (--crowd-spacing=on, the default) and the player's step is cut against them.</summary>
         public bool Spacing { get; private set; } = true;
+        /// <summary>
+        /// How near (m) to touching drawn walkers start to aim apart (DrawnSpacing.Steer, --crowd-steer; 0 off). The hard
+        /// spacing moves a drawn root under its planted feet and slides them before IK; steered, the walkers' feet walk round
+        /// each other and the player, and few are still pushed (the harness: pre-IK slide p95 4.8 to 3.0 cm at HIGH downtown,
+        /// pushes halved).
+        /// </summary>
+        public double SteerReach { get; private set; } = 0.4;
         /// <summary>The capsule radius the audits allow a walker (the bodies keep <see cref="CrowdCity.BodyRadius"/>): pairs
         /// closer than two of these overlap.</summary>
         public const double SimAuditRadius = CrowdCity.BodyRadius - 0.03, DrawnAuditRadius = CrowdCity.BodyRadius - 0.01;
@@ -259,6 +266,8 @@ namespace OpenCity.Crowd
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             CrowdBody.ReplayWalk = Switch("--crowd-replay-walk", true);
             Spacing = Switch("--crowd-spacing", true);
+            SteerReach = Spacing ? Mathf.Clamp(Number("--crowd-steer", 0.4f), 0f, 1f) : 0;
+            spacing.SteerReach = SteerReach;
             spacing.Solids = City.Solids;
             // Off the carriageway the simulation keeps them off, with a little room past the kerb (the soak's own test is the
             // body's centre, HomeOff): a near rig a little behind its simulated place or shouldered aside never stands on it.
@@ -287,7 +296,7 @@ namespace OpenCity.Crowd
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
                 $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}" +
                 (FollowGait ? $" (stride warped down to {CrowdBody.MinStrideWarp:0.00} when slow, starts {(CrowdBody.StartOnAnchor ? "on the standing foot" : "plain")})" : "") +
-                $", drawn spacing {(Spacing ? "on" : "off")}" +
+                $", drawn spacing {(Spacing ? $"on (steer {SteerReach:0.00} m)" : "off")}" +
                 $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}" +
                 $", figures placed by {(FigureJobs ? "Burst jobs" : "the main thread")}, rig skeletons {(Rigs.OptimizeSkeletons ? "optimized (leg bones exposed)" : "as GameObjects")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}, {Rigs.ClothReport()}; {Far.Report}" +
@@ -868,7 +877,11 @@ namespace OpenCity.Crowd
             }
             foreach (var (x, z, y) in fixedNear) spacing.Add(x, z, true, y);
             bool player = PlayerState(out double px, out double pz, out _, out _);
-            if (Spacing) spacing.Separate(player, px, pz);
+            if (Spacing)
+            {
+                spacing.Steer(dt, player, px, pz);
+                spacing.Separate(player, px, pz);
+            }
             int culled = 0;
             for (int i = 0; i < steering.Count; i++)
             {
@@ -888,6 +901,12 @@ namespace OpenCity.Crowd
                         PelvisDropCm.Add(Mathf.Max(0f, -feet.PelvisOffset) * 100);
                         if (feet.LegSpan > 0.1f) HipHeightPct.Add(feet.HipsAboveGround / feet.LegSpan * 100);
                     }
+                }
+                if (Spacing)
+                {
+                    double ox = -rig.SteerOffset.x, oz = rig.SteerOffset.z; // browser frame
+                    spacing.Carry(i, ref ox, ref oz, dt);
+                    rig.SteerOffset = new Vector3((float)-ox, 0f, (float)oz);
                 }
                 rig.Push(new Vector3((float)-spacing.DX[i], 0f, (float)spacing.DZ[i]));
                 if (FootIK.TraceWindowsOverM > 0f && rig.PushedNow > 0.01f) rig.Note("by" + PushCause(i, player, px, pz));

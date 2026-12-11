@@ -358,6 +358,10 @@ namespace OpenCity.Crowd
         /// little behind it, walks off the crossing by its own feet for a while after (CrowdDirector.CrossingGrace).</summary>
         public float CrossedAt = float.NegativeInfinity;
 
+        /// <summary>Where the director's soft spacing aims this walker's feet off its simulated place (engine frame, m; see
+        /// CrowdDirector.SteerReach): added to the target <see cref="Steer"/> walks to.</summary>
+        public Vector3 SteerOffset;
+
         /// <summary>
         /// A near walker's step, first of two (<see cref="Place"/> draws it, after the director has kept the bodies apart): the
         /// root moves back by the drift of the foot FootIK held last frame (its pose before IK put back on its pin, plus any
@@ -385,6 +389,7 @@ namespace OpenCity.Crowd
                 Vector3 at = gaitFromSim ? target : transform.position;
                 Gait.Reset(at.x, at.z, gaitFromSim ? faceYaw : transform.eulerAngles.y, groundSpeed);
                 gaitReset = gaitFromSim = false;
+                SteerOffset = Vector3.zero;
                 Gait.HasPivot = false;
                 pushed = Vector3.zero;
                 anchorFoot = anchorLock = -1;
@@ -412,7 +417,7 @@ namespace OpenCity.Crowd
             bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
             bool wasWalking = Gait.Walking;
             double x0 = Gait.X, z0 = Gait.Z;
-            Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(out bool animIdle), both);
+            Gait.Step(target.x + SteerOffset.x, target.z + SteerOffset.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(out bool animIdle), both);
             StoppedNow = wasWalking && !Gait.Walking;
             if (StoppedNow) Note("stop");
             if (Gait.Started && Animator.isActiveAndEnabled)

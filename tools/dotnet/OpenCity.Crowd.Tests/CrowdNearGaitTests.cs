@@ -29,6 +29,10 @@ namespace OpenCity.Crowd.Tests
             city = CrowdCity.Load(CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false));
 
         const double Downtown = 0, Plaza = 1;
+        /// <summary>CrowdDirector.SampleHold: a near walker's feet follow its glide's speed this long (s) past the glide's end.</summary>
+        const double SampleHold = 0.1;
+        /// <summary>CrowdDirector.SteerReach: drawn walkers this near to touching aim apart (DrawnSpacing.Steer).</summary>
+        const double SteerReach = 0.4;
         static readonly (double x, double z)[] Spots = { (295.598, 277.679), (72.97, 90.791) };
 
         // The clips' stance fraction by blend parameter (player-locomotion.json contacts).
@@ -58,6 +62,10 @@ namespace OpenCity.Crowd.Tests
             public int Generation, Slot;
             public GaitFollower Gait;
             public double Phase, Y, HX, HZ;
+            /// <summary>When the simulation last had it on the carriageway (CrowdBody.CrossedAt).</summary>
+            public double CrossedAt = double.NegativeInfinity;
+            /// <summary>CrowdBody.SteerOffset (browser frame).</summary>
+            public double OX, OZ;
             public bool Seen;
             // The planted foot the root moves by: which, where it was planted (plus pushes since), and the shift for next frame.
             public int Anchor = -1;
@@ -85,7 +93,7 @@ namespace OpenCity.Crowd.Tests
             var rigs = new Dictionary<int, Rig>();
             var rng = new Random(5);
             // CrowdDirector's spacing: off the carriageway (a body's width from the kerb) unless the simulation is there itself.
-            var spacing = new DrawnSpacing { Solids = city.Solids, Off = (x, z) => city.OnRoad(x, z, -0.05), HomeOff = (x, z) => city.OnRoad(x, z) };
+            var spacing = new DrawnSpacing { Solids = city.Solids, Off = (x, z) => city.OnRoad(x, z, -0.05), HomeOff = (x, z) => city.OnRoad(x, z), SteerReach = SteerReach };
             var steered = new List<Rig>();
             var r = new Result
             {
@@ -128,21 +136,30 @@ namespace OpenCity.Crowd.Tests
                         f.Shift(rig.CX, rig.CZ);
                         rig.CX = rig.CZ = 0;
                         double tvx = 0, tvz = 0;
-                        if (w.has && w.sd > 0 && now - w.ss < w.sd) { tvx = (w.x - w.sx) / w.sd; tvz = (w.z - w.sz) / w.sd; }
+                        if (w.has && w.sd > 0 && now - w.ss < w.sd + SampleHold) { tvx = (w.x - w.sx) / w.sd; tvz = (w.z - w.sz) / w.sd; }
                         double c = StanceFraction(Math.Max(f.Param, g.SlowestWalk));
                         bool both = f.Walking && rig.Phase < c && (rig.Phase + 0.5) % 1 < c;
                         f.HasPivot = rig.Anchor >= 0;
                         f.PivotX = rig.AX;
                         f.PivotZ = rig.AZ;
-                        f.Step(rx, rz, tvx, tvz, w.yaw * 180 / Math.PI, dt, rig.Phase, both);
+                        f.Step(rx + rig.OX, rz + rig.OZ, tvx, tvz, w.yaw * 180 / Math.PI, dt, rig.Phase, both);
                         // CrowdBody: the walk starts at the mid-stance of the foot the walker stands on.
                         if (f.Started) rig.Phase = GaitFollower.MidStance[rig.Anchor == 1 ? 1 : 0];
                         rig.Phase = (rig.Phase + (f.Param > 0.02 ? f.Rate / g.CycleDuration(f.Param) : 1 / g.CycleDuration(0)) * dt) % 1;
                         steered.Add(rig);
                     }
                     spacing.Clear();
-                    foreach (var rig in steered) spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y, rig.HX, rig.HZ);
+                    foreach (var rig in steered)
+                    {
+                        // CrowdDirector.PlaceNear: kept off the carriageway only once its simulation has been off it for
+                        // CrowdDirector.CrossingGrace (2 s); until then the drawn walker walks off a crossing by its feet.
+                        if (city.OnRoad(rig.HX, rig.HZ)) rig.CrossedAt = now;
+                        bool crossing = now - rig.CrossedAt < 2;
+                        spacing.Add(rig.Gait.X, rig.Gait.Z, false, rig.Y, crossing ? double.NaN : rig.HX, rig.HZ);
+                    }
+                    spacing.Steer(dt, true, ox, oz);
                     spacing.Separate(true, ox, oz);
+                    for (int i = 0; i < steered.Count; i++) spacing.Carry(i, ref steered[i].OX, ref steered[i].OZ, dt);
                     r.KeptOff += spacing.FrameKeptOff;
                     int o = 0, b = 0, po = 0;
                     spacing.Audit(0.24, 0.6, true, ox, oz, true, ref o, ref b, ref po, ref r.MinGap, ref r.MinPlayerGap);
@@ -163,7 +180,7 @@ namespace OpenCity.Crowd.Tests
                         double clear = city.Solids.Clearance(f.X, f.Z, rig.Y + 0.1, rig.Y + 1.75, 1, out _, out _);
                         r.MinSolid = Math.Min(r.MinSolid, clear);
                         if (clear < 0.24) r.SolidOverlaps++;
-                        if (city.OnRoad(f.X, f.Z) && !city.OnRoad(rig.HX, rig.HZ)) r.OnRoad++; // drawn on the road, simulated off it
+                        if (city.OnRoad(f.X, f.Z) && !city.OnRoad(rig.HX, rig.HZ) && now - rig.CrossedAt >= 2) r.OnRoad++; // drawn on the road, simulated off it (past the crossing grace)
                         r.RigFrames++;
                         r.Errors.Add(f.Error);
                         Measure(rig, g, f, r.Windows);

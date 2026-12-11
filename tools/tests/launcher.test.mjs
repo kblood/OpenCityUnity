@@ -66,6 +66,19 @@ test('slot guard: a slot refuses to check out a snapshot without the private-des
     assert.equal(git(slot, ['rev-parse', 'HEAD']), v1);
     git(slot, ['checkout', '--quiet', '--force', '--detach', current]);
 
+    // A busy config (another unity-run writing it) is retried; `only` touches the one slot a job holds.
+    let busy = 2;
+    const calls = [];
+    const flaky = (cwd, args) => {
+      calls.push(args.join(' '));
+      if (args.includes('--get')) throw new Error('unset');
+      if (busy-- > 0) throw new Error('could not lock config file .git/config');
+      return '';
+    };
+    assert.deepEqual(ensureSlotGuard(root, { slots: 1, only: 1, runGit: flaky }), ['s1']);
+    assert.equal(calls.filter(call => !call.includes('--get')).length, 3);
+    assert.throws(() => ensureSlotGuard(root, { slots: 1, runGit: (cwd, args) => { throw new Error('locked'); } }), /slot guard not set on s1/);
+
     // A newer guard written by a newer unity-run is never downgraded.
     writeFileSync(hook, '#!/bin/sh\n# editor-slot guard v99\nexit 0\n');
     ensureSlotGuard(root, { slots: 1 });

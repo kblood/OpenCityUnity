@@ -107,28 +107,41 @@ export function upmConnection(text) {
  * start the editor on the user's desktop, whichever unity-run (old or new) asks. Never downgrades a newer guard.
  * Returns the slots it set up.
  */
-export function ensureSlotGuard(slotsRoot, { slots = 3, hook = slotGuardHook(), runGit = git } = {}) {
+export function ensureSlotGuard(slotsRoot, { slots = 3, only = null, hook = slotGuardHook(), runGit = git } = {}) {
   const dir = join(slotsRoot, '.guard', 'hooks');
   const file = join(dir, 'reference-transaction');
   const versionOf = text => Number(/editor-slot guard v(\d+)/.exec(String(text ?? ''))?.[1] ?? 0);
   let current = null;
   try { current = readFileSync(file, 'utf8'); } catch { /* none yet */ }
   if (current !== hook && versionOf(current) <= versionOf(hook)) {
+    // A temp name of this process's own: two unity-runs starting together each write and rename their own copy.
+    const temp = `${file}.${process.pid}.new`;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(`${file}.new`, hook, { mode: 0o755 });
-    cpSync(`${file}.new`, file);
-    rmSync(`${file}.new`, { force: true });
+    writeFileSync(temp, hook, { mode: 0o755 });
+    try { cpSync(temp, file); } finally { rmSync(temp, { force: true }); }
   }
   const hooksPath = dir.split('\\').join('/');
   const done = [];
+  const failed = [];
   for (let i = 1; i <= Math.max(3, slots); i += 1) {
+    if (only !== null && i !== only) continue;
     const slot = join(slotsRoot, `s${i}`);
     if (!existsSync(join(slot, '.git'))) continue;
-    let set = '';
-    try { set = runGit(slot, ['config', '--local', '--get', 'core.hooksPath']); } catch { /* unset */ }
-    if (set !== hooksPath) runGit(slot, ['config', '--local', 'core.hooksPath', hooksPath]);
-    done.push(`s${i}`);
+    // Another unity-run may be writing the same config (.git/config.lock): retry, and never let one slot stop the rest.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        let set = '';
+        try { set = runGit(slot, ['config', '--local', '--get', 'core.hooksPath']); } catch { /* unset */ }
+        if (set !== hooksPath) runGit(slot, ['config', '--local', 'core.hooksPath', hooksPath]);
+        done.push(`s${i}`);
+        break;
+      } catch (error) {
+        if (attempt >= 5) { failed.push(`s${i}: ${String(error.message).split('\n')[0]}`); break; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * attempt);
+      }
+    }
   }
+  if (failed.length) throw new Error(`slot guard not set on ${failed.join('; ')}`);
   return done;
 }
 
@@ -634,8 +647,9 @@ export async function unityRun(command, { root, options = {} }) {
     if (!existsSync(join(slotDir, '.git'))) {
       mkdirSync(slotDir, { recursive: true });
       git(slotsRoot, ['init', '--quiet', slotDir]);
-      ensureSlotGuard(slotsRoot, { slots });
     }
+    // The slot this job holds always has the guard before its checkout (nobody else writes its config now).
+    ensureSlotGuard(slotsRoot, { slots, only: slot });
     git(slotDir, ['fetch', '--quiet', '--no-tags', root, `${snap.ref}`]);
     const fetched = git(slotDir, ['rev-parse', 'FETCH_HEAD']);
     if (fetched !== snap.sha) throw new Error(`fetched ${fetched}, expected ${snap.sha}`);

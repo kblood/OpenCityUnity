@@ -12,9 +12,12 @@ namespace OpenCity.Look
     /// PostLateUpdate): a phase's time runs from its first marker to the next phase's, and a system's from its marker to the
     /// next one, so each frame also names its two slowest systems (EarlyUpdate.UpdatePreloading holds the scene loads'
     /// integration and activation, FixedUpdate.PhysicsFixedUpdate the physics, PostLateUpdate.FinishFrameRendering the
-    /// rendering). PostLateUpdate's last system runs on to the next frame's first marker (the wait for the present lands
-    /// there). A phase that did not run (no fixed step) reads 0; a fixed system that ran several steps adds them up.
-    /// Also the frame's garbage collections and the managed heap after it. Works in a release player (no profiler needed).
+    /// rendering). A last marker after PostLateUpdate's last system closes it: the time from there to the next frame's
+    /// first marker is the system <see cref="FrameEnd"/> (whatever the engine does between two player loops lands there),
+    /// so it is never billed to PostLateUpdate's last system (ObjectDispatcherPostLateUpdate in Unity 6.3, which the U2
+    /// walks took for the slow step). A phase that did not run (no fixed step) reads 0; a fixed system that ran several
+    /// steps adds them up. Also the frame's garbage collections and the managed heap after it, and each system's time by
+    /// name (<see cref="SystemMs"/>). Works in a release player (no profiler needed).
     /// </summary>
     public static class FramePhases
     {
@@ -25,13 +28,22 @@ namespace OpenCity.Look
         static readonly long[] marks = new long[Phases.Length];
         static readonly double[] last = new double[Phases.Length];
         static readonly List<string> systemNames = new List<string>();
+        static readonly Dictionary<string, int> systemIndex = new Dictionary<string, int>();
         static double[] systemMs = Array.Empty<double>();
+        static double[] lastSystemMs = Array.Empty<double>();
         static long previous;
         static int previousSystem = -1;
         static int gcAtFrame;
         static PlayerLoopSystem saved;
 
+        /// <summary>The pseudo system after PostLateUpdate's last one: the time between two player loops.</summary>
+        public const string FrameEnd = "PostLateUpdate.(frame end)";
+
         public static bool Installed { get; private set; }
+        /// <summary>PostLateUpdate's systems in the order they run (as installed).</summary>
+        public static string PostLateOrder { get; private set; } = "";
+        /// <summary>The last whole frame's start (Stopwatch ticks, the first marker of its Initialization).</summary>
+        public static long LastStartTicks { get; private set; }
         /// <summary>The last whole frame's phase times, ms, in <see cref="Names"/>' order.</summary>
         public static double[] Last => last;
         /// <summary>The last whole frame's slowest player loop system ("Phase.System") and its time, ms.</summary>
@@ -53,6 +65,7 @@ namespace OpenCity.Look
             var subs = loop.subSystemList;
             if (subs == null) return;
             systemNames.Clear();
+            systemIndex.Clear();
             var next = new PlayerLoopSystem[subs.Length];
             for (int i = 0; i < subs.Length; i++)
             {
@@ -74,10 +87,21 @@ namespace OpenCity.Look
                     withMarkers.Add(new PlayerLoopSystem { type = typeof(FramePhases), updateDelegate = () => Mark(p, k) });
                     withMarkers.Add(inner[j]);
                 }
+                if (subs[i].type == typeof(PostLateUpdate))
+                {
+                    int k = systemNames.Count;
+                    systemNames.Add(FrameEnd);
+                    withMarkers.Add(new PlayerLoopSystem { type = typeof(FramePhases), updateDelegate = () => Mark(-1, k) });
+                    var order = new List<string>();
+                    foreach (var sys in inner) order.Add(sys.type != null ? sys.type.Name : "?");
+                    PostLateOrder = string.Join(",", order);
+                }
                 next[i].subSystemList = withMarkers.ToArray();
             }
             loop.subSystemList = next;
             systemMs = new double[systemNames.Count];
+            lastSystemMs = new double[systemNames.Count];
+            for (int n = 0; n < systemNames.Count; n++) systemIndex[systemNames[n]] = n;
             Array.Clear(marks, 0, marks.Length);
             previous = 0;
             previousSystem = -1;
@@ -85,6 +109,9 @@ namespace OpenCity.Look
             PlayerLoop.SetPlayerLoop(loop);
             Installed = true;
         }
+
+        /// <summary>The last whole frame's time in the system named "Phase.System" (0 when it did not run or is unknown).</summary>
+        public static double SystemMs(string name) => systemIndex.TryGetValue(name, out int i) && i < lastSystemMs.Length ? lastSystemMs[i] : 0;
 
         public static void Uninstall()
         {
@@ -121,7 +148,9 @@ namespace OpenCity.Look
                 LastWorstMs = worst >= 0 ? systemMs[worst] : 0;
                 LastSecond = second >= 0 ? systemNames[second] : "";
                 LastSecondMs = second >= 0 ? systemMs[second] : 0;
+                Array.Copy(systemMs, lastSystemMs, systemMs.Length);
                 Array.Clear(systemMs, 0, systemMs.Length);
+                LastStartTicks = marks[0];
                 int gc = GC.CollectionCount(0);
                 LastGc = gc - gcAtFrame;
                 gcAtFrame = gc;

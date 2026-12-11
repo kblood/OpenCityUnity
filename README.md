@@ -115,10 +115,17 @@ The editor never touches the user's desktop: it runs `-batchmode -nographics` on
 (`tools/private-desktop.ps1`). Three guards keep an out-of-date copy from doing otherwise:
 - `tools/launcher-version.mjs` is the editor launcher marker (bump it with any change to how the editor is started).
   unity-run fetches origin/main at most every 5 min and refuses (exit 2, nothing started) when origin/main's marker is
-  newer than its own, or when the lane checkout it snapshots is older: rebase and run that checkout's own unity-run.
+  newer than its own, or when the lane checkout it snapshots has an older marker: rebase and run that checkout's own
+  unity-run. Only the markers are compared, not commits: a checkout behind origin/main whose marker equals origin/main's
+  runs (it starts the editor the same way). When git cannot read origin/main's marker within 10 s, unity-run (and
+  OpenCity's gpu-run) uses the last version it read from this repo (`~/.opencity/launcher-origin.json`); with none
+  cached it refuses with a retry message. The check fails closed, it is never skipped.
 - Every slot carries the slot guard, a git reference-transaction hook (`C:/UnitySlots/.guard/hooks`, set as each slot's
   `core.hooksPath` by unity-run). It refuses to check out a snapshot without the private-desktop launcher, so even an
-  old unity-run that checks nothing fails at the slot checkout before any editor starts.
+  old unity-run that checks nothing fails at the slot checkout before any editor starts. git has already written the
+  snapshot's files when the hook refuses the HEAD move, so the guard (v3, `SLOT_GUARD_VERSION`) then puts back exactly
+  the files that differ between the slot's HEAD and the refused snapshot, and the slot stays clean. It leaves them alone
+  when an editor's `Temp/UnityLockfile` is in the slot.
 - OpenCity's broker fast-forwards this repo's main checkout to origin/main (clean tree only) every 5 min.
 
 When the editor cannot reach the Package Manager ("Could not connect to IPC stream ... after 30 seconds"), unity-run
@@ -140,6 +147,15 @@ It sets the tier, warms up, records FrameTimingManager (CPU main, render thread,
 ProfilerRecorder memory (System Used, GC Reserved, Gfx Used) and render counters (draw calls, batches, SetPass,
 triangles; development builds give the full set), writes `results.json` and a PNG, and quits: 0 pass, 2 bad arguments,
 3 black screenshot, 4 too few frames, 5 timeout, 6 nothing drawn (window hidden or minimized), 7 no GPU frame time, 8 a city-rebase check failed, 9 the city is missing from the build.
+
+**Development builds stay off the network.** A development player's `boot.config` asks for a listening player
+connection (editor attach, profiler) on every interface plus multicast, and on the owner's PC that showed a Windows
+Firewall "allow access" prompt for each new build (2026-12-11). `Assets/OpenCity/Editor/Ci/PlayerConnectionGuard.cs`
+(a build postprocessor) rewrites it to `player-connection-listen-address=127.0.0.1`, `player-connection-multicast=false`,
+`player-connection-debug=0`, `wait-for-managed-debugger=0` and drops the `player-connection-ip` lines; OpenCity's
+gpu-run and farm runners do the same to older builds before they run (launcher v5) and refuse player arguments that
+open the connection or a debugger. Attach to player and the profiler still work from this PC; for a profile without a
+live connection pass `-profiler-enable -profiler-log-file test-results/<x>/profile.raw` to the player.
 
 ### Headless and windowed smokes
 

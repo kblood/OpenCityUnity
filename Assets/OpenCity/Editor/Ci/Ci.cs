@@ -13,7 +13,8 @@ namespace OpenCity.EditorTools
 {
     /// <summary>
     /// Batchmode entry points for tools/unity-run.mjs. Arguments for a method come after "--" on the Unity command line.
-    ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev] [--mono]   (IL2CPP unless --mono)
+    ///   -executeMethod OpenCity.EditorTools.Ci.BuildWindows -- --out Builds/win64 [--dev [--deep]] [--mono]   (IL2CPP unless --mono)
+    ///   -executeMethod OpenCity.EditorTools.Ci.ProfileReport -- --in DIR --out FILE.json [--slow MS] (CiProfile.cs)
     ///   -executeMethod OpenCity.EditorTools.Ci.SetupProject     (re-applies ProjectSetup; idempotent)
     ///   -executeMethod OpenCity.EditorTools.Ci.Info -- --out test-results/info.json
     ///   -executeMethod OpenCity.EditorTools.Ci.ImportCity -- [--force] [--district downtown] [--ring 1] [--out test-results/city-import.json]
@@ -149,7 +150,9 @@ namespace OpenCity.EditorTools
                 locationPathName = Path.Combine(outDir, ExeName),
                 target = BuildTarget.StandaloneWindows64,
                 targetGroup = BuildTargetGroup.Standalone,
-                options = (dev ? BuildOptions.Development : BuildOptions.None) | BuildOptions.StrictMode,
+                // --deep (with --dev): deep profiling support, switched on at launch with -deepprofiling.
+                options = (dev ? BuildOptions.Development : BuildOptions.None) | (dev && args.ContainsKey("deep") ? BuildOptions.EnableDeepProfilingSupport : BuildOptions.None)
+                    | BuildOptions.StrictMode,
             };
             var watch = Stopwatch.StartNew();
             BuildReport report = BuildPipeline.BuildPlayer(options);

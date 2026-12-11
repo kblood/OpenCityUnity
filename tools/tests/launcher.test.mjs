@@ -5,8 +5,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { LAUNCHER_VERSION, checkoutVersion, launcherProblem, slotGuardHook, versionIn } from '../launcher-version.mjs';
+import { LAUNCHER_VERSION, SLOT_GUARD_VERSION, checkLauncher, checkoutVersion, launcherProblem, originMarker, slotGuardHook, versionIn } from '../launcher-version.mjs';
 import { ensureSlotGuard, upmConnection } from '../unity-run.mjs';
+
+// Marker reads of temp repos must not land in this PC's real cache (~/.opencity/launcher-origin.json).
+process.env.OPENCITY_LAUNCHER_CACHE = join(tmpdir(), `ocu-launcher-test-cache-${process.pid}.json`);
 
 const git = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
 
@@ -23,9 +26,65 @@ test('launcher marker: versionIn, checkoutVersion and the stale-checkout refusal
     assert.equal(checkoutVersion(dir), 5);
   } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.equal(launcherProblem({ here: 'h', origin: LAUNCHER_VERSION }), null);
-  assert.equal(launcherProblem({ here: 'h', origin: null }), null, 'unknown origin (offline, no ref) is not a refusal');
+  assert.equal(launcherProblem({ here: 'h', origin: null }), null, 'an origin that was not compared');
+  assert.match(launcherProblem({ here: 'h', originUnknown: 'git took longer than 10 s' }), /REFUSED.*cannot tell whether origin\/main.*Retry in a minute/, 'fails closed');
   assert.match(launcherProblem({ here: 'h', origin: LAUNCHER_VERSION + 1 }), /REFUSED.*rebase this checkout/);
   assert.match(launcherProblem({ here: 'h', root: 'lane', rootVersion: 1, origin: LAUNCHER_VERSION }), /REFUSED.*\(lane\).*v1/);
+});
+
+test('launcher marker: a slow or failed read of origin/main uses the last version read, else refuses', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ocu-origin-'));
+  const cacheFile = join(dir, 'cache.json');
+  const slow = () => { const error = new Error('spawnSync git ETIMEDOUT'); error.code = 'ETIMEDOUT'; throw error; };
+  const noRef = () => { const error = new Error('git'); error.status = 1; throw error; };
+  try {
+    const none = originMarker(dir, 'origin/main', { cacheFile, read: slow });
+    assert.equal(none.source, 'unknown');
+    assert.match(none.problem, /took longer than 4 s.*no earlier read/);
+    assert.match(originMarker(dir, 'origin/main', { cacheFile, read: noRef }).problem, /there is no origin\/main/);
+    const t0 = Date.now();
+    assert.deepEqual(originMarker(dir, 'origin/main', { cacheFile, read: () => 2, now: t0 }), { version: 2, source: 'git', problem: null, latest: null });
+    const cached = originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 29 * 60_000 });
+    assert.deepEqual([cached.version, cached.source], [2, 'cache']);
+    assert.match(cached.problem, /read from it 29 min ago, v2/);
+    // Bounded: a read older than 30 min no longer stands in (fails closed).
+    const old = originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 31 * 60_000 });
+    assert.deepEqual([old.version, old.source], [null, 'unknown']);
+    assert.match(old.problem, /is 31 min old, more than 30 min/);
+    // The same commit as the cached read: exact at any age, and no git at all.
+    const sha = 'a'.repeat(40);
+    const read = () => ({ version: 3, sha, committed: 1000 });
+    originMarker(dir, 'origin/main', { cacheFile, read, now: t0, refSha: () => sha, repo: 'kblood/opencityunity' });
+    const exact = originMarker(dir, 'origin/main', { cacheFile, read: () => { throw new Error('no git expected'); }, now: t0 + 86400_000, refSha: () => sha, repo: 'kblood/opencityunity' });
+    assert.deepEqual([exact.version, exact.source], [3, 'exact']);
+    // Moved on: the ref names another commit, git is slow, the cache is too old: refused.
+    assert.equal(originMarker(dir, 'origin/main', { cacheFile, read: slow, now: t0 + 86400_000, refSha: () => 'b'.repeat(40) }).source, 'unknown');
+    // latest: a newer commit read in another clone of the same repo wins over this checkout's older origin/main.
+    const other = mkdtempSync(join(tmpdir(), 'ocu-origin-b-'));
+    try {
+      originMarker(other, 'origin/main', { cacheFile, read: () => ({ version: LAUNCHER_VERSION + 1, sha: 'c'.repeat(40), committed: 5000 }), now: t0, repo: 'kblood/opencityunity' });
+      const behind = originMarker(dir, 'origin/main', { cacheFile, read: () => ({ version: LAUNCHER_VERSION, sha: 'd'.repeat(40), committed: 2000 }), now: t0, repo: 'kblood/opencityunity' });
+      assert.equal(behind.latest.version, LAUNCHER_VERSION + 1, 'an older commit never replaces the newest seen');
+      assert.match(checkLauncher({ here: dir, fetch: false, marker: () => behind, log: () => {} }), /REFUSED.*origin\/main had editor launcher v\d+.*git fetch/);
+    } finally { rmSync(other, { recursive: true, force: true }); }
+    // checkLauncher: unknown refuses, a cached version is compared like a fresh one.
+    const unknown = () => ({ version: null, source: 'unknown', problem: 'slow' });
+    assert.match(checkLauncher({ here: dir, fetch: false, marker: unknown, log: () => {} }), /REFUSED \(stale editor launcher, nothing was started\): cannot tell/);
+    const logged = [];
+    assert.equal(checkLauncher({ here: dir, fetch: false, marker: () => ({ version: LAUNCHER_VERSION, source: 'cache', problem: 'slow; v' }), log: m => logged.push(m) }), null);
+    assert.match(logged[0], /warning: slow/);
+    assert.match(checkLauncher({ here: dir, fetch: false, marker: () => ({ version: LAUNCHER_VERSION + 1, source: 'cache', problem: 'slow' }), log: () => {} }), /REFUSED.*rebase this checkout/);
+    // A real repo: its own origin/main, read by git.
+    git(dir, ['init', '--quiet']);
+    mkdirSync(join(dir, 'tools'));
+    writeFileSync(join(dir, 'tools', 'launcher-version.mjs'), 'export const LAUNCHER_VERSION = 4;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'x']);
+    git(dir, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    const real = originMarker(dir, 'origin/main', { cacheFile: join(dir, 'cache2.json') });
+    assert.deepEqual([real.version, real.source], [4, 'git']);
+    assert.deepEqual([originMarker(dir, 'origin/main', { cacheFile: join(dir, 'cache2.json') }).source], ['exact'], 'unchanged ref: no git');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('upmConnection reads the Package Manager connect line, a failure included', () => {
@@ -62,6 +121,14 @@ test('slot guard: a slot refuses to check out a snapshot without the private-des
 
     assert.throws(() => git(slot, ['checkout', '--quiet', '--force', '--detach', stale]), /slot guard: REFUSED/);
     assert.equal(git(slot, ['rev-parse', 'HEAD']), current, 'HEAD did not move');
+    // The files the refused checkout wrote (it deleted the launcher and the marker) are back: the slot is clean.
+    assert.equal(git(slot, ['status', '--porcelain', '--untracked-files=all']), '', 'the refused checkout left the slot clean');
+    assert.equal(readFileSync(join(slot, 'tools', 'launcher-version.mjs'), 'utf8').replace(/\r/g, ''), `export const LAUNCHER_VERSION = ${LAUNCHER_VERSION};\n`);
+    // An untracked file of the slot that the refused checkout did not touch stays.
+    writeFileSync(join(slot, 'keep.txt'), 'mine\n');
+    assert.throws(() => git(slot, ['checkout', '--quiet', '--force', '--detach', stale]), /slot guard: REFUSED/);
+    assert.equal(git(slot, ['status', '--porcelain']), '?? keep.txt');
+    rmSync(join(slot, 'keep.txt'));
     git(slot, ['checkout', '--quiet', '--force', '--detach', v1]);
     assert.equal(git(slot, ['rev-parse', 'HEAD']), v1);
     git(slot, ['checkout', '--quiet', '--force', '--detach', current]);
@@ -78,6 +145,16 @@ test('slot guard: a slot refuses to check out a snapshot without the private-des
     assert.deepEqual(ensureSlotGuard(root, { slots: 1, only: 1, runGit: flaky }), ['s1']);
     assert.equal(calls.filter(call => !call.includes('--get')).length, 3);
     assert.throws(() => ensureSlotGuard(root, { slots: 1, runGit: (cwd, args) => { throw new Error('locked'); } }), /slot guard not set on s1/);
+
+    // A slot with no HEAD yet: a refused first checkout leaves no files behind.
+    const fresh = join(root, 's2');
+    mkdirSync(fresh);
+    git(fresh, ['init', '--quiet']);
+    git(fresh, ['config', 'core.hooksPath', join(root, '.guard', 'hooks').split('\\').join('/')]);
+    git(fresh, ['fetch', '--quiet', slot, stale]);
+    assert.throws(() => git(fresh, ['checkout', '--quiet', '--force', '--detach', stale]), /slot guard: REFUSED/);
+    assert.equal(git(fresh, ['status', '--porcelain', '--untracked-files=all']), '');
+    assert.match(readFileSync(hook, 'utf8'), new RegExp(`editor-slot guard v${SLOT_GUARD_VERSION} `));
 
     // A newer guard written by a newer unity-run is never downgraded.
     writeFileSync(hook, '#!/bin/sh\n# editor-slot guard v99\nexit 0\n');

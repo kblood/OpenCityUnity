@@ -34,8 +34,9 @@ namespace OpenCity.Tests
         [Test]
         public void BootConfigSitsInTheDataFolder()
         {
-            Assert.AreEqual(System.IO.Path.Combine("Builds/win64dev", "OpenCity_Data", "boot.config"),
-                PlayerConnectionGuard.BootConfigOf("Builds/win64dev/OpenCity.exe"));
+            // Path.GetDirectoryName gives the platform's separator; compare with forward slashes.
+            Assert.AreEqual("Builds/win64dev/OpenCity_Data/boot.config",
+                PlayerConnectionGuard.BootConfigOf("Builds/win64dev/OpenCity.exe").Replace('\\', '/'));
         }
     }
 }

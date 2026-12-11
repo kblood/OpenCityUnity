@@ -208,6 +208,7 @@ namespace OpenCity.Player
             public bool SwingYSet;
             // planned steps (stairs): from the lift to the landing the clip times, onto a tread
             public bool Swinging, SwingTimed, SwingStanding, SwingReplanned;
+            public Vector3 PlanWay; // the walk velocity when the step was planned
             public Vector3 PlanFrom, PlanTo;
             public Quaternion PlanFromRot, PlanToRot, LockFlat = Quaternion.identity;
             public float PlanToRise, PlanU, PlanSpan, PlanAcc, PlanLastPhase, PlanTime, HeelRise, LandPhase;
@@ -650,6 +651,7 @@ namespace OpenCity.Player
             f.PlanU = f.PlanAcc = 0f;
             f.PlanLastPhase = phase;
             Vector3 v = Flat(motor.WalkVelocity);
+            f.PlanWay = v;
             int travel = v.magnitude > PlayerMotor.IdleBelow && motor.Stairs.HasFlight ? (Vector3.Dot(v, motor.Stairs.Dir) >= 0f ? 1 : -1) : 0;
             Quaternion yaw = Quaternion.Euler(0f, motor.Yaw, 0f);
             if (standing || phase < 0f)
@@ -752,12 +754,14 @@ namespace OpenCity.Player
             return o.Locked && !o.Stepping && !(OffsetFor(o, o.OutPos, stairReach) < need);
         }
 
-        /// <summary>A walking step on a flight that goes the other way along it from the way the body now walks.</summary>
+        /// <summary>A walking step on a flight that goes the other way along it from the way the body now walks, the body having
+        /// turned round since the step was planned. (A step planned a little back, a loose foot ahead of its tread as the
+        /// flight begins, is left alone.)</summary>
         bool SwingAgainstTravel(Foot f)
         {
             var st = motor.Stairs;
             Vector3 v = Flat(motor.WalkVelocity);
-            if (!st.HasFlight || v.magnitude <= PlayerMotor.IdleBelow) return false;
+            if (!st.HasFlight || v.magnitude <= PlayerMotor.IdleBelow || Vector3.Dot(v, f.PlanWay) >= 0f) return false;
             float travel = Vector3.Dot(v, st.Dir) >= 0f ? 1f : -1f;
             return (st.S(f.PlanTo) - st.S(f.PlanFrom)) * travel < -0.05f;
         }

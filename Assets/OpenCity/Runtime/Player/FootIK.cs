@@ -75,8 +75,8 @@ namespace OpenCity.Player
         public float flatHeelRise = 25f;
 
         [Header("Up a slope")]
-        [Tooltip("Up a slope the swing foot's sole (heel and ball) is kept this far (m) above the ground under it at a grade of uphillLeanGrade (scaled by the grade, from early in the swing until uphillLandTime before the clip lands it), and never in it. The clip's swing is made for flat ground: up a 15 degree ramp the landing foot skimmed the rising ground for its last 5 or 6 frames before the clip landed it, so both feet looked down for a third of the stride.")]
-        public float uphillSwingClear = 0.04f;
+        [Tooltip("Up a slope the swing foot's sole (heel and ball) is kept this far (m) above the ground under it at a grade of uphillLeanGrade (scaled by the grade, from early in the swing until uphillLandTime before the clip lands it), and never in it. The clip's swing is made for flat ground: up a 15 degree ramp the landing foot skimmed the rising ground for its last 5 or 6 frames before the clip landed it, so both feet looked down for a third of the stride. With 4 cm the far foot (seen from the side) still hung 3 to 6 cm over the ramp for its last 5 frames at 30 fps and read as down.")]
+        public float uphillSwingClear = 0.07f;
         public float uphillLandTime = 0.1f;
         [Tooltip("Up a slope a foot lands heel first: it is pinned where the swing left it and the ball comes down as the clip rolls the foot flat, the heel kept on the ground, until the ball is on the ground (it was pinned where the clip's ball was, in the air or in the ramp, and the heel went into the ramp).")]
         public bool uphillHeelLanding = true;

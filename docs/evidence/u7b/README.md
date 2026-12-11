@@ -171,7 +171,7 @@ All sheets were read.
   says planted), as in U7a. Off-screen near rigs skip the IK, so they are not measured; they re-plant when they come on
   screen.
 
-## Left
+## Left (first record; see follow-up 1 below)
 
 - **Crowd CPU on the 3080 Ti box (item 2 not met there).** A quiet HIGH bench on that box (nothing else running, GPU clocks checked), then the lower tiers there. As measured on the shared box the crowd adds 5.1 to 5.3 ms downtown. Its own scripts are 2.45 ms of that (director 2.16, the IK pass 0.29); the rest is the 60 near rigs' Animators, skinning and culling. On that box the 5700G ran the crowd's scripts 2.4 times as slowly as the 9950X3D, so a quiet run will very likely still be over 3 ms. Next: the director's figure loop as a Burst job; one instanced draw per cast with a pose index; mid and far batches culled per cell rather than one bounds round the draw radius; a development-player profile of the Animator and skinning sync.
 - **HIGH frame time on the 3080 Ti box:** frame p95 37.7 ms and main p50 11.7 ms as measured on the shared box (budget 16.6 and 10); GPU p50 3.94 ms is inside 9 ms. Re-measure quietly with the item above.
@@ -182,14 +182,95 @@ All sheets were read.
 - No parked cars yet (U6); the browser sheets show them.
 - Off-screen near rigs skip the IK, so they are not drift-measured; they re-plant when a camera draws them again.
 
+## Follow-up 1 (2026-12-11)
+
+The record is in [`docs/SLICE_PLAN.md`](../../SLICE_PLAN.md) §6.6, "U7b follow-up 1". The files are in `followup1/`.
+
+- **Player.** Build 13: an IL2CPP release player from `lane/u7b-crowd` at `358dc34`, built with `Ci.BuildWindows`.
+  - unity-run job `umxjgblv39938`, zip `win64-358dc346db.zip`.
+  - GameSystems `com.gamesystems.crowd` 0.3.10 (tag `com.gamesystems.crowd/v0.3.10`), kits pinned at `6e679fa`.
+- **Command.** The same as above, with `--timeout 1500 ... --shot <tier> --offscreen`. The steer-off A/B adds `--crowd-steer=0`.
+  - Farm runs: `--machine=<5090 runner>`.
+  - 3080 Ti runs: `--local`, on the private desktop. Each started only once unity-run held no editor slot, with `nvidia-smi` sampled every 2 s.
+- **Mint.** No runs: it is a Linux runner, and the player is a Windows build.
+
+### Runs (`followup1/runs/`)
+
+| Run | Machine | Build | What it is |
+|---|---|---|---|
+| `n11-<tier>` | 5090 | 11 (`0809a02`) | Smooth glides (0.3.8), before the steer |
+| `n12-<tier>` | 5090 | 12 (`13ee309`) | Steer (0.3.9). It made standing walkers shuffle (LOW pre-IK p95 6.48 cm) |
+| `n13-<tier>` | 5090 | 13 (`358dc34`) | Steer with `Still` (0.3.10). The sheets and sequences are from these runs |
+| `n13b-<tier>` | 5090 | 13 | Repeat |
+| `n13off-<tier>` | 5090 | 13 | `--crowd-steer=0` |
+| `t13-<tier>` | 3080 Ti, local | 13 | The four tiers on the owner's box, with `gpu-t13-<tier>.csv` |
+
+**Run conditions on the 3080 Ti box.** The owner was working on the box, so these runs are not a quiet bench.
+
+- The GPU spent most samples in P3, P5 or P8; P0 had only 8 samples on HIGH and 2 on each other tier.
+- The crowd's cost windows dropped more frames for invalid timings than they kept.
+- MINIMAL's median frame was 13.4 ms, against 1.56 ms on the 5090.
+
+### Results, build 13
+
+| | HIGH | MEDIUM | LOW | MINIMAL |
+|---|---|---|---|---|
+| Crowd cost on HIGH, downtown / plaza (ms), 5090 n13 / n13b / n13off | 2.76 / 2.48, 2.51 / 2.18, 2.66 / 2.55 | | | |
+| Frame p50 / p95, whole run (ms), 5090 n13 | 4.17 / 6.01 | 3.70 / 5.10 | 2.48 / 3.30 | 1.56 / 2.16 |
+| Frame p50 / p95, whole run (ms), 3080 Ti t13 | 5.96 / 27.66 | 12.96 / 49.40 | 15.25 / 42.50 | 13.45 / 35.22 |
+| Crowd scripts, whole-run mean (ms), 5090 / 3080 Ti | 1.67 / 3.40 | 1.11 / 2.92 | 0.70 / 2.53 | 0.42 / 1.15 |
+| Pre-IK slide p95 (cm), n13 / n13b / n13off / t13 | 5.26 / 5.43 / 5.92 / 5.02 | 3.20 / 3.33 / 3.24 / 3.33 | 5.10 / 4.44 / 4.44 / 4.09 | 5.85 / 6.31 / 6.21 / 3.24 |
+| Pelvis drop p95 (cm), n13 / t13 | 2.25 / 2.25 | 1.75 / 1.75 | 3.0 / 2.0 | 2.75 / 2.75 |
+| Hip height, median % of leg length, n13 / t13 | 105.5 / 105.5 | 105.0 / 105.0 | 106.0 / 105.5 | 105.5 / 105.5 |
+| Feet: contact windows over 5 cm after IK, n13 / t13 | 0 of 1918 / 0 of 2204 | 0 of 1376 / 0 of 1431 | 0 of 836 / 0 of 864 | 0 of 590 / 0 of 592 |
+| Capsule overlaps (simulation / drawn), n13; t13 | 0 / 0; 13 frames / 0 | 0 / 0; 0 / 0 | 0 / 0; 0 / 0 | 0 / 0; 0 / 0 |
+| Route, n13 / t13 | exit 10 (pre-IK) / exit 10 (overlap) | exit 0 / exit 0 | exit 10 (pre-IK) / exit 0 | exit 10 (route stall) / exit 0 |
+
+**Crowd scripts** is the sum of the loop, the figure draws, the near foot IK and the IK pass. **Visible counts:** settled means at least 99.1% of the cap on both boxes, minimums at least 98.3%. **Roads and solids:** 0 of 31.2 million checks (5090) and 0 of 7.5 million (3080 Ti). **Soak** (`followup1/soak.txt`): 0 of 8.2 million in a road, a solid or off the strip. Simulated walkers brushed only on MEDIUM, 5 times (closest 0.48 m), with 0 overlaps.
+
+### New measures
+
+- **Capsule audits.**
+  - Simulated walkers are checked after every tick; drawn bodies (near rigs and figures) every frame.
+  - Each walker is checked against every other walker in reach, the player and the solids.
+  - An overlap fails the route. A brush is a pair under 0.5 m apart.
+- **Pre-IK slide.**
+  - What it is: how far a near walker's planted foot moves over a contact window on the animated pose, before foot IK.
+  - The route fails at p95 ≥ 5 cm.
+  - Each window is tagged (`walking`, `started`, `stopping`, `pushed`, `standTurn`, `blend` and others) so the tail can be traced.
+- **Pelvis.**
+  - The hips' drop below their walking height is limited to 5 cm at p95.
+  - The hips' height is also logged as a share of the leg length.
+
+### Sheets (`followup1/`)
+
+All sheets were read.
+
+- `sbs/sbs-<tier>.jpg`: browser | Unity at the same anchors and noon, from n13.
+- `sequences/<tier>-<downtown|plaza>-near-walker.jpg`: 45 consecutive frames at 30 fps from a fixed side camera. They read as natural walking: heel strike, a planted stance, toe-off, arm swing, and neighbours clear of each other.
+- `sequences/<tier>-<downtown|plaza>-coat-walker.jpg`: cast 7's trenchcoat over 45 frames. The hem follows the thighs, and the back panel follows a trailing calf with no calf through it.
+
+### Editor (`followup1/editor/`)
+
+- PlayMode: 64 of 64 at `358dc34` (job `umxjgmprh29d3`).
+- EditMode: 49 of 49 (job `umxjgomva2ddd`).
+- Also passing: GameSystems `com.gamesystems.crowd` 31 of 31 at `6e679fa`; `OpenCity.Crowd.Tests` 13 of 13; CityData 8 of 8; Smoke 8 of 8.
+
+### Left after follow-up 1
+
+- **Items 2 and 9 on the 3080 Ti box.** A quiet bench (owner off the box, GPU at P0/P2 for the run), then a development-player profile of the Animator and skinning sync. Near foot IK is 1.95 ms of the 3.4 ms crowd scripts on HIGH there.
+- **Pre-IK slide on HIGH (both boxes) and MINIMAL (5090).** Plain walking windows are 3.0–4.0 cm at p95. The tail is in starts, stops, pushes and stand turns.
+- **MINIMAL route on the 5090.** A walker near (-296, 261) on the downtown approach holds the player about 4 s, past the 15 s limit. The same happens with the steer off.
+- **Simulation overlap on the 3080 Ti HIGH run.** A wanderer and a crosser were 0.43 m apart for 0.4 s at a crossing mouth (GameSystems `Bodies`). The drawn bodies stayed apart.
+
 ## How to rerun
 
-- Goldens: `dotnet test unity/dotnet/GameSystems.Crowd.Tests -c Release` in GameSystems (21 tests at `5cfde58`).
+- Goldens: `dotnet test unity/dotnet/GameSystems.Crowd.Tests -c Release` in GameSystems (21 tests at `5cfde58`; 31 at `6e679fa`).
 - Soak: `dotnet test tools/dotnet/OpenCity.Crowd.Tests -c Release` here.
 - Editor suites: `node tools/unity-run.mjs --lane=u7b -- -runTests -testPlatform PlayMode`, then `EditMode`. The
   records are in `editor/`: PlayMode passes 56 of 56 (`editor/playmode.txt`). EditMode passes 44 of 44 (`editor/editmode.txt`).
 - Player: `node tools/unity-run.mjs --lane=u7b -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows`, then one smoke a run
   through OpenCity's `scripts/gpu-run.mjs` as above. A/B: append `--crowd-merge=off` or `--crowd-near-cull=off` after
-  `--shot <tier>`.
+  `--shot <tier>`. Follow-up 1 adds `--offscreen`, and `--crowd-steer=0` for the steer A/B.
 - Sheets: `tools/character/side-by-side.py <browser dir> <unity run dir> <tier> <out.jpg> --width 560 --names ...` and
   `tools/character/sequence-sheet.py <unity run dir> <tier> <name> <out.jpg> --cols 10 --scale 0.4`.

@@ -81,7 +81,7 @@ namespace OpenCity.Look
         readonly Light sun;
         readonly float sunIntensity;
         readonly Color sunColour;
-        readonly Color ambientSky, ambientEquator, ambientGround;
+        Color ambientSky, ambientEquator, ambientGround;
         readonly float reflection, skyExposure;
         readonly Material skybox;
         readonly Color dayFog;
@@ -246,6 +246,19 @@ namespace OpenCity.Look
             LookGlobals.SetSky(Color.Lerp(DayZenith, NightZenith, k), Color.Lerp(DayHorizon, NightHorizon, k), Color.Lerp(DayGround, NightGround, k));
             refreshSky?.Invoke();
             lastCamera = new Vector3(float.MaxValue, 0f, 0f);
+        }
+
+        /// <summary>
+        /// The day skylight of tier <paramref name="tier"/> (<see cref="LookEnvironment.DaySkylight"/>: MINIMAL has no sky
+        /// environment, so the hemisphere light's): the day state the night blends from, applied at the current night level
+        /// (<paramref name="refreshSky"/> re-renders the ambient from it).
+        /// </summary>
+        public void SetDaySkylight(int tier, System.Action refreshSky)
+        {
+            LookEnvironment.DaySkylight(tier, out ambientSky, out ambientEquator, out ambientGround);
+            float k = Mathf.Max(night, 0f);
+            night = -1f;
+            SetNight(k, refreshSky);
         }
 
         /// <summary>The cloud cover the moon shines through (0 clear .. 1 overcast; the weather's CloudCover): dims the moon after dark.</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using GameSystems.Weather.Unity;
 using OpenCity.City;
 using OpenCity.Tiers;
 using UnityEngine;
@@ -65,8 +66,14 @@ namespace OpenCity.Look
         public LightGroups Groups { get; private set; }
         /// <summary>The sky's cloud layer (com.gamesystems.weather's cloud cover); null before <see cref="Init"/>.</summary>
         public CloudLayer Clouds { get; private set; }
-        /// <summary>The rain streaks round the camera (the weather kit's budget for the tier; none on MINIMAL).</summary>
-        public RainLayer Rain { get; private set; }
+        /// <summary>
+        /// The rain streaks round the camera: the weather kit's PrecipitationLayer (com.gamesystems.weather, SG_Precipitation),
+        /// the kit's budget for the tier (none on MINIMAL) scaled by the rain, in the browser's mirrored frame.
+        /// </summary>
+        public PrecipitationLayer Rain { get; private set; }
+        /// <summary>The streaks' brightness against the browser's frames (0.6: its downtown street at night); a smoke may override it (--rain-gain).</summary>
+        public static float RainGain = DefaultRainGain;
+        public const float DefaultRainGain = 0.6f;
         /// <summary>The browser's horizon past the imported tiles (null when the far-field stub is missing: the flat horizon then).</summary>
         public FarField Far { get; private set; }
         Light sun;
@@ -166,7 +173,7 @@ namespace OpenCity.Look
                 // After the day light is set: the light captures it as its day state and swaps in its own sky instance.
                 Lights = CityLight.Capture();
                 Clouds = new CloudLayer(mats.Clouds, lookRoot, WeatherKind, ClockHour);
-                if (mats.Rain != null) Rain = new RainLayer(mats.Rain, lookRoot);
+                if (mats.Rain != null) Rain = new PrecipitationLayer(mats.Rain, lookRoot, "rain") { MirrorX = true, Gain = RainGain };
                 SkyProbe();
                 Ready = true;
                 for (int s = 0; s < SceneManager.sceneCount; s++) Queue(SceneManager.GetSceneAt(s));
@@ -378,6 +385,7 @@ namespace OpenCity.Look
             Apply();
             var cam = Camera.main;
             if (cam != null) Lights?.UpdateLamps(cam.transform.position, tierIndex);
+            LookDoor.StepAll(Time.deltaTime);
         }
 
         /// <summary>The weather kind the clouds follow: <see cref="weather"/>, else rain on a wet street, else clear.</summary>
@@ -392,7 +400,11 @@ namespace OpenCity.Look
             Clouds.SetWeather(WeatherKind);
             Clouds.Weather.Step(Mathf.Min(Time.deltaTime, 1f)); // a hitch never becomes a jump in the weather
             Clouds.Update(cam, tierIndex, Night, ClockHour, Time.time, zenith, RenderSettings.fogColor.linear);
-            Rain?.Update(cam, tierIndex, Night, Clouds.Weather, Time.time, Time.deltaTime);
+            if (Rain != null)
+            {
+                Rain.Gain = RainGain;
+                Rain.Update(cam, tierIndex, Night, Clouds.Weather, Time.time, Time.deltaTime);
+            }
             Lights?.SetCover(Clouds.Cover, RefreshSky);
             if (Far != null)
             {
@@ -423,6 +435,7 @@ namespace OpenCity.Look
                 tierIndex = tier;
                 LookGlobals.SetTier(tier);
                 Far?.SetTier(tier);
+                Lights?.SetDaySkylight(tier, RefreshSky);
                 // Decals need the tier's decal renderer feature (LOW, MEDIUM, HIGH); MINIMAL draws the painted mesh.
                 DecalsOn = tier >= 1;
                 var cam = Camera.main;

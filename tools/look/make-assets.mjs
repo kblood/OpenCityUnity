@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KIT_GRAPHS } from '../check-materials.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LOOK = 'Assets/OpenCity/Look';
@@ -21,6 +22,7 @@ const check = process.argv.includes('--check');
 const problems = [];
 const written = [];
 
+const KIT_GRAPHS_BY_NAME = Object.fromEntries(Object.entries(KIT_GRAPHS).map(([guid, g]) => [g.path.split('/').pop().replace('.shadergraph', ''), guid]));
 export const md5 = s => createHash('md5').update(s).digest('hex');
 export const guidOf = repoPath => md5(`opencity-unity:${repoPath}`);
 
@@ -370,12 +372,6 @@ export const GRAPHS = {
     vertex: { fn: 'OCFarLightVertex', inputs: [['PosWS', 'pos'], ['Corner', 'uv0']] },
     outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
-  // Rain streaks (the weather kit's three-precip.js): camera-facing quads placed by the vertex stage, plain alpha blending.
-  SG_Rain: { fn: 'OCRain', surface: 'transparent', specular: true, preserveSpecular: false, faces: 'both',
-    inputs: [['Corner', 'uv0'], ['Seed', 'uv1'], ['PosWS', 'pos']],
-    vertex: { fn: 'OCRainVertex', inputs: [['Corner', 'uv0'], ['Seed', 'uv1']] },
-    outputs: [['BaseColor', 3], ['Smoothness', 1], ['Specular', 3], ['Alpha', 1], ['Emission', 3]],
-    blocks: ['BaseColor', 'NormalTS', 'Specular', 'Smoothness', 'Emission', 'Occlusion', 'Alpha'] },
 };
 
 // ---- materials ----------------------------------------------------------------------------------------------------
@@ -431,8 +427,9 @@ export const MATERIALS = {
   FarMass: ['SG_FarMass'], FarLand: ['SG_FarLand'], Water: ['SG_Water'],
   // After the clouds: a far light low over the horizon shows through the dome's haze, as the browser draws it last.
   FarLights: ['SG_FarLights', { queue: 2502 }],
-  // Last: the browser draws its rain after the scene (renderOrder 8), over the glass.
-  Rain: ['SG_Rain', { queue: 3050 }],
+  // Last: the browser draws its rain after the scene (renderOrder 8), over the glass. The streaks are the GameSystems weather
+  // kit's (com.gamesystems.weather Runtime/Unity: SG_Precipitation, pinned by kits.lock.json; tools/check-materials.mjs KIT_GRAPHS).
+  Rain: [null, { queue: 3050, shader: `{fileID: -6465566751694194690, guid: ${KIT_GRAPHS_BY_NAME.SG_Precipitation}, type: 3}` }],
 };
 
 // The sky (Skybox/Procedural, a built-in shader: fileID 106 in the built-in extra resources), tuned towards the browser's

@@ -157,7 +157,19 @@ namespace OpenCity.Player
         /// </summary>
         public static float TraceWindowsOverM;
         public static readonly List<string> WindowTraces = new List<string>();
-        public const int MaxWindowTraces = 24;
+        public const int MaxWindowTraces = 64;
+        /// <summary>At most this many traced windows per set of tags, so the first walkers' windows do not fill the list.</summary>
+        public const int MaxTracesPerTags = 4;
+        static readonly Dictionary<int, int> tracesPerTags = new Dictionary<int, int>();
+        /// <summary>
+        /// Debug (with <see cref="TraceWindowsOverM"/>): what the walker's motor did this frame (a reset, a band change, a cull, a
+        /// start), written into the next IK frame's trace rows and cleared there.
+        /// </summary>
+        public string TraceNote;
+        // The last frames of this rig (both feet, the Animator's state), put before a traced window: what led up to it.
+        readonly string[] traceRing = new string[24];
+        int traceRingAt;
+        string traceNoteNow, traceAnim;
         /// <summary>
         /// For each contact window whose pin let go: how long before the clip's own lift (its contact curve falling under 0.5)
         /// the pin let go (s), filed by the segment the window started in. Just before the lift is an early toe-off that the
@@ -314,6 +326,8 @@ namespace OpenCity.Player
             public int ContactFrames, ContactTags;
             /// <summary>The open window's frames, when <see cref="TraceWindowsOverM"/> is on.</summary>
             public System.Text.StringBuilder ContactTrace;
+            /// <summary>The rig's frames before the window opened (<see cref="TraceWindowsOverM"/>).</summary>
+            public string ContactPre;
         }
 
         void Awake()
@@ -1629,6 +1643,7 @@ namespace OpenCity.Player
             bool grounded = motor == null || motor.Grounded;
             TraceStairs();
             TracePose();
+            if (TraceWindowsOverM > 0f) TraceFrame();
             foreach (var f in feet)
             {
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
@@ -1690,7 +1705,11 @@ namespace OpenCity.Player
                     f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
                     f.ContactFrames = 0;
                     f.ContactTags = 0;
-                    if (TraceWindowsOverM > 0f) (f.ContactTrace ??= new System.Text.StringBuilder(4096)).Clear();
+                    if (TraceWindowsOverM > 0f)
+                    {
+                        (f.ContactTrace ??= new System.Text.StringBuilder(4096)).Clear();
+                        f.ContactPre = TraceRing();
+                    }
                 }
                 if (contact)
                 {
@@ -1705,10 +1724,11 @@ namespace OpenCity.Player
                     {
                         var rp = root.position;
                         f.ContactTrace.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                            "{0},{1:0.0000},{2:0.000},{3:0.000},{4:0.0},{5:0.000},{6:0.000},{7:0.000},{8:0.000},{9:0.00},{10},{11:0.00},{12:0.000},{13:0.00},{14:0.00},{15};",
+                            "{0},{1:0.0000},{2:0.000},{3:0.000},{4:0.0},{5:0.000},{6:0.000},{7:0.000},{8:0.000},{9:0.00},{10},{11:0.00},{12:0.000},{13:0.00},{14:0.00},{15},{16},{17}{18:0.00},{19};",
                             Time.frameCount, Time.time, rp.x, rp.z, root.eulerAngles.y, raw.x, raw.z, f.LockBall.x, f.LockBall.z, f.Contact,
-                            f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F", idleBlend, phaseNow,
-                            motor != null ? motor.AnimSpeed : 0f, motor != null ? motor.LocoRate : 0f, WindowTags));
+                            StateChar(f), idleBlend, phaseNow,
+                            motor != null ? motor.AnimSpeed : 0f, motor != null ? motor.LocoRate : 0f, WindowTags, traceAnim, StateChar(Other(f)), Other(f).Contact,
+                            traceNoteNow));
                     }
                 }
                 else if (f.InContact) CloseContact(f);
@@ -1787,9 +1807,53 @@ namespace OpenCity.Player
             ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags);
             if (TraceWindowsOverM > 0f && f.ContactMaxRaw >= TraceWindowsOverM && f.ContactTrace != null)
                 lock (WindowTraces)
-                    if (WindowTraces.Count < MaxWindowTraces)
-                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5}: {6}",
-                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactTrace));
+                {
+                    tracesPerTags.TryGetValue(f.ContactTags, out int n);
+                    if (WindowTraces.Count < MaxWindowTraces && n < MaxTracesPerTags)
+                    {
+                        tracesPerTags[f.ContactTags] = n + 1;
+                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5}: pre {6} | {7}",
+                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactPre, f.ContactTrace));
+                    }
+                }
+        }
+
+        static string StateChar(Foot f) => f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F";
+
+        static readonly int IdleState = Animator.StringToHash("Idle");
+
+        static string StateLetter(int hash) => hash == LocomotionState ? "L" : hash == IdleState ? "I" : hash == 0 ? "0" : "?";
+
+        /// <summary>This IK frame for the window traces: the Animator's state (I idle, L locomotion; "I>L0.25" a transition 25%
+        /// through), and a row of both feet and the motor's note into the ring of recent frames.</summary>
+        void TraceFrame()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var cur = anim.GetCurrentAnimatorStateInfo(0);
+            traceAnim = StateLetter(cur.shortNameHash) + (cur.shortNameHash == LocomotionState ? Mathf.Repeat(cur.normalizedTime, 1f).ToString("0.000", inv) : "");
+            if (anim.IsInTransition(0))
+            {
+                var next = anim.GetNextAnimatorStateInfo(0);
+                traceAnim += ">" + StateLetter(next.shortNameHash) + anim.GetAnimatorTransitionInfo(0).normalizedTime.ToString("0.00", inv);
+            }
+            traceNoteNow = TraceNote ?? "";
+            TraceNote = null;
+            var rp = root.position;
+            Vector3 lr = left.AnimPos + left.AnimRot * left.BallLocal, rr = right.AnimPos + right.AnimRot * right.BallLocal;
+            traceRing[traceRingAt++ % traceRing.Length] = string.Format(inv,
+                "{0},{1:0.0000},{2},{3:0.000},{4:0.000},{5:0.0},L {6}{7:0.00} {8:0.000} {9:0.000} {10:0.000} {11:0.000} {12},R {13}{14:0.00} {15:0.000} {16:0.000} {17:0.000} {18:0.000} {19},{20},{21:0.00},{22}",
+                Time.frameCount, Time.time, traceAnim, rp.x, rp.z, root.eulerAngles.y,
+                StateChar(left), left.Contact, lr.x, lr.z, left.LockBall.x, left.LockBall.z, left.LockId,
+                StateChar(right), right.Contact, rr.x, rr.z, right.LockBall.x, right.LockBall.z, right.LockId,
+                WindowTags, motor != null ? motor.LocoRate : 0f, traceNoteNow);
+        }
+
+        string TraceRing()
+        {
+            var sb = new System.Text.StringBuilder(4096);
+            int n = Mathf.Min(traceRingAt, traceRing.Length);
+            for (int i = traceRingAt - n; i < traceRingAt; i++) sb.Append(traceRing[i % traceRing.Length]).Append(';');
+            return sb.ToString();
         }
 
         /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment). With

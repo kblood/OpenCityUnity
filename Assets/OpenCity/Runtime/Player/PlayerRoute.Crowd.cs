@@ -520,7 +520,7 @@ namespace OpenCity.Player
                     st.LetGo ? "true" : "false", TagList(st.Tags))))).Append(']');
             lock (FootIK.WindowTraces)
                 if (FootIK.WindowTraces.Count > 0)
-                    sb.Append(",\"preIkTraces\":{\"columns\":\"frame,t,rootX,rootZ,yaw,rawX,rawZ,pinX,pinZ,contact,state,idleBlend,phase,speed,rate,tags\",\"windows\":[")
+                    sb.Append(",\"preIkTraces\":{\"columns\":\"frame,t,rootX,rootZ,yaw,rawX,rawZ,pinX,pinZ,contact,state,idleBlend,phase,speed,rate,tags,anim,otherFoot,note\",\"pre\":\"frame,t,anim,rootX,rootZ,yaw,L state+contact rawX rawZ pinX pinZ lockId,R ...,tags,rate,note\",\"windows\":[")
                       .Append(string.Join(",", FootIK.WindowTraces.Select(w => "\"" + w.Replace("\"", "'") + "\""))).Append("]}");
             sb.Append(",\"pelvisDropCm\":").Append(crowd.PelvisDropCm.Json());
             sb.Append(",\"hipHeightPctOfLeg\":").Append(crowd.HipHeightPct.Json())

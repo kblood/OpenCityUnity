@@ -250,6 +250,7 @@ namespace OpenCity.Crowd
             CrowdBody.MinStrideWarp = Mathf.Clamp(Number("--crowd-stride-warp", 0.6f), 0.3f, 1f);
             CrowdBody.Snaps = 0;
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
+            CrowdBody.ReplayWalk = Switch("--crowd-replay-walk", true);
             Spacing = Switch("--crowd-spacing", true);
             spacing.Solids = City.Solids;
             // Off the carriageway the simulation keeps them off, with a little room past the kerb (the soak's own test is the
@@ -260,7 +261,7 @@ namespace OpenCity.Crowd
             CrowdBody.GroundAt = GroundAt;
             Rigs.LightProbes = Switch("--crowd-probes", true);
             Rigs.SkinnedMotionVectors = Switch("--crowd-skin-mv", true);
-            Rigs.OptimizeSkeletons = Switch("--crowd-optimize-bones", true);
+            Rigs.OptimizeSkeletons = Switch("--crowd-optimize-bones", false);
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -866,6 +867,7 @@ namespace OpenCity.Crowd
                     }
                 }
                 rig.Push(new Vector3((float)-spacing.DX[i], 0f, (float)spacing.DZ[i]));
+                if (FootIK.TraceWindowsOverM > 0f && rig.PushedNow > 0.01f) rig.Note("by" + PushCause(i, player, px, pz));
                 if (record && rig.PushedNow > 0) PushCm.Add(rig.PushedNow * 100);
                 rig.Place(dt);
                 if (record && rig.StoppedNow) GaitStops++;
@@ -873,6 +875,25 @@ namespace OpenCity.Crowd
             }
             if (audit) AuditDrawn(player, px, pz);
             return culled;
+        }
+
+        /// <summary>Debug (the window traces): what pushed drawn walker <paramref name="i"/> this frame, from where it was before
+        /// <see cref="DrawnSpacing.Separate"/>: P the player, W another rig, F a figure, R the carriageway, S a solid.</summary>
+        string PushCause(int i, bool player, double px, double pz)
+        {
+            double x = spacing.X[i] - spacing.DX[i], z = spacing.Z[i] - spacing.DZ[i];
+            var sb = new System.Text.StringBuilder();
+            if (player && Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz)) < spacing.Radius + spacing.PlayerRadius + spacing.Margin) sb.Append('P');
+            double need = 2 * spacing.Radius + spacing.Margin;
+            for (int j = 0; j < spacing.Count; j++)
+            {
+                if (j == i) continue;
+                double xj = spacing.X[j] - spacing.DX[j], zj = spacing.Z[j] - spacing.DZ[j];
+                if ((xj - x) * (xj - x) + (zj - z) * (zj - z) < need * need) sb.Append(spacing.Fixed[j] ? 'F' : 'W');
+            }
+            if (spacing.Off != null && spacing.Off(x, z)) sb.Append('R');
+            if (City.Solids != null && City.Solids.Clearance(x, z, spacing.Y[i] + spacing.Bottom, spacing.Y[i] + spacing.Top, spacing.Radius + 0.06, out _, out _) < spacing.Radius + spacing.Margin) sb.Append('S');
+            return sb.Length > 0 ? sb.ToString() : "?";
         }
 
         void AuditDrawn(bool player, double px, double pz)

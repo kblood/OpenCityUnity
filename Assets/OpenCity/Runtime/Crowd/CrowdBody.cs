@@ -25,7 +25,8 @@ namespace OpenCity.Crowd
     {
         static readonly int SpeedId = Animator.StringToHash("Speed"), RateId = Animator.StringToHash("LocoRate"), GroundedId = Animator.StringToHash("Grounded");
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        static readonly int LocomotionId = Animator.StringToHash("Locomotion"), FootLId = Animator.StringToHash("FootL"), FootRId = Animator.StringToHash("FootR");
+        static readonly int LocomotionId = Animator.StringToHash("Locomotion"), IdleId = Animator.StringToHash("Idle"),
+            FootLId = Animator.StringToHash("FootL"), FootRId = Animator.StringToHash("FootR");
         /// <summary>A planted foot's drift this far (m) or more is not taken back by the root (the pin lets go and steps).</summary>
         public const float MaxAnchorShift = 0.25f;
         public const int NearBand = 0, MidBand = 1;
@@ -67,9 +68,18 @@ namespace OpenCity.Crowd
 
         // What happened to the walker this frame (FootIK.WindowTags): the pre-IK slide's windows filed by cause.
         public const int TagStanding = 1, TagWalking = 2, TagStarted = 4, TagStopping = 8, TagPulled = 16, TagAnchorRefused = 32,
-            TagPushed = 64, TagStandTurn = 128, TagNoAnchor = 256, TagWarped = 512, TagBlend = 1024, TagSnapped = 2048;
+            TagPushed = 64, TagStandTurn = 128, TagNoAnchor = 256, TagWarped = 512, TagBlend = 1024, TagSnapped = 2048, TagReplayed = 4096;
         public static readonly string[] TagNames =
-            { "standing", "walking", "started", "stopping", "pulled", "anchorRefused", "pushed", "standTurn", "noAnchor", "warped", "blend", "snapped" };
+            { "standing", "walking", "started", "stopping", "pulled", "anchorRefused", "pushed", "standTurn", "noAnchor", "warped", "blend", "snapped",
+              "replayed" };
+        /// <summary>
+        /// A near rig whose Animator stands (its Idle state) while the root walks plays the walk at once, as a start does
+        /// (<see cref="Steer"/>), rather than fading into it from the clip's start through the controller's Idle to Locomotion
+        /// transition: the idle pose slid into the stride under feet the IK had just pinned (U7b build 7: 27 to 30 cm, the
+        /// worst pre-IK windows on LOW). Off: --crowd-replay-walk=off.
+        /// </summary>
+        public static bool ReplayWalk = true;
+        int replayedFrame = -100;
         int tags;
         public float Grade => 0f;
         public bool StairStepTo => false;
@@ -276,6 +286,7 @@ namespace OpenCity.Crowd
                 WalkVelocity = Vector3.zero;
                 ApplyLook(look);
             }
+            if (person) Note("person");
             if (bandChanged || person) SetBand(band, person);
         }
 
@@ -284,6 +295,7 @@ namespace OpenCity.Crowd
             int was = Band;
             Band = band;
             bool near = band == NearBand;
+            Note("band" + was + ">" + band);
             // Into the near band: the root starts walking from where the rig was drawn (a new person: the simulation's place).
             if (near && was != NearBand) gaitReset = true;
             foreach (var r in renderers) r.forceRenderingOff = false;
@@ -364,6 +376,7 @@ namespace OpenCity.Crowd
             if (gaitReset) tags |= TagSnapped;
             if (gaitReset)
             {
+                Note(gaitFromSim ? "resetSim" : "reset");
                 Vector3 at = gaitFromSim ? target : transform.position;
                 Gait.Reset(at.x, at.z, gaitFromSim ? faceYaw : transform.eulerAngles.y, groundSpeed);
                 gaitReset = gaitFromSim = false;
@@ -396,6 +409,7 @@ namespace OpenCity.Crowd
             double x0 = Gait.X, z0 = Gait.Z;
             Gait.Step(target.x, target.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(), both);
             StoppedNow = wasWalking && !Gait.Walking;
+            if (StoppedNow) Note("stop");
             if (Gait.Started && Animator.isActiveAndEnabled)
             {
                 // The foot the walker stands on (pinned first) stays down: the walk starts at its mid-stance, the other foot
@@ -403,6 +417,19 @@ namespace OpenCity.Crowd
                 int stance = StartOnAnchor && Anchored && anchorFoot == 1 ? 1 : 0;
                 Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[stance]);
                 if (StartOnAnchor && Feet != null && Feet.isActiveAndEnabled) Feet.BeginWalk();
+                Note("start" + stance);
+            }
+            else if (ReplayWalk && Gait.Walking && Animator.isActiveAndEnabled && Time.frameCount - replayedFrame > 10 &&
+                     Animator.GetCurrentAnimatorStateInfo(0).shortNameHash == IdleId)
+            {
+                // Walking with the Animator still standing (a new person or a root reset that walks on, a start the Animator
+                // missed): the walk starts here as at a start, not by the controller's fade from the clip's start.
+                replayedFrame = Time.frameCount;
+                int stance = StartOnAnchor && Anchored && anchorFoot == 1 ? 1 : 0;
+                Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[stance]);
+                if (StartOnAnchor && Feet != null && Feet.isActiveAndEnabled) Feet.BeginWalk();
+                tags |= TagReplayed;
+                Note("replay" + stance);
             }
             if (!Gait.Walking) tags |= TagStanding;
             else tags |= TagWalking;
@@ -416,6 +443,7 @@ namespace OpenCity.Crowd
                 // 'kick' in U7b's build 3 sequences).
                 tags |= TagSnapped;
                 Snaps++;
+                Note("snap");
                 if (Feet != null && Feet.isActiveAndEnabled) Feet.ResetFeet();
             }
             if (!Gait.Walking && System.Math.Abs(GaitFollower.Delta(yaw0, Gait.Yaw)) > 0.01) tags |= TagStandTurn;
@@ -426,6 +454,13 @@ namespace OpenCity.Crowd
 
         /// <summary>This frame's step ended a walk (the feet came together).</summary>
         public bool StoppedNow { get; private set; }
+
+        /// <summary>Debug: an event for the foot IK's window traces (FootIK.TraceNote), when they are on.</summary>
+        public void Note(string what)
+        {
+            if (FootIK.TraceWindowsOverM <= 0f || Feet == null) return;
+            Feet.TraceNote = Feet.TraceNote == null ? what : Feet.TraceNote + "|" + what;
+        }
 
         /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state.</summary>
         double LocoPhase()
@@ -445,6 +480,7 @@ namespace OpenCity.Crowd
             Gait.Shift(d.x, d.z);
             pushed += d;
             PushedNow = d.magnitude;
+            if (PushedNow > 0.01f) Note("push" + PushedNow.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
             if (PushedNow > 0.01f) tags |= TagPushed;
         }
 
@@ -512,6 +548,7 @@ namespace OpenCity.Crowd
             // Off screen: the open contact windows end where the last posed frame left them. Back on: the feet start over from
             // the animation (a pin from before would be metres behind).
             if (culled) Feet.FlushStances(); else Feet.ResetFeet();
+            Note(culled ? "cull" : "uncull");
             Feet.enabled = !culled;
         }
 

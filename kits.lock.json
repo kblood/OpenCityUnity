@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+  "commit": "28a3fea55baf8e5e990540541f1543931ef39386",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,10 +61,10 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.vehicles/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.vehicles/v0.2.0",
       "files": {
-        "LICENSE-NOTES.md": "c9c9453c0cac3171ed4a2815099923e6e900cca7bafd73e44d50f81d90610e09",
+        "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
         "Runtime.meta": "e2f3bb3d6d461f3c8b9691bb01e2640afb7791e8f3832eff238b96e4ff404feb",
         "Runtime/Core.meta": "f43009a9064cd97a7b630467ed3696bf291dbc9dfc44bf7f4534df186f84c6b9",
@@ -109,9 +109,9 @@
         "Runtime/Unity/JsMirror.cs.meta": "68295a3a1004ac23b0f6df6cbdecd3eb423e071375b083be60ce084f893ba4ef",
         "Runtime/Unity/PhysxVehiclePhysics.cs": "e12e463858a4682fa17a8da82e85de7a6ac61b84992a27cb644c89af18598357",
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
-        "Runtime/Unity/VehicleRig.cs": "9557b8ac97cce4c31ce094ac6fb3712d16cc5d7e9cb652d0a1e1b80a3bfd3227",
+        "Runtime/Unity/VehicleRig.cs": "e93bda05fae98a2046ae2d7ac9d2efdb3495c2b1cc48fb7155752693e2e36b1d",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "cbb3d8eeff67c1a1b37b7125ad4e28ca875e4001c6b5afb846c7b589d9eb654d",
+        "package.json": "45e1d6451d6b85bcaeecc34f820cf3a642459111d08155ab20a85f9e12e33937",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     }

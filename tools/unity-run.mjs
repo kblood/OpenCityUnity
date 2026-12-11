@@ -20,7 +20,12 @@
 //      Then the locked content (tools/locked-content.mjs: kits.lock.json, opencity.lock.json) is copied from the lane and
 //      verified by sha256; a lane without it is refused (run tools/fetch-kits.mjs and tools/fetch-opencity.mjs first).
 //   4. Runs Unity -batchmode -nographics -projectPath <slot> -logFile <...> plus the allow-listed argv. Only the pid it
-//      started is ever stopped (Ctrl+C, the timeout).
+//      started is ever stopped (Ctrl+C, the timeout). On Windows the editor runs on a private desktop
+//      (tools/private-desktop.ps1, the same launcher as OpenCity's scripts/lib/private-desktop.ps1): even with
+//      -batchmode -nographics a PlayMode run creates a hidden UnityContainerWndClass window, and on the user's desktop it
+//      took the foreground and kept it (keystrokes went to an invisible window, 2026-12-11). On its own desktop nothing
+//      the editor does can move the user's focus. UNITY_RUN_PRIVATE_DESKTOP=0 turns that off, only together with
+//      OPENCITY_ALLOW_VISIBLE=1 (refused otherwise).
 //   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
 //      lane's Builds/<name>-<sha10>.zip (gitignored), and writes test-results/unity-run/<job>.json (timings, slot,
 //      warm or cold Library, exit code).
@@ -63,6 +68,27 @@ const SAFE_ARG = /^[\w@%+=:,./-]*$/;
 const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 'Assets/OpenCity/Imported', 'Assets/StreamingAssets/Generated',
   'Assets/OpenCity/Generated', 'Assets/OpenCity/Generated.meta', 'Packages/com.gamesystems.*'];
 const say = message => console.error(`[unity-run] ${message}`);
+/** The launcher that runs one program on a private desktop of this session (argv in OPENCITY_DESKTOP_ARGV). */
+export const PRIVATE_DESKTOP_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'private-desktop.ps1');
+
+/**
+ * How unity-run starts the editor: [file, args, extra env, where]. Windows: on a private desktop through powershell and
+ * tools/private-desktop.ps1 (only the editor in its kill-on-close job object: the Unity.Licensing.Client it may start is
+ * shared by every editor and must outlive this run); the editor's pid lands in `pidFile`. Throws when the private desktop
+ * is turned off without OPENCITY_ALLOW_VISIBLE=1 or the launcher is missing. Elsewhere: the editor as it is.
+ */
+export function editorLaunch(exe, args, { platform = process.platform, env = process.env, pidFile = null, script = PRIVATE_DESKTOP_SCRIPT, exists = existsSync } = {}) {
+  if (platform !== 'win32') return [exe, args, {}, 'direct'];
+  if (env.UNITY_RUN_PRIVATE_DESKTOP === '0') {
+    if (env.OPENCITY_ALLOW_VISIBLE !== '1') throw new Error("UNITY_RUN_PRIVATE_DESKTOP=0 starts the editor on the user's desktop (a PlayMode run took the foreground there); that needs OPENCITY_ALLOW_VISIBLE=1 too");
+    return [exe, args, {}, 'USER DESKTOP'];
+  }
+  if (!exists(script)) throw new Error(`${script} is missing: the editor never starts on the user's desktop`);
+  return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], {
+    OPENCITY_DESKTOP_ARGV: JSON.stringify([exe, ...args]), OPENCITY_DESKTOP_SHOW: 'hide', OPENCITY_DESKTOP_PREFIX: 'OpenCityUnityRun',
+    OPENCITY_DESKTOP_BREAKAWAY: '1', ...(pidFile ? { OPENCITY_DESKTOP_PIDFILE: pidFile } : {}),
+  }, 'private desktop'];
+}
 
 /** Why `arg` is refused, or null: no parent dirs, no absolute paths, no shell syntax (same rule as the GPU farm). */
 export function argProblem(arg) {
@@ -512,6 +538,9 @@ export async function unityRun(command, { root, options = {} }) {
   }
   const exe = unityExe(root);
   if (job.kind !== 'dotnet' && !existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
+  if (job.kind !== 'dotnet') {
+    try { editorLaunch(exe, []); } catch (error) { say(`refused: ${error.message}`); return 2; }
+  }
 
   const lane = String(options.lane ?? (() => {
     try { return git(root, ['branch', '--show-current']) || basename(root); } catch { return basename(root); }
@@ -582,11 +611,17 @@ export async function unityRun(command, { root, options = {} }) {
     if (job.kind === 'tests') args.push('-testResults', join(out, 'results.xml'));
     else args.push('-quit');
     if (job.methodArgs.length) args.push('--', ...job.methodArgs);
+    const pidFile = join(tmpdir(), `unity-run-${id}.pid`);
+    rmSync(pidFile, { force: true });
+    const [file, fileArgs, launchEnv, where] = editorLaunch(exe, args, { pidFile });
     await sem.stagger();
-    say(`${record.warmLibrary ? 'warm' : 'COLD'} Library; starting Unity`);
+    say(`${record.warmLibrary ? 'warm' : 'COLD'} Library; starting Unity (${where})`);
     const started = Date.now();
-    child = spawn(exe, args, { cwd: slotDir, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
+    // stdio stays 'ignore': a pipe would be inherited by the licensing client the editor may start, which outlives it.
+    child = spawn(file, fileArgs, { cwd: slotDir, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env, ...launchEnv } });
+    record.desktop = where;
     record.unityPid = child.pid;
+    if (where === 'private desktop') record.launcherPid = child.pid;
     writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
     writeRecord();
     const timeoutMs = Number(options['timeout-min'] ?? 60) * 60_000;
@@ -594,6 +629,9 @@ export async function unityRun(command, { root, options = {} }) {
     // Readiness: the first "[ci] start" (a Ci method began) or test-run line in the editor log.
     let readyAt = null;
     const watch = setInterval(() => {
+      if (record.launcherPid && record.unityPid === record.launcherPid) {
+        try { const pid = Number(readFileSync(pidFile, 'utf8')); if (pid > 0) record.unityPid = pid; } catch { /* not started yet */ }
+      }
       if (readyAt) return;
       try {
         const text = readFileSync(logFile, 'utf8');
@@ -606,6 +644,10 @@ export async function unityRun(command, { root, options = {} }) {
     });
     clearTimeout(timer);
     clearInterval(watch);
+    if (record.launcherPid && record.unityPid === record.launcherPid) {
+      try { record.unityPid = Number(readFileSync(pidFile, 'utf8')) || record.unityPid; } catch { /* never started */ }
+    }
+    rmSync(pidFile, { force: true });
     record.exitCode = code;
     record.editorS = Math.round((Date.now() - started) / 100) / 10;
     record.readyS = readyAt ? Math.round((readyAt - started) / 100) / 10 : null;

@@ -2,7 +2,10 @@
 // car-drive smoke (Assets/OpenCity/Vehicles/Runtime/CarDriveRoute.cs), with the same key driver (scripts/driving-smoke.mjs
 // followRoute, copied below unchanged but for the impact speed it records). Real keys through the game's own input; the car is
 // spawned with the test API (spawnCar, approachSeat), entered with F, set down on the lap's start (placeCar) and left to settle.
-// ambient=off stops the traffic, social=off and animals=off take the NPCs out (the Unity city has none yet); parked cars stay.
+// ambient=off stops the traffic, social=off and animals=off take the NPCs out (the Unity city has none yet). The car comes from
+// the test API's 'vehicle-crash' fixture, whose yard is the lap's whole box: it removes the parked and kerb-slot cars there, keeps
+// the kerb empty and closes those lanes to traffic (the Unity city has no parked cars yet either; with them, the first run's laps
+// all ended stuck behind a kerb car and its wall run hit a parked car, not the building).
 // The lap time is in physics steps (1/120 s), as the Unity smoke counts ticks.
 //
 // It runs inside an OpenCity checkout, so copy it (and the lap) there and run it through the GPU lock or farm, never Chrome
@@ -123,7 +126,17 @@ try {
     await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0, 180_000);
     await page.evaluate(() => window.__opencity.waitForActivation());
     const [sx, , sz] = lap.start.position;
-    const id = await page.evaluate((p, o) => window.__opencityTest.spawnCar(p, o), [sx, 0.1, sz], { modelId, yaw: lap.start.yaw });
+    const [ox, , oz] = await page.evaluate(() => window.__opencityTest.plaza());
+    const clear = [...lap.points];
+    if (lap.wall) {
+      const [fx, , fz] = lap.wall.from, [wx, wz] = lap.wall.wall, len = Math.hypot(wx - fx, wz - fz);
+      clear.push([fx, fz], [wx + (wx - fx) / len * 12, wz + (wz - fz) / len * 12]);
+    }
+    const fixture = await page.evaluate((name, args) => window.__opencityTest.run(name, args), 'vehicle-crash', {
+      cars: [{ modelId, at: [sx - ox, sz - oz], yaw: lap.start.yaw }], clear: clear.map(([x, z]) => [x - ox, z - oz]),
+      watch: [sx - ox - 6, sz - oz - 6], closeRoads: true });
+    const id = fixture.cars[0];
+    run.cleared = fixture.cleared?.length ?? null;
     await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
     await delay(300);
     await page.keyboard.press('f');

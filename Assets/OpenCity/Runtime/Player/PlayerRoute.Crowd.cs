@@ -181,15 +181,24 @@ namespace OpenCity.Player
         /// </summary>
         IEnumerator CrowdSequence(string name, int frames = 30)
         {
+            // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
+            // crossing), so it crosses the side camera's view instead of walking at it.
+            var watched = new List<(CrowdBody Rig, int Slot, int Generation, Vector3 Heading)>();
+            foreach (var rig in crowd.NearRigs())
+                if (rig.PlanarSpeed >= 0.8f && rig.WalkVelocity.sqrMagnitude > 0.25f)
+                    watched.Add((rig, rig.Slot, rig.Generation, rig.WalkVelocity.normalized));
+            yield return new WaitForSeconds(0.4f);
             CrowdBody walker = null;
             float best = float.MaxValue;
-            foreach (var rig in crowd.NearRigs())
+            foreach (var w in watched)
             {
-                if (rig.PlanarSpeed < 0.8f) continue;
+                var rig = w.Rig;
+                if (rig == null || rig.Slot != w.Slot || rig.Generation != w.Generation || rig.PlanarSpeed < 0.8f) continue;
+                if (rig.WalkVelocity.sqrMagnitude < 0.25f || Vector3.Dot(rig.WalkVelocity.normalized, w.Heading) < 0.985f) continue;
                 float d = (rig.transform.position - motor.transform.position).sqrMagnitude;
                 if (d < best) { best = d; walker = rig; }
             }
-            if (walker == null) { Debug.LogWarning($"[player] {name}: no walking near walker to film"); yield break; }
+            if (walker == null) { Debug.LogWarning($"[player] {name}: no near walker walking straight to film"); yield break; }
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "CrowdSequenceView", antiAliasing = 1 };
             rt.Create();
             var go = new GameObject("CrowdSequenceCamera");
@@ -206,7 +215,29 @@ namespace OpenCity.Player
             Transform t = walker.transform;
             Vector3 way = walker.WalkVelocity * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = t.position + way + Vector3.up * 0.85f;
-            go.transform.position = focus + t.right * 3.4f + Vector3.up * 0.15f;
+            // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers in between now
+            // or half a second on.
+            Vector3 across = Vector3.Cross(Vector3.up, walker.WalkVelocity.normalized);
+            Vector3 eye = focus + across * 3.4f;
+            int fewest = int.MaxValue;
+            foreach (float sideSign in new[] { 1f, -1f })
+            {
+                Vector3 at = focus + across * (3.4f * sideSign) + Vector3.up * 0.15f;
+                int crowded = Physics.Linecast(focus, at, ~0, QueryTriggerInteraction.Ignore) ? 1000 : 0;
+                foreach (var other in crowd.NearRigs())
+                {
+                    if (other == walker) continue;
+                    foreach (float ahead in new[] { 0f, 0.5f })
+                    {
+                        Vector3 p = other.transform.position + other.WalkVelocity * ahead + Vector3.up * 0.85f;
+                        Vector3 seg = at - focus;
+                        float u = Mathf.Clamp01(Vector3.Dot(p - focus, seg) / seg.sqrMagnitude);
+                        if ((focus + seg * u - p).sqrMagnitude < 0.8f * 0.8f) { crowded++; break; }
+                    }
+                }
+                if (crowded < fewest) { fewest = crowded; eye = at; }
+            }
+            go.transform.position = eye;
             go.transform.LookAt(focus);
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             float before = Time.captureDeltaTime;
@@ -243,7 +274,7 @@ namespace OpenCity.Player
             crowdSequenceCount++;
             var end = t.position;
             sequences.Add(string.Format(CultureInfo.InvariantCulture,
-                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the walker's right at hip height\"}}",
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the side of the walk at hip height\"}}",
                 name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z));
         }
 

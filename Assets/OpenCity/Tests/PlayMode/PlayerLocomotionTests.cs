@@ -310,7 +310,7 @@ namespace OpenCity.Tests
             feet.quality = quality;
             feet.ReachTrace = new System.Collections.Generic.List<string>();
             if (quality == FootIK.Quality.High) feet.StairTrace = new System.Collections.Generic.List<string>();
-            if (hitchEvery == 0) feet.PoseTrace = new System.Collections.Generic.List<string>();
+            feet.PoseTrace = new System.Collections.Generic.List<string>();
             motor.Teleport(new Vector3(0f, 0.02f, LocomotionStub.SlopeUpStart - 3f), 0f);
             feet.ResetFeet();
             for (int i = 0; i < 10; i++) yield return null;
@@ -319,8 +319,11 @@ namespace OpenCity.Tests
             var pelvis = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
             var hips = new System.Collections.Generic.Dictionary<string, (float sum, float min, int n)>();
             var reach = new System.Collections.Generic.Dictionary<string, (float max, int over, int n)>();
-            // Down the ramp, once on it: how far the hips climbed in the world from the lowest they had been.
-            float downSince = -1f, downLowest = float.PositiveInfinity, downClimb = 0f;
+            // Down the ramp, once on it: how far the hips climbed in the world from the lowest they had been. HipsAboveGround
+            // comes from the last IK pass, which ran a frame ago with the body where it stood then, so it is added to that height:
+            // added to this frame's (the motor has already moved), a long frame read as an 8 cm dip and the next frame as a climb.
+            float downSince = -1f, downLowest = float.PositiveInfinity, downClimb = 0f, lastLong = -9f, climbAfterLong = -1f;
+            float ikBodyY = motor.transform.position.y;
             for (int i = 0; i < fps * 34 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
@@ -329,7 +332,7 @@ namespace OpenCity.Tests
                 bool longFrame = hitchEvery > 0 && i > 0 && i % hitchEvery == 0;
                 if (longFrame) Time.captureDeltaTime = hitch;
                 yield return null;
-                if (longFrame) Time.captureFramerate = fps;
+                if (longFrame) { Time.captureFramerate = fps; lastLong = Time.time; }
                 pelvis.TryGetValue(seg, out var p);
                 pelvis[seg] = (p.sum + feet.PelvisOffset, Mathf.Min(p.min, feet.PelvisOffset), p.n + 1);
                 hips.TryGetValue(seg, out var h);
@@ -340,9 +343,14 @@ namespace OpenCity.Tests
                 if (seg == "slope-down")
                 {
                     if (downSince < 0f) downSince = Time.time;
-                    float hip = motor.transform.position.y + feet.HipsAboveGround;
-                    if (Time.time - downSince > 0.6f) { downLowest = Mathf.Min(downLowest, hip); downClimb = Mathf.Max(downClimb, hip - downLowest); }
+                    float hip = ikBodyY + feet.HipsAboveGround;
+                    if (Time.time - downSince > 0.6f)
+                    {
+                        downLowest = Mathf.Min(downLowest, hip);
+                        if (hip - downLowest > downClimb) { downClimb = hip - downLowest; climbAfterLong = Time.time - lastLong; }
+                    }
                 }
+                ikBodyY = motor.transform.position.y;
             }
             foreach (var kv in reach) TestContext.WriteLine($"[reach] {quality} {fps} fps {kv.Key}: longest leg (either foot, every frame) {kv.Value.max:0.000}, {kv.Value.over} of {kv.Value.n} frames over {PlayerRoute.StairLegLimit:0.00}");
             foreach (var kv in pelvis) TestContext.WriteLine($"[pelvis] {quality} {kv.Key}: mean {kv.Value.sum / kv.Value.n * 100:0.0} cm, lowest {kv.Value.min * 100:0.0} cm; hips over the ground mean {hips[kv.Key].sum / hips[kv.Key].n * 100:0.0} cm, lowest {hips[kv.Key].min * 100:0.0} cm");
@@ -359,7 +367,7 @@ namespace OpenCity.Tests
             }
             if (feet.PoseTrace != null)
             {
-                string file = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"pose-trace-{quality}-{fps}{tag}.csv");
+                string file = System.IO.Path.Combine(Application.dataPath, "..", "test-results", $"pose-trace-{quality}-{fps}{tag}{(hitchEvery > 0 ? $"-hitch{hitch * 1000f:0}" : "")}.csv");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
                 System.IO.File.WriteAllText(file, FootIK.PoseTraceHeader + "\n" + string.Join("\n", feet.PoseTrace) + "\n");
                 TestContext.WriteLine($"[pose] trace {file}");
@@ -368,7 +376,7 @@ namespace OpenCity.Tests
             // Down the 25 degree ramp the steps are short and the knees soft: the hips do not climb between footfalls (they
             // rose 6 cm and then fell onto the next foot) and drop no more than 22 cm under the walk's height (26 cm, with the
             // rear knee folded past a right angle, at the slowest gait's full step).
-            TestContext.WriteLine($"[downhill] {quality} {fps} fps: the hips climbed at most {downClimb * 100f:0.0} cm in the world, pelvis lowest {pelvis["slope-down"].min * 100f:0.0} cm");
+            TestContext.WriteLine($"[downhill] {quality} {fps} fps: the hips climbed at most {downClimb * 100f:0.0} cm in the world{(hitchEvery > 0 ? $" ({climbAfterLong * 1000f:0} ms after a long frame)" : "")}, pelvis lowest {pelvis["slope-down"].min * 100f:0.0} cm");
             Assert.LessOrEqual(downClimb, 0.01f, "down the ramp the hips climbed between footfalls");
             if (hitchEvery == 0) Assert.Greater(pelvis["slope-down"].min, -0.22f, "down the ramp the hips dropped into a lunge");
             // Up the ramp and on the flights no leg, pinned or in the air, is longer than the leg (up the ramp the rear leg

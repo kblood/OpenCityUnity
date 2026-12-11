@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using OpenCity.Player;
 using UnityEngine;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine.Rendering;
 
 namespace OpenCity.Crowd
@@ -92,7 +94,10 @@ namespace OpenCity.Crowd
         }
 
         /// <summary>The body set a walker of cast <paramref name="cast"/> is drawn with.</summary>
-        int SetOf(int cast) => cast >= 0 && cast < CrowdRigs.Casts && baked[cast] ? cast : Sets - 1;
+        public int SetOf(int cast) => cast >= 0 && cast < CrowdRigs.Casts && baked[cast] ? cast : Sets - 1;
+
+        /// <summary>Metres walked per walk cycle of body set <paramref name="set"/>.</summary>
+        public float SetCycleMetres(int set) => cycleMetres[set];
 
         /// <summary>Metres walked per walk cycle of cast <paramref name="cast"/>'s far figure (a frame advances by distance).</summary>
         public float CycleMetres(int cast) => cycleMetres[SetOf(cast)];
@@ -349,6 +354,53 @@ namespace OpenCity.Crowd
                             lightProbeUsage = LightProbeUsage.Off, motionVectorMode = MotionVectorGenerationMode.Camera,
                         };
                         Graphics.RenderMeshInstanced(rp, mesh, 0, list, n, start);
+                        Draws++;
+                    }
+                }
+        }
+
+        /// <summary>
+        /// Draws figures the Burst jobs sorted (<see cref="CrowdFigureJobs"/>): this kind's <paramref name="count"/> figures from
+        /// <paramref name="first"/> in <paramref name="matrices"/> (and their tints, <see cref="Parts"/> a figure), one run per
+        /// body set and pose from bucket <paramref name="bucket0"/> on (set * Poses + pose), each run's feet inside its bounds.
+        /// </summary>
+        public void DrawSorted(int layer, NativeArray<Matrix4x4> matrices, NativeArray<Vector4> partTints, NativeArray<int> counts,
+            NativeArray<int> offsets, NativeArray<float3> boundsMin, NativeArray<float3> boundsMax, int bucket0, int first, int count)
+        {
+            Draws = 0;
+            Count = count;
+            if (!Ready || count == 0) return;
+            int need = count * Parts;
+            if (tintBuffer == null || tintBuffer.count < need)
+            {
+                tintBuffer?.Release();
+                tintBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.NextPowerOfTwo(need), 16) { name = $"Crowd {Label} tints" };
+            }
+            tintBuffer.SetData(partTints, first * Parts, 0, need);
+            int block = 0;
+            for (int s = 0; s < Sets; s++)
+                for (int p = 0; p < Poses; p++)
+                {
+                    int b = bucket0 + s * Poses + p, n = counts[b];
+                    var mesh = meshes[s, p];
+                    if (n == 0 || mesh == null) continue;
+                    int start = offsets[b];
+                    var bounds = new Bounds();
+                    bounds.SetMinMax((Vector3)boundsMin[b] - new Vector3(1f, 0.2f, 1f), (Vector3)boundsMax[b] + new Vector3(1f, 2.2f, 1f));
+                    for (int c = 0; c < n; c += Chunk)
+                    {
+                        int k = Mathf.Min(Chunk, n - c);
+                        if (block == blocks.Count) blocks.Add(new MaterialPropertyBlock());
+                        var mpb = blocks[block++];
+                        mpb.SetBuffer(TintsId, tintBuffer);
+                        mpb.SetFloat(BaseId, start + c - first);
+                        var rp = new RenderParams(material)
+                        {
+                            layer = layer, matProps = mpb, worldBounds = bounds, receiveShadows = true,
+                            shadowCastingMode = CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                            lightProbeUsage = LightProbeUsage.Off, motionVectorMode = MotionVectorGenerationMode.Camera,
+                        };
+                        Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, k, start + c);
                         Draws++;
                     }
                 }

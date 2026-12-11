@@ -9,7 +9,10 @@
         "OpenCity.CrowdData",
         "GameSystems.Core",
         "GameSystems.Crowd",
-        "GameSystems.Traffic"
+        "GameSystems.Traffic",
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

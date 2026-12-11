@@ -113,6 +113,10 @@ namespace OpenCity.Crowd
         /// for figures that cast shadows. Off while another camera films the street (the crowd route's side camera).
         /// </summary>
         public bool FigureCull { get; set; } = true;
+        /// <summary>The mid and far figures placed and sorted by Burst jobs while the main thread places the near rigs
+        /// (--crowd-figure-jobs=on, the default; off runs the managed loop).</summary>
+        public bool FigureJobs { get; private set; }
+        CrowdFigureJobs jobs;
         /// <summary>How far outside the view a shadow-casting figure is still drawn (m): its shadow can fall into the view.</summary>
         public float ShadowReach = 6f;
         readonly Plane[] viewPlanes = new Plane[6];
@@ -243,13 +247,16 @@ namespace OpenCity.Crowd
                 Mid = new CrowdFar(Rigs, frames, detail, "mid") { CastShadows = midShadows };
                 if (Mid.Problem != null) { Debug.LogWarning("[crowd] mid figures: " + Mid.Problem + "; the mid band is rigs"); Mid.Dispose(); Mid = null; }
             }
+            FigureJobs = Switch("--crowd-figure-jobs", true) && Mid != null && Mid.Ready && Far.Ready;
+            if (FigureJobs) { jobs = new CrowdFigureJobs(slots); jobs.Configure(Mid, Far); }
             // Rigs for the near band only (its edge margin, and a rig per cast to spare for cast changes) when the mid band is figures.
             if (Mid != null) Rigs.Capacity = Tier.Near + Margin(Tier.Near) + CrowdRigs.Casts;
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
                 $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}, drawn spacing {(Spacing ? "on" : "off")}" +
-                $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}; " +
+                $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}" +
+                $", figures placed by {(FigureJobs ? "Burst jobs" : "the main thread")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}, {Rigs.MergeReport()}, {Rigs.ClothReport()}; {Far.Report}" +
                 (Mid != null ? "; " + Mid.Report : ""));
         }
@@ -381,6 +388,7 @@ namespace OpenCity.Crowd
                     return;
                 }
                 (front, back) = (back, front);
+                jobs?.Swap();
                 frontCount = backCount;
                 SimMs = workerMs;
                 Ticks++;
@@ -447,6 +455,7 @@ namespace OpenCity.Crowd
         void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz)
         {
             var clock = Stopwatch.StartNew();
+            var figureJobs = jobs;
             Sim.SetPlayer(onFoot, px, pz, pvx, pvz);
             if (now >= nextSignals)
             {
@@ -466,6 +475,16 @@ namespace OpenCity.Crowd
                     SampleDuration = a.SampleDuration, HasSample = a.HasSample, Yaw = (float)a.Yaw, GroundSpeed = (float)a.GroundSpeed,
                     Moving = a.IntentMoving, OnCrossing = a.Edge != null && a.Edge.IsCrossing, Mode = a.Mode, Look = a.Look,
                 };
+                if (figureJobs != null && rank < figureJobs.Capacity)
+                {
+                    var b = figureJobs.Back;
+                    b[rank] = new CrowdFigureJobs.FigureWalker
+                    {
+                        X = a.X, Y = a.Y, Z = a.Z, SX = a.SampleX, SY = a.SampleY, SZ = a.SampleZ, SampleStart = a.SampleStart,
+                        SampleDuration = a.SampleDuration, HasSample = a.HasSample ? 1 : 0, Yaw = CityPlacement.YawDegrees(a.Yaw) * Mathf.Deg2Rad,
+                        Speed = (float)a.GroundSpeed, Slot = a.Index, Band = back[rank].Band, Cast = a.CastIndex,
+                    };
+                }
             }
             backCount = visible.Count;
             PeopleCap = Sim.PeopleCap;
@@ -531,6 +550,7 @@ namespace OpenCity.Crowd
 
         void Draw(double now, float dt)
         {
+            if (jobs != null) { DrawWithJobs(now, dt); return; }
             long t0 = Stopwatch.GetTimestamp();
             int near = 0, mid = 0, farCount = 0, unrigged = 0, culled = 0;
             bool farReady = Far != null && Far.Ready, midFigures = Mid != null && Mid.Ready;
@@ -610,6 +630,112 @@ namespace OpenCity.Crowd
             if (midFigures && SubmitFigures) Mid.Draw(gameObject.layer);
             loopMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency;
             submitMs = (Stopwatch.GetTimestamp() - t1) * 1000.0 / Stopwatch.Frequency;
+            Visible = frontCount;
+            NearShown = near;
+            NearCulled = culled;
+            MidShown = mid;
+            FarShown = farCount;
+            Unrigged = unrigged;
+            FiguresCulled = figuresCulled;
+            if (record) FiguresCulledSum += figuresCulled;
+        }
+
+        /// <summary>
+        /// <see cref="Draw"/> with the figures on Burst jobs: the near ranks (every near walker and its band margin) here as
+        /// before, each figure's tints and phase start when its slot changes hands, then the jobs place and sort the figures
+        /// while this thread keeps the near rigs apart and places them.
+        /// </summary>
+        void DrawWithJobs(double now, float dt)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            int near = 0, mid = 0, farCount = 0, unrigged = 0, culled = 0, candidates = 0;
+            steering.Clear();
+            fixedNear.Clear();
+            int nearEdge = Tier.Near + 2 * Margin(Tier.Near), managedEnd = Math.Min(frontCount, Math.Min(nearEdge, jobs.Capacity));
+            var view = FigureCull ? Camera.main : null;
+            if (view != null) GeometryUtility.CalculateFrustumPlanes(view, viewPlanes);
+            float midReach = Mid.CastShadows ? ShadowReach : 0f, farReach = Far.CastShadows ? ShadowReach : 0f;
+            bool rigsReady = Rigs != null && Rigs.Ready;
+            var asRig = jobs.AsRig;
+            var slotTints = jobs.SlotTints;
+            var jobPhase = jobs.Phase;
+            for (int i = 0; i < frontCount; i++)
+            {
+                ref var w = ref front[i];
+                if (w.Band > 2) continue;
+                int slot = w.Slot;
+                if (tintGeneration[slot] != w.Generation)
+                {
+                    tintGeneration[slot] = w.Generation;
+                    jobPhase[slot] = (slot * 0.618034) % 1.0;
+                    var t = tints[slot];
+                    if (w.Look != null) CrowdFar.Tints(LookColors.Of(w.Look), t);
+                    else for (int k = 0; k < CrowdFar.Parts; k++) t[k] = new Vector4(0.3f, 0.3f, 0.3f, 0.2f);
+                    for (int k = 0; k < CrowdFar.Parts; k++) slotTints[slot * CrowdFar.Parts + k] = t[k];
+                }
+                if (i >= managedEnd)
+                {
+                    candidates++;
+                    if (w.Band == 2) farCount++; else if (w.Band == CrowdBody.MidBand) mid++;
+                    continue;
+                }
+                asRig[i] = 0;
+                double rx = w.X, ry = w.Y, rz = w.Z;
+                if (w.HasSample)
+                {
+                    double t = w.SampleDuration > 0 ? (now - w.SampleStart) / w.SampleDuration : 1;
+                    if (double.IsNaN(t)) t = 1;
+                    t = t < 0 ? 0 : t > 1 ? 1 : t;
+                    rx = w.SX + (w.X - w.SX) * t;
+                    ry = w.SY + (w.Y - w.SY) * t;
+                    rz = w.SZ + (w.Z - w.SZ) * t;
+                }
+                if (w.Band == CrowdBody.NearBand && rigsReady)
+                {
+                    var position = Engine(rx, ry, rz);
+                    float yaw = CityPlacement.YawDegrees(w.Yaw);
+                    var rig = Rigs.For(w.Slot, w.Cast);
+                    if (rig != null)
+                    {
+                        asRig[i] = 1;
+                        rig.Bind(w.Slot, w.Generation, w.Band, w.Look, position, yaw, w.GroundSpeed);
+                        if (rig.Feet != null)
+                        {
+                            rig.Feet.quality = w.Rank < IkFull ? IkQuality : FootIK.Quality.Minimal;
+                            if (rig.Feet.measure != MeasureFeet) { rig.Feet.FlushStances(); rig.Feet.measure = MeasureFeet; }
+                        }
+                        near++;
+                        if (FollowGait)
+                        {
+                            Vector3 velocity = Vector3.zero;
+                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration)
+                                velocity = new Vector3((float)(-(w.X - w.SX) / w.SampleDuration), 0f, (float)((w.Z - w.SZ) / w.SampleDuration));
+                            rig.Steer(position, velocity, yaw, w.GroundSpeed, dt);
+                            steering.Add(rig);
+                            continue;
+                        }
+                        rig.Drive(position, yaw, w.GroundSpeed, dt);
+                        if (rig.Culled) culled++;
+                        continue;
+                    }
+                    unrigged++;
+                }
+                // A figure among the near ranks (a near walker without a rig yet, or the mid band's first): the rigs keep off it.
+                candidates++;
+                if (w.Rank < nearEdge) fixedNear.Add((rx, rz, ry));
+                if (w.Band == 2) farCount++; else if (w.Band == CrowdBody.MidBand) mid++;
+            }
+            var origin = FloatingOrigin.Active;
+            jobs.Schedule(frontCount, managedEnd, now, dt, origin != null ? origin.OriginX : 0, origin != null ? origin.OriginZ : 0,
+                view != null ? viewPlanes : null, midReach, farReach);
+            if (steering.Count > 0) culled += PlaceNear(dt);
+            Rigs?.ReleaseUndriven();
+            jobs.Complete();
+            long t1 = Stopwatch.GetTimestamp();
+            if (SubmitFigures) jobs.Draw(Mid, Far, gameObject.layer);
+            loopMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency;
+            submitMs = (Stopwatch.GetTimestamp() - t1) * 1000.0 / Stopwatch.Frequency;
+            int figuresCulled = Math.Max(0, candidates - jobs.MidCount - jobs.FarCount);
             Visible = frontCount;
             NearShown = near;
             NearCulled = culled;
@@ -715,6 +841,8 @@ namespace OpenCity.Crowd
             if (CrowdBody.GroundAt == (System.Func<float, float, float, float>)GroundAt) CrowdBody.GroundAt = null;
             if (shiftHooked && FloatingOrigin.Active != null) FloatingOrigin.Active.Shifted -= OnShifted;
             try { ticking?.Wait(2000); } catch (Exception) { /* the tick's own failure was reported */ }
+            if (ticking == null || ticking.IsCompleted) jobs?.Dispose(); // a worker still writing its walkers keeps them
+            jobs = null;
             Far?.Dispose();
             Mid?.Dispose();
         }

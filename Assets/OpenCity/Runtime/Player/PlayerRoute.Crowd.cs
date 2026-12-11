@@ -459,8 +459,8 @@ namespace OpenCity.Player
             lock (crowd.StandingNotes) standing = crowd.StandingNotes.ToList();
             sb.Append(string.Format(inv, ",\"standingOnCarriageway\":{{\"checks\":{0},\"first\":[{1}]}}", crowd.AuditStandingOnRoad,
                 string.Join(",", standing.Select(f => "\"" + f.Replace("\"", "'") + "\""))));
-            sb.Append(string.Format(inv, ",\"figureCull\":{{\"on\":{0},\"culledMean\":{1:0.0}}}", crowd.FigureCull ? "true" : "false",
-                crowd.FiguresCulledSum / Math.Max(1, crowd.SplitFrames)));
+            sb.Append(string.Format(inv, ",\"figureCull\":{{\"on\":{0},\"culledMean\":{1:0.0},\"jobs\":{2}}}", crowd.FigureCull ? "true" : "false",
+                crowd.FiguresCulledSum / Math.Max(1, crowd.SplitFrames), crowd.FigureJobs ? "true" : "false"));
             sb.Append(",\"loopMs\":{").Append(string.Join(",", crowdLoops.Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(kv.Value, 0.01)))).Append('}');
             sb.Append(",\"loopCostMs\":{").Append(string.Join(",", crowdLoops.Where(kv => !kv.Key.EndsWith("-off") && crowdLoops.ContainsKey(kv.Key + "-off"))
                 .Select(kv => "\"" + kv.Key + "\":" + LoopTimer.Json(LoopTimer.Difference(kv.Value, crowdLoops[kv.Key + "-off"]), 0.01)))).Append('}');

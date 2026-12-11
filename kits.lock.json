@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "f4e4826b2a84bf79ddf973afb79836427d4772f6",
+  "commit": "bc0840e61da406d301e87313d5b2005149e06f6b",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,8 +25,8 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.3.2",
-      "tag": "com.gamesystems.crowd/v0.3.2",
+      "version": "0.3.3",
+      "tag": "com.gamesystems.crowd/v0.3.3",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
@@ -42,6 +42,10 @@
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
+        "Runtime/Core/DrawnSpacing.cs": "d385db67e05be4f3457a2f37791b55b4c3c5139a06d02e11c5cbf8b69660f078",
+        "Runtime/Core/DrawnSpacing.cs.meta": "73401d8ba6a5723a2f99c89eca7f4feb9ce602cf5d1402dcc9bcde715be000e8",
+        "Runtime/Core/Gait.cs": "4bcf88a36308e8be86c3b2fa47548ab76a445a9b533d8258abd0f2164e88943f",
+        "Runtime/Core/Gait.cs.meta": "3097e0be9c58bc02c768dd2cbba9224ff89ad323027496cdec6d5fd28c199b00",
         "Runtime/Core/GameSystems.Crowd.asmdef": "3ecf12ae6282289333b5562f2384b11b3219050ed4a370e5acda1e3cdbdb7a73",
         "Runtime/Core/GameSystems.Crowd.asmdef.meta": "0a22c4202fdf7bd11c984be023fda4d34c945cfee664fa3dcd09dacfe74f178f",
         "Runtime/Core/JsMath.cs": "c342b78d6d5acb457dcae7aade7b392e28eafd857689876038b5daf8665c3ec9",
@@ -60,7 +64,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "49179c119bdfd391229f86e89738e26f897fc3b16aad449f98b4fe25183d0408",
+        "package.json": "0065e23570a101137167fef56ddf2b190227072c9bac136290fec06f602b9a0d",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },

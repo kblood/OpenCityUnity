@@ -17,6 +17,7 @@ namespace OpenCity.Crowd.Tests
     /// stance fraction by blend parameter). The pre-IK slide is how far a foot the animation holds planted moves over the
     /// ground during its contact window: the part FootIK has to hide.
     /// A fresh street per fixture (the shared one's signals carry other tests' clocks), and one clock on it across the cases.
+    /// GaitFollower and DrawnSpacing are GameSystems.Crowd's (0.3.3); their own unit tests are there (DrawnBodyTests).
     /// </summary>
     public class CrowdNearGaitTests
     {
@@ -237,37 +238,6 @@ namespace OpenCity.Crowd.Tests
             Assert.That(r.PlayerOverlaps, Is.Zero, "no drawn capsule overlaps the player's");
             Assert.That(r.SolidOverlaps, Is.Zero, "no drawn capsule reaches into a solid");
             Assert.That(P(r.Pushes, 0.95), Is.LessThan(0.04), "the spacing only nudges");
-        }
-
-        [Test]
-        public void SpacingPartsOverlappingBodiesAndThePlayerSlidesRoundThem()
-        {
-            // Two walkers shoulder to shoulder, one of them brushing a figure, the other into the player's capsule.
-            var s = new DrawnSpacing();
-            s.Add(0, 0, false);
-            s.Add(0.4, 0, false);
-            s.Add(-0.45, 0.1, true);
-            s.Add(0.4, 0, false); // on top of the second
-            s.Separate(true, 0.9, -0.2);
-            int o = 0, b = 0, po = 0;
-            double gap = double.PositiveInfinity, pg = double.PositiveInfinity;
-            s.Audit(0.25, 0.6, true, 0.9, -0.2, false, ref o, ref b, ref po, ref gap, ref pg);
-            Assert.That(o, Is.Zero, $"apart (closest {gap:F3} m)");
-            Assert.That(po, Is.Zero, $"off the player (closest {pg:F3} m)");
-            Assert.That(s.DX[2] == 0 && s.DZ[2] == 0, "a figure is never pushed");
-            // The player walks at a walker 0.3 m off its line: it slides past, never into the capsule.
-            var w = new DrawnSpacing();
-            w.Add(0, 1, false);
-            double x = 0.3, z = 0;
-            for (int i = 0; i < 150; i++)
-            {
-                double dx = 0, dz = 0.02;
-                w.ClipPlayer(x, z, ref dx, ref dz);
-                x += dx;
-                z += dz;
-                Assert.That(Math.Sqrt(x * x + (z - 1) * (z - 1)), Is.GreaterThanOrEqualTo(w.PlayerRadius + w.Radius - 1e-9));
-            }
-            Assert.That(z, Is.GreaterThan(1), "slid round it");
         }
     }
 }

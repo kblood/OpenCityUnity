@@ -167,12 +167,12 @@ namespace OpenCity.Look
         }
 
         /// <summary>
-        /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (URP's ACES and the
-        /// browser's ACES fit part ways on a lit window: 1 is the browser shader's own level), y how far a lit room's lamp
+        /// The look's calibration against the browser's frames (_OC_Tune): x the lit rooms' night level (1 is the browser
+        /// shader's own level, and what the downtown towers and the flats on the wide anchor match at hour 0), y how far a lit room's lamp
         /// colour moves to grey at night, z the lit panels' glow (fridges, menu boards, ceiling panels), w the street pools'
         /// gain (the browser adds its pools to the display-encoded frame; the look adds linear light before tone mapping).
         /// </summary>
-        public static readonly Vector4 DefaultTune = new Vector4(0.6f, 0.3f, 0.6f, 0.25f);
+        public static readonly Vector4 DefaultTune = new Vector4(1f, 0.3f, 0.6f, 0.25f);
 
         /// <summary>The calibration in use; a smoke may override it (look route --tune) before the look loads.</summary>
         public static Vector4 Tune = DefaultTune;

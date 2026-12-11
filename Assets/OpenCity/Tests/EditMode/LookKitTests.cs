@@ -575,7 +575,8 @@ namespace OpenCity.Tests
                 Assert.That(Shader.GetGlobalVector("_OC_Clouds").z, Is.EqualTo(0f), "no sun at midnight");
                 clouds.SetWeather("rain");
                 clouds.Update(cam, 3, 1f, 0f, 1f, Color.blue, Color.white);
-                var shade = Shader.GetGlobalVector("_OC_CloudShade");
+                // The night gain scales the whole colour (the browser frames' brightness); the tests read it back out.
+                var shade = Shader.GetGlobalVector("_OC_CloudShade") / CloudLayer.NightGain;
                 Assert.That(shade.z, Is.LessThan(0.4f), "a rainy night's sky dulls to grey (tintSky), so the clouds' base is not blue");
                 Assert.That(shade.x, Is.GreaterThan(0.08f), "the base takes the haze's glow");
                 clouds.Update(cam, 0, 0f, 12f, 1f, Color.blue, Color.white);

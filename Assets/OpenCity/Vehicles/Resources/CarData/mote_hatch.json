@@ -2,7 +2,7 @@
   "schema": "opencity-unity.car-data.v1",
   "note": "Written by tools/fetch-vehicles.mjs --update from GameSystems export/vehicles (MIT): dynamics is dynamicsTuning(vehicle.json.dynamics).",
   "id": "mote_hatch",
-  "name": "Mote 3-door hatch",
+  "name": "Mote Hatch",
   "source": {
     "repo": "https://github.com/kblood/GameSystems.git",
     "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",

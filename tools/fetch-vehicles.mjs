@@ -14,6 +14,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VEHICLES_DIR, lockedFiles, pruneLocked, sha256File, verifyLocked } from './locked-content.mjs';
+// Display names as the browser's catalog (src/game/vehicles/catalog.js) shows them; not every vehicle.json carries one.
+const NAMES = { mote_hatch: 'Mote Hatch', vireo_coupe: 'Vireo Coupé', halden_suv: 'Halden SUV' };
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const REPO = 'https://github.com/kblood/GameSystems.git';
@@ -57,7 +59,7 @@ async function writeData(dir, commit) {
     const data = {
       schema: 'opencity-unity.car-data.v1',
       note: 'Written by tools/fetch-vehicles.mjs --update from GameSystems export/vehicles (MIT): dynamics is dynamicsTuning(vehicle.json.dynamics).',
-      id, name: vehicle.name, source: { repo: REPO, commit, vehicle: `export/vehicles/${id}.vehicle.json`, model: `export/vehicles/${id}.glb`,
+      id, name: NAMES[id] ?? vehicle.name ?? id, source: { repo: REPO, commit, vehicle: `export/vehicles/${id}.vehicle.json`, model: `export/vehicles/${id}.glb`,
         sha256: sha256File(glb) },
       dimensionsM: vehicle.dimensionsM, wheelRadiusM: vehicle.wheelRadiusM, wheelbaseM: vehicle.wheelbaseM,
       // engineGain 1 for the slice cars (OpenCity src/game/vehicles/catalog.js); the truck sound is not in the slice

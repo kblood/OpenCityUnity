@@ -42,14 +42,30 @@ namespace OpenCity.Player
         /// <summary>The cast in a trenchcoat (PEDESTRIAN_CAST 7): filmed on its own when one walks near.</summary>
         const int CoatCast = 7;
         public const double CrowdMainBudgetMs = 3.0;
-        const float CrowdWindowSeconds = 4f;
+        /// <summary>Each cost window's length (s): 4, or --crowd-window=S (2 to 30) on a box whose frames are slow or uneven.</summary>
+        static readonly float CrowdWindowSeconds = WindowSeconds();
+
+        static float WindowSeconds()
+        {
+            const string name = "--crowd-window=";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(name, StringComparison.Ordinal) &&
+                    float.TryParse(a.Substring(name.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) return Mathf.Clamp(v, 2f, 30f);
+            return 4f;
+        }
         bool CrowdRoute => route == "player-crowd";
 
         CrowdDirector crowd;
         readonly List<string> crowdSettled = new List<string>();
         /// <summary>A settled window's frame times: wall frame, main-thread work (FrameTimingManager's main-thread frame time less
         /// its wait for present), render thread and GPU (ms).</summary>
-        sealed class CrowdTimes { public readonly List<float> Frame = new List<float>(), Main = new List<float>(), Render = new List<float>(), Gpu = new List<float>(); }
+        sealed class CrowdTimes
+        {
+            public readonly List<float> Frame = new List<float>(), Main = new List<float>(), Render = new List<float>(), Gpu = new List<float>();
+            /// <summary>Frame timings with no main-thread work left after the present wait (a frame the timing manager did not
+            /// fill, or its present wait counted against another frame): left out, so they do not pull a window's mean to 0.</summary>
+            public int Invalid;
+        }
         readonly Dictionary<string, CrowdTimes> crowdFrames = new Dictionary<string, CrowdTimes>();
         readonly FrameTiming[] crowdTiming = new FrameTiming[1];
         ulong crowdTimingStamp;
@@ -220,9 +236,16 @@ namespace OpenCity.Player
             {
                 var f = crowdTiming[0];
                 crowdTimingStamp = f.frameStartTimestamp;
-                w.Main.Add((float)Math.Max(0, f.cpuMainThreadFrameTime - f.cpuMainThreadPresentWaitTime));
-                w.Render.Add((float)f.cpuRenderThreadFrameTime);
-                w.Gpu.Add((float)f.gpuFrameTime);
+                // On the 3080 Ti box's private desktop over half of a window's timings had a present wait as long as the whole
+                // main-thread frame (main work 0): those are dropped, not averaged in as 0 ms (U7b follow-up).
+                double main = f.cpuMainThreadFrameTime - f.cpuMainThreadPresentWaitTime;
+                if (f.cpuMainThreadFrameTime > 0 && main > 0.01)
+                {
+                    w.Main.Add((float)main);
+                    if (f.cpuRenderThreadFrameTime > 0) w.Render.Add((float)f.cpuRenderThreadFrameTime);
+                    if (f.gpuFrameTime > 0) w.Gpu.Add((float)f.gpuFrameTime);
+                }
+                else w.Invalid++;
             }
         }
 
@@ -350,18 +373,19 @@ namespace OpenCity.Player
                 name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z));
         }
 
-        struct CrowdCost { public string Where; public double Frame, Main, Render, Gpu; }
+        struct CrowdCost { public string Where; public double Frame, Main, Render, Gpu, MainP50; }
 
         /// <summary>Per anchor: the crowd window's mean less the crowd-off window's (frame, main-thread work, render thread, GPU).</summary>
         IEnumerable<CrowdCost> CrowdCosts()
         {
             double M(List<float> l) => l.Count == 0 ? 0 : l.Average();
+            double Median(List<float> l) { if (l.Count == 0) return 0; var o = l.OrderBy(x => x).ToList(); return o[o.Count / 2]; }
             foreach (var kv in crowdFrames)
             {
                 if (kv.Key.EndsWith("-off") || !crowdFrames.TryGetValue(kv.Key + "-off", out var off)) continue;
                 var on = kv.Value;
                 yield return new CrowdCost { Where = kv.Key, Frame = M(on.Frame) - M(off.Frame), Main = M(on.Main) - M(off.Main),
-                    Render = M(on.Render) - M(off.Render), Gpu = M(on.Gpu) - M(off.Gpu) };
+                    Render = M(on.Render) - M(off.Render), Gpu = M(on.Gpu) - M(off.Gpu), MainP50 = Median(on.Main) - Median(off.Main) };
             }
         }
 
@@ -401,9 +425,9 @@ namespace OpenCity.Player
                             l.Count == 0 ? 0 : l.Average(), P(l, 0.5), P(l, 0.95), P(l, 0.99), l.Count == 0 ? 0 : l[l.Count - 1]);
                     }
                     var w = kv.Value;
-                    return string.Format(inv, "\"{0}\":{{\"frame\":{1},\"mainWork\":{2},\"renderThread\":{3},\"gpu\":{4}}}", kv.Key, Stat(w.Frame), Stat(w.Main), Stat(w.Render), Stat(w.Gpu));
+                    return string.Format(inv, "\"{0}\":{{\"frame\":{1},\"mainWork\":{2},\"renderThread\":{3},\"gpu\":{4},\"invalidTimings\":{5}}}", kv.Key, Stat(w.Frame), Stat(w.Main), Stat(w.Render), Stat(w.Gpu), w.Invalid);
                 })) + "},\"cost\":{" + string.Join(",", CrowdCosts().Select(c => string.Format(inv,
-                    "\"{0}\":{{\"frameMs\":{1:0.000},\"mainWorkMs\":{2:0.000},\"renderThreadMs\":{3:0.000},\"gpuMs\":{4:0.000}}}", c.Where, c.Frame, c.Main, c.Render, c.Gpu))),
+                    "\"{0}\":{{\"frameMs\":{1:0.000},\"mainWorkMs\":{2:0.000},\"renderThreadMs\":{3:0.000},\"gpuMs\":{4:0.000},\"mainWorkP50Ms\":{5:0.000}}}", c.Where, c.Frame, c.Main, c.Render, c.Gpu, c.MainP50))),
                 crowd.AuditChecks, crowd.AuditRoad, crowd.AuditSolid, string.Join(",", failures.Select(f => "\"" + f.Replace("\"", "'") + "\"")),
                 CrowdDriftLimit, stances.Count, sliding, drift.P50, drift.P95, drift.Max, anim.P50, anim.P95, anim.Max,
                 crowd.Rigs?.All.Count ?? 0, crowd.Rigs?.MeshesSwapped ?? 0, crowd.Far?.Report.Replace("\"", "'") ?? "", crowd.Far?.TrianglesPerFigure ?? 0, crowd.Far?.Draws ?? 0,

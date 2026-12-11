@@ -40,8 +40,10 @@ namespace OpenCity.Player
         public float stairMaxAngle = 50f;
         [Tooltip("Walking down a flight, step-to (each foot one tread, the trailing foot landing beside the leading one, half the speed) instead of foot over foot (each foot two treads, one tread per step). People step-to when cautious; off by default, kept to compare the two.")]
         public bool stairDownStepTo;
-        [Tooltip("Up a slope the walk slows by this much per unit of grade (rise over run along the way), down one by slopeDownSlow: the blend tree then takes the shorter, slower step of the slower gait, as people do on a slope. 15 degrees up (grade 0.27) is about 21% slower.")]
-        public float slopeUpSlow = 0.8f, slopeDownSlow = 0.3f;
+        [Tooltip("Up a slope the walk slows by this much per unit of grade (rise over run along the way), down one by slopeDownSlow: the blend tree then takes the shorter, slower step of the slower gait, as people do on a slope. 15 degrees up (grade 0.27) is about 21% slower, 25 degrees down (grade 0.47) about 47% (about walk_slow, the shortest step the gaits have). Down the stub's 25 degree ramp at 0.3 per grade the steps were 0.75 m, the feet 0.35 m apart in height, so the hips dropped 25 cm at every footfall and the rear leg folded to half its length.")]
+        public float slopeUpSlow = 0.8f, slopeDownSlow = 1.0f;
+        [Tooltip("On a slope the steps are also shortened, by this much per unit of grade up (slopeDownStride down), and the walk plays faster to match, so the feet keep pace with the ground (FootIK puts each foot that much nearer the body along the way): people take short quick steps on a steep slope. 15 degrees up is 0.85 of the step, 25 degrees down 0.7. Down the stub's 25 degree ramp the slowest gait's 0.61 m step put the feet 0.28 m apart in height, and the rear knee folded past a right angle at every footfall.")]
+        public float slopeUpStride = 0.55f, slopeDownStride = 0.65f;
         [Tooltip("Grades past this count as this (a ramp steeper than the slope limit is a wall).")]
         public float slopeMaxGrade = 0.7f;
         [Tooltip("Camera yaw in degrees (0 = +Z); the camera reads it.")]
@@ -79,6 +81,8 @@ namespace OpenCity.Player
         public float StairScale { get; private set; } = 1f;
         /// <summary>Speed factor on a slope (1 on the level): the walk asked for times this is the gait walked.</summary>
         public float SlopeScale { get; private set; } = 1f;
+        /// <summary>Step length over the gait's on a slope (1 on the level and on flights); LocoRate is over it.</summary>
+        public float StrideScale { get; private set; } = 1f;
         /// <summary>Grade of the ground under the capsule along the way (rise over run, positive uphill), eased.</summary>
         public float Grade { get; private set; }
         public Animator Animator { get; private set; }
@@ -154,6 +158,7 @@ namespace OpenCity.Player
             Grade = Mathf.MoveTowards(Grade, grade, dt * 1.5f);
             float slopeWant = Grade >= 0f ? 1f - slopeUpSlow * Mathf.Min(Grade, slopeMaxGrade) : 1f - slopeDownSlow * Mathf.Min(-Grade, slopeMaxGrade);
             SlopeScale = Mathf.Clamp(slopeWant, 0.3f, 1f);
+            StrideScale = Mathf.Clamp(1f - (Grade >= 0f ? slopeUpStride : slopeDownStride) * Mathf.Min(Mathf.Abs(Grade), slopeMaxGrade), 0.5f, 1f);
             desired *= SlopeScale;
 
             // Turn in place: standing still and asked to go well away from the facing, turn first, then move off.
@@ -225,7 +230,7 @@ namespace OpenCity.Player
 
             float walk = WalkVelocity.magnitude;
             AnimSpeed = walk / StairScale;
-            LocoRate = gaits.Rate(AnimSpeed);
+            LocoRate = gaits.Rate(AnimSpeed) / StrideScale; // shorter steps on a slope, played faster to keep pace
             if (StairWeight > 0f && StairScale < 1f && AnimSpeed > IdleBelow)
             {
                 // The rate at which each step (half a cycle) takes StairTreadsPerStep treads at this ground speed.

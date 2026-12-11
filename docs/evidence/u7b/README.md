@@ -1,0 +1,195 @@
+# U7b evidence: the crowd, near, mid and far on the sidewalk graph (2026-12-11)
+
+These are the records behind the U7b acceptance record in [`docs/SLICE_PLAN.md`](../../SLICE_PLAN.md) §6.6. They were copied
+from `test-results/` after each job. Player and editor logs are left out because they name the user. The full-size PNGs stay
+outside the repo; the sheets here are reduced.
+
+- **Player:** Unity 6000.3.27f1, URP, IL2CPP release player built from `lane/u7b-crowd` at `bccc5f5` (origin/main merged in
+  at `a23ad7b`) with `Ci.BuildWindows` (the city and its look), unity-run job `umxij105raedc`, zip `win64-bccc5f5ed5.zip`. D3D12,
+  2560x1440 windowed, vsync off.
+- **Machines:** the RTX 5090 box (Ryzen 9 9950X3D) for the four tiers, the HIGH repeats and the A/B runs. The RTX 3080 Ti
+  box (Ryzen 7 5700G), the machine §3.1's budgets are written for, ran HIGH only, and it was shared with other lanes, so
+  its numbers are not a quiet bench (see Runs). One farm job at a time.
+- **Command** (per run, through OpenCity's `scripts/gpu-run.mjs`): `gpu-run.mjs --lane=u7b --machine=<runner>
+  --artifact=Builds/<zip> -- OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12
+  -logFile test-results/smoke/<run>/player.log -- --smoke player-crowd --tier=<TIER> --timeout 1200 --out
+  test-results/smoke/<run> --shot <tier> [A/B switch]`
+
+## What was built
+
+- **Engine-free core:** GameSystems `com.gamesystems.crowd` 0.2.0 (tag `com.gamesystems.crowd/v0.2.0`, kits pinned at
+  `5cfde58`), ported from the browser's `src/systems/population`, the civilian walkers of `src/game/combat/pedestrians.js`,
+  `src/game/people/appearance.js` and `src/game/city/districts.js`: the walk graph, spawn and recycle, itineraries, walk
+  lines with corners and portals, signal-gated crossings with jaywalking, separation and sidestep, the knee-ray step-back
+  and stall count, follower pairs, plaza spots and idles, district densities, per-band update rates, conversations, the
+  seeded looks and a reseed round a teleport. `Runtime/Core` has no UnityEngine reference. Goldens against the JS:
+  `unity/dotnet/GameSystems.Crowd.Tests` (`Goldens/generate.mjs` runs the JS modules and writes `units.json` and
+  `scenario.json`).
+- **The street:** `CrowdCity` reads the OpenCity export (walk graph 744 nodes and 1112 edges; 4197 solids: trees, lamps,
+  signal poles, hydrants, bins, benches and the shelter, kiosk and bollard boxes; carriageways; 43 actuated walk signals),
+  baked into the player at build time. The crowd steps on a worker thread at the tier's rate; the main thread draws.
+- **Near band:** the browser's eight `PEDESTRIAN_CAST` rigs, exported from CharacterCreator by `CrowdCastBuilder` (ledger:
+  two CC0 entries), plus the player body as a stand-in. They run the player's Animator controller through each cast's
+  Humanoid avatar and U7a's `FootIK` (the tier's quality for the nearest, Minimal beyond). Each rig's ten skinned meshes
+  are merged at load into two (the body, and the face parts only the near band shows) with their Mesh LOD levels
+  (`CrowdMerge`). A near rig no camera drew last frame skips its pose and foot IK and re-plants when it is seen again.
+- **Mid band:** instanced figures baked from each cast on a finer Mesh LOD level (×4 / ×3 / ×2 / ×2 the far figure's
+  triangles; 16 / 12 / 10 / 10 walk frames a cycle), shadows on HIGH.
+- **Far band:** instanced figures, 8 or 6 walk frames a cycle plus standing, about 2.4k triangles. Each figure's look is
+  one row of a tint buffer written once a frame. These do the plan's "far (VAT)" job with baked pose meshes instead of a
+  vertex-texture shader.
+- **Smoke route** `player-crowd`, real keys through the Input System: downtown, 40 s of settle and cost windows, a look
+  round, a walk over the zebra and a stop; then a jump to the Wren Corner Market plaza and the same again. An anchor's
+  crowd cost is its main-thread work with the crowd on minus a window with the crowd paused and hidden, with the drift logs
+  off as they ship. After each stop a fixed side camera films the nearest walking near walker, 30 frames at 30 fps.
+
+## Runs
+
+| Run | Machine | Farm job | What |
+|---|---|---|---|
+| `g13a-high`, `g13b-high`, `g13c-high` | RTX 5090 | `jmxim7pi800aa`, `jmximiqel87df`, `jmximtrmkbab6` | HIGH, build `bccc5f5`, three repeats |
+| `g13a-nocull-high`, `g13b-nocull-high` | RTX 5090 | `jmximf1jza157`, `jmximmno2bb5a` | HIGH, `--crowd-near-cull=off` |
+| `g13-medium`, `g13-low`, `g13-minimal` | RTX 5090 | `jmximzs3e5f56`, `jmxin3isy99cf`, `jmxin4yb07b76` | The other three tiers |
+| `f12a-high`, `f12b-high`, `f12c-high` | RTX 5090 | `jmxiipoe52341`, `jmxiisfn7950c`, `jmxiiv0zf942f` | HIGH, build `4b5ae06` (merged meshes, before the near cull). `f12c` exits 10: 3.10 ms downtown, over the route's 3 ms check |
+| `f12a-nomerge-high`, `f12b-nomerge-high` | RTX 5090 | `jmxiir4yneba6`, `jmxiitpcnb9ec` | The same build, `--crowd-merge=off` |
+| `b7-high`, `b7-midrigs-high` | RTX 5090 | `jmxifjjo50b6a`, `jmxifoad94f15` | HIGH, build `70e31f4` (before the merge, cost windows with the drift logs on): the mid band as figures, and as rigs (`--crowd-mid=rigs`) |
+| `l13a-high`, `l13a-nocull-high` | RTX 3080 Ti | `jmxin8a2i6d51`, `jmxin9s8h1530` | HIGH, build `bccc5f5`, on the shared box. Both exit 10 on the route's 3 ms check |
+| `l13b-high`, `l13b-nocull-high` | RTX 3080 Ti | `jmxince4y8cdc`, `jmxio5xmbe243` | HIGH, while Unity editor jobs held two or three slots: audit only, not timing |
+
+Each run's `results.json` is in `runs/` (the route's own record is its `player` key). `smoke/` keeps the four 5090 tier
+runs' `results.json` and `player.json` under the tier's name.
+
+Bench runs on the 3080 Ti box logged the editor slots before and after each run. `l13a-high` and `l13a-nocull-high` started and ended with no slot held. `l13b-high` ended with two slots held by other lanes' editor jobs (frame p50 106 ms). `l13b-nocull-high` ran with them held, and with this lane's own PlayMode run in the third slot: frame p50 123 ms. The box also runs other lanes' agents and builds, and an nvidia-smi sampler (every 2 s from 08:13, so not over the `l13a` runs) found the card in P5 or P8 in 585 of 600 samples during `l13b-high` and 592 of 601 during `l13b-nocull-high`. None of the 3080 Ti runs is a quiet bench, so they show the order of the cost there, not a verdict.
+
+## Results
+
+### Visible walkers (settled windows)
+
+| Tier | Machine | Run | Cap (near/mid/far) | Downtown mean (min) | Plaza mean (min) | Near / mid / far min | Ratio (mean, min) |
+|---|---|---|---|---|---|---|---|
+| HIGH | RTX 5090 | `g13a-high` | 1860 (60/300/1500) | 1858 (1857) | 1858 (1855) | downtown 58/298/1496 ; plaza 60/291/1497 | 99.9%, 99.7% |
+| MEDIUM | RTX 5090 | `g13-medium` | 1040 (40/200/800) | 1038 (1038) | 1039 (1038) | downtown 39/200/797 ; plaza 40/199/799 | 99.9%, 99.8% |
+| LOW | RTX 5090 | `g13-low` | 425 (25/100/300) | 424 (423) | 420 (415) | downtown 24/100/295 ; plaza 25/99/289 | 98.9%, 97.6% |
+| MINIMAL | RTX 5090 | `g13-minimal` | 275 (15/60/200) | 275 (274) | 275 (274) | downtown 14/60/196 ; plaza 15/59/199 | 99.9%, 99.6% |
+| HIGH | RTX 3080 Ti (shared box) | `l13a-high` | 1860 (60/300/1500) | 1858 (1856) | 1857 (1850) | downtown 60/296/1493 ; plaza 60/291/1496 | 99.9%, 99.5% |
+
+### Crowd main-thread cost on HIGH (crowd on minus crowd paused and hidden)
+
+| Machine | Run | Switch | Near cull | Downtown ms | Plaza ms | Foot IK ms (run mean) | Near rigs off screen (mean) | Frame p50 / p95 (run) |
+|---|---|---|---|---|---|---|---|---|
+| RTX 5090 | `b7-high` | none | not built | 5.92 | 6.93 | 2.366 | - | 2.52 / 9.12 |
+| RTX 5090 | `b7-midrigs-high` | `--crowd-mid=rigs` | not built | 7.25 | 8.65 | 2.339 | - | 2.11 / 10.38 |
+| RTX 5090 | `f12a-high` | none | not built | 3.33 | 2.44 | 1.66 | - | 4.61 / 6.73 |
+| RTX 5090 | `f12b-high` | none | not built | 3.04 | 2.37 | 1.636 | - | 4.52 / 6.38 |
+| RTX 5090 | `f12c-high` | none | not built | 3.10 | 2.81 | 1.661 | - | 4.58 / 6.38 |
+| RTX 5090 | `f12a-nomerge-high` | `--crowd-merge=off` | not built | 4.07 | 4.74 | 1.697 | - | 5.22 / 6.71 |
+| RTX 5090 | `f12b-nomerge-high` | `--crowd-merge=off` | not built | 4.58 | 4.96 | 1.726 | - | 5.44 / 7.11 |
+| RTX 5090 | `g13a-high` | none | on | 2.67 | 2.41 | 0.828 | 30.2 | 4.35 / 6.13 |
+| RTX 5090 | `g13b-high` | none | on | 2.72 | 2.23 | 0.829 | 29.8 | 4.57 / 6.08 |
+| RTX 5090 | `g13c-high` | none | on | 2.63 | 2.53 | 0.828 | 29.9 | 4.38 / 6.14 |
+| RTX 5090 | `g13a-nocull-high` | `--crowd-near-cull=off` | off | 2.78 | 2.00 | 1.621 | 0.0 | 4.42 / 6.16 |
+| RTX 5090 | `g13b-nocull-high` | `--crowd-near-cull=off` | off | 2.99 | 2.38 | 1.617 | 0.0 | 4.46 / 6.47 |
+| RTX 3080 Ti (shared box) | `l13a-high` | none | on | 5.29 | 4.69 | 2.312 | 29.2 | 17.74 / 37.69 |
+| RTX 3080 Ti (shared box) | `l13a-nocull-high` | `--crowd-near-cull=off` | off | 5.09 | 4.27 | 4.086 | 0.0 | 15.79 / 32.59 |
+
+### Frame time per tier (whole run, and the settled anchor windows with the crowd on)
+
+| Tier | Machine | Run | Frame p50 / p95 | Main p50 / p95 | Render p50 / p95 | GPU p50 / p95 | Downtown window frame p95, main, render, GPU p50 | Plaza window | VRAM / RAM max MB |
+|---|---|---|---|---|---|---|---|---|---|
+| HIGH | RTX 5090 | `g13a-high` | 4.35 / 6.13 | 4.05 / 5.42 | 1.79 / 2.21 | 1.62 / 1.66 | 6.23, 3.93, 1.91, 1.63 | 6.16, 3.35, 1.36, 1.67 | 2345 / 1476 |
+| MEDIUM | RTX 5090 | `g13-medium` | 3.70 / 4.98 | 3.45 / 4.43 | 1.50 / 1.82 | 0.87 / 1.00 | 4.96, 3.22, 1.55, 0.87 | 5.18, 3.13, 1.30, 0.88 | 2018 / 1228 |
+| LOW | RTX 5090 | `g13-low` | 2.50 / 3.41 | 2.03 / 2.68 | 0.71 / 0.87 | 0.45 / 0.47 | 3.45, 1.67, 0.72, 0.45 | 3.19, 1.94, 0.66, 0.45 | 1654 / 1220 |
+| MINIMAL | RTX 5090 | `g13-minimal` | 1.78 / 2.54 | 1.36 / 1.85 | 0.52 / 0.65 | 0.23 / 0.27 | 2.49, 0.90, 0.51, 0.26 | 2.14, 1.11, 0.47, 0.25 | 1486 / 1071 |
+| HIGH | RTX 3080 Ti (shared box) | `l13a-high` | 17.74 / 37.69 | 11.66 / 26.90 | 6.33 / 11.99 | 3.94 / 8.61 | 42.47, 7.64, 7.08, 7.32 | 31.02, 7.12, 4.96, 4.20 | 2262 / 1439 |
+
+§3.1 budget on the 3080 Ti: GPU p50 ≤ 3 / 4 / 6 / 9 ms (MINIMAL / LOW / MEDIUM / HIGH), frame p95 ≤ 16.6 ms, main thread ≤ 10 ms, render thread ≤ 8 ms. Every tier is inside it on the 5090. On the shared 3080 Ti box HIGH is not: frame p95 37.7 ms and main p50 11.7 ms; its GPU p50 (3.94 ms) is inside.
+
+### Roads, solids and feet per run
+
+| Run | Walker checks | In a road outside a crossing | In a solid | Near contact windows | Over 5 cm | Worst drift m | Pose before IK p95 m | Recycled / crossings / jaywalks / stalls |
+|---|---|---|---|---|---|---|---|---|
+| `g13a-high` | 11,772,651 | 0 | 0 | 1647 | 0 | 0.0001 | 0.2655 | 87 / 466 / 1 / 90 |
+| `g13-medium` | 8,141,211 | 0 | 0 | 1165 | 0 | 0.0001 | 0.2666 | 121 / 219 / 1 / 44 |
+| `g13-low` | 5,160,402 | 0 | 0 | 671 | 0 | 0.0001 | 0.2903 | 78 / 69 / 1 / 25 |
+| `g13-minimal` | 5,155,380 | 0 | 0 | 445 | 0 | 0.0001 | 0.2627 | 64 / 34 / 1 / 14 |
+| `l13a-high` | 3,270,626 | 0 | 0 | 1632 | 0 | 0.0001 | 0.2692 | 96 / 529 / 1 / 110 |
+| `b7-high` | 8,662,517 | 0 | 0 | 3845 | 0 | 0.0001 | 0.2725 | 86 / 437 / 1 / 97 |
+| `b7-midrigs-high` | 6,576,093 | 0 | 0 | 4046 | 0 | 0.0001 | 0.2642 | 87 / 432 / 1 / 101 |
+| `f12a-high` | 9,997,117 | 0 | 0 | 3008 | 0 | 0.0001 | 0.277 | 86 / 438 / 1 / 99 |
+| `f12b-high` | 10,102,368 | 0 | 0 | 2978 | 0 | 0.0001 | 0.2772 | 81 / 417 / 1 / 97 |
+| `f12c-high` | 9,819,944 | 0 | 0 | 2901 | 0 | 0.0001 | 0.2721 | 80 / 419 / 1 / 102 |
+| `f12a-nomerge-high` | 8,773,913 | 0 | 0 | 2962 | 0 | 0.0001 | 0.2745 | 86 / 415 / 1 / 101 |
+| `f12b-nomerge-high` | 8,514,682 | 0 | 0 | 2950 | 0 | 0.0001 | 0.277 | 79 / 449 / 1 / 97 |
+| `g13b-high` | 11,498,311 | 0 | 0 | 1600 | 0 | 0.0001 | 0.2558 | 85 / 432 / 1 / 103 |
+| `g13c-high` | 11,624,045 | 0 | 0 | 1526 | 0 | 0.0001 | 0.2682 | 75 / 436 / 1 / 104 |
+| `g13a-nocull-high` | 10,208,772 | 0 | 0 | 3003 | 0 | 0.0001 | 0.272 | 91 / 451 / 1 / 100 |
+| `g13b-nocull-high` | 10,013,147 | 0 | 0 | 3065 | 0 | 0.0001 | 0.2782 | 83 / 451 / 1 / 104 |
+| `l13a-nocull-high` | 3,512,516 | 0 | 0 | 3348 | 0 | 0.0001 | 0.2685 | 87 / 533 / 1 / 123 |
+| `l13b-high` | 2,444,116 | 0 | 0 | 7234 | 0 | 0.0001 | 0.2706 | 335 / 2762 / 3 / 495 |
+| `l13b-nocull-high` | 2,462,934 | 0 | 0 | 13987 | 0 | 0.0001 | 0.2767 | 340 / 3205 / 3 / 521 |
+
+**Reading the cost.** An anchor's crowd cost is the main-thread work (frame time minus the wait for the GPU and vsync) in a
+window with the crowd on, minus a window at the same spot with the crowd paused and hidden. It covers the director's
+loop (reading the worker's snapshot, placing the bands), the near rigs' Animators and foot IK, the mid and far instanced
+draws and the skinned-mesh submission. It does not cover the worker thread's simulation step (HIGH mean 1.44 ms on the
+5090, off the main thread) or the render thread. The windows repeat at the same spot, but the people around the player
+differ, so a run's number moves by about ±0.3 ms. Three runs a setting give the median. Over all 19 runs here: 147,710,745 walker checks, 0 in a road outside a crossing, 0 in a solid; 62,013 near contact windows, 0 over 5 cm.
+
+**A/B switches on HIGH.** `--crowd-merge=off` draws each rig's ten skinned meshes as they come from CharacterCreator.
+`--crowd-near-cull=off` poses every near rig every frame whether a camera draws it or not.
+
+- Merging the meshes (build `4b5ae06`): downtown 4.07 and 4.58 ms unmerged against 3.04–3.33 merged; plaza 4.74 and
+  4.96 against 2.37–2.81.
+- Near cull (build `bccc5f5`): about 30 of the 60 near rigs are off screen at a time. Foot IK over the run drops from
+  1.62 to 0.83 ms. Downtown is 2.63–2.72 ms with the cull and 2.78 and 2.99 without; the plaza windows sit inside the
+  noise (2.23–2.53 against 2.00 and 2.38).
+- Mid band as rigs (build `70e31f4`, cost windows with the drift logs on): 1.3 ms more downtown and 1.7 ms more at the plaza than the instanced figures.
+- On the shared 3080 Ti box: 5.29 / 4.69 ms with the cull and 5.09 / 4.27 without (one run each).
+
+## Sheets
+
+All sheets were read.
+
+- `sbs/sbs-<tier>.jpg`: the browser build (left) and Unity (right), nine poses a tier: downtown, side, walk, the crossing,
+  the stop; the plaza, side, walk, the stop. Same anchors, keys and noon. The browser capture is
+  `tools/character/browser-crowd-shots.mjs` at OpenCity `75d5a5be`, run locally through `gpu-run.mjs`. The browser draws
+  at most 40 walkers on any tier (its `cap`), so its street is emptier; Unity draws the §3.1 bands. Both plazas are quiet
+  next to the player at noon. The browser's parked cars are not in Unity yet (U6).
+- `sequences/<tier>-<downtown|plaza>-near-walker.jpg`: 30 consecutive frames at 30 fps from a fixed side camera on the
+  nearest near walker that walks straight, filmed after each stop. Heels plant and stay planted through the stance, the
+  toe rolls off, and the free leg swings past. No T-pose, frozen or popping figures with the near cull on.
+
+## Measures
+
+- **Visible count:** walkers drawn in any band within the tier's draw radius, sampled every frame in the settled windows.
+  The route fails (exit 10) below a mean of 95% or a minimum of 90% of the cap.
+- **Roads and solids:** every simulated walker's centre, every frame of the run (`audit`). A walker in a carriageway that is
+  not on a crossing edge, or inside a solid's box (trees, lamps, poles, hydrants, bins, benches, the shelter, kiosk and
+  bollards), fails the route. The soak (`soak.txt`, `tools/dotnet/OpenCity.Crowd.Tests`) does the same every 15 ticks over
+  ten simulated minutes per tier at 60 fps, plus each walker on its walk strip.
+- **Feet:** a near walker's planted foot may move at most 5 cm in world space over a contact window (the clip's contact curve
+  says planted), as in U7a. Off-screen near rigs skip the IK, so they are not measured; they re-plant when they come on
+  screen.
+
+## Left
+
+- **Crowd CPU on the 3080 Ti box (item 2 not met there).** A quiet HIGH bench on that box (nothing else running, GPU clocks checked), then the lower tiers there. As measured on the shared box the crowd adds 5.1 to 5.3 ms downtown. Its own scripts are 2.45 ms of that (director 2.16, the IK pass 0.29); the rest is the 60 near rigs' Animators, skinning and culling. On that box the 5700G ran the crowd's scripts 2.4 times as slowly as the 9950X3D, so a quiet run will very likely still be over 3 ms. Next: the director's figure loop as a Burst job; one instanced draw per cast with a pose index; mid and far batches culled per cell rather than one bounds round the draw radius; a development-player profile of the Animator and skinning sync.
+- **HIGH frame time on the 3080 Ti box:** frame p95 37.7 ms and main p50 11.7 ms as measured on the shared box (budget 16.6 and 10); GPU p50 3.94 ms is inside 9 ms. Re-measure quietly with the item above.
+- Walkers keep the browser's 0.7 m separation, so shoulders brush in a crowd.
+- The solid audit checks the walker's centre point, so a shoulder can graze a trunk or a pole.
+- Cast 7's trenchcoat hem flares at full stride.
+- Two departures from §3: the mid band is instanced figures, not a lower-rate Animator, and the far band is baked pose meshes, not VAT (item 5).
+- No parked cars yet (U6); the browser sheets show them.
+- Off-screen near rigs skip the IK, so they are not drift-measured; they re-plant when a camera draws them again.
+
+## How to rerun
+
+- Goldens: `dotnet test unity/dotnet/GameSystems.Crowd.Tests -c Release` in GameSystems (21 tests at `5cfde58`).
+- Soak: `dotnet test tools/dotnet/OpenCity.Crowd.Tests -c Release` here.
+- Editor suites: `node tools/unity-run.mjs --lane=u7b -- -runTests -testPlatform PlayMode`, then `EditMode`. The
+  records are in `editor/`: PlayMode passes 56 of 56 (`editor/playmode.txt`). EditMode passes 44 of 44 (`editor/editmode.txt`).
+- Player: `node tools/unity-run.mjs --lane=u7b -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows`, then one smoke a run
+  through OpenCity's `scripts/gpu-run.mjs` as above. A/B: append `--crowd-merge=off` or `--crowd-near-cull=off` after
+  `--shot <tier>`.
+- Sheets: `tools/character/side-by-side.py <browser dir> <unity run dir> <tier> <out.jpg> --width 560 --names ...` and
+  `tools/character/sequence-sheet.py <unity run dir> <tier> <name> <out.jpg> --cols 10 --scale 0.4`.

@@ -100,7 +100,8 @@ namespace OpenCity.Crowd.Tests
     /// <summary>
     /// Ten minutes of each tier's crowd on the pinned city along the plaza and the downtown street, stopping and driving between
     /// them (U7b acceptance): nobody in a carriageway outside a crossing, nobody inside a solid, every walker on their walk
-    /// strip, the 3.1 counts drawn, the crowd's CPU (signals plus the crowd tick) inside 3 ms on HIGH.
+    /// strip (or in a standable spot), no two bodies overlapping (walker and walker, walker and player, walker and solid, by
+    /// the capsule), the 3.1 counts drawn, the crowd's CPU (signals plus the crowd tick) inside 3 ms on HIGH.
     /// </summary>
     public class CrowdSoakTests
     {
@@ -111,6 +112,12 @@ namespace OpenCity.Crowd.Tests
             new[] { 180.0, 295.6, 277.7 }, new[] { 240.0, 295.6, 360 }, new[] { 330.0, 295.6, 360 }, new[] { 420.0, -300, 310 },
             new[] { 480.0, -300, 310 }, new[] { 600.0, 72.97, 90.79 },
         };
+
+        /// <summary>The route's stretches on foot (the rest is driven, and the crowd leaves the car to the traffic).</summary>
+        private static bool OnFoot(double now) => now < 120 || now > 180 && now < 330;
+
+        /// <summary>The capsule the audits check: a shoulder half-width, 3 cm inside the body the crowd keeps.</summary>
+        public const double AuditRadius = CrowdCity.BodyRadius - 0.03;
 
         private static (double x, double z) Observer(double now)
         {
@@ -180,21 +187,35 @@ namespace OpenCity.Crowd.Tests
             var tier = CrowdTier.For(name);
             var sim = Build(city, tier, Route[0][1], Route[0][2]);
             var times = new List<double>();
-            int checks = 0, road = 0, inside = 0, strip = 0;
+            int checks = 0, road = 0, inside = 0, strip = 0, spots = 0;
             var failures = new List<string>();
+            var bodyFailures = new List<string>();
+            var bodies = new BodyAudit();
+            var audited = new List<CrowdActor>();
             var settled = new Dictionary<string, (int min, double sum, int n, int cap)>
             {
                 ["plaza"] = (int.MaxValue, 0, 0, 0), ["downtown"] = (int.MaxValue, 0, 0, 0), ["midrise"] = (int.MaxValue, 0, 0, 0),
             };
             var clock = new Stopwatch();
             const int Fps = 60, Seconds = 600;
-            double nextSignals = 0;
+            double nextSignals = 0, px = Route[0][1], pz = Route[0][2];
             for (int frame = 0; frame <= Fps * Seconds; frame++)
             {
                 double now = frame / (double)Fps;
                 var (ox, oz) = Observer(now);
                 clock.Restart();
                 if (now >= nextSignals) { city.Signals.Update(now, ox, oz, tier.DrawRadius + 60); nextSignals = now + 0.1; }
+                // The player walks the route as a body: it slides round walkers (PlayerMotor does the same in the game) and is
+                // put back on the route when it falls behind or gets in a car.
+                bool onFoot = OnFoot(now);
+                if (!onFoot || WalkGraph.Flat(px, pz, ox, oz) > 3) { px = ox; pz = oz; }
+                else
+                {
+                    double dx = ox - px, dz = oz - pz;
+                    sim.Body.ClipPlayer(px, pz, ref dx, ref dz);
+                    px += dx; pz += dz;
+                }
+                sim.SetPlayer(onFoot, px, pz);
                 sim.Tick(now, ox, city.Curb, oz, true);
                 clock.Stop();
                 if (frame > Fps * 2) times.Add(clock.Elapsed.TotalMilliseconds);
@@ -205,6 +226,10 @@ namespace OpenCity.Crowd.Tests
                     settled[window] = (Math.Min(w.min, sim.Visible.Count), w.sum + sim.Visible.Count, w.n + 1, sim.PeopleCap);
                 }
                 if (frame % 15 != 0) continue;
+                audited.Clear();
+                foreach (var a in sim.Simulated) if (!a.Reserved) audited.Add(a);
+                bodies.Add(Bodies.Audit(audited, sim.Neighbours, city.Solids, AuditRadius, 0.5, onFoot, px, pz, sim.Body.Options.PlayerRadius,
+                    bodyFailures, 12));
                 foreach (var a in sim.Ambient)
                 {
                     if (a.Expired) continue;
@@ -221,11 +246,21 @@ namespace OpenCity.Crowd.Tests
                         city.Solids.Inside(a.X, a.Y + CrowdCity.KneeHeight, a.Z, 0, out string tag);
                         if (failures.Count < 12) failures.Add($"{now:F2}s {a} inside a {tag}");
                     }
+                    if (a.HasSpot)
+                    {
+                        // In a spot: off the road (above), and the spot on standable ground.
+                        spots++;
+                        if (!sim.Body.Options.Standable(a.SpotX, a.Y, a.SpotZ) && failures.Count < 12)
+                            failures.Add($"{now:F2}s {a} in a spot (kind {a.SpotKind}) that is not standable");
+                        continue;
+                    }
                     if (a.HasEntry || e == null) continue;
+                    // The body strip: the browser's, with a portal of 0.35 m at each end that reaches as far past the corner.
+                    double portal = sim.Body.Options.Portal;
                     double ux = (e.To.X - e.From.X) / e.Length, uz = (e.To.Z - e.From.Z) / e.Length;
                     double x = a.X - e.From.X, z = a.Z - e.From.Z;
                     double along = x * ux + z * uz, lateral = Math.Abs(z * ux - x * uz);
-                    if (lateral > e.Width + 1e-9 || along < -1e-9 || along > e.Length + 1e-9)
+                    if (lateral > Math.Max(e.Width, portal) + 1e-6 || along < -portal - 1e-6 || along > e.Length + portal + 1e-6)
                     {
                         strip++;
                         if (failures.Count < 12) failures.Add($"{now:F2}s {a} off {e} (along {along:F3} of {e.Length:F2}, lateral {lateral:F3} > {e.Width:F2})");
@@ -237,9 +272,11 @@ namespace OpenCity.Crowd.Tests
             string counts = string.Join("; ", settled.Select(kv => $"{kv.Key} min {kv.Value.min} mean {kv.Value.sum / Math.Max(1, kv.Value.n):F0} of {kv.Value.cap}"));
             TestContext.Progress.WriteLine($"{tier.Name} {tier.Near}/{tier.Mid}/{tier.Far} = {tier.Total}: visible {counts}; crowd CPU mean {mean:F3} ms, p99 {p99:F3} ms, " +
                 $"max {max:F2} ms; {checks} walker checks: road {road}, solid {inside}, strip {strip}; {sim.Stats.Recycled} recycled, {sim.Stats.Crossings} crossings, " +
-                $"{sim.Stats.Jaywalks} jaywalks, {city.Signals.Calls} signal calls, {sim.Stats.StallEvents} stalls");
+                $"{sim.Stats.Jaywalks} jaywalks, {city.Signals.Calls} signal calls, {sim.Stats.StallEvents} stalls, {sim.Stats.TurnBacks} turned back; " +
+                $"{spots} in spots; bodies: {bodies}" + string.Concat(bodyFailures.Select(f => "\n  " + f)));
             Assert.That(failures, Is.Empty, string.Join("\n", failures));
             Assert.That(checks, Is.GreaterThan(tier.Total * 1000));
+            Assert.That(bodies.WalkerOverlaps + bodies.PlayerOverlaps + bodies.SolidOverlaps, Is.Zero, bodies + "\n" + string.Join("\n", bodyFailures));
             // The 3.1 counts at the plaza and on the downtown street (district density 1); midrise draws its district's share (0.85).
             Assert.That(settled["plaza"].cap, Is.EqualTo(tier.Total));
             Assert.That(settled["downtown"].cap, Is.EqualTo(tier.Total));

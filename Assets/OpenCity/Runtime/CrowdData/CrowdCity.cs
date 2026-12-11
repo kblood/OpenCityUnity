@@ -111,17 +111,48 @@ namespace OpenCity.CrowdData
         /// </summary>
         public const double ReseedJump = 50;
 
-        public CrowdSim CreateSim(CrowdTier tier, double originX, double originZ, double seed = 1704)
+        public CrowdSim CreateSim(CrowdTier tier, double originX, double originZ, double seed = 1704, bool bodies = true)
         {
             var options = new CrowdOptions
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
                 Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, ReseedJump = ReseedJump,
                 SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
+                Bodies = bodies ? Bodies() : null,
             };
             var sim = new CrowdSim(Graph, options);
             sim.SetQuality(tier.Quality());
             return sim;
+        }
+
+        /// <summary>The capsule radius the crowd's bodies keep (and the audits check: two of them apart, one from a solid).</summary>
+        public const double BodyRadius = 0.25;
+
+        /// <summary>
+        /// Walkers with bodies on this street: they stand only off the carriageway (0.3 m from it) and clear of solids, never cut
+        /// over it off their walk strip (to a spot, onto a line: they keep 5 cm short of the kerb), and stand
+        /// at the height of what is under them (the pavement up to the kerb, the road past it), not at the browser walk line's,
+        /// which drops to the road 0.48 m into a crossing, well before the kerb.
+        /// </summary>
+        public BodyOptions Bodies() => new BodyOptions
+        {
+            Radius = BodyRadius,
+            Standable = (x, y, z) => !OnRoad(x, z, -0.3),
+            Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
+            GroundAt = GroundAt,
+        };
+
+        /// <summary>
+        /// The ground under (x, z): the kerb's height on pavement, the road's on a carriageway, with a 0.2 m ramp over the kerb
+        /// line so a walker steps up and down it instead of popping (<paramref name="line"/>: the walk line's height, kept off the
+        /// street's rectangles).
+        /// </summary>
+        public double GroundAt(double x, double line, double z)
+        {
+            int on = 0;
+            for (int k = -2; k <= 2; k++) if (OnRoad(x, z, k * 0.05)) on++;
+            if (on == 0) return Math.Max(line, Curb);
+            return Curb * (1 - on / 5.0);
         }
 
         public static CrowdCity Load(CityExport export, bool reclassify = true)

@@ -115,6 +115,8 @@ namespace OpenCity.Crowd
         public int IkFull { get; private set; }
         /// <summary>Near rigs keep FootIK's drift logs (a smoke's measure; --crowd-measure=on|off, on when recording).</summary>
         public bool MeasureFeet { get; private set; }
+        /// <summary>The mid and far figures are submitted (--crowd-figures=off for an A/B smoke of their engine cost).</summary>
+        public bool SubmitFigures { get; private set; } = true;
         public long AuditChecks { get; private set; }
         public long AuditRoad { get; private set; }
         public long AuditSolid { get; private set; }
@@ -171,6 +173,7 @@ namespace OpenCity.Crowd
             IkQuality = Enum.TryParse(Text("--crowd-ik", ""), true, out FootIK.Quality q) ? q : FootIK.QualityForTier(Tier.Name);
             IkFull = (int)Number("--crowd-ik-full", Tier.Near + Margin(Tier.Near));
             MeasureFeet = Switch("--crowd-measure", record);
+            SubmitFigures = Switch("--crowd-figures", true);
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
@@ -459,8 +462,8 @@ namespace OpenCity.Crowd
             }
             Rigs?.ReleaseUndriven();
             long t1 = Stopwatch.GetTimestamp();
-            if (farReady) Far.Draw(gameObject.layer);
-            if (midFigures) Mid.Draw(gameObject.layer);
+            if (farReady && SubmitFigures) Far.Draw(gameObject.layer);
+            if (midFigures && SubmitFigures) Mid.Draw(gameObject.layer);
             loopMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency;
             submitMs = (Stopwatch.GetTimestamp() - t1) * 1000.0 / Stopwatch.Frequency;
             Visible = frontCount;

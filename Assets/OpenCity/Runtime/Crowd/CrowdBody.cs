@@ -50,6 +50,14 @@ namespace OpenCity.Crowd
         readonly List<Renderer> faceParts = new List<Renderer>();
         readonly List<(Material material, string part, string garment, float gain, float alpha)> tinted = new List<(Material, string, string, float, float)>();
         float strideScale = 1f;
+        float poseClock;
+
+        /// <summary>
+        /// Animation LOD (the browser's poseHz, pedestrians.js poseDue): a mid rig is posed this many times a second, its Animator
+        /// off in between and advanced by the time since its last pose when it runs; 0 poses it every frame. Near rigs always
+        /// pose every frame.
+        /// </summary>
+        public float MidPoseHz { get; set; }
 
         /// <summary>
         /// The colours the stand-in body (the player prefab, OpenCity PLAYER_PRESETS.default) was exported in, per look part. The
@@ -82,6 +90,9 @@ namespace OpenCity.Crowd
             Cast = cast;
             strideScale = stride > 0.5f && stride < 1.5f ? stride : 1f;
             Animator = GetComponentInChildren<Animator>(true);
+            // The animation LOD turns the Animator off between poses: it keeps its state machine and pose meanwhile.
+            Animator.keepAnimatorStateOnDisable = true;
+            Animator.writeDefaultValuesOnDisable = false;
             Feet = GetComponentInChildren<FootIK>(true);
             renderers = GetComponentsInChildren<Renderer>(true);
             skins = GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -174,6 +185,8 @@ namespace OpenCity.Crowd
                 if (s.sharedMesh != null && s.sharedMesh.lodCount > MidMeshLod) s.forceMeshLod = (short)(near ? -1 : MidMeshLod);
             }
             Animator.enabled = true;
+            Animator.speed = 1f;
+            poseClock = 0f;
             Animator.cullingMode = near ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
             if (Feet != null)
             {
@@ -213,9 +226,33 @@ namespace OpenCity.Crowd
             // speed / strideScale, at its playback rate.
             AnimSpeed = speed / strideScale;
             LocoRate = gaits.Valid ? gaits.Rate(Mathf.Max(AnimSpeed, 0.05f)) : 1f;
+            if (!Pose(dt)) return;
             Animator.SetFloat(SpeedId, AnimSpeed);
             Animator.SetFloat(RateId, LocoRate);
             Animator.SetBool(GroundedId, true);
+        }
+
+        /// <summary>Whether the rig is posed this frame (its Animator on, covering the time since its last pose).</summary>
+        bool Pose(float dt)
+        {
+            if (Band != MidBand || MidPoseHz <= 0f)
+            {
+                if (!Animator.enabled) Animator.enabled = true;
+                Animator.speed = 1f;
+                poseClock = 0f;
+                return true;
+            }
+            poseClock += dt;
+            if (poseClock < 1f / MidPoseHz - 1e-4f)
+            {
+                if (Animator.enabled) Animator.enabled = false;
+                return false;
+            }
+            if (!Animator.enabled) Animator.enabled = true;
+            // This frame's update advances the Animator by deltaTime x speed: the whole time since the last pose.
+            Animator.speed = dt > 1e-5f ? Mathf.Min(poseClock / dt, 8f) : 1f;
+            poseClock = 0f;
+            return true;
         }
 
         /// <summary>The floating origin moved the world by <paramref name="delta"/>.</summary>

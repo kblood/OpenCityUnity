@@ -147,15 +147,38 @@ namespace OpenCity.Crowd
             tints = new Vector4[slots][];
             for (int i = 0; i < slots; i++) { tintGeneration[i] = -1; tints[i] = new Vector4[CrowdFar.Parts]; }
             int margin = Margin(Tier.Near) + Margin(Tier.Near + Tier.Mid);
-            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows: Tier.Name == "HIGH");
+            bool midShadows = Switch("--crowd-mid-shadows", Tier.Name == "HIGH");
+            float poseHz = Number("--crowd-pose-hz", MidPoseHz(Tier.Name));
+            Rigs = new CrowdRigs(transform, Tier.Name, Tier.Near + Tier.Mid + margin, midShadows) { MidPoseHz = poseHz };
             if (Rigs.Problem != null) Debug.LogWarning("[crowd] rigs: " + Rigs.Problem);
             Far = new CrowdFar(Rigs, Tier.Name == "HIGH" || Tier.Name == "MEDIUM" ? 8 : 6);
             if (Far.Problem != null) Debug.LogWarning("[crowd] far figures: " + Far.Problem);
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
+                $"mid rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}, mid shadows {(midShadows ? "on" : "off")}; " +
                 $"{City.Graph.Nodes.Count} walk nodes, {City.Solids.Count} solids, {City.Signals.Signalled.Count} signals; cast rigs {Rigs.CastTemplates}/{CrowdRigs.Casts} (stride {Rigs.StrideReport()}), rig meshes with LODs {Rigs.MeshesSwapped}; {Far.Report}");
         }
 
         static int Margin(int boundary) => Math.Max(2, (int)(boundary * 0.05));
+
+        /// <summary>The mid rigs' pose rate per tier: the browser's poseHz for a rig on its first mesh level (combat/quality.js).</summary>
+        public static float MidPoseHz(string tier) => tier == "HIGH" ? 45f : tier == "MEDIUM" ? 30f : tier == "LOW" ? 24f : 15f;
+
+        /// <summary>A command-line override (name=on|off), for A/B smokes.</summary>
+        static bool Switch(string name, bool fallback)
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(name + "=", StringComparison.Ordinal)) return a.Substring(name.Length + 1) is "on" or "1" or "true";
+            return fallback;
+        }
+
+        /// <summary>A command-line number (name=value), for A/B smokes.</summary>
+        static float Number(string name, float fallback)
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(name + "=", StringComparison.Ordinal) &&
+                    float.TryParse(a.Substring(name.Length + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v)) return v;
+            return fallback;
+        }
 
         void Observer(out double x, out double y, out double z)
         {

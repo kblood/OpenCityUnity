@@ -18,7 +18,7 @@ namespace OpenCity.Crowd
     public sealed class CrowdFar
     {
         public const int Parts = 6; // skin, hair, top, bottom, shoes, outer garment
-        public const int Chunk = 200; // x Parts = the shader's _OC_CrowdTint length (OpenCityLook.hlsl)
+        public const int Chunk = 200; // x Parts = the shader's _OC_CrowdTint length (OpenCityCrowd.hlsl)
         public const float BakeSpeed = 1.35f;
         /// <summary>Body sets: one per browser cast, then the stand-in.</summary>
         public const int Sets = CrowdRigs.Casts + 1;

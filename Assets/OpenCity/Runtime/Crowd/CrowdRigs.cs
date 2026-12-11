@@ -48,6 +48,8 @@ namespace OpenCity.Crowd
         public int Capacity { get; set; }
         /// <summary>Rigs made per frame at most (a rig is a prefab instance: ten skinned meshes and their materials).</summary>
         public int MakePerFrame { get; set; } = 6;
+        /// <summary>The mid rigs' pose rate (<see cref="CrowdBody.MidPoseHz"/>; 0: every frame).</summary>
+        public float MidPoseHz { get; set; }
         public int MeshesSwapped { get; private set; }
         public int CastTemplates { get; private set; }
         public GaitTable Gaits { get; private set; }
@@ -177,6 +179,7 @@ namespace OpenCity.Crowd
                 madeThisFrame++;
                 var made = Make($"Crowd rig {All.Count} ({t.Name})", t.Cast);
                 made.Init(midShadows, t.Cast, t.Cast >= 0 ? CrowdBody.CastColors : CrowdBody.StandInColors, t.Stride);
+                made.MidPoseHz = MidPoseHz;
                 All.Add(made);
                 templateOf[made] = t;
                 t.Free.Push(made);

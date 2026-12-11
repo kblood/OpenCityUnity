@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
-import { chromeArgs } from './lib/chrome-args.mjs';
+import { chromeArgs, requireGpu } from './lib/chrome-args.mjs';
 import { slotPort } from './lib/slot-port.mjs';
 import './lib/polling-floor.mjs';
 import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
@@ -36,7 +36,8 @@ const out = resolve(root, options.out);
 const dist = resolve(root, 'node_modules/.cache/u7b-browser-crowd-dist');
 const width = Number(options.width), height = Number(options.height), fillSeconds = Number(options.fill);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
+requireGpu('The U7b browser crowd shots');
 
 // The same marks as PlayerRoute.City.cs (JS frame): kerbs where tile 1_1's slabs end and start again around road u2.
 const KERB_SOUTH = 246.93, CROSSING = 252.68, STOP_SPEED = 0.05, LOOK_PIXELS = 420;
@@ -65,12 +66,20 @@ try {
     const page = await context.newPage();
     const run = { tier, shots: [], errors: [], problems: [] };
     page.on('pageerror', error => run.errors.push(error.stack ?? error.message));
+    page.on('console', message => { if (message.type() === 'error') run.errors.push(message.text()); });
+    try {
     const url = new URL(server.resolvedUrls.local[0]);
     url.search = new URLSearchParams({ test: '1', world: 'real', quality: tier, hour: '12', daySeconds: '1e15', tips: 'off',
       social: 'off', weather: 'clear', animals: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
-    const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 'raf' }, ...args);
-    await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 180_000);
+    // Polled every 100 ms, not per animation frame: the game draws on demand, so a page with nothing moving yet calls back no
+    // frame-polled wait (u2-anchor-shots.mjs does the same).
+    const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
+    await wait(() => {
+      if (window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled) return true;
+      window.dispatchEvent(new Event('resize'));
+      return false;
+    }, 240_000);
     await page.evaluate(() => window.__opencity.waitForActivation());
     await page.evaluate(start => window.__opencity.player.teleport({ position: start.position, yaw: start.yaw }), spot);
     await delay(2500);
@@ -143,9 +152,13 @@ try {
     await page.keyboard.up('KeyW');
     run.plazaSecondsToStop = await untilStopped();
     await snap('crowd-plaza-stop');
+    } catch (error) {
+      run.problems.push(`aborted: ${error.message}`);
+      console.error(tier, error);
+    }
     report.runs.push(run);
     if (run.errors.length || run.problems.length) failed = true;
-    await context.close();
+    await context.close().catch(() => {});
   }
 } catch (error) {
   failed = true;

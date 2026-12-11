@@ -13,10 +13,11 @@ namespace OpenCity.Crowd
     /// </summary>
     public static class CrowdCloth
     {
-        /// <summary>The share of a skirt's weights at the knees and below.</summary>
-        public const float Strength = 0.65f;
+        /// <summary>The share of a skirt's weights at the knees and below (0.65 in build 3: the hem below the knee still swung
+        /// a third of the way with the shin, a flap the leg kicked out at full stride).</summary>
+        public const float Strength = 0.8f;
         /// <summary>The skirt's weights: the hips, the thigh on the vertex's side, the other thigh.</summary>
-        const float HipsShare = 0.4f, NearThigh = 0.45f, FarThigh = 0.15f;
+        const float HipsShare = 0.5f, NearThigh = 0.35f, FarThigh = 0.15f;
 
         /// <summary>A garment that hangs past the hips: a coat, a dress, a robe (by its materials' or renderer's name).</summary>
         public static bool IsLong(SkinnedMeshRenderer smr)

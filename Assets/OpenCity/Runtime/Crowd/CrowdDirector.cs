@@ -239,6 +239,7 @@ namespace OpenCity.Crowd
             FigureCull = Switch("--crowd-figure-cull", true);
             FollowGait = Text("--crowd-gait", "follow") != "glide";
             CrowdBody.MinStrideWarp = Mathf.Clamp(Number("--crowd-stride-warp", 0.6f), 0.3f, 1f);
+            CrowdBody.Snaps = 0;
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             Spacing = Switch("--crowd-spacing", true);
             spacing.Solids = City.Solids;

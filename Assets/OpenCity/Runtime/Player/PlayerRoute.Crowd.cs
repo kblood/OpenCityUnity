@@ -449,6 +449,9 @@ namespace OpenCity.Player
             sb.Append(",\"gait\":{");
             sb.Append(string.Format(inv, "\"mode\":\"{0}\",\"spacing\":{1},\"frames\":{2},\"starts\":{3},\"stops\":{4}",
                 crowd.FollowGait ? "follow" : "glide", crowd.Spacing ? "true" : "false", crowd.GaitFrames, crowd.GaitStarts, crowd.GaitStops));
+            // Roots that jumped to the simulation (the feet start over), and catch-up steps that would have started out of reach.
+            sb.Append(string.Format(inv, ",\"snaps\":{0},\"farSteps\":{1}", CrowdBody.Snaps,
+                (crowd.Rigs?.All ?? new List<CrowdBody>()).Sum(r => r.Feet != null ? r.Feet.FarSteps : 0)));
             sb.Append(string.Format(inv, ",\"preIkSlideCm\":{{\"n\":{0},\"p50\":{1:0.00},\"p95\":{2:0.00},\"p99\":{3:0.00},\"max\":{4:0.00},\"limit\":{5:0.0}}}",
                 raw.Count, Q(raw, 0.5) * 100, Q(raw, 0.95) * 100, Q(raw, 0.99) * 100, raw.Count == 0 ? 0 : raw[raw.Count - 1] * 100, CrowdPreIkLimit * 100));
             // The windows by what happened in them (CrowdBody.Tag*, FootIK.TagHeldLifted): how many, p50 / p95 (cm), how many over

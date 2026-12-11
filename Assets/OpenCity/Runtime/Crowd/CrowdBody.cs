@@ -58,6 +58,8 @@ namespace OpenCity.Crowd
         public float StrideScale => Band == NearBand && Gait != null && Gait.Walking ? (float)Gait.StrideWarp : 1f;
         /// <summary>The shortest stride (share of the clip's) a slow near walker takes (GaitFollower.MinStrideWarp; 1 off).</summary>
         public static double MinStrideWarp = 0.6;
+        /// <summary>Near walkers' roots that jumped to the simulation (over a metre in one step) since the start.</summary>
+        public static int Snaps;
         /// <summary>A start begins the walk with the foot the walker stands on (its anchor) in stance, and the foot the walk
         /// lifts lets go of its standing pin (FootIK.BeginWalk); off (--crowd-start=plain) starts at the left foot's
         /// mid-stance with the pins left to the IK, as before.</summary>
@@ -403,7 +405,15 @@ namespace OpenCity.Crowd
             if (Gait.Started) tags |= TagStarted;
             if (Gait.Stopping || StoppedNow) tags |= TagStopping;
             if (Gait.Pulled > 1e-4) tags |= TagPulled;
-            if ((Gait.X - x0) * (Gait.X - x0) + (Gait.Z - z0) * (Gait.Z - z0) > 1.0) tags |= TagSnapped;
+            if ((Gait.X - x0) * (Gait.X - x0) + (Gait.Z - z0) * (Gait.Z - z0) > 1.0)
+            {
+                // The root jumped to the simulation (GaitFollower.Snap): the feet start over from the pose, as after a cull. Their
+                // pins were left where the body was, and a catch-up step from there reached for them with a straight leg (the
+                // 'kick' in U7b's build 3 sequences).
+                tags |= TagSnapped;
+                Snaps++;
+                if (Feet != null && Feet.isActiveAndEnabled) Feet.ResetFeet();
+            }
             if (!Gait.Walking && System.Math.Abs(GaitFollower.Delta(yaw0, Gait.Yaw)) > 0.01) tags |= TagStandTurn;
             if (Gait.Walking && !Anchored) tags |= TagNoAnchor;
             if (Gait.Walking && Gait.StrideWarp < 0.99) tags |= TagWarped;

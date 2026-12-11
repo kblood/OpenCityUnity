@@ -48,6 +48,8 @@ namespace OpenCity.Player
         public float stepTrigger = 0.11f, stepYawTrigger = 35f, stepDuration = 0.28f, stepHeight = 0.07f;
         [Tooltip("A pin the pose has left releaseDistance behind is lifted to the pose in a step this long (s), never slid.")]
         public float catchUpDuration = 0.16f;
+        [Tooltip("A step starts at most this far (m, level) from where the pose wants the ball: a pin left metres away (a crowd walker's root snapped back to its simulation, a long frame) is not reached for with a straight leg (U7b: the 'kick').")]
+        public float stepFromMax = 0.6f;
         public float pelvisSmoothTime = 0.07f, pelvisMaxDrop = 0.4f, swingYRate = 25f;
         [Tooltip("A foot in the air off the flights is kept within this fraction of the leg from its hip: up a ramp the rear foot lifting off below the clip's flat ground otherwise pulled the leg past straight.")]
         public float swingReach = 0.99f;
@@ -170,6 +172,10 @@ namespace OpenCity.Player
         /// </summary>
         public bool AnchorOnPlanted;
         bool walkStart;
+        /// <summary>ResetFeet ran: the next IK pass starts the feet from the pose (their last output may be metres away).</summary>
+        bool fresh;
+        /// <summary>Steps that would have started farther than stepFromMax from the pose (started that far instead).</summary>
+        public int FarSteps { get; private set; }
         /// <summary>
         /// The walker starts walking this frame at a mid-stance (CrowdBody: the walk clip played from there, no blend out of the
         /// idle pose): from this frame the feet are walking ones (no idle blend), and a standing pin the clip now has in the air
@@ -350,6 +356,7 @@ namespace OpenCity.Player
             hipWorldFrame = -1;
             StairMode = false;
             rootTracked = false;
+            fresh = true;
             motor?.Stairs.Clear();
         }
 
@@ -449,7 +456,11 @@ namespace OpenCity.Player
             {
                 f.Contact = anim.GetFloat(f.ContactId);
                 Ground(f, rootY);
+                // After a reset the feet start from the pose: a foot loose while standing steps from its last output, which
+                // for a rig culled or snapped meanwhile is where it was metres ago.
+                if (fresh) { f.OutPos = f.SwingPrev = f.TargetPos; f.OutRot = f.TargetRot; f.SwingYSet = false; }
             }
+            fresh = false;
             if (walkStart)
             {
                 walkStart = false;
@@ -1447,6 +1458,14 @@ namespace OpenCity.Player
 
         void StartStep(Foot f, Vector3 fromBall, Quaternion fromRot, float duration)
         {
+            Vector3 off = fromBall - TargetBall(f);
+            off.y = 0f;
+            float far = off.magnitude;
+            if (far > stepFromMax)
+            {
+                fromBall -= off * (1f - stepFromMax / far);
+                FarSteps++;
+            }
             f.Stepping = true;
             f.StepFrame = -1;
             f.StepT = 0f;

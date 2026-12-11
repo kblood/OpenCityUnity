@@ -69,13 +69,13 @@ export function checkMaterials(files, lock = null) {
 }
 
 export function check({ root }) {
-  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'Assets'], { encoding: 'utf8', maxBuffer: 1 << 28 })
+  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'Assets'], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0').filter(p => p.endsWith('.mat') || p.endsWith('.shadergraph') || p.endsWith('.shadergraph.meta'));
   const files = new Map();
   for (const p of tracked) {
     const abs = resolve(root, p);
     // The pre-commit hook sees the index; a staged file deleted from disk is read from the index instead.
-    files.set(p, existsSync(abs) ? readFileSync(abs, 'utf8') : execFileSync('git', ['-C', root, 'show', `:${p}`], { encoding: 'utf8' }));
+    files.set(p, existsSync(abs) ? readFileSync(abs, 'utf8') : execFileSync('git', ['-C', root, 'show', `:${p}`], { windowsHide: true, encoding: 'utf8' }));
   }
   for (const kit of Object.values(KIT_GRAPHS)) {
     for (const p of [`Packages/${kit.package}/${kit.path}`, `Packages/${kit.package}/${kit.path}.meta`]) {

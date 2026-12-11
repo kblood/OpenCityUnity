@@ -24,8 +24,8 @@ const REPO = 'https://github.com/kblood/OpenCity.git';
 const LOCK = join(ROOT, 'opencity.lock.json');
 const DEST = join(ROOT, CITY_EXPORT_DIR);
 const say = m => console.log(`fetch-opencity: ${m}`);
-const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const node = (cwd, ...args) => execFileSync(process.execPath, args, { cwd, stdio: 'inherit' });
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const node = (cwd, ...args) => execFileSync(process.execPath, args, { windowsHide: true, cwd, stdio: 'inherit' });
 const CACHE = process.env.OPENCITY_CACHE_DIR ? resolve(process.env.OPENCITY_CACHE_DIR) : join(ROOT, '.cache', 'opencity');
 
 /** `npm ci` in a cached checkout that has a lockfile and no node_modules (stdin closed, so it can never wait on a prompt). */
@@ -34,7 +34,7 @@ function npmInstall(dir) {
   say(`installing OpenCity's npm packages in ${dir} (npm ci --ignore-scripts)`);
   const win = process.platform === 'win32';
   const result = spawnSync(win ? 'npm.cmd' : 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'],
-    { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], shell: win, timeout: 15 * 60 * 1000 });
+    { windowsHide: true, cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], shell: win, timeout: 15 * 60 * 1000 });
   if (result.status !== 0) throw new Error(`npm ci failed in ${dir} (${result.error?.message ?? `exit ${result.status}`})`);
 }
 

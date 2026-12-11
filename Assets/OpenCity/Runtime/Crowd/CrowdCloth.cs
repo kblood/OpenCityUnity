@@ -21,9 +21,10 @@ namespace OpenCity.Crowd
         /// with that leg's swing (the shin's share, under <see cref="Strength"/>, stays too small to kick it out).</summary>
         const float HipsShare = 0.35f, NearThigh = 0.5f, FarThigh = 0.15f;
         /// <summary>The skirt's share at the knees and below behind the legs (build 9: at <see cref="Strength"/> all round the
-        /// back panel hung still while a trailing leg's bent shin stepped out through it). Behind a leg the panel keeps more
-        /// of that leg's own weights, so the calf carries it back as it lifts.</summary>
-        public const float BackStrength = 0.45f;
+        /// back panel hung still while a trailing leg's bent shin stepped out through it; build 10, at 0.45, the panel went
+        /// half the calf's way and the calf still came out through it). Behind a leg the panel keeps most of that leg's own
+        /// weights, so the calf carries it back as it lifts, as a calf pushes a long coat's back.</summary>
+        public const float BackStrength = 0.15f;
 
         /// <summary>A garment that hangs past the hips: a coat, a dress, a robe (by its materials' or renderer's name).</summary>
         public static bool IsLong(SkinnedMeshRenderer smr)

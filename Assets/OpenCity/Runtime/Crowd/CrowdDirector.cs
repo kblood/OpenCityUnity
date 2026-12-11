@@ -653,7 +653,7 @@ namespace OpenCity.Crowd
                         {
                             // Walked by its feet: steered now, placed once the bodies are kept apart (below).
                             Vector3 velocity = Vector3.zero;
-                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration)
+                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration + SampleHold)
                                 velocity = new Vector3((float)(-(w.X - w.SX) / w.SampleDuration), 0f, (float)((w.Z - w.SZ) / w.SampleDuration));
                             rig.Steer(position, velocity, yaw, w.GroundSpeed, dt);
                             steering.Add(rig);
@@ -769,7 +769,7 @@ namespace OpenCity.Crowd
                         if (FollowGait)
                         {
                             Vector3 velocity = Vector3.zero;
-                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration)
+                            if (w.HasSample && w.SampleDuration > 0 && now - w.SampleStart < w.SampleDuration + SampleHold)
                                 velocity = new Vector3((float)(-(w.X - w.SX) / w.SampleDuration), 0f, (float)((w.Z - w.SZ) / w.SampleDuration));
                             rig.Steer(position, velocity, yaw, w.GroundSpeed, dt);
                             steering.Add(rig);
@@ -832,13 +832,20 @@ namespace OpenCity.Crowd
             }
         }
 
+        /// <summary>Seconds after its simulation leaves the carriageway that a near walker may still be drawn on it (see PlaceNear).</summary>
+        public const float CrossingGrace = 2f;
+
+        /// <summary>
+        /// How long (s) past the end of a walker's glide its feet still follow it at the glide's speed: the next move comes in a
+        /// frame or two later (the simulation ticks once a frame, on a worker that can run late), and a near walker that saw its
+        /// walker stand still for those frames slowed, and fell behind when the next glide came in.
+        /// </summary>
+        public const double SampleHold = 0.1;
+
         /// <summary>
         /// The near rigs steered this frame: kept apart where they are drawn (each other, the figures among them, the player and
         /// the solids; browser frame), then placed. The audits and the gait record when recording. The rigs off screen.
         /// </summary>
-        /// <summary>Seconds after its simulation leaves the carriageway that a near walker may still be drawn on it (see PlaceNear).</summary>
-        public const float CrossingGrace = 2f;
-
         int PlaceNear(float dt)
         {
             spacing.Clear();

@@ -116,7 +116,7 @@ namespace OpenCity.CrowdData
             var options = new CrowdOptions
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
-                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, ReseedJump = ReseedJump,
+                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
                 SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
                 Bodies = bodies ? Bodies() : null,
             };

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_SKYBOX, URP_LIT, checkMaterials } from '../check-materials.mjs';
+import { BUILTIN_SKYBOX, KIT_GRAPHS, URP_LIT, checkMaterials } from '../check-materials.mjs';
 import { check as checkLedgerRepo, checkLedger } from '../check-asset-ledger.mjs';
 import { FIELDS, SCHEMA as FAR_SCHEMA } from '../look/far-field.mjs';
 import { gunzipSync } from 'node:zlib';
@@ -33,6 +33,24 @@ test('check-materials: URP Lit and URP Shader Graphs pass, anything else fails',
   files.set('Assets/A/G.shadergraph', '{"m_Type": "UnityEditor.ShaderGraph.BuiltInTarget"}');
   assert.match(checkMaterials(new Map([...files].filter(([p]) => !/Standard|Sky/.test(p)))).join('\n'), /no URP target/);
   assert.ok(BUILTIN_SKYBOX.test(mat('{fileID: 106, guid: 0000000000000000f000000000000000, type: 0}')));
+});
+
+test('check-materials: a GameSystems kit graph passes when kits.lock.json pins it', () => {
+  const [guid, kit] = Object.entries(KIT_GRAPHS).find(([, g]) => g.path.endsWith('SG_Precipitation.shadergraph'));
+  const files = new Map([['Assets/A/Rain.mat', mat(`{fileID: -6465566751694194690, guid: ${guid}, type: 3}`)]]);
+  const lock = { packages: { [kit.package]: { files: { [kit.path]: 'h', [`${kit.path}.meta`]: 'h' } } } };
+  assert.deepEqual(checkMaterials(files, lock), [], 'CI: the pin is enough without the fetched kit');
+  assert.match(checkMaterials(files, null).join('\n'), /is not pinned by kits\.lock\.json/);
+  const fetched = `Packages/${kit.package}/${kit.path}`;
+  files.set(`${fetched}.meta`, `fileFormatVersion: 2\nguid: ${guid}\n`);
+  files.set(fetched, '{"m_Type": "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"}');
+  assert.deepEqual(checkMaterials(files, lock), []);
+  files.set(`${fetched}.meta`, `fileFormatVersion: 2\nguid: ${GRAPH}\n`);
+  assert.match(checkMaterials(files, lock).join('\n'), /another GUID/);
+  // The real lock pins the graph and Rain.mat uses it.
+  const real = JSON.parse(readFileSync(join(root, 'kits.lock.json'), 'utf8'));
+  assert.ok(real.packages[kit.package].files[kit.path], 'kits.lock.json pins SG_Precipitation');
+  assert.match(readFileSync(join(root, 'Assets/OpenCity/Look/Resources/OpenCityLook/Materials/Rain.mat'), 'utf8'), new RegExp(guid));
 });
 
 test('check-asset-ledger: entries, licences, hashes and stale paths', () => {

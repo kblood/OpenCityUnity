@@ -38,14 +38,7 @@ namespace OpenCity.Look
                 RenderSettings.sun = sun;
             }
             if (sky != null) RenderSettings.skybox = sky;
-            // The browser's skylight (hemisphere plus environment, 'realistic' sky 1.0): an up-facing white surface gets
-            // sky / pi of the sky colour, a down-facing one the ground's bounce. Colours are given in gamma, as the
-            // Lighting window takes them.
-            float k = BrowserSky / Mathf.PI;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = (new Color(0.56f, 0.72f, 0.94f) * k).gamma;
-            RenderSettings.ambientEquatorColor = (new Color(0.52f, 0.56f, 0.6f) * k).gamma;
-            RenderSettings.ambientGroundColor = (new Color(0.27f, 0.22f, 0.16f) * k).gamma;
+            ApplySkylight(EnvironmentTier);
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
             RenderSettings.reflectionIntensity = 1f;
@@ -54,6 +47,55 @@ namespace OpenCity.Look
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogDensity = 1f / 5200f;
             RenderSettings.fogColor = new Color(0.68f, 0.775f, 0.85f);
+        }
+
+        /// <summary>A tier that bakes the browser's sky environment (LOW and up): the skylight <see cref="Apply"/> sets.</summary>
+        public const int EnvironmentTier = 3;
+
+        /// <summary>
+        /// The browser's day skylight in Unity's trilight (linear, times BrowserSky / pi: sky, equator, ground) on the tiers that
+        /// bake its sky environment (LOW, MEDIUM, HIGH: the 'realistic' preset's EnvFill puts 0.7 of the skylight on the blue
+        /// sky dome, the rest on the hemisphere light). The browser's shade and rooms read sky-blue: follow-up 4 calibrated
+        /// this on the police station's interior at noon (HIGH floor 96,109,118, ceiling 128,139,144) and the tree shade on the
+        /// downtown street's paving (112,121,131); before, the trilight (0.56,0.72,0.94 / 0.52,0.56,0.6 / 0.27,0.22,0.16) left
+        /// both a neutral grey. A smoke may override it (look route --day-ambient).
+        /// </summary>
+        public static Color[] EnvironmentSkylight =
+        {
+            new Color(0.694f, 1.0f, 1.513f), new Color(0.66f, 0.80f, 0.96f), new Color(0.351f, 0.323f, 0.254f),
+        };
+
+        /// <summary>
+        /// MINIMAL's day skylight: the browser bakes no sky environment there, so its hemisphere light (main.js #e0eef0 over
+        /// #8f7e68) carries the whole skylight; the equator is their mean. A smoke may override it (--day-ambient).
+        /// </summary>
+        public static Color[] HemisphereSkylight =
+        {
+            new Color(0.745f, 0.855f, 0.871f), new Color(0.51f, 0.532f, 0.505f), new Color(0.275f, 0.209f, 0.138f),
+        };
+
+        /// <summary>The day skylight of tier <paramref name="tier"/> (0 MINIMAL .. 3 HIGH) as the trilight takes it (gamma).</summary>
+        public static void DaySkylight(int tier, out Color sky, out Color equator, out Color ground)
+        {
+            var c = tier <= 0 ? HemisphereSkylight : EnvironmentSkylight;
+            float k = BrowserSky / Mathf.PI;
+            sky = (c[0] * k).gamma;
+            equator = (c[1] * k).gamma;
+            ground = (c[2] * k).gamma;
+        }
+
+        /// <summary>
+        /// The browser's skylight (hemisphere plus environment, 'realistic' sky 1.0) for tier <paramref name="tier"/>: an
+        /// up-facing white surface gets sky / pi of the sky colour, a down-facing one the ground's. Colours are given in gamma,
+        /// as the Lighting window takes them.
+        /// </summary>
+        public static void ApplySkylight(int tier)
+        {
+            DaySkylight(tier, out var sky, out var equator, out var ground);
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = sky;
+            RenderSettings.ambientEquatorColor = equator;
+            RenderSettings.ambientGroundColor = ground;
         }
 
         /// <summary>The scene's sun: <see cref="RenderSettings.sun"/>, else the first directional light (null when there is none).</summary>

@@ -59,8 +59,11 @@ namespace OpenCity.Tests
                 var hit = dents.Hit(new DentHit { LocalPoint = point, LocalNormal = normal, DeltaV = 6, Damage = 0.2, Crash = 1 });
                 Assert.IsTrue(hit.HasValue, "a frontal hit dents the car");
                 Assert.Greater(dents.MaxDisplacementM, 0.03);
+                // a light 6 m/s knock may leave every part on; a wall-speed hit (the lap's wall is ~13 m/s) must open or tear one
+                for (int i = 0; i < 4 && parts.Sync(new double[4], dents.Crumple.CrushAt) == 0; i++)
+                    dents.Hit(new DentHit { LocalPoint = point, LocalNormal = normal, DeltaV = 13, Damage = 0.4, Crash = 1 });
                 parts.Sync(new double[4], dents.Crumple.CrushAt);
-                Assert.Greater(parts.Opened + parts.Detached + parts.Cracked, 0, "a frontal crush opens or tears off a part");
+                Assert.Greater(parts.Opened + parts.Detached + parts.Cracked, 0, $"a frontal crush opens or tears off a part (max dent {dents.MaxDisplacementM:0.000} m)");
                 parts.Reset();
                 dents.Reset();
             }

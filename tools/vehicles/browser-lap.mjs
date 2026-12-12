@@ -15,6 +15,7 @@
 // left) and pulled in to the browser's 59 degree field of view (the Unity shot uses 50); run.wall.dent is the crumple's stats
 // (visualStats, which flushes the dent queue first). --hour 0 is the night reference (the browser lights the lamps itself after
 // dark); --lap-shots takes lap-1..3 from the chase camera at 20, 50 and 80% of the lap distance, as the Unity smoke does.
+// --suffix=-night (with the "=": a value starting with a dash) names the record browser-lap-night.json and the shots <car>-<tier>-night-*.png.
 //
 // It runs inside an OpenCity checkout, so copy it (and the lap) there and run it through the GPU lock or farm, never Chrome
 // directly:

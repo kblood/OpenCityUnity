@@ -117,7 +117,9 @@ namespace OpenCity.Hud
             var failures = new List<string>();
             foreach (var (name, el) in texts)
             {
-                if (el.resolvedStyle.display == DisplayStyle.None || (el.parent != null && el.parent.resolvedStyle.display == DisplayStyle.None)) continue;
+                bool hidden = false;
+                for (var a = (VisualElement)el; a != null && a != Root.parent; a = a.parent) if (a.resolvedStyle.display == DisplayStyle.None) { hidden = true; break; }
+                if (hidden) continue;
                 if (string.IsNullOrEmpty(el.text)) continue;
                 var box = name == "district-label" ? el : el.parent;
                 var rb = box.worldBound; var re = el.worldBound;
@@ -126,12 +128,13 @@ namespace OpenCity.Hud
                 var content = el.contentRect;
                 var natural = el.MeasureTextSize(el.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                 var wrapped = el.MeasureTextSize(el.text, content.width, VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined);
-                bool mayWrap = el.resolvedStyle.whiteSpace == WhiteSpace.Normal && (box.resolvedStyle.maxWidth.value > 0 && rb.width >= box.resolvedStyle.maxWidth.value - 1f || el.text.Contains("
-"));
+                bool mayWrap = el.resolvedStyle.whiteSpace == WhiteSpace.Normal && (box.resolvedStyle.maxWidth.value > 0 && rb.width >= box.resolvedStyle.maxWidth.value - 1f || el.text.Contains("\n"));
                 if (!mayWrap && natural.x > content.width + 0.5f) failures.Add($"{name}: \"{el.text}\" is {natural.x:0.0} wide but its box has {content.width:0.0}");
-                if (wrapped.y > content.height + 0.5f) failures.Add($"{name}: \"{el.text}\" needs {wrapped.y:0.0} high at {content.width:0.0} wide but its box has {content.height:0.0}");
-                if (!mayWrap && !el.text.Contains("
-") && wrapped.y > natural.y + 0.5f) failures.Add($"{name}: \"{el.text}\" wraps ({wrapped.y:0.0} high, one line is {natural.y:0.0})");
+                // An unwrapped element is one line by construction (its box needs the line's height); a wrapping one needs its wrapped height.
+                bool unwrapped = el.resolvedStyle.whiteSpace == WhiteSpace.NoWrap;
+                float need = unwrapped ? natural.y : wrapped.y;
+                if (need > content.height + 0.5f) failures.Add($"{name}: \"{el.text}\" needs {need:0.0} high but its box has {content.height:0.0}");
+                if (!mayWrap && !el.text.Contains("\n") && content.height > natural.y * 1.5f) failures.Add($"{name}: \"{el.text}\" is drawn on {content.height / natural.y:0.0} lines, one line is {natural.y:0.0} high");
             }
             return failures;
         }
@@ -150,13 +153,37 @@ namespace OpenCity.Hud
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;
             SetText(mission, text);
+            FitLine(mission, MissionContentWidth);
             Show(missionBox, text.Length > 0);
             SetText(report, m.Report ?? "");
+            FitLine(report, ReportContentWidth);
             Show(reportBox, !string.IsNullOrEmpty(m.Report));
             reportBox.style.borderLeftColor = m.ReportFailed ? (Color)new Color32(0xef, 0x88, 0x7f, 255) : (Color)new Color32(0xef, 0xbc, 0x65, 255);
             SetText(district, m.District ?? "");
             Show(district, !string.IsNullOrEmpty(m.District));
             Minimap.Apply(m);
+        }
+
+        // The banner's max width (608) less its side padding, 3 px border and the label's 2 x 3 px slack.
+        const float MissionContentWidth = 608f - 2 * 16f - 3f - 6f, ReportContentWidth = 608f - 2 * 22.4f - 3f - 6f;
+
+        /// <summary>
+        /// One line of text that fits the banner's content width is drawn unwrapped: Unity 6.3 wrapped such lines at some panel scales
+        /// (the shrink-to-fit width was the measured width, a fraction short at the wrap pass), leaving the last word below the box.
+        /// Text with line breaks, or too long for one line, wraps normally inside the max width.
+        /// </summary>
+        static void FitLine(Label l, float maxContent)
+        {
+            if (l.userData is string done && done == l.text) return;
+            var wrap = WhiteSpace.Normal;
+            if (!string.IsNullOrEmpty(l.text) && l.text.IndexOf('\n') < 0)
+            {
+                float w = l.MeasureTextSize(l.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                if (w <= 0f) return; // no font resolved yet (first layout pass): the label GeometryChanged asks again
+                if (w <= maxContent) wrap = WhiteSpace.NoWrap;
+            }
+            l.userData = l.text;
+            if (l.style.whiteSpace != wrap) l.style.whiteSpace = wrap;
         }
 
         static void SetText(Label l, string s) { if (l.text != s) l.text = s; }
@@ -215,6 +242,9 @@ namespace OpenCity.Hud
             // exactly (the one-line "J . Start mission . Corner Courier" prompt wrapped, its last word below the box).
             Zero(label); label.style.paddingTop = label.style.paddingBottom = 0; label.style.paddingLeft = label.style.paddingRight = 3;
             label.style.flexShrink = 0;
+            // Measuring needs the resolved font, so the fit is redone when the label layout is first known and whenever it changes.
+            float maxContent = 608f - 2 * padH - 3f - 6f;
+            label.RegisterCallback<GeometryChangedEvent>(_ => FitLine(label, maxContent));
             box.Add(label);
             return box;
         }

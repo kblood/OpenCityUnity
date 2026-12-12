@@ -90,7 +90,7 @@ namespace OpenCity.Tests
             var panel = HudPanel.Create(rt);
             try
             {
-                var m = new HudModel { Fps = 144, Quality = "high", Position = "310.1 / 0.2 / 270.2", District = "Ledger Heights", MissionText = "J · Start mission · Corner Courier" };
+                var m = new HudModel { Fps = 144, Quality = "high", Position = "310.1 / 0.2 / 270.2", District = "Ledger Heights", MissionText = "J \u00b7 Start mission \u00b7 Corner Courier" };
                 panel.View.Apply(m);
                 for (int i = 0; i < 4; i++) yield return null;
                 TextElement prompt = null;
@@ -99,8 +99,7 @@ namespace OpenCity.Tests
                 var one = prompt.MeasureTextSize(prompt.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                 Assert.Less(prompt.worldBound.height, one.y * 1.5f, $"the prompt wrapped: label {prompt.worldBound.size}, one line is {one}");
                 Assert.GreaterOrEqual(prompt.contentRect.width, one.x - 0.5f, "the prompt's box is narrower than its text");
-                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("
-", panel.View.TextOverflows()));
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
             }
             finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
         }

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "9d771c63e6e91eded8103d1060cb3ee8c12d4e80",
+  "commit": "c5fd0c5b0b4321a34887663837d7e32e5ea8408d",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -103,7 +103,7 @@
         "Runtime/Unity.meta": "6a228976376af08f1e632d9c3dfd815256ed7e95d750aac54cf5f3b90043064a",
         "Runtime/Unity/CarkitVisual.cs": "af245682c92bb692eeea630bbcd9ddd7568acfd9caa1916933a214e8f6f32bdf",
         "Runtime/Unity/CarkitVisual.cs.meta": "9a123d94cd1e8cd45620404357c1f36754ea4fde2eaf3a19cc51963f050ff61f",
-        "Runtime/Unity/DentBinding.cs": "69d548abca73d77b231760c65b511c270f36b0a81e1723844e40be0299b050c6",
+        "Runtime/Unity/DentBinding.cs": "c3fcb705024d84f8da0fbea9c3b112a28a44b3acfc98e079370be58707203ae7",
         "Runtime/Unity/DentBinding.cs.meta": "9a5abb7719b7502999cb985c419da49b7d90db45cbdd0b3899660b7a76913bfd",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef": "8cab51ce1b4b65aca0346d0e7b3c86bbbc3b7ce391e783ecbabf97feffb249ba",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef.meta": "91e2b9df9a51d89620f8cd3b2eb686daf06890f6851c641ba52a5d5ce2e2e410",

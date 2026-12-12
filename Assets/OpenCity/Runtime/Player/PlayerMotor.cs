@@ -104,6 +104,8 @@ namespace OpenCity.Player
             Controller.skinWidth = 0.02f;
             Controller.minMoveDistance = 0f;
             Animator = GetComponentInChildren<Animator>();
+            // A character: street decals (road markings) leave it alone (RenderLayers).
+            OpenCity.Tiers.RenderLayers.Add(gameObject, OpenCity.Tiers.RenderLayers.Characters);
             Yaw = transform.eulerAngles.y;
             cameraYaw = Yaw;
             Grounded = true;

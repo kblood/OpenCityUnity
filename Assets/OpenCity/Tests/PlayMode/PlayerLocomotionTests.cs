@@ -225,6 +225,34 @@ namespace OpenCity.Tests
             AssertDrift("stairs-up", 3);
         }
 
+        /// <summary>Degrees a pinned rear heel may stand over downhillToeOffRise (HeelUp may still raise a straight leg's).</summary>
+        const float DownhillHeelSlack = 5f;
+        /// <summary>
+        /// The most folded pinned rear leg down the 25 degree ramp, at least. It folds most as the front foot reaches 20 cm down
+        /// the ramp, with the rear foot already flat-ish (0.64 with the heel 47 degrees up and the foot 3 cm in the ramp before
+        /// DownhillHeel and the downhill settle; 0.61 on MINIMAL).
+        /// </summary>
+        const float DownhillFold = 0.64f;
+
+        /// <summary>Hip to ankle over the leg (thigh plus shin), from the bones after IK.</summary>
+        float LegOf(bool leftFoot)
+        {
+            var an = feet.GetComponent<Animator>();
+            Vector3 a = an.GetBoneTransform(leftFoot ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg).position;
+            Vector3 b = an.GetBoneTransform(leftFoot ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg).position;
+            Vector3 c = an.GetBoneTransform(leftFoot ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot).position;
+            return Vector3.Distance(a, c) / (Vector3.Distance(a, b) + Vector3.Distance(b, c));
+        }
+
+        /// <summary>Whether this foot's ankle is behind the hips along the walk (the rear foot).</summary>
+        bool Behind(bool leftFoot)
+        {
+            var an = feet.GetComponent<Animator>();
+            Vector3 hips = an.GetBoneTransform(HumanBodyBones.Hips).position;
+            Vector3 ankle = an.GetBoneTransform(leftFoot ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot).position;
+            return Vector3.Dot(ankle - hips, motor.transform.forward) < 0f;
+        }
+
         /// <summary>Hip to ankle over the leg (thigh plus shin) from the bones as posed (after IK), the longer of the two legs.</summary>
         float LegReach()
         {
@@ -324,6 +352,10 @@ namespace OpenCity.Tests
             // added to this frame's (the motor has already moved), a long frame read as an 8 cm dip and the next frame as a climb.
             float downSince = -1f, downLowest = float.PositiveInfinity, downClimb = 0f, lastLong = -9f, climbAfterLong = -1f;
             float ikBodyY = motor.transform.position.y;
+            // Down the ramp, pinned feet behind the hips: the highest heel over the flat sole (degrees), the highest ankle over
+            // the ramp (m) and the most folded leg (from the bones); and the highest heel of a pinned foot ahead (a landing foot
+            // reaching down may land on its forefoot).
+            float downHeel = 0f, downAnkle = 0f, downFold = 9f, downFrontHeel = 0f;
             for (int i = 0; i < fps * 34 && motor.transform.position.z < LocomotionStub.StairsEnd + 2f; i++)
             {
                 string seg = LocomotionStub.SegmentAt(motor.transform.position.z);
@@ -348,6 +380,15 @@ namespace OpenCity.Tests
                     {
                         downLowest = Mathf.Min(downLowest, hip);
                         if (hip - downLowest > downClimb) { downClimb = hip - downLowest; climbAfterLong = Time.time - lastLong; }
+                        foreach (bool l in new[] { true, false })
+                            if (!feet.Pinned(l)) continue;
+                            else if (Behind(l))
+                            {
+                                downHeel = Mathf.Max(downHeel, feet.HeelOverGround(l));
+                                downAnkle = Mathf.Max(downAnkle, feet.AnkleOverGround(l));
+                                downFold = Mathf.Min(downFold, LegOf(l));
+                            }
+                            else downFrontHeel = Mathf.Max(downFrontHeel, feet.HeelOverGround(l));
                     }
                 }
                 ikBodyY = motor.transform.position.y;
@@ -377,7 +418,11 @@ namespace OpenCity.Tests
             // rose 6 cm and then fell onto the next foot) and drop no more than 22 cm under the walk's height (26 cm, with the
             // rear knee folded past a right angle, at the slowest gait's full step).
             TestContext.WriteLine($"[downhill] {quality} {fps} fps: the hips climbed at most {downClimb * 100f:0.0} cm in the world{(hitchEvery > 0 ? $" ({climbAfterLong * 1000f:0} ms after a long frame)" : "")}, pelvis lowest {pelvis["slope-down"].min * 100f:0.0} cm");
+            TestContext.WriteLine($"[downhill] {quality} {fps} fps: pinned rear foot: heel at most {downHeel:0.0} degrees over the flat sole, ankle at most {downAnkle * 100f:0.0} cm over the ramp, most folded leg {downFold:0.000}; pinned front foot: heel at most {downFrontHeel:0.0} degrees");
             Assert.LessOrEqual(downClimb, 0.01f, "down the ramp the hips climbed between footfalls");
+            // The rear foot stays flat-ish and planted (it stood on its toes, the heel 47 degrees up and the leg at 0.64).
+            Assert.LessOrEqual(downHeel, feet.downhillToeOffRise + DownhillHeelSlack, "down the ramp the pinned rear foot stood on its toes");
+            if (hitchEvery == 0) Assert.GreaterOrEqual(downFold, DownhillFold, "down the ramp the rear knee folded");
             if (hitchEvery == 0) Assert.Greater(pelvis["slope-down"].min, -0.22f, "down the ramp the hips dropped into a lunge");
             // Up the ramp and on the flights no leg, pinned or in the air, is longer than the leg (up the ramp the rear leg
             // lifting off was 1.01; on the flights a swing after a long frame was 1.04).

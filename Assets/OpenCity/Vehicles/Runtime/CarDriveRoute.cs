@@ -257,10 +257,10 @@ namespace OpenCity.Vehicles
                 double dent = car.Dents.MaxDisplacementM;
                 if (lap.HasWall && !ctx.Flag("no-wall"))
                 {
-                    if (dent < DentMinM) Fail($"the wall hit dented the {carId} by {dent * 100:0.0} cm (at least {DentMinM * 100:0} cm)");
-                    if (facePenetration > GapLimitM) Fail($"a chassis corner went {facePenetration * 100:0.0} cm past the wall's face (at most {GapLimitM * 100:0} cm)");
+                    if (dent < DentMinM) Fail(FormattableString.Invariant($"the wall hit dented the {carId} by {dent * 100:0.0} cm (at least {DentMinM * 100:0} cm)"));
+                    if (facePenetration > GapLimitM) Fail(FormattableString.Invariant($"a chassis corner went {facePenetration * 100:0.0} cm past the wall's face (at most {GapLimitM * 100:0} cm)"));
                 }
-                if (Mathf.Max(lapContact, wallContact) > GapLimitM) Fail($"a PhysX contact went {Mathf.Max(lapContact, wallContact) * 100:0.0} cm deep (at most {GapLimitM * 100:0} cm)");
+                if (Mathf.Max(lapContact, wallContact) > GapLimitM) Fail(FormattableString.Invariant($"a PhysX contact went {Mathf.Max(lapContact, wallContact) * 100:0.0} cm deep (at most {GapLimitM * 100:0} cm)"));
 
                 string json = Json(lapResult, lapSeconds, lapDistance, lapContact, wall, wallContact, beforeDisp);
                 ctx.Json = json;

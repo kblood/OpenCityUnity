@@ -219,10 +219,10 @@ namespace OpenCity.EditorTools.TwoWheel
             material.SetColor("_EmissionColor", Color.black);
             if (slot.StartsWith("Lamp_", StringComparison.Ordinal))
             {
-                // Keep the variant in the player with black emission at rest. The rig
-                // can drive emission per renderer material index with a property block.
+                // URP derives the keyword from AnyEmissive during material import.
+                // RealtimeEmissive preserves the variant even with a black rest colour.
                 material.EnableKeyword("_EMISSION");
-                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             else
             {

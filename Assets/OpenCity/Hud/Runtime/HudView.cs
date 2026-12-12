@@ -17,9 +17,9 @@ namespace OpenCity.Hud
         public const float Inset = 36f;
         static readonly Color Panel = new Color(20f / 255f, 30f / 255f, 33f / 255f, 0.9f);
         static readonly Color Rule = new Color(230f / 255f, 235f / 255f, 220f / 255f, 0.22f);
-        static readonly Color Accent = new Color32(0xf0, 0xc7, 0x7e, 255);
-        static readonly Color Caption = new Color32(0xbd, 0xc9, 0xc5, 255);
-        static readonly Color Ink = new Color32(0xf7, 0xf5, 0xef, 255);
+        static readonly Color Accent = (Color)new Color32(0xf0, 0xc7, 0x7e, 255);
+        static readonly Color Caption = (Color)new Color32(0xbd, 0xc9, 0xc5, 255);
+        static readonly Color Ink = (Color)new Color32(0xf7, 0xf5, 0xef, 255);
 
         public readonly VisualElement Root;
         public readonly Minimap Minimap = new Minimap();
@@ -77,8 +77,8 @@ namespace OpenCity.Hud
             district.style.right = Inset; district.style.bottom = Inset + Minimap.Diameter + 10f;
             district.style.paddingTop = district.style.paddingBottom = 4; district.style.paddingLeft = district.style.paddingRight = 8;
             district.style.borderTopLeftRadius = district.style.borderTopRightRadius = district.style.borderBottomLeftRadius = district.style.borderBottomRightRadius = 3;
-            district.style.backgroundColor = new Color32(0x17, 0x23, 0x28, 0xec);
-            district.style.color = new Color32(0xe7, 0xee, 0xe8, 255);
+            district.style.backgroundColor = (Color)new Color32(0x17, 0x23, 0x28, 0xec);
+            district.style.color = (Color)new Color32(0xe7, 0xee, 0xe8, 255);
             district.style.fontSize = 12; district.style.unityFontStyleAndWeight = FontStyle.Bold;
             Zero(district);
             root.Add(district);
@@ -112,7 +112,7 @@ namespace OpenCity.Hud
             Show(missionBox, text.Length > 0);
             SetText(report, m.Report ?? "");
             Show(reportBox, !string.IsNullOrEmpty(m.Report));
-            reportBox.style.borderLeftColor = m.ReportFailed ? new Color32(0xef, 0x88, 0x7f, 255) : new Color32(0xef, 0xbc, 0x65, 255);
+            reportBox.style.borderLeftColor = m.ReportFailed ? (Color)new Color32(0xef, 0x88, 0x7f, 255) : (Color)new Color32(0xef, 0xbc, 0x65, 255);
             SetText(district, m.District ?? "");
             Show(district, !string.IsNullOrEmpty(m.District));
             Minimap.Apply(m);
@@ -164,10 +164,10 @@ namespace OpenCity.Hud
         {
             var box = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
             box.style.maxWidth = 608; box.style.paddingTop = box.style.paddingBottom = padV; box.style.paddingLeft = box.style.paddingRight = padH;
-            box.style.backgroundColor = new Color32(0x10, 0x19, 0x1d, 0xec);
-            box.style.borderLeftWidth = 3; box.style.borderLeftColor = new Color32(0xef, 0xbc, 0x65, 255);
+            box.style.backgroundColor = (Color)new Color32(0x10, 0x19, 0x1d, 0xec);
+            box.style.borderLeftWidth = 3; box.style.borderLeftColor = (Color)new Color32(0xef, 0xbc, 0x65, 255);
             label = new Label { pickingMode = PickingMode.Ignore };
-            label.style.color = new Color32(0xff, 0xf0, 0xc8, 255);
+            label.style.color = (Color)new Color32(0xff, 0xf0, 0xc8, 255);
             label.style.fontSize = 14; label.style.whiteSpace = WhiteSpace.Normal; label.style.unityTextAlign = TextAnchor.UpperCenter;
             Zero(label); label.style.paddingTop = label.style.paddingBottom = label.style.paddingLeft = label.style.paddingRight = 0;
             box.Add(label);

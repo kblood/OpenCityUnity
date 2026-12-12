@@ -47,7 +47,7 @@ namespace OpenCity.Missions
             this.content = content ?? throw new ArgumentNullException(nameof(content));
             this.player = player ?? throw new ArgumentNullException(nameof(player));
             Vehicles = vehicles ?? new NoVehicleLeg();
-            runner = new MissionRunner(new MissionHost
+            runner = new MissionRunner(new GameSystems.Missions.MissionHost
             {
                 World = BuildWorld,
                 // Nothing in the world changes between an objective's start and a retry (no actors yet), so the checkpoint is a token.

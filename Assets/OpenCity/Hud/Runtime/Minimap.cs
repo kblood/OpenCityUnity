@@ -33,8 +33,8 @@ namespace OpenCity.Hud
             pickingMode = PickingMode.Ignore;
             style.width = Diameter; style.height = Diameter;
             style.borderTopLeftRadius = style.borderTopRightRadius = style.borderBottomLeftRadius = style.borderBottomRightRadius = Diameter / 2f;
-            style.backgroundColor = new Color32(0x17, 0x23, 0x28, 255);
-            Rim(new Color32(0x92, 0xb3, 0xbb, 0x88));
+            style.backgroundColor = (Color)new Color32(0x17, 0x23, 0x28, 255);
+            Rim((Color)new Color32(0x92, 0xb3, 0xbb, 0x88));
             style.overflow = Overflow.Hidden;
             style.flexShrink = 0;
 
@@ -127,12 +127,12 @@ namespace OpenCity.Hud
 
         static Color Colour(BlipKind kind) => kind switch
         {
-            BlipKind.MissionObjective => new Color32(0x65, 0xe6, 0xd2, 255),
-            BlipKind.MissionTarget => new Color32(0xfa, 0xe0, 0x8a, 255),
-            BlipKind.MissionEnemy => new Color32(0xfc, 0x69, 0x72, 255),
-            BlipKind.MissionStart => new Color32(0xef, 0xbc, 0x65, 255),
-            BlipKind.Safehouse => new Color32(0x9f, 0xe5, 0xfa, 255),
-            _ => new Color32(0xd4, 0xa9, 0xff, 255),
+            BlipKind.MissionObjective => (Color)new Color32(0x65, 0xe6, 0xd2, 255),
+            BlipKind.MissionTarget => (Color)new Color32(0xfa, 0xe0, 0x8a, 255),
+            BlipKind.MissionEnemy => (Color)new Color32(0xfc, 0x69, 0x72, 255),
+            BlipKind.MissionStart => (Color)new Color32(0xef, 0xbc, 0x65, 255),
+            BlipKind.Safehouse => (Color)new Color32(0x9f, 0xe5, 0xfa, 255),
+            _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 
         static void DrawArrow(MeshGenerationContext ctx)

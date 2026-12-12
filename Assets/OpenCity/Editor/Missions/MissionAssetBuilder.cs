@@ -84,8 +84,9 @@ namespace OpenCity.EditorTools
                 var files = Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories) : new[] { root, root + ".meta" };
                 foreach (var file in files)
                 {
-                    string rel = file.Replace('\', '/');
-                    if (rel.StartsWith(Path.GetFullPath(".").Replace('\', '/'))) rel = rel.Substring(Path.GetFullPath(".").Replace('\', '/').Length).TrimStart('/');
+                    string rel = file.Replace('\\', '/');
+                    string cwd = Path.GetFullPath(".").Replace('\\', '/');
+                    if (rel.StartsWith(cwd)) rel = rel.Substring(cwd.Length).TrimStart('/');
                     string to = Path.Combine(dest, rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
                     File.Copy(file, to, true);

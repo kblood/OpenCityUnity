@@ -1,0 +1,136 @@
+{
+  "schema": "opencity-unity.car-data.v1",
+  "note": "Written by tools/fetch-vehicles.mjs --update from GameSystems export/vehicles (MIT): dynamics is dynamicsTuning(vehicle.json.dynamics).",
+  "id": "vireo_coupe",
+  "name": "Vireo Coupé",
+  "source": {
+    "repo": "https://github.com/kblood/GameSystems.git",
+    "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+    "vehicle": "export/vehicles/vireo_coupe.vehicle.json",
+    "model": "export/vehicles/vireo_coupe.glb",
+    "sha256": "ca68a0f7379bc451635f07203de4f1957a313776643a05131aa85463537c64b3"
+  },
+  "dimensionsM": [
+    2.064,
+    1.318,
+    4.621
+  ],
+  "wheelRadiusM": 0.33,
+  "wheelbaseM": 2.7,
+  "engineGain": 1,
+  "dynamics": {
+    "massKg": 1465,
+    "wheelbaseM": 2.7,
+    "trackM": 1.61,
+    "radiusM": 0.33,
+    "centerM": [
+      0,
+      0.5,
+      0.06
+    ],
+    "chassisSizeM": [
+      1.876,
+      0.92,
+      4.501
+    ],
+    "chassisOffsetM": [
+      0,
+      0.7,
+      0.078
+    ],
+    "chassisClearance": 0.55,
+    "chassisBelly": 0.24,
+    "chassisBellyLength": 0.5,
+    "restM": 0.24,
+    "compressionM": 0.14,
+    "droopM": 0.14,
+    "springNPerM": 41000,
+    "damperNsPerM": 4700,
+    "antiRollNPerM": 11500,
+    "grip": 1.12,
+    "longitudinalStiffnessN": 60000,
+    "corneringStiffnessN": 39000,
+    "wheelInertia": 1.15,
+    "brakeN": 6400,
+    "handbrakeN": 6000,
+    "rollingN": 24,
+    "handbrakeGrip": 0.5,
+    "staticGripScale": 1.1,
+    "maxSteerRad": 0.45,
+    "drag": 0.34,
+    "downforce": 0.04,
+    "rearDrive": 0,
+    "finalDrive": 3.46,
+    "reverseRatio": 3.2,
+    "efficiency": 0.88,
+    "reverseLimitMps": 11,
+    "ratios": [
+      3.82,
+      2.36,
+      1.69,
+      1.31,
+      1,
+      0.82
+    ],
+    "torqueCurve": [
+      [
+        850,
+        180
+      ],
+      [
+        1800,
+        300
+      ],
+      [
+        3000,
+        355
+      ],
+      [
+        4800,
+        350
+      ],
+      [
+        6200,
+        305
+      ],
+      [
+        7200,
+        0
+      ]
+    ],
+    "idleRpm": 850,
+    "launchRpm": 2000,
+    "shiftUpRpm": 6300,
+    "shiftDownRpm": 3000,
+    "tireDamage": {
+      "punctureAmount": 0.25,
+      "rimAmount": 0.9,
+      "deflateSeconds": 4,
+      "flatDriveSeconds": 12,
+      "wearSpeedMps": 2,
+      "impactSpeedMps": 0,
+      "impactRadiusScale": 1.75,
+      "minimalPullPerM": 0.009,
+      "flat": {
+        "radiusScale": 0.78,
+        "grip": 0.26,
+        "longitudinalStiffness": 0.38,
+        "corneringStiffness": 0.32,
+        "extraRollingN": 570,
+        "minimalSpeedLimitMps": 18
+      },
+      "rim": {
+        "radiusScale": 0.61,
+        "grip": 0.08,
+        "longitudinalStiffness": 0.13,
+        "corneringStiffness": 0.12,
+        "extraRollingN": 1040,
+        "minimalSpeedLimitMps": 9
+      }
+    },
+    "crushThresholdMps": 4,
+    "crushKneeMps": 1,
+    "crushCoefficient": 0.0024,
+    "crushStrength": 1
+  }
+}

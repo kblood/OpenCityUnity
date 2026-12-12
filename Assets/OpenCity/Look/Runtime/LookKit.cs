@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using OpenCity.Tiers;
 
 namespace OpenCity.Look
 {
@@ -535,6 +536,9 @@ namespace OpenCity.Look
                         projector.pivot = Vector3.zero;
                         projector.drawDistance = 400f;
                         projector.fadeScale = 0.9f;
+                        // Only the street ground takes the paint (decal layers): a foot or a tyre within the projector's
+                        // 15 cm half depth used to take the stripe's paint too.
+                        projector.renderingLayerMask = RenderLayers.StreetPaint;
                         report.Decals++;
                         break;
                     }
@@ -550,7 +554,8 @@ namespace OpenCity.Look
                 }
             }
             yield return "markings";
-            BuildingKit.Add(root, "ground", ground, mats.Ground, ShadowCastingMode.Off, report, "ground");
+            var groundRenderer = BuildingKit.Add(root, "ground", ground, mats.Ground, ShadowCastingMode.Off, report, "ground");
+            if (groundRenderer != null) groundRenderer.renderingLayerMask |= RenderLayers.StreetPaint;
             var paintRenderer = BuildingKit.Add(root, "markings (mesh)", paint, mats.Painted, ShadowCastingMode.Off, report, "markings");
             markings.Decals = decals;
             markings.Mesh = paintRenderer != null ? paintRenderer.gameObject : null;

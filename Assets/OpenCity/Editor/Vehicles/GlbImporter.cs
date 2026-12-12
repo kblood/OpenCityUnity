@@ -20,12 +20,18 @@ namespace OpenCity.EditorTools.Vehicles
     /// UVs flip v (Unity textures start at the bottom row). Tangents are recalculated from the flipped UVs.
     /// Materials: baseColor (factor, texture), metallic/roughness factors (a metallicRoughness texture is ignored: the carkit uses
     /// factors only), normal map and scale, KHR_texture_transform (as the material's tiling), transmission or a
-    /// Glass name (transparent glass), double-sided (cull off), and the carkit lamp extras: a lamp material keeps its
+    /// Glass name (transparent glass), double-sided, and the carkit lamp extras: a lamp material keeps its
     /// lamp_emission colour in _EmissionColor (intensity 1; the game multiplies it when the lamp is lit and zeroes it when dark).
     /// Occlusion on the second UV set and clearcoat are not used (URP Lit has neither). Meshes stay readable (the crumple
     /// deformer reads and writes them). Helper meshes whose material starts with "__" (the carkit cargo volume) get no renderer.
+    /// Double-sided opaque materials: URP Lit with Cull Off lights a back face with its front's normal (three.js flips it), so a
+    /// panel seen from behind (inside a dent, through a seam) read white. Their primitives instead get a back-face twin appended
+    /// to their own vertex range (the same vertices with negated normals, the winding reversed) and cull back faces; the dent
+    /// binding crushes the front half once and writes both. Glass keeps Cull Off.
+    /// Vertex layout: stream 0 holds position and normal only (Float32 x3 each), stream 1 tangent and uv, so the dent binding
+    /// uploads a crushed part's range straight into stream 0.
     /// </summary>
-    [ScriptedImporter(3, "glb")]
+    [ScriptedImporter(4, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const uint Magic = 0x46546C67, JsonChunk = 0x4E4F534A, BinChunk = 0x004E4942;
@@ -36,6 +42,7 @@ namespace OpenCity.EditorTools.Vehicles
             var gltf = new Gltf(file);
             var textures = new Dictionary<(int, bool), Texture2D>();
             var materials = new Material[gltf.Count("materials")];
+            var twinned = new bool[materials.Length];
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit == null) throw new Exception("URP Lit shader not found");
 
@@ -59,13 +66,13 @@ namespace OpenCity.EditorTools.Vehicles
                 return tex;
             }
 
-            for (int i = 0; i < materials.Length; i++) materials[i] = MakeMaterial(ctx, gltf, i, lit, Texture);
+            for (int i = 0; i < materials.Length; i++) materials[i] = MakeMaterial(ctx, gltf, i, lit, Texture, out twinned[i]);
 
             var meshes = new Mesh[gltf.Count("meshes")];
             var meshMaterials = new Material[meshes.Length][];
             for (int i = 0; i < meshes.Length; i++)
             {
-                meshes[i] = MakeMesh(gltf, i, materials, out meshMaterials[i]);
+                meshes[i] = MakeMesh(gltf, i, materials, twinned, out meshMaterials[i]);
                 ctx.AddObjectToAsset($"mesh{i}", meshes[i]);
             }
 
@@ -112,7 +119,13 @@ namespace OpenCity.EditorTools.Vehicles
 
         static float F(object o) => (float)(double)o;
 
-        static Mesh MakeMesh(Gltf gltf, int index, Material[] materials, out Material[] used)
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct PosNormal { public Vector3 P, N; }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct TangentUv { public Vector4 T; public Vector2 Uv; }
+
+        static Mesh MakeMesh(Gltf gltf, int index, Material[] materials, bool[] twinned, out Material[] used)
         {
             var def = Jn.Obj(gltf.List("meshes")[index]);
             var prims = Jn.Arr(Jn.Get(def, "primitives"));
@@ -146,19 +159,50 @@ namespace OpenCity.EditorTools.Vehicles
                 int[] tri;
                 if (Jn.Opt(prim, "indices") is double ia) tri = gltf.Ints((int)ia);
                 else { tri = new int[count]; for (int i = 0; i < count; i++) tri[i] = i; }
-                var flipped = new int[tri.Length];
+                int materialIndex = Jn.Opt(prim, "material") is double mi ? (int)mi : -1;
+                bool twin = materialIndex >= 0 && twinned[materialIndex];
+                var flipped = new int[twin ? tri.Length * 2 : tri.Length];
                 for (int i = 0; i + 2 < tri.Length; i += 3)
                 {
                     flipped[i] = tri[i] + start; flipped[i + 1] = tri[i + 2] + start; flipped[i + 2] = tri[i + 1] + start;
+                    // the back-face twin: the same corners count vertices on, in the glTF winding (reversed again)
+                    if (twin) { int t = tri.Length + i; flipped[t] = tri[i] + start + count; flipped[t + 1] = tri[i + 1] + start + count; flipped[t + 2] = tri[i + 2] + start + count; }
+                }
+                if (twin)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        positions.Add(positions[start + i]);
+                        normals.Add(-normals[start + i]);
+                        uvs.Add(uvs[start + i]);
+                    }
                 }
                 submeshes.Add(flipped);
-                mats.Add(Jn.Opt(prim, "material") is double mi ? materials[(int)mi] : null);
+                mats.Add(materialIndex >= 0 ? materials[materialIndex] : null);
             }
             var mesh = new Mesh { name = Jn.Opt(def, "name") as string ?? $"mesh{index}" };
             mesh.indexFormat = positions.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-            mesh.SetVertices(positions);
-            mesh.SetNormals(normals);
-            if (anyUv) mesh.SetUVs(0, uvs);
+            int vertexCount = positions.Count;
+            var layout = new List<VertexAttributeDescriptor>
+            {
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3, 0),
+            };
+            if (anyUv)
+            {
+                layout.Add(new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4, 1));
+                layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2, 1));
+            }
+            mesh.SetVertexBufferParams(vertexCount, layout.ToArray());
+            var stream0 = new PosNormal[vertexCount];
+            for (int i = 0; i < vertexCount; i++) stream0[i] = new PosNormal { P = positions[i], N = normals[i] };
+            mesh.SetVertexBufferData(stream0, 0, 0, vertexCount, 0);
+            if (anyUv)
+            {
+                var stream1 = new TangentUv[vertexCount];
+                for (int i = 0; i < vertexCount; i++) stream1[i] = new TangentUv { T = new Vector4(1, 0, 0, 1), Uv = uvs[i] };
+                mesh.SetVertexBufferData(stream1, 0, 0, vertexCount, 1);
+            }
             mesh.subMeshCount = submeshes.Count;
             for (int i = 0; i < submeshes.Count; i++) mesh.SetTriangles(submeshes[i], i, false);
             if (!anyNormals) mesh.RecalculateNormals();
@@ -168,7 +212,7 @@ namespace OpenCity.EditorTools.Vehicles
             return mesh;
         }
 
-        static Material MakeMaterial(AssetImportContext ctx, Gltf gltf, int index, Shader lit, Func<int, bool, Texture2D> texture)
+        static Material MakeMaterial(AssetImportContext ctx, Gltf gltf, int index, Shader lit, Func<int, bool, Texture2D> texture, out bool twinned)
         {
             var def = Jn.Obj(gltf.List("materials")[index]);
             string name = Jn.Opt(def, "name") as string ?? $"material{index}";
@@ -205,7 +249,9 @@ namespace OpenCity.EditorTools.Vehicles
             m.SetFloat("_Metallic", metallic);
             m.SetFloat("_Smoothness", 1f - roughness);
             bool doubleSided = Jn.Opt(def, "doubleSided") is bool ds && ds;
-            m.SetFloat("_Cull", doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
+            // double-sided opaque: back-face twins in the mesh (MakeMesh), so the faces cull; double-sided glass draws both sides
+            twinned = doubleSided && !glass;
+            m.SetFloat("_Cull", doubleSided && glass ? (float)CullMode.Off : (float)CullMode.Back);
 
             if (glass)
             {

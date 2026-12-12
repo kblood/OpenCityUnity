@@ -1,0 +1,606 @@
+{
+ "schema": "opencity.missions-export.v1",
+ "frame": {
+  "handedness": "right",
+  "up": "y",
+  "units": "metres",
+  "yaw": "atan2(x, z); 0 faces +z"
+ },
+ "source": {
+  "data": "src/game/missions/data.js",
+  "runner": "src/game/missions/runner.js",
+  "placement": "src/game/missions/index.js",
+  "engine": "GameSystems extensions/missions/index.js",
+  "world": "legacy",
+  "seed": 1704
+ },
+ "rules": {
+  "defaultRadius": 9,
+  "clearSeconds": 0.1,
+  "deliverMaxSpeed": 2,
+  "followTargetRadius": 2,
+  "escapeRadius": 18,
+  "repeatBonus": {
+   "step": 35,
+   "maxCount": 20
+  },
+  "startRadius": 2.5,
+  "sidewalkOffset": [
+   7.3,
+   0.16,
+   20
+  ],
+  "followOffsetZ": -13,
+  "vehicleOffsetX": -2.5
+ },
+ "missions": [
+  {
+   "id": "glass-invoice",
+   "name": "Glass Invoice",
+   "contact": "Iona Vale",
+   "payout": 680,
+   "repeat": false,
+   "start": "glass-invoice/start",
+   "vehicle": {
+    "model": "vireo_coupe",
+    "locked": true,
+    "anchor": "glass-invoice/vehicle"
+   },
+   "objectives": [
+    {
+     "index": 0,
+     "type": "go",
+     "anchor": "glass-invoice/0",
+     "dialogue": "Iona: The blue coupe belongs to a man who invoices twice.",
+     "text": "Reach the street where the Vireo is parked."
+    },
+    {
+     "index": 1,
+     "type": "eliminate",
+     "anchor": "glass-invoice/1",
+     "actor": "guard",
+     "text": "Take down the guard watching the Vireo."
+    },
+    {
+     "index": 2,
+     "type": "enter",
+     "target": "vehicle",
+     "text": "Break into the blue Vireo."
+    },
+    {
+     "index": 3,
+     "type": "go",
+     "anchor": "glass-invoice/3",
+     "inVehicle": true,
+     "minHealth": 0.65,
+     "text": "Take the coupe through the west intersection."
+    },
+    {
+     "index": 4,
+     "type": "deliver",
+     "anchor": "glass-invoice/4",
+     "dialogue": "Iona: Every new dent comes out of the invoice.",
+     "minHealth": 0.65,
+     "target": "vehicle",
+     "text": "Stop the coupe at Iona’s collection point."
+    }
+   ]
+  },
+  {
+   "id": "last-address",
+   "name": "Last Known Address",
+   "contact": "Neri Moss",
+   "payout": 840,
+   "repeat": false,
+   "start": "last-address/start",
+   "vehicle": {
+    "model": "halden_suv",
+    "locked": false,
+    "anchor": "last-address/vehicle"
+   },
+   "objectives": [
+    {
+     "index": 0,
+     "type": "go",
+     "anchor": "last-address/0",
+     "dialogue": "Neri: Meet me by the Halden. Someone sold my address.",
+     "text": "Meet Neri at the pickup."
+    },
+    {
+     "index": 1,
+     "type": "follow",
+     "anchor": "last-address/1",
+     "actor": "contact",
+     "limit": 90,
+     "radius": 11,
+     "target": "actor",
+     "text": "Follow Neri to the pickup corner."
+    },
+    {
+     "index": 2,
+     "type": "enter",
+     "target": "vehicle",
+     "text": "Get behind the wheel of the Halden."
+    },
+    {
+     "index": 3,
+     "type": "survive",
+     "anchor": "last-address/3",
+     "dialogue": "Neri: That siren is looking for us. Start driving.",
+     "heat": true,
+     "seconds": 25,
+     "text": "Stay alive while the police close in."
+    },
+    {
+     "index": 4,
+     "type": "escape",
+     "anchor": "last-address/4",
+     "heatOnRetry": true,
+     "limit": 150,
+     "radius": 52,
+     "rival": true,
+     "target": "rival",
+     "text": "Put distance between you and the rival car."
+    },
+    {
+     "index": 5,
+     "type": "loseWanted",
+     "anchor": "last-address/5",
+     "heatOnRetry": true,
+     "text": "Lose the police. Try the northeast streets."
+    },
+    {
+     "index": 6,
+     "type": "deliver",
+     "anchor": "last-address/6",
+     "target": "vehicle",
+     "text": "Stop at Neri’s rendezvous."
+    }
+   ]
+  },
+  {
+   "id": "night-manifest",
+   "name": "Night Manifest",
+   "contact": "Mara Silt",
+   "payout": 1050,
+   "repeat": false,
+   "start": "night-manifest/start",
+   "vehicle": {
+    "model": "tolvan_box",
+    "locked": true,
+    "anchor": "night-manifest/vehicle"
+   },
+   "objectives": [
+    {
+     "index": 0,
+     "type": "go",
+     "anchor": "night-manifest/0",
+     "dialogue": "Mara: I need the whole truck. Don’t open the cargo doors.",
+     "text": "Find the Tolvan box truck."
+    },
+    {
+     "index": 1,
+     "type": "enter",
+     "target": "vehicle",
+     "text": "Take the Tolvan."
+    },
+    {
+     "index": 2,
+     "type": "go",
+     "anchor": "night-manifest/2",
+     "inVehicle": true,
+     "limit": 150,
+     "text": "Drive the Tolvan to the north transfer street."
+    },
+    {
+     "index": 3,
+     "type": "deliver",
+     "anchor": "night-manifest/3",
+     "limit": 90,
+     "target": "vehicle",
+     "text": "Stop the truck at the drop-off before time runs out."
+    }
+   ]
+  },
+  {
+   "id": "corner-courier",
+   "name": "Corner Courier",
+   "contact": "Pax Reed",
+   "payout": 115,
+   "repeat": true,
+   "start": "corner-courier/start",
+   "objectives": [
+    {
+     "index": 0,
+     "type": "go",
+     "anchor": "corner-courier/0",
+     "dialogue": "Pax: Three blocks. I’ll pay more each time you make it.",
+     "text": "Pick up the envelope."
+    },
+    {
+     "index": 1,
+     "type": "go",
+     "anchor": "corner-courier/1",
+     "limit": 160,
+     "text": "Take the envelope to the courier drop."
+    }
+   ]
+  }
+ ],
+ "anchors": [
+  {
+   "name": "glass-invoice/start",
+   "kind": "walk",
+   "grid": [
+    0,
+    -1
+   ],
+   "legacy": [
+    7.3,
+    0.16,
+    -28
+   ],
+   "nearest": {
+    "name": "shop-liquor-1-counter",
+    "distance": 8.960783
+   }
+  },
+  {
+   "name": "glass-invoice/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    1,
+    -2
+   ],
+   "legacy": [
+    52.8,
+    0,
+    -76
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 38.547892
+   }
+  },
+  {
+   "name": "glass-invoice/0",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "legacy": [
+    55.3,
+    0.16,
+    -76
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 36.547093
+   }
+  },
+  {
+   "name": "glass-invoice/1",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "legacy": [
+    55.3,
+    0.16,
+    -76
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 36.547093
+   }
+  },
+  {
+   "name": "glass-invoice/3",
+   "kind": "drive",
+   "grid": [
+    -2,
+    1
+   ],
+   "legacy": [
+    -96,
+    0,
+    48
+   ],
+   "nearest": {
+    "name": "drive-midrise",
+    "distance": 56.364883
+   }
+  },
+  {
+   "name": "glass-invoice/4",
+   "kind": "drive",
+   "grid": [
+    -2,
+    2
+   ],
+   "legacy": [
+    -96,
+    0,
+    96
+   ],
+   "nearest": {
+    "name": "midrise-street",
+    "distance": 21.265009
+   }
+  },
+  {
+   "name": "last-address/start",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "legacy": [
+    -40.7,
+    0.16,
+    20
+   ],
+   "nearest": {
+    "name": "respray",
+    "distance": 25.395398
+   }
+  },
+  {
+   "name": "last-address/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    -1,
+    0
+   ],
+   "legacy": [
+    -43.2,
+    0,
+    20
+   ],
+   "nearest": {
+    "name": "respray",
+    "distance": 27.812789
+   }
+  },
+  {
+   "name": "last-address/0",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "legacy": [
+    -40.7,
+    0.16,
+    20
+   ],
+   "nearest": {
+    "name": "respray",
+    "distance": 25.395398
+   }
+  },
+  {
+   "name": "last-address/1",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "legacy": [
+    -40.7,
+    0.16,
+    7
+   ],
+   "nearest": {
+    "name": "respray",
+    "distance": 25.254232
+   }
+  },
+  {
+   "name": "last-address/3",
+   "kind": "drive",
+   "grid": [
+    2,
+    1
+   ],
+   "legacy": [
+    96,
+    0,
+    48
+   ],
+   "nearest": {
+    "name": "shop-diner-1-door",
+    "distance": 21.058995
+   }
+  },
+  {
+   "name": "last-address/4",
+   "kind": "drive",
+   "grid": [
+    2,
+    -2
+   ],
+   "legacy": [
+    96,
+    0,
+    -96
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 44.134567
+   }
+  },
+  {
+   "name": "last-address/5",
+   "kind": "drive",
+   "grid": [
+    2,
+    -2
+   ],
+   "legacy": [
+    96,
+    0,
+    -96
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 44.134567
+   }
+  },
+  {
+   "name": "last-address/6",
+   "kind": "drive",
+   "grid": [
+    2,
+    1
+   ],
+   "legacy": [
+    96,
+    0,
+    48
+   ],
+   "nearest": {
+    "name": "shop-diner-1-door",
+    "distance": 21.058995
+   }
+  },
+  {
+   "name": "night-manifest/start",
+   "kind": "walk",
+   "grid": [
+    1,
+    0
+   ],
+   "legacy": [
+    55.3,
+    0.16,
+    20
+   ],
+   "nearest": {
+    "name": "gas-1-pump-4",
+    "distance": 11.26879
+   }
+  },
+  {
+   "name": "night-manifest/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    2,
+    1
+   ],
+   "legacy": [
+    100.8,
+    0,
+    68
+   ],
+   "nearest": {
+    "name": "shop-diner-1-door",
+    "distance": 39.487735
+   }
+  },
+  {
+   "name": "night-manifest/0",
+   "kind": "walk",
+   "grid": [
+    2,
+    1
+   ],
+   "legacy": [
+    103.3,
+    0.16,
+    68
+   ],
+   "nearest": {
+    "name": "shop-diner-1-door",
+    "distance": 40.873662
+   }
+  },
+  {
+   "name": "night-manifest/2",
+   "kind": "drive",
+   "grid": [
+    -2,
+    -2
+   ],
+   "legacy": [
+    -96,
+    0,
+    -96
+   ],
+   "nearest": {
+    "name": "garage-warehouse",
+    "distance": 55.79552
+   }
+  },
+  {
+   "name": "night-manifest/3",
+   "kind": "drive",
+   "grid": [
+    -2,
+    2
+   ],
+   "legacy": [
+    -96,
+    0,
+    96
+   ],
+   "nearest": {
+    "name": "midrise-street",
+    "distance": 21.265009
+   }
+  },
+  {
+   "name": "corner-courier/start",
+   "kind": "walk",
+   "grid": [
+    0,
+    0
+   ],
+   "legacy": [
+    7.3,
+    0.16,
+    20
+   ],
+   "nearest": {
+    "name": "downtown-street",
+    "distance": 0.075
+   }
+  },
+  {
+   "name": "corner-courier/0",
+   "kind": "walk",
+   "grid": [
+    0,
+    0
+   ],
+   "legacy": [
+    7.3,
+    0.16,
+    20
+   ],
+   "nearest": {
+    "name": "downtown-street",
+    "distance": 0.075
+   }
+  },
+  {
+   "name": "corner-courier/1",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "legacy": [
+    55.3,
+    0.16,
+    -76
+   ],
+   "nearest": {
+    "name": "garage-ledger",
+    "distance": 36.547093
+   }
+  }
+ ]
+}

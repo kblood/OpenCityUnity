@@ -86,7 +86,14 @@ namespace OpenCity.Missions
             var notes = new StringBuilder();
             float t0 = Time.time;
 
-            IEnumerator Shot(string name) { yield return new WaitForEndOfFrame(); ctx.Shot(name); yield return null; }
+            // Where every shot stands (JS frame) and which way the camera looks (JS yaw, atan2(dx, dz)), against the browser's shots.
+            var poses = new StringBuilder();
+            void Pose(string name)
+            {
+                var me = host.PlayerJs();
+                poses.Append(poses.Length > 0 ? "," : "").Append(string.Format(CultureInfo.InvariantCulture, "\"{0}\":[{1:0.00},{2:0.00},{3:0.000}]", name, me.X, me.Z, JsYaw(motor)));
+            }
+            IEnumerator Shot(string name) { yield return new WaitForEndOfFrame(); Pose(name); ctx.Shot(name); yield return null; }
             IEnumerator Wait(float s) { float end = Time.time + s; while (Time.time < end) yield return null; }
 
             yield return Wait(1.0f);
@@ -99,16 +106,15 @@ namespace OpenCity.Missions
             yield return Walk(d, toStart, director, () => director.NearStart() != null, false, ctx, ok => arrived = ok);
             d.Keys();
             if (!arrived) yield break;
-            // The route ends as soon as the player is inside the 2.5 m start radius; the browser's reference shot stands at the ring's
-            // centre, so step on to it (the ring is 1.15 m, the nearest streetlight is 4.3 m from it).
+            // The route ends as soon as the player is inside the 2.5 m start radius; the browser's reference shots (prompt, objective)
+            // stand at the ring's centre looking north (JS yaw pi, its teleport). So walk to a spot 1.6 m south of the centre (JS +z),
+            // then north onto the centre, which leaves the body and the camera facing yaw pi, and square the camera up with the mouse
+            // (the ring is 1.15 m, the nearest streetlight is 4.3 m from it).
             var centre = content.Place(mission.Start);
-            for (float until = Time.time + 4f; d.Distance(centre.X, centre.Z) > 0.5 && Time.time < until;)
-            {
-                d.Turn(Mathf.DeltaAngle(motor.cameraYaw, d.Bearing(centre.X, centre.Z)) * Mathf.Deg2Rad / PlayerMotor.LookGain * 0.3f);
-                d.Keys(Key.W);
-                yield return null;
-            }
-            d.Keys();
+            yield return WalkTo(d, centre.X, centre.Z + 1.6, 0.25, 5f);
+            yield return WalkTo(d, centre.X, centre.Z, 0.12, 5f);
+            yield return Wait(0.3f);
+            yield return FaceJs(d, Math.PI);
             yield return Wait(0.8f);
             if (director.NearStart() == null) { ctx.Fail(FailCode, "at the end of the route to the start the player is not inside the start ring"); yield break; }
             yield return Shot("hud-02-prompt");
@@ -131,19 +137,38 @@ namespace OpenCity.Missions
             // 3. Sprint the route to the drop, shots on the way.
             var toDrop = content.Route(mission.Objectives[0].Anchor, mission.Objectives[1].Anchor);
             if (toDrop == null) { ctx.Fail(FailCode, "no on-foot route to the drop"); yield break; }
+            // The browser shoots these at the point 25, 50 and 80% along the same route (its along(), the same mission-routes.json); the
+            // Unity shot is taken where the sprinting player passes closest to that point (a frame later the distance grows again).
             var marks = new[] { 0.25, 0.5, 0.8 };
             int nextMark = 0;
             string[] markNames = { "hud-05-underway", "hud-06-halfway", "hud-07-near-drop" };
+            var markAt = Array.ConvertAll(marks, f => Along(toDrop, f));
+            double closest = double.MaxValue;
+            var markMiss = new List<string>();
             bool done = false;
             yield return Walk(d, toDrop, director, () => director.Mission == null, true, ctx, ok => done = ok,
                 progress =>
                 {
-                    return nextMark < marks.Length && progress >= marks[nextMark] ? markNames[nextMark++] : null;
+                    if (nextMark >= marks.Length) return null;
+                    var p = markAt[nextMark];
+                    double dist = d.Distance(p[0], p[1]);
+                    bool passed = closest < 4.0 && dist > closest + 0.01;
+                    if (!passed && progress < marks[nextMark] + 0.1) { closest = Math.Min(closest, dist); return null; }
+                    markMiss.Add(string.Format(CultureInfo.InvariantCulture, "\"{0}\":{1:0.00}", markNames[nextMark], Math.Min(closest, dist)));
+                    closest = double.MaxValue;
+                    Pose(markNames[nextMark]);
+                    return markNames[nextMark++];
                 });
             d.Keys();
             if (!done) yield break;
             float elapsed = Time.time - tStart;
+            // The browser's passed shot stands on the drop itself looking north (JS yaw pi); the mission passes 9 m out, and the result
+            // banner shows for 6 s, so walk on to the drop first.
+            var dropAt = content.Place(mission.Objectives[1].Anchor);
+            yield return WalkTo(d, dropAt.X, dropAt.Z, 0.3, 3.5f);
+            yield return FaceJs(d, Math.PI);
             yield return Wait(0.3f);
+            if (string.IsNullOrEmpty(host.Model.Report)) { ctx.Fail(HudFailCode, "the result banner was gone before the passed shot at the drop"); yield break; }
             yield return Shot("hud-08-passed");
 
             // 4. The result, by the runner's own books.
@@ -171,11 +196,69 @@ namespace OpenCity.Missions
             var overflows = host.Panel.View.TextOverflows();
             notes.Append(",\"hud\":{\"staged\":\"hud-09-all\",\"overlaps\":[").Append(string.Join(",", overlaps.ConvertAll(o => "\"" + o + "\""))).Append("],\"textOverflows\":[").Append(string.Join(",", overflows.ConvertAll(o => "\"" + o.Replace("\"", "'") + "\"")))
                 .Append("],\"district\":\"").Append(host.Model.District).Append("\",\"elements\":").Append(host.Panel.View.LayoutElements.Count).Append('}');
+            notes.Append(",\"shots\":{").Append(poses).Append("},\"markMissMetres\":{").Append(string.Join(",", markMiss)).Append('}');
             host.ModelHook = null;
             notes.Append(string.Format(CultureInfo.InvariantCulture, ",\"hudRedraws\":{0},\"originShifts\":{1},\"seconds\":{2:0.0}}}", host.Redraws, origin.ShiftCount, Time.time - t0));
             ctx.Note("mission", notes.ToString());
             if (overlaps.Count > 0) ctx.Fail(HudFailCode, "HUD elements overlap: " + string.Join("; ", overlaps));
             else if (overflows.Count > 0) ctx.Fail(HudFailCode, "HUD text overflows its box: " + string.Join("; ", overflows));
+        }
+
+        /// <summary>The camera's JS-frame yaw (atan2(dx, dz) of the view direction, radians in [0, 2 pi)); the Unity yaw is its negative.</summary>
+        static double JsYaw(PlayerMotor motor)
+        {
+            double y = -motor.cameraYaw * Math.PI / 180.0;
+            y %= 2 * Math.PI;
+            return y < 0 ? y + 2 * Math.PI : y;
+        }
+
+        /// <summary>The point <paramref name="fraction"/> along a route, as the browser's reference shot computes it (tools/hud/browser-hud-shots.mjs along()).</summary>
+        public static double[] Along(WalkRoute route, double fraction)
+        {
+            var pts = route.Points;
+            double want = route.Length * fraction;
+            for (int i = 1; i < pts.Length; i++)
+            {
+                double ax = pts[i - 1][0], az = pts[i - 1][1], bx = pts[i][0], bz = pts[i][1];
+                double len = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                if (want <= len || i == pts.Length - 1) { double t = len > 0 ? Math.Min(1.0, want / len) : 0; return new[] { ax + (bx - ax) * t, az + (bz - az) * t }; }
+                want -= len;
+            }
+            return new[] { pts[pts.Length - 1][0], pts[pts.Length - 1][1] };
+        }
+
+        /// <summary>Walks (W, mouse steering) onto a JS point and stops within <paramref name="tolerance"/>; inside 0.6 m it keeps its heading and
+        /// stops when the distance grows again, so the bearing of a nearly reached point cannot spin the camera.</summary>
+        static IEnumerator WalkTo(Driver d, double x, double z, double tolerance, float timeout)
+        {
+            double last = double.MaxValue;
+            for (float until = Time.time + timeout; Time.time < until;)
+            {
+                double dist = d.Distance(x, z);
+                if (dist <= tolerance || (dist < 0.6 && dist > last + 0.002)) break;
+                last = dist;
+                float err = Mathf.DeltaAngle(d.Motor.cameraYaw, d.Bearing(x, z));
+                if (dist >= 0.6) d.Turn(err * Mathf.Deg2Rad / PlayerMotor.LookGain * 0.3f);
+                if (Mathf.Abs(err) < 40f || dist < 0.6) d.Keys(Key.W); else d.Keys();
+                yield return null;
+            }
+            d.Keys();
+            yield return null;
+        }
+
+        /// <summary>Turns the camera with mouse deltas until it looks along the JS yaw (radians, atan2(dx, dz)).</summary>
+        static IEnumerator FaceJs(Driver d, double jsYaw)
+        {
+            var me = d.Host.PlayerJs();
+            float want = d.Bearing(me.X + Math.Sin(jsYaw) * 100.0, me.Z + Math.Cos(jsYaw) * 100.0);
+            for (int i = 0; i < 240; i++)
+            {
+                float err = Mathf.DeltaAngle(d.Motor.cameraYaw, want);
+                if (Mathf.Abs(err) < 0.1f) break;
+                d.Turn(err * Mathf.Deg2Rad / PlayerMotor.LookGain * 0.5f);
+                yield return null;
+            }
+            yield return null;
         }
 
         /// <summary>Pairs of laid-out HUD elements whose rectangles share area.</summary>

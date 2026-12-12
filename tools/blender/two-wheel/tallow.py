@@ -3,7 +3,7 @@ from math import cos, radians, sin, tau
 
 from mathutils import Vector
 
-from mesh import (X, Y, Z, arc_shell, box, coil, cylinder, hoop, lathe,
+from mesh import (X, Y, Z, arc_shell, box, coil, curve, cylinder, hoop, lathe,
                   outlines, rod, side_plate, tread, tube, tyre)
 
 
@@ -214,9 +214,9 @@ def front(bike):
         grip = Vector(bike.hp[key])
         outer = grip + Vector((side * .026, .001, -.017))
         inner = grip + Vector((-side * .079, -.003, .047))
-        sweep = [top, (side * .052, .962, .307), (side * .105, 1.021, .302),
-                 (side * .153, 1.069, .268), (side * .176, 1.057, .258), inner, grip, outer]
-        tube(bar, sweep if bike.detail() else sweep[::2] + [outer], .0107, 'Chrome', fine)
+        sweep = [top, (side * .055, .964, .306), (side * .111, 1.030, .294),
+                 (side * .151, 1.064, .268), (side * .175, 1.057, .255), inner, grip, outer]
+        tube(bar, curve(sweep, bike.count(3, 2, 1)), .0107, 'Chrome', fine)
         tube(bar, [inner, inner.lerp(outer, .11), outer, outer.lerp(inner, -.05)],
              [.013, .017, .016, .0135], 'BlackPlastic', fine)
         if bike.detail():
@@ -227,9 +227,22 @@ def front(bike):
             tube(bar, [lever, (side * .224, 1.004, .239), (side * .267, 1.002, .216),
                        (side * .287, 1.007, .199)], [.005, .004, .003, .005], 'Aluminium', 7)
         if bike.detail(0):
-            tube(steer, [(side * .202, 1.005, .236), (side * .135, .961, .365),
-                         (side * .085, .828, .459), (side * .053, .712, .452),
-                         (side * .032, .631, .407)], .0022, 'BlackPlastic', 5)
+            cable_start = (side * .202, 1.005, .236)
+            if side < 0:
+                path = [cable_start, (-.141, .971, .301), (-.085, .829, .390), (-.058, .659, .410),
+                        (-.061, .548, .442), (-.062, .430, .511), (-.062, .396, .542)]
+                tube(fork, curve(path, 3), .0021, 'BlackPlastic', 5)
+            else:
+                path = [cable_start, (.148, .966, .302), (.056, .822, .365), (.030, .650, .391)]
+                tube(steer, curve(path, 3), .0021, 'BlackPlastic', 5)
+    if bike.detail():
+        # A compact roller brake with a torque arm fixed to the left fork blade.
+        brake = (-.054, axle[1], axle[2])
+        cylinder(fork, brake, X, .015, .034, 'Aluminium', bike.count(20, 12, 6))
+        cylinder(fork, (-.063, axle[1], axle[2]), X, .006, .025, 'Chrome',
+                 bike.count(16, 10, 6))
+        tube(fork, [(-.065, .374, .555), (-.066, .400, .541), (-.060, .436, .512)],
+             [(.005, .010), (.007, .009), (.005, .006)], 'Aluminium', fine, ref=X, square=.56)
     # Bell and front light.
     bell = (-.153, 1.101, .268)
     lathe(bar, bell, Y, [(-.009, .020), (0, .022), (.009, .021), (.017, .016), (.019, .003)],

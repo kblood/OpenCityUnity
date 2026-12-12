@@ -174,6 +174,20 @@ def section(a, b, power=1):
     return shape
 
 
+def curve(points, subdivisions):
+    """Sample a Catmull-Rom spline through the authored bend stations."""
+    points = [Vector(point) for point in points]
+    if subdivisions == 1:
+        return points
+    controls = [points[0], *points, points[-1]]
+    result = []
+    for a, b, c, d in zip(controls, controls[1:], controls[2:], controls[3:]):
+        for i in range(subdivisions):
+            t = i / subdivisions
+            result.append(.5 * (2*b + (c-a)*t + (2*a-5*b+4*c-d)*t*t + (-a+3*b-3*c+d)*t*t*t))
+    return [*result, points[-1]]
+
+
 def tube(mesh, path, radii, style, sides, *, ref=None, square=1, closed=False):
     """Sweep a circular or oval section along a polyline with a consistent frame."""
     path = [Vector(point) for point in path]

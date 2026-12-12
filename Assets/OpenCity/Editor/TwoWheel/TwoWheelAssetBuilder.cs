@@ -251,9 +251,6 @@ namespace OpenCity.EditorTools.TwoWheel
                 root.name = spec.id;
 
                 var imported = root.GetComponentsInChildren<LODGroup>(true);
-                Debug.Log($"[two-wheel] {spec.id} importer created {imported.Length} LOD groups");
-                foreach (var group in imported)
-                    UnityEngine.Object.DestroyImmediate(group);
 
                 var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
                 var levels = new Renderer[3][];
@@ -270,8 +267,21 @@ namespace OpenCity.EditorTools.TwoWheel
                 if (levels.Sum(level => level.Length) != renderers.Length)
                     throw new InvalidDataException($"{spec.id} has a renderer without an LOD suffix");
 
-                var groupOnRoot = root.AddComponent<LODGroup>();
-                groupOnRoot.fadeMode = LODFadeMode.None;
+                var groupOnRoot = imported.Length == 1 && imported[0].transform == root.transform
+                    && ContainsLevels(imported[0], levels) ? imported[0] : null;
+                if (groupOnRoot == null)
+                {
+                    Debug.Log($"[two-wheel] {spec.id} importer groups: {imported.Length}. Authoring one full-model group.");
+                    foreach (var group in imported)
+                        UnityEngine.Object.DestroyImmediate(group);
+                    groupOnRoot = root.AddComponent<LODGroup>();
+                }
+                else
+                {
+                    Debug.Log($"[two-wheel] {spec.id} importer grouped every renderer in one LODGroup.");
+                }
+                groupOnRoot.fadeMode = LODFadeMode.CrossFade;
+                groupOnRoot.animateCrossFading = true;
                 groupOnRoot.SetLODs(new[] { new LOD(.16f, levels[0]), new LOD(.060f, levels[1]), new LOD(.008f, levels[2]) });
                 groupOnRoot.RecalculateBounds();
 
@@ -284,6 +294,20 @@ namespace OpenCity.EditorTools.TwoWheel
             {
                 UnityEngine.Object.DestroyImmediate(root);
             }
+        }
+
+        private static bool ContainsLevels(LODGroup group, Renderer[][] expected)
+        {
+            var importedLevels = group.GetLODs();
+            if (importedLevels.Length != expected.Length)
+                return false;
+            for (int i = 0; i < importedLevels.Length; ++i)
+            {
+                var actual = importedLevels[i].renderers;
+                if (actual.Length != expected[i].Length || !new HashSet<Renderer>(actual).SetEquals(expected[i]))
+                    return false;
+            }
+            return true;
         }
 
         public static int CountTriangles(Mesh mesh)

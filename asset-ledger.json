@@ -276,6 +276,19 @@
       "author": "OpenCityUnity contributors",
       "source": "Original two-wheel models built procedurally by tools/blender/two-wheel/build_bikes.py",
       "notes": "Blender source, studio review setup and procedural surface texture generator for Tallow and Basalt 650."
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/TwoWheel/Models/",
+        "Assets/OpenCity/TwoWheel/Materials/",
+        "Assets/OpenCity/TwoWheel/Textures/",
+        "tools/blender/two-wheel/examples/tallow_city.blend",
+        "docs/evidence/two-wheel/assets/"
+      ],
+      "licence": "CC0-1.0",
+      "author": "OpenCityUnity contributors",
+      "source": "Original Tallow and Basalt 650 assets from tools/blender/two-wheel/build_bikes.py and Ci.BuildTwoWheelAssets",
+      "notes": "Two rig-ready model FBXs, a procedural rubber and saddle normal map, URP Lit slots, model-only prefabs, a compressed Tallow source, and studio review renders."
     }
   ]
 }

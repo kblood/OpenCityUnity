@@ -193,6 +193,42 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void PivotsCarryTheRearAxleOrPedals()
+        {
+            const float angle = 27f;
+            if (id == "basalt_roadster")
+            {
+                var swingarm = Node("Swingarm");
+                var center = ModelPosition(swingarm);
+                var rear = Node("HP_RearAxle");
+                var initial = ModelPosition(rear);
+                var front = ModelPosition(Node("HP_FrontAxle"));
+                swingarm.Rotate(Vector3.right, angle, Space.Self);
+                var expected = center + Quaternion.AngleAxis(angle, Vector3.right) * (initial - center);
+                Assert.That(Vector3.Distance(ModelPosition(rear), expected), Is.LessThan(PositionTolerance));
+                Assert.That(Vector3.Distance(ModelPosition(Node("HP_FrontAxle")), front), Is.LessThan(PositionTolerance));
+                return;
+            }
+
+            var crank = Node("Crank");
+            var bracket = ModelPosition(crank);
+            var pedalL = Node("Pedal_L");
+            var pedalR = Node("Pedal_R");
+            var initialL = ModelPosition(pedalL);
+            var initialR = ModelPosition(pedalR);
+            crank.Rotate(Vector3.right, angle, Space.Self);
+            var rotation = Quaternion.AngleAxis(angle, Vector3.right);
+            foreach (var (label, pedal, initial) in new[] { ("L", pedalL, initialL), ("R", pedalR, initialR) })
+            {
+                pedal.Rotate(Vector3.right, -angle, Space.Self);
+                var expected = bracket + rotation * (initial - bracket);
+                Assert.That(Vector3.Distance(ModelPosition(Node("HP_Foot_" + label)), expected),
+                    Is.LessThan(PositionTolerance));
+                AssertAxis(pedal.name, Vector3.up, pedal.up);
+            }
+        }
+
+        [Test]
         public void AllRenderersBelongToOneThreeLevelGroupWithinBudget()
         {
             var groups = instance.GetComponentsInChildren<LODGroup>(true);
@@ -247,6 +283,20 @@ namespace OpenCity.Tests
                 }
             }
             CollectionAssert.AreEquivalent(spec.materials, seen);
+            if (id == "basalt_roadster")
+            {
+                foreach (string end in new[] { "FL", "FR", "RL", "RR" })
+                {
+                    var anchor = Node("HP_Indicator_" + end);
+                    var lenses = anchor.GetComponentsInChildren<MeshRenderer>(true);
+                    Assert.That(lenses.Length, Is.EqualTo(3), anchor.name);
+                    foreach (var lens in lenses)
+                    {
+                        Assert.That(lens.sharedMaterials.Length, Is.EqualTo(1), lens.name);
+                        Assert.That(lens.sharedMaterial.name, Is.EqualTo("Lamp_Indicator"), lens.name);
+                    }
+                }
+            }
         }
 
         private Transform Node(string name)

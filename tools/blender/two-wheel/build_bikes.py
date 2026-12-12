@@ -78,6 +78,7 @@ def export(identifier, bike, meshes):
             obj.hide_set(not obj.name.endswith('_LOD0'))
         for obj in bike.nodes.values():
             obj.select_set(obj == bike.nodes['Body'])
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'tallow_city.blend'), compress=True)
 
 

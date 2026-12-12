@@ -33,10 +33,11 @@ def setup():
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 5
     scene.render.threads_mode = 'FIXED'
-    scene.render.threads = 8
+    scene.render.threads = 4
     scene.render.image_settings.file_format = 'JPEG'
     scene.render.image_settings.quality = 89
     scene.view_settings.view_transform = 'AgX'
+    scene.view_settings.exposure = -.48
     scene.world = bpy.data.worlds.new('Studio ambient')
     scene.world.use_nodes = True
     background = scene.world.node_tree.nodes.get('Background')
@@ -44,7 +45,7 @@ def setup():
     background.inputs['Strength'].default_value = .35
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.006))
     bpy.context.object.name = 'Studio sweep'
-    bpy.context.object.data.materials.append(make_material('Studio concrete', '#B4B5B4', 0, .8))
+    bpy.context.object.data.materials.append(make_material('Studio concrete', '#A8A9AA', 0, .8))
 
     softbox('Large key', (2.1, 3.8, 2.5), (0, .5, 0), 590, 4.0, (1, .95, .88))
     softbox('Backdrop and rim', (-1.9, 3.0, -1.6), (0, .6, 0), 550, 3.2, (.88, .94, 1))
@@ -131,12 +132,12 @@ def annotations(bike):
         ('Rear axle', ['HP_RearAxle'], -1.14 if basalt else -.99, .245),
         ('Headlamp', ['HP_LampHead'], .94 if basalt else .86, 1.075 if basalt else .91),
         ('Tail lamp', ['HP_LampTail'], -1.20 if basalt else -1.06, .94 if basalt else .75),
-        ('Stand pivot', ['Kickstand'], -.48, .13),
+        ('Stand pivot', ['Kickstand'], -.48, -.10),
         ('Foot-down L', ['HP_FootDown_L'], .19, -.105),
     ]
     if basalt:
         items.extend([
-            ('Pegs L / R', ['HP_Foot_L', 'HP_Foot_R'], .19, .40),
+            ('Pegs L / R', ['HP_Foot_L', 'HP_Foot_R'], .39, .145),
             ('Indicators F', ['HP_Indicator_FL', 'HP_Indicator_FR'], .99, .85),
             ('Indicators R', ['HP_Indicator_RL', 'HP_Indicator_RR'], -1.19, .57),
         ])
@@ -182,7 +183,7 @@ def strip(scene, cam, meshes, out):
     for lod in range(3):
         clones.append(text('LOD caption', f'LOD {lod}', ((lod - 1) * 2.43, 1.33),
                            ink, size=.085, align='CENTER'))
-    camera(cam, (7, .68, 0), (0, .655, 0), ortho=7.37)
+    camera(cam, (7, .655, 0), (0, .655, 0), ortho=7.37)
     render(scene, out, 1440, 365)
     for obj in clones:
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -195,11 +196,15 @@ def review(identifier, bike, meshes, output):
         obj.hide_set(False)
     prefix = 'tallow' if identifier == 'tallow_city' else 'basalt'
     target_y = .55 if prefix == 'basalt' else .51
-    camera(cam, (2.94, 1.53, 2.52), (0, target_y, 0))
+    camera(cam, (2.43, 1.47, 2.88), (0, target_y, 0))
     render(scene, output / f'{prefix}-front.jpg', 1024, 726)
     camera(cam, (2.78 if prefix == 'tallow' else -2.78, 1.73, -2.53), (0, target_y, -.035))
     render(scene, output / f'{prefix}-rear.jpg', 1024, 726)
 
+    panel = bpy.data.meshes.new('Orthographic studio backing')
+    panel.from_pydata([position(-3, y, z) for y, z in ((-2,-5),(3,-5),(3,5),(-2,5))], [], [(0,1,2,3)])
+    panel.materials.append(overlay_material('Orthographic backdrop', (.52, .54, .56)))
+    link_overlay(bpy.data.objects.new('Orthographic studio backing', panel))
     points = annotations(bike)
     camera(cam, (6, .625, 0), (0, .625, 0), ortho=3.10)
     render(scene, output / f'{prefix}-side.jpg', 1240, 710)

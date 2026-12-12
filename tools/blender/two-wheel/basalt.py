@@ -3,7 +3,7 @@ from math import asin, cos, pi, radians, sin, tau
 
 from mathutils import Vector
 
-from mesh import (X, Y, Z, arc_shell, box, coil, cylinder, hoop, lathe,
+from mesh import (X, Y, Z, arc_shell, box, coil, curve, cylinder, hoop, lathe,
                   outlines, rod, section, side_plate, tread, tube, tyre)
 
 
@@ -137,6 +137,9 @@ def bench_and_tail(bike, body):
             (-.303, .671, .060, .027)]
     outlines(body, tail, bike.count(20, 10, 8), 'Paint', power=.70)
     for side in (-1, 1):
+        if bike.detail():
+            piping = [(side * w*.982, y - .50*h, z) for z, y, w, h in seat]
+            tube(body, curve(piping, bike.count(2, 1, 1)), .0025, 'BlackPlastic', bike.count(6, 4, 3))
         x = side * .107
         tube(body, [(side * .085, .52, -.29), (side * .097, .626, -.475),
                     (x, .718, -.630), (x, .758, -.830)], .015, 'EngineBlack', bike.count(12, 8, 6))
@@ -153,21 +156,27 @@ def bench_and_tail(bike, body):
     rod(body, (0, .775, -.852), tail_lamp + .017 * Z, .016, 'BlackPlastic', 8)
     box(body, tail_lamp + .008 * Z, (.137, .042, .027), 'BlackPlastic', .008)
     box(body, tail_lamp - .006 * Z, (.119, .032, .014), 'Lamp_Tail', .005)
-    box(body, (0, .713, -.983), (.137, .137, .054), 'BlackPlastic', .009, (0, .84, -.54))
-    # Blank metal plate on an angled rear mounting bracket.
+    tube(body, [(0, .770, -.856), (0, .745, -.925), (0, .700, -.997), (0, .653, -1.053)],
+         [(.037, .014), (.065, .019), (.065, .021), (.064, .010)],
+         'BlackPlastic', bike.count(12, 8, 6), ref=X, square=.48)
+    # Blank metal plate on the angled rear bracket.
     box(body, (0, .653, -1.060), (.182, .095, .014), 'BrushedSteel', .003, (0, .44, .90))
     if bike.detail():
-        box(body, (0, .589, -1.061), (.058, .015, .012), 'Lamp_Tail', .003)
+        for side in (-1, 1):
+            cylinder(body, (side*.069, .679, -1.078), (0, -.44, -.90), .005,
+                     .0038, 'EngineBlack', 6, .001)
     for label in ('RL', 'RR'):
         p = Vector(bike.hp['indicator' + label])
-        indicator(bike, body, p, (p.x*.37, p.y+.013, p.z+.028), -Z)
+        indicator(bike, body, label, p, (p.x*.37, p.y+.013, p.z+.028), -Z)
 
 
-def indicator(bike, mesh, p, attached, facing):
+def indicator(bike, mesh, label, p, attached, facing):
     rod(mesh, attached, p - .013 * facing, .007, 'BlackPlastic', bike.count(10, 8, 5))
     lathe(mesh, p, facing, [(-.038, .009), (-.029, .016), (-.008, .018), (0, .015)],
           'BlackPlastic', bike.count(16, 10, 8))
-    lathe(mesh, p, facing, [(-.004, .016), (.003, .015), (.007, .010)],
+    # Separate lens renderers let the rig signal each side using the same URP slot.
+    lens = bike.mesh('HP_Indicator_' + label)
+    lathe(lens, p, facing, [(-.004, .016), (.003, .015), (.007, .010)],
           'Lamp_Indicator', bike.count(16, 10, 8))
 
 
@@ -294,16 +303,16 @@ def rear(bike):
         axis = (top-bottom).normalized()
         cylinder(swing, bottom, X,.042,.024,'Aluminium',fine)
         cylinder(body, top, X,.027,.023,'BrushedSteel',fine)
-        rod(swing, bottom, top, .011, 'Chrome', fine)
+        rod(body, bottom + axis*.070, top, .011, 'Chrome', fine)
         rod(swing, bottom + axis*.020, bottom + axis*.195,.020,'EngineBlack',fine)
         if bike.detail():
-            coil(swing,bottom+axis*.045,top-axis*.039,.026,.0048,9,
+            coil(body,bottom+axis*.045,top-axis*.039,.026,.0048,9,
                  bike.count(60,30,12),'BrushedSteel',bike.count(8,5,4))
         else:
-            rod(swing,bottom+axis*.048,top-axis*.046,.028,'BrushedSteel',6)
+            rod(body,bottom+axis*.048,top-axis*.046,.028,'BrushedSteel',6)
         if bike.detail():
-            for center in (bottom + axis*.041, top-axis*.035):
-                cylinder(swing,center,axis,.018,.036,'EngineBlack',fine)
+            cylinder(swing,bottom+axis*.041,axis,.018,.036,'EngineBlack',fine)
+            cylinder(body,top-axis*.035,axis,.018,.036,'EngineBlack',fine)
     if bike.detail():
         box(swing,(0,.379,-.300),(.234,.068,.069),'EngineBlack',.010)
     caliper(bike,swing,(.117,.395,-.786),-.20)
@@ -388,7 +397,7 @@ def front(bike):
           lambda i:'Lens' if i<2 else 'Lamp_Head',lamp_sides)
     for label in ('FL','FR'):
         p=Vector(hp['indicator'+label])
-        indicator(bike,steer,p,(p.x*.63,p.y,p.z-.040),Z)
+        indicator(bike,steer,label,p,(p.x*.63,p.y,p.z-.040),Z)
     cockpit(bike,bar)
 
 
@@ -396,8 +405,10 @@ def cockpit(bike, bar):
     fine = bike.count(12,8,6)
     center = Vector(bike.g['topYoke']) + Vector((0,.042,.020))
     cylinder(bar, center, X, .112,.021,'Aluminium',fine)
-    gauge = (0,.979,.468)
+    gauge = (0,1.027,.417)
     gauge_axis = (0,.84,-.54)
+    if bike.detail():
+        rod(bar, center + .027*Z, Vector(gauge) - .025*Vector(gauge_axis), .012, 'EngineBlack', fine)
     lathe(bar,gauge,gauge_axis,[(-.041,.039),(-.027,.053),(-.001,.053),(.007,.052)],
           'EngineBlack',bike.count(28,16,10))
     cylinder(bar,gauge,gauge_axis,.018,.053,'Aluminium',bike.count(28,16,10))

@@ -233,6 +233,7 @@ namespace OpenCity.Vehicles
             {
                 Controls = DrivingControls.From(Intent, Rig.SignedSpeed);
                 int offsetChanges = Rig.ContactOffsetChanges;
+                Rig.RecordContacts = Measure;
                 long t0 = Stopwatch.GetTimestamp();
                 Rig.Step(Controls, Running, 1, Step);
                 bool working = Dents != null && Dents.Working;

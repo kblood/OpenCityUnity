@@ -214,7 +214,8 @@
     {
       "paths": [
         "Assets/OpenCity/Missions/Resources/OpenCityMissions/Materials/",
-        "Assets/OpenCity/Hud/Resources/OpenCityHudPanel.asset"
+        "Assets/OpenCity/Hud/Resources/OpenCityHudPanel.asset",
+        "Assets/OpenCity/Hud/Resources/OpenCityHudTheme.tss"
       ],
       "licence": "CC0-1.0",
       "author": "OpenCityUnity contributors",

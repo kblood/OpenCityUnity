@@ -60,18 +60,18 @@ namespace OpenCity.EditorTools
         static void Panel(StringBuilder log)
         {
             if (AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath) != null) { log.AppendLine($"kept {PanelPath}"); return; }
-            var theme = AssetDatabase.FindAssets("UnityDefaultRuntimeTheme t:ThemeStyleSheet")
-                .Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault();
+            const string theme = "Assets/OpenCity/Hud/Resources/OpenCityHudTheme.tss";
+            if (!File.Exists(theme)) { File.WriteAllText(theme, "@import url(\"unity-theme://default\");\n"); AssetDatabase.ImportAsset(theme); }
             var settings = ScriptableObject.CreateInstance<PanelSettings>();
             settings.name = "OpenCityHudPanel";
-            if (theme != null) settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(theme);
+            settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(theme);
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             settings.referenceResolution = new Vector2Int(1920, 1080);
             settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             settings.match = 0.5f;
             settings.clearColor = false;
             AssetDatabase.CreateAsset(settings, PanelPath);
-            log.AppendLine($"created {PanelPath} (theme {theme ?? "none found"})");
+            log.AppendLine($"created {PanelPath} (theme {theme})");
         }
 
         static void Export(StringBuilder log)
@@ -79,7 +79,7 @@ namespace OpenCity.EditorTools
             string dest = Path.GetFullPath("test-results/mission-assets");
             if (Directory.Exists(dest)) Directory.Delete(dest, true);
             int n = 0;
-            foreach (var root in new[] { MaterialFolder, PanelPath })
+            foreach (var root in new[] { MaterialFolder, PanelPath, "Assets/OpenCity/Hud/Resources/OpenCityHudTheme.tss" })
             {
                 var files = Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories) : new[] { root, root + ".meta" };
                 foreach (var file in files)

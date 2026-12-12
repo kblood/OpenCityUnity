@@ -43,7 +43,9 @@ namespace OpenCity.Tests
                 panel.View.Apply(model);
                 for (int i = 0; i < 4; i++) yield return null;
                 var bound = panel.View.Root.worldBound;
-                Assert.AreEqual(size.x, bound.width, 1.5f, $"panel width at {size.x}x{size.y}");
+                // ScaleWithScreenSize, match 0.5: the panel is size / 2^(mean of log2(w/1920), log2(h/1080)) logical pixels.
+                float scale = Mathf.Pow(2f, 0.5f * (Mathf.Log(size.x / 1920f, 2f) + Mathf.Log(size.y / 1080f, 2f)));
+                Assert.AreEqual(size.x / scale, bound.width, 1.5f, $"panel width at {size.x}x{size.y}");
                 var list = panel.View.LayoutElements;
                 Assert.GreaterOrEqual(list.Count, 9);
                 var failures = new List<string>();

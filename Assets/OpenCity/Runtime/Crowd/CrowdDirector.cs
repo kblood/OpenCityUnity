@@ -294,6 +294,9 @@ namespace OpenCity.Crowd
             Spacing = Switch("--crowd-spacing", true);
             SteerReach = Spacing ? Mathf.Clamp(Number("--crowd-steer", 0.4f), 0f, 1f) : 0;
             spacing.SteerReach = SteerReach;
+            // A hard push is carried into the walker's steer offset (DrawnSpacing.PushCarry): its feet walk the line it was pushed
+            // onto instead of being pushed off the pole, the kerb or a walker again each frame (U7b follow-up 3; 0 off).
+            spacing.PushCarry = Spacing ? Mathf.Clamp01(Number("--crowd-push-carry", 1f)) : 0;
             spacing.Solids = City.Solids;
             // Off the carriageway the simulation keeps them off, with a little room past the kerb (the soak's own test is the
             // body's centre, HomeOff): a near rig a little behind its simulated place or shouldered aside never stands on it.

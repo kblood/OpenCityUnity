@@ -390,6 +390,13 @@ namespace OpenCity.Look
         /// exposure 0.92 (the alpha scales it after the tone mapping: AdditiveBlending, SrcAlpha One).
         /// </summary>
         public static readonly Color PoolDisplayColour = new Color(0.877f, 0.858f, 0.805f, 1f);
+        /// <summary>
+        /// Measured against the browser's night chase shots (docs/evidence/u5/followup, compare/night-browser-unity.jpg): at the
+        /// browser's opacity the pool lifted the road ahead of the Mote by 6 to 8 grey levels against the browser's 8 to 17 over
+        /// the road beside it (Unity's darker night road, and the browser's pool also brightening the lane lines it covers). Twice
+        /// the opacity brings the pool to the browser's level.
+        /// </summary>
+        public const float PoolGain = 2f;
         public int PoolsOn { get; private set; }
         Mesh poolMesh;
         GameObject poolObject;
@@ -425,7 +432,7 @@ namespace OpenCity.Look
                         poolNormals.Add(Vector3.up);
                         poolTangents.Add(new Vector4(r.x, r.y, r.z, -1f));
                         poolUv0.Add(new Vector4(u * PoolWidthM, v * PoolLengthM, PoolWidthM, PoolLengthM));
-                        poolUv2.Add(new Vector4(0f, PoolOpacity, 2f, 0f));
+                        poolUv2.Add(new Vector4(0f, PoolOpacity * PoolGain, 2f, 0f));
                         poolColours.Add(PoolDisplayColour);
                     }
                     // clockwise seen from above (Unity's front face)

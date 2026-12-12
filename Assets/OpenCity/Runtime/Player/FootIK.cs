@@ -471,34 +471,37 @@ namespace OpenCity.Player
 
         /// <summary>
         /// The feet the body stands on after the last IK pass, into <paramref name="into"/> (length 2), the one pinned first
-        /// first; how many. Walking, both pinned feet of a double support count, each weighted by how far its contact curve is
-        /// past half (0 at 0.5, 1 at 1): the foot rolling off hands the body to the one landing over the double support. With
-        /// <see cref="Anchor"/>'s single foot (the one pinned first until it let go) the landing foot's pose drifted off its pin
-        /// until then, up to 7 cm at a brisk walk (U7b follow-up 2, the pre-IK slide's 'walking|blend' tail), and the root
-        /// jumped back by as much when the anchor changed feet. Standing: the foot pinned first only, as Anchor.
+        /// first when it counts; how many. Walking, both pinned feet of a double support count, each weighted by how far its
+        /// contact curve is past half (0 at 0.5, 1 at 1): the foot rolling off hands the body to the one landing over the
+        /// double support. With <see cref="Anchor"/>'s single foot (the one pinned first until it let go) the landing foot's
+        /// pose drifted off its pin until then, up to 7 cm at a brisk walk (U7b follow-up 2, the pre-IK slide's
+        /// 'walking|blend' tail), and the root jumped back by as much when the anchor changed feet. Standing, the foot pinned
+        /// first carries it all, as Anchor; between the two the weights follow the idle blend, so a stop or a start never
+        /// switches the anchor in one frame. A foot of weight 0 is left out.
         /// </summary>
         public int AnchorFeet(AnchorFoot[] into)
         {
             if (!Calibrated || feet == null) return 0;
-            int n = 0;
-            bool standing = idleBlend > 0.5f;
+            Foot first = null;
             foreach (var f in feet)
-            {
-                if (!f.Locked || f.Stepping || f.Swinging || !(!AnchorOnPlanted || standing || f.Contact > 0.5f)) continue;
-                var a = new AnchorFoot
+                if (f.Locked && !f.Stepping && !f.Swinging && (first == null || f.LockFrame < first.LockFrame)) first = f;
+            if (first == null) return 0;
+            float stand = AnchorOnPlanted ? Mathf.Clamp01((idleBlend - 0.25f) * 2f) : 1f;
+            int n = 0;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var f in feet)
                 {
-                    Pin = f.LockBall, Raw = f.AnimPos + f.AnimRot * f.BallLocal, Foot = f == left ? 0 : 1, LockId = f.LockId,
-                    Weight = standing || !AnchorOnPlanted ? 1f : Mathf.Max(1e-3f, (f.Contact - 0.5f) * 2f),
-                };
-                if (n == 1 && f.LockFrame < LockFrameOf(into[0].Foot)) { into[1] = into[0]; into[0] = a; }
-                else into[n] = a;
-                n++;
-            }
-            if (n == 2 && standing) n = 1;
+                    if ((pass == 0) != (f == first) || !f.Locked || f.Stepping || f.Swinging) continue;
+                    float w = Mathf.Lerp(Mathf.Clamp01((f.Contact - 0.5f) * 2f), f == first ? 1f : 0f, stand);
+                    if (w <= 1e-3f) continue;
+                    into[n++] = new AnchorFoot
+                    {
+                        Pin = f.LockBall, Raw = f.AnimPos + f.AnimRot * f.BallLocal, Foot = f == left ? 0 : 1, LockId = f.LockId, Weight = w,
+                    };
+                }
             return n;
         }
 
-        int LockFrameOf(int foot) => (foot == 0 ? left : right).LockFrame;
 
         void AnimatorIK(int layer)
         {

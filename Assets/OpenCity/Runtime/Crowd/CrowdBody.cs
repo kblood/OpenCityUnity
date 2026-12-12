@@ -413,19 +413,16 @@ namespace OpenCity.Crowd
             {
                 Vector3 c = Vector3.zero, pivot = Vector3.zero;
                 float sum = 0f;
-                bool held0 = false, held1 = false;
                 for (int k = 0; k < count; k++)
                 {
                     var a = anchorFeet[k];
+                    // A new pin starts its foot's push over (a foot left out a while keeps its pin and its pushes).
                     if (a.LockId != footLock[a.Foot]) { footPushed[a.Foot] = Vector3.zero; footLock[a.Foot] = a.LockId; }
-                    if (a.Foot == 0) held0 = true; else held1 = true;
                     Vector3 at = a.Pin + footPushed[a.Foot];
                     c += (at - a.Raw) * a.Weight;
                     pivot += at * a.Weight;
                     sum += a.Weight;
                 }
-                if (!held0) footLock[0] = -1;
-                if (!held1) footLock[1] = -1;
                 c /= sum; pivot /= sum;
                 c.y = 0f;
                 float m = c.magnitude;
@@ -457,9 +454,7 @@ namespace OpenCity.Crowd
             {
                 Gait.HasPivot = false;
                 pushed = Vector3.zero;
-                anchorFoot = anchorLock = -1;
-                footPushed[0] = footPushed[1] = Vector3.zero;
-                footLock[0] = footLock[1] = -1;
+                anchorFoot = anchorLock = -1; // a pin's pushes are kept: the pins' ids say when they are stale
             }
             bool both = Animator.isActiveAndEnabled && Animator.GetFloat(FootLId) > 0.5f && Animator.GetFloat(FootRId) > 0.5f;
             bool wasWalking = Gait.Walking;

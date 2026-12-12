@@ -276,6 +276,13 @@ namespace OpenCity.Player
             View("downtown-film");
             yield return CrowdSequence("downtown-near-walker");
             yield return CrowdSequence("downtown-coat-walker", CrowdSequenceFrames, CoatCast);
+            if (CrowdDirector.FilmEvents)
+            {
+                View("downtown-events");
+                yield return EventSequence("downtown-starting", "start");
+                yield return EventSequence("downtown-stopping", "stop");
+                yield return EventSequence("downtown-turning", "turn");
+            }
 
             feet.FlushStances();
             Segment("plaza");
@@ -304,6 +311,13 @@ namespace OpenCity.Player
             View("plaza-film");
             yield return CrowdSequence("plaza-near-walker");
             yield return CrowdSequence("plaza-coat-walker", CrowdSequenceFrames, CoatCast);
+            if (CrowdDirector.FilmEvents)
+            {
+                View("plaza-events");
+                yield return EventSequence("plaza-starting", "start");
+                yield return EventSequence("plaza-stopping", "stop");
+                yield return EventSequence("plaza-turning", "turn");
+            }
 
             Segment("end");
             View("end");
@@ -421,6 +435,63 @@ namespace OpenCity.Player
                 if (walker == null) walker = anyWalker;
             }
             if (walker == null) { Debug.LogWarning($"[player] {name}: no walking near walker to film"); yield break; }
+            yield return Film(walker, name, frames, walker.transform.forward * walker.PlanarSpeed, null);
+        }
+
+        /// <summary>Event films (LOW sheets of starts, stops and turns, U7b follow-up 3): seconds a near walker is waited for.</summary>
+        const float EventWaitSeconds = 8f;
+
+        /// <summary>
+        /// Films a near walker through a start, a stop or a turn (<paramref name="kind"/>): the route watches the near walkers
+        /// for up to <see cref="EventWaitSeconds"/> for one about to do it (start: the drawn walker stands while its simulated
+        /// one walks; stop: it walks while the simulated one stands; turn: it walks and turns over 60 degrees a second) within
+        /// 9 m of the player, and films it from the side. The JSON records whether the event came in the filmed frames.
+        /// </summary>
+        IEnumerator EventSequence(string name, string kind, int frames = 60)
+        {
+            // The watch is gated like any crowd view (the events view); only the filming is instrumented (excluded).
+            {
+                CrowdBody pick = null;
+                float until = Time.time + EventWaitSeconds;
+                while (pick == null && Time.time < until)
+                {
+                    yield return null;
+                    float best = 9f * 9f;
+                    foreach (var rig in crowd.NearRigs())
+                    {
+                        var g = rig.Gait;
+                        if (g == null || rig.Culled) continue;
+                        bool at = kind == "start" ? !g.Walking && !rig.SimStill && g.Error > 0.12
+                            : kind == "stop" ? g.Walking && !g.Stopping && rig.SimStill
+                            : g.Walking && Mathf.Abs(rig.YawRate) > 60f;
+                        if (!at) continue;
+                        float d = (rig.transform.position - motor.transform.position).sqrMagnitude;
+                        if (d < best) { best = d; pick = rig; }
+                    }
+                }
+                if (pick == null) { Debug.LogWarning($"[player] {name}: no near walker about to {kind} within {EventWaitSeconds:0} s"); yield break; }
+                Vector3 way = pick.SimTarget - pick.transform.position;
+                way.y = 0f;
+                Vector3 velocity = kind == "start" ? (way.sqrMagnitude > 1e-4f ? way.normalized * 0.6f : pick.transform.forward * 0.6f)
+                    : kind == "stop" ? pick.transform.forward * (pick.PlanarSpeed * 0.4f) : pick.transform.forward * pick.PlanarSpeed;
+                bool sawStart = false, sawStop = false;
+                float turned = 0f, yaw0 = pick.transform.eulerAngles.y;
+                int slot = pick.Slot, generation = pick.Generation;
+                BeginInstrument();
+                try { yield return Film(pick, name, frames, velocity, () =>
+                {
+                    if (pick.Slot != slot || pick.Generation != generation || pick.Gait == null) return;
+                    if (pick.Gait.Started) sawStart = true;
+                    if (pick.StoppedNow) sawStop = true;
+                    turned = Mathf.Max(turned, Mathf.Abs(Mathf.DeltaAngle(yaw0, pick.transform.eulerAngles.y)));
+                }, () => string.Format(CultureInfo.InvariantCulture, ",\"event\":\"{0}\",\"started\":{1},\"stopped\":{2},\"turnedDeg\":{3:0}",
+                    kind, sawStart ? "true" : "false", sawStop ? "true" : "false", turned)); }
+                finally { EndInstrument(); }
+            }
+        }
+
+        IEnumerator Film(CrowdBody walker, string name, int frames, Vector3 velocity, Action perFrame, Func<string> extra = null)
+        {
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "CrowdSequenceView", antiAliasing = 1 };
             rt.Create();
             var go = new GameObject("CrowdSequenceCamera");
@@ -435,12 +506,11 @@ namespace OpenCity.Player
             side.nearClipPlane = 0.05f;
             side.farClipPlane = 300f;
             Transform t = walker.transform;
-            Vector3 velocity = walker.transform.forward * walker.PlanarSpeed;
             Vector3 way = velocity * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = t.position + way + Vector3.up * 0.85f;
             // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers (or the player)
             // in between, at the start, middle and end of the filmed walk.
-            Vector3 across = Vector3.Cross(Vector3.up, walker.transform.forward);
+            Vector3 across = Vector3.Cross(Vector3.up, velocity.sqrMagnitude > 1e-4f ? velocity.normalized : walker.transform.forward);
             Vector3 eye = focus + across * 3.4f;
             int fewest = int.MaxValue;
             var targets = new[] { focus - way, focus, focus + way };
@@ -494,6 +564,7 @@ namespace OpenCity.Player
                     File.WriteAllBytes(Path.Combine(outDir, $"{shotBase}-seq-{name}-{i:00}.png"), tex.EncodeToPNG());
                     if (walker.Slot == slot && walker.Generation == generation) kept++;
                     yield return null;
+                    perFrame?.Invoke();
                 }
             }
             finally
@@ -509,8 +580,8 @@ namespace OpenCity.Player
             crowdSequenceCount++;
             var end = t.position;
             sequences.Add(string.Format(CultureInfo.InvariantCulture,
-                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the side of the walk at hip height\"}}",
-                name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z));
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the side of the walk at hip height\"{14}}}",
+                name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z, extra?.Invoke() ?? ""));
         }
 
         struct CrowdCost { public string Where; public double Frame, Main, Render, Gpu, MainP50; }

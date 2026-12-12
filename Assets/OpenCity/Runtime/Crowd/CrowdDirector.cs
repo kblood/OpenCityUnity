@@ -36,6 +36,9 @@ namespace OpenCity.Crowd
         public const string GraphResource = "CrowdGraph", StreetResource = "CrowdStreet";
         public const string EditorExportDir = "Assets/OpenCity/Imported/CityExport~";
         public static CrowdDirector Active { get; private set; }
+        /// <summary>The crowd route films a start, a stop and a turn of near walkers after each stop's sequences (on by default;
+        /// --crowd-film-events=off).</summary>
+        public static bool FilmEvents = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Active = null;
@@ -287,6 +290,7 @@ namespace OpenCity.Crowd
             CrowdBody.PullPins = Switch("--crowd-pull-pins", true);
             CrowdBody.SnapPose = Switch("--crowd-snap-pose", true);
             CrowdBody.CullCompletely = Switch("--crowd-cull-complete", false);
+            FilmEvents = Switch("--crowd-film-events", true);
             Spacing = Switch("--crowd-spacing", true);
             SteerReach = Spacing ? Mathf.Clamp(Number("--crowd-steer", 0.4f), 0f, 1f) : 0;
             spacing.SteerReach = SteerReach;

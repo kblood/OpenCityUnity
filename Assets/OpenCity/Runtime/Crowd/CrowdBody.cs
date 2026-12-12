@@ -95,6 +95,8 @@ namespace OpenCity.Crowd
         public static bool CullCompletely;
         bool snapPose;
         float yawRate;
+        /// <summary>How fast the drawn walker turned at the last <see cref="Steer"/> (degrees a second, signed).</summary>
+        public float YawRate => yawRate;
         /// <summary>
         /// A near rig whose Animator stands (its Idle state) while the root walks plays the walk at once, as a start does
         /// (<see cref="Steer"/>), rather than fading into it from the clip's start through the controller's Idle to Locomotion
@@ -490,16 +492,12 @@ namespace OpenCity.Crowd
             bool wasWalking = Gait.Walking;
             double x0 = Gait.X, z0 = Gait.Z;
             Gait.Step(target.x + SteerOffset.x, target.z + SteerOffset.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(out bool animIdle), both);
-            if (PullPins && Gait.Pulled > 1e-4 && Gait.Error > 1e-4)
+            if (PullPins && Gait.Pulled > 1e-4)
             {
-                // The follower pulled the root toward the simulation (MaxError): the pins keep the pull as they keep a push.
-                float ex = target.x + SteerOffset.x - (float)Gait.X, ez = target.z + SteerOffset.z - (float)Gait.Z, el = Mathf.Sqrt(ex * ex + ez * ez);
-                if (el > 1e-4f)
-                {
-                    var pull = new Vector3(ex / el, 0f, ez / el) * (float)Gait.Pulled;
-                    pushed += pull;
-                    footPushed[0] += pull; footPushed[1] += pull;
-                }
+                // The follower pulled the root toward the simulation (settle, MaxError): the pins keep the pull as they keep a push.
+                var pull = new Vector3((float)Gait.PullX, 0f, (float)Gait.PullZ);
+                pushed += pull;
+                footPushed[0] += pull; footPushed[1] += pull;
             }
             yawRate = dt > 1e-5f ? (float)GaitFollower.Delta(yaw0, Gait.Yaw) / dt : 0f;
             StoppedNow = wasWalking && !Gait.Walking;

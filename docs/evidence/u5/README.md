@@ -520,7 +520,7 @@ The release build `win64-928f0244ef.zip` passed all three smokes on the RTX 5090
 | Smoke | Result | Record |
 |---|---|---|
 | `car-drive` Mote HIGH | exit 0. Lap 71.95 s, wall delta-v 12.0 m/s, health 0.835, `Physics.Simulate` max 0.70 ms | `polish/main-merged/car-drive-mote-high.*` |
-| `player-city` HIGH | exit 0. Frame p99 7.2 ms. The 157 ms maximum is a screenshot frame | `polish/main-merged/player-city-high.results.json` |
+| `player-city` HIGH | exit 0. Frame p99 7.2 ms. One frame takes 157 ms (153 ms on the GPU), cause not identified | `polish/main-merged/player-city-high.results.json` |
 | `mission-city` HIGH | exit 0. Corner Courier passed in 85.6 s, 9 HUD elements, no overlaps, frame max 10.4 ms | `polish/main-merged/mission-city-high.results.json`, `mission-and-city-high.jpg` |
 
 ### Builds and runs
@@ -661,6 +661,23 @@ The Unity 0.5.5 laps are within 0.6% of these:
 Build jobs in `tools/unity-run.mjs` now default to a 180-minute editor timeout (`f2b8fb6`). The builds in this pass ran on
 the warm slot s1 and took 2–4 minutes each.
 
+### Lane head after merging main (`f646543`)
+
+origin/main (U7b crowd) was merged into the lane. `kits.lock.json` pins GameSystems `04f5847`, which already contains GameSystems
+`main` (crowd 0.3.13) next to vehicles 0.5.5. The release build `win64-f646543919.zip` was smoked on the 5090. Every run exits 0.
+Records: `polish/merged-f646543/`.
+
+| Run | Result |
+|---|---|
+| `car-drive` Mote HIGH | lap 71.97 s, health 0.835, crash y 1.013, 66.1 cm dent, `Simulate` max 1.11 ms, clean frame max 10.4 ms |
+| `car-drive` Vireo HIGH | lap 72.82 s, health 0.824, crash y 0.931, 80.3 cm dent, `Simulate` max 0.89 ms, clean frame max 12.8 ms |
+| `car-drive` Halden HIGH | lap 73.80 s, health 0.825, crash y 1.050, 31.7 cm dent, `Simulate` max 1.02 ms, clean frame max 10.8 ms |
+| `car-drive` Halden MINIMAL | lap 73.58 s, health 0.836, 8.4 cm dent, `Simulate` max 0.52 ms, clean frame max 6.6 ms |
+| `player-city` HIGH | frame p99 3.37 ms. One frame takes 162 ms (158 ms on the GPU), like main's single 157 ms frame; the cause is not identified |
+| `mission-city` HIGH | Corner Courier passed in 85.7 s, 9 HUD elements, no overlaps, frame max 10.0 ms |
+
+EditMode passed 77 of 77 (`u5pedit09`), and PlayMode passed 70 of 70 (`u5pplay09`), both at `f646543`.
+
 ### Left after the polish
 
 - **Street props have no physics in Unity.** The browser clips one on the wall run, which costs 0.043 health, adds 2 dent
@@ -669,7 +686,7 @@ the warm slot s1 and took 2–4 minutes each.
   Unity crumples in three steps where Jolt applies the impact in one.
 - **Crash marks are not ported:** crumple.js's `crumple` attribute and the paint haze. Without them, crushed metal stays
   bright, and some light inner faces still show on the Vireo's wing.
-- **One 113–122 ms frame on Halden LOW** in every build, unexplained.
+- **One 113–122 ms frame on Halden LOW** in every build, unexplained. Also one 157–162 ms frame on `player-city` HIGH, on main and on the lane head alike; that route does not tag its frames.
 - **Single `Simulate` steps above 2 ms:** 2.36 and 3.28 ms on 2 of 46 runs on the 5090 (the Mote re-run stays at
   1.02 ms), and 5–10 ms maxima on the loaded 3080 Ti, where p99 stays 0.77–1.11 ms. The quiet-3080 Ti run is
   still to do.

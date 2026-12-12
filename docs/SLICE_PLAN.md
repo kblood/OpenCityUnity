@@ -815,6 +815,11 @@ Evidence: [`docs/evidence/u5/README.md`, Polish](evidence/u5/README.md#polish-la
   - 0.5.5 at `04f5847`: the box feature is clipped to the mesh triangle (Sutherland–Hodgman), and near-equal manifolds count as a tie.
   - 0.5.0 (`d5bdcea`) and all of the above are tagged `com.gamesystems.vehicles/v<ver>` on GameSystems `lane/u5p-vehicles`. `kits.lock.json` pins `04f5847`.
 - **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `fa1938ff`. It flags laps that scrape static geometry and drives them again, and it splits the street prop's reports out of the wall crash.
+- **Lane head `f646543` (origin/main with U7b merged in, kits at `04f5847` with vehicles 0.5.5 and crowd 0.3.13):** all six smokes on the 5090 exit 0 (`polish/merged-f646543/`).
+  - `car-drive` HIGH: laps 71.97 / 72.82 / 73.80 s and health 0.835 / 0.824 / 0.825 (Mote, Vireo, Halden). `Simulate` max is 0.89–1.11 ms and the clean frame max 10.4–12.8 ms.
+  - `car-drive` Halden MINIMAL: dent 8.4 cm, `Simulate` max 0.52 ms.
+  - `player-city`: frame p99 3.37 ms. One frame takes 162 ms (158 ms on the GPU). Main at `928f024` had the same single frame (157 ms). The cause is not identified.
+  - `mission-city`: Corner Courier passed in 85.7 s, 9 HUD elements, no overlaps, frame max 10.0 ms.
 
 | # | Finding | Status | Numbers and evidence |
 |---|---|---|---|
@@ -834,8 +839,8 @@ Evidence: [`docs/evidence/u5/README.md`, Polish](evidence/u5/README.md#polish-la
 | Lap within 5% of the browser | HIGH: Mote +0.21%, Vireo +0.44%, Halden +0.31%. MINIMAL: Mote +0.25%, Vireo −0.22%, Halden −0.54% |
 | Dent ≥ 3 cm | 9.1–79.9 cm on every run. Halden MINIMAL is 9.1 cm; it was 2.6 cm on `5158697` |
 | Physics ≤ 2 ms per step | `Simulate` max 0.76–1.63 ms on 11 of 12 runs, and 3.28 ms on Mote HIGH (re-run 1.02 ms) |
-| EditMode | EDITMODE_RESULT |
-| PlayMode | PLAYMODE_RESULT |
+| EditMode | 77 of 77 at `f646543` (`u5pedit09`) |
+| PlayMode | 70 of 70 at `f646543` (`u5pplay09`) |
 
 **§4.4 changes:** none. The timestep, `Packages/manifest.json`, layers and the pipeline assets are unchanged. `kits.lock.json` moves to GameSystems `04f5847`.
 
@@ -844,7 +849,7 @@ Evidence: [`docs/evidence/u5/README.md`, Polish](evidence/u5/README.md#polish-la
 - Street props have no colliders in Unity. In the browser the prop costs 0.04 health and 2 dent hits, and it drops the Mote's and Vireo's front bumpers.
 - The Vireo's bonnet comes off where the browser's opens. Unity cracks no windshield or sunroof. Unity's crumple runs over three ticks, where Jolt's runs in one.
 - The crash-mark darkening (crumple.js's `crumple` attribute and the paint haze) needs a change to the paint Shader Graph.
-- One untagged 113–122 ms frame on Halden LOW.
+- One untagged 113–122 ms frame on Halden LOW, and one 157–162 ms frame on `player-city` HIGH (the route has no frame tags).
 - Single `Simulate` steps of 2.4–3.3 ms on 2 of 46 runs on the 5090. A quiet 3080 Ti run is still to do (the loaded run gives p99 0.77–1.11 ms and max 5.1–10.5 ms).
 - The paint reads lighter in Unity.
 - Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.

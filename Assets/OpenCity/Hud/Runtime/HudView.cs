@@ -26,6 +26,7 @@ namespace OpenCity.Hud
         readonly Label fps, quality, position, speed, gear, mission, report, district;
         readonly VisualElement telemetry, drive, missionBox, reportBox;
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
+        readonly List<(string name, TextElement element)> texts = new List<(string, TextElement)>();
 
         public HudView(VisualElement root)
         {
@@ -92,7 +93,47 @@ namespace OpenCity.Hud
             rects.Add(("mission-report", reportBox));
             rects.Add(("district-label", district));
             rects.Add(("minimap", Minimap));
+            foreach (var e in telemetry.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
+            foreach (var e in telemetry.Children()) texts.Add((e.name, (TextElement)e[1]));
+            foreach (var e in drive.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
+            foreach (var e in drive.Children()) texts.Add((e.name, (TextElement)e[1]));
+            texts.Add(("mission-hud", mission));
+            texts.Add(("mission-report", report));
+            texts.Add(("district-label", district));
             Apply(new HudModel());
+        }
+
+        /// <summary>Every text element of the HUD (the district label is its own box, every other one sits in its parent box); HudLayoutTests measures each against its rect.</summary>
+        public IReadOnlyList<(string name, TextElement element)> TextElements => texts;
+
+        /// <summary>
+        /// Text against its box, not only box against box (HudLayoutTests and the mission smoke): for every shown text element the text must fit its box (the widest line,
+        /// measured unwrapped, is inside the element's content rect unless the box is at its max width and the text is meant to wrap),
+        /// the wrapped height at the element's width must not exceed the element's height (a wrapped last word drawn below its box),
+        /// and the element lies inside its parent box.
+        /// </summary>
+        public List<string> TextOverflows()
+        {
+            var failures = new List<string>();
+            foreach (var (name, el) in texts)
+            {
+                if (el.resolvedStyle.display == DisplayStyle.None || (el.parent != null && el.parent.resolvedStyle.display == DisplayStyle.None)) continue;
+                if (string.IsNullOrEmpty(el.text)) continue;
+                var box = name == "district-label" ? el : el.parent;
+                var rb = box.worldBound; var re = el.worldBound;
+                if (re.xMin < rb.xMin - 0.5f || re.xMax > rb.xMax + 0.5f || re.yMin < rb.yMin - 0.5f || re.yMax > rb.yMax + 0.5f)
+                    failures.Add($"{name}: text element {re} leaves its box {rb}");
+                var content = el.contentRect;
+                var natural = el.MeasureTextSize(el.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                var wrapped = el.MeasureTextSize(el.text, content.width, VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined);
+                bool mayWrap = el.resolvedStyle.whiteSpace == WhiteSpace.Normal && (box.resolvedStyle.maxWidth.value > 0 && rb.width >= box.resolvedStyle.maxWidth.value - 1f || el.text.Contains("
+"));
+                if (!mayWrap && natural.x > content.width + 0.5f) failures.Add($"{name}: \"{el.text}\" is {natural.x:0.0} wide but its box has {content.width:0.0}");
+                if (wrapped.y > content.height + 0.5f) failures.Add($"{name}: \"{el.text}\" needs {wrapped.y:0.0} high at {content.width:0.0} wide but its box has {content.height:0.0}");
+                if (!mayWrap && !el.text.Contains("
+") && wrapped.y > natural.y + 0.5f) failures.Add($"{name}: \"{el.text}\" wraps ({wrapped.y:0.0} high, one line is {natural.y:0.0})");
+            }
+            return failures;
         }
 
         /// <summary>The elements that must never overlap one another, by name: every cell and box, not their containers.</summary>
@@ -163,13 +204,17 @@ namespace OpenCity.Hud
         static VisualElement Banner(string name, float padV, float padH, out Label label)
         {
             var box = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
-            box.style.maxWidth = 608; box.style.paddingTop = box.style.paddingBottom = padV; box.style.paddingLeft = box.style.paddingRight = padH;
+            // The box grows to its text up to the browser's max-width (min(38rem, 75vw) = 608 px); the text wraps only beyond that.
+            box.style.maxWidth = 608; box.style.flexShrink = 0; box.style.paddingTop = box.style.paddingBottom = padV; box.style.paddingLeft = box.style.paddingRight = padH;
             box.style.backgroundColor = (Color)new Color32(0x10, 0x19, 0x1d, 0xec);
             box.style.borderLeftWidth = 3; box.style.borderLeftColor = (Color)new Color32(0xef, 0xbc, 0x65, 255);
             label = new Label { pickingMode = PickingMode.Ignore };
             label.style.color = (Color)new Color32(0xff, 0xf0, 0xc8, 255);
             label.style.fontSize = 14; label.style.whiteSpace = WhiteSpace.Normal; label.style.unityTextAlign = TextAnchor.UpperCenter;
-            Zero(label); label.style.paddingTop = label.style.paddingBottom = label.style.paddingLeft = label.style.paddingRight = 0;
+            // 3 px of slack either side: the shrink-to-fit width is the text's measured width, and Unity 6.3 wraps a line that fills it
+            // exactly (the one-line "J . Start mission . Corner Courier" prompt wrapped, its last word below the box).
+            Zero(label); label.style.paddingTop = label.style.paddingBottom = 0; label.style.paddingLeft = label.style.paddingRight = 3;
+            label.style.flexShrink = 0;
             box.Add(label);
             return box;
         }

@@ -40,6 +40,8 @@ namespace OpenCity.Missions
         public string PlacesSeed { get; private set; }
         public double MinimapMinX, MinimapMinZ, MinimapPpm;
         public byte[] MinimapPng { get; private set; }
+        /// <summary>The districts the HUD label names (districts.json).</summary>
+        public MissionDistricts Districts { get; private set; } = new MissionDistricts();
         readonly Dictionary<string, JsPoint> places = new Dictionary<string, JsPoint>(StringComparer.Ordinal);
         readonly List<WalkRoute> routes = new List<WalkRoute>();
 
@@ -47,6 +49,7 @@ namespace OpenCity.Missions
         {
             string Text(string name) => (Resources.Load<TextAsset>(Folder + name) ?? throw new InvalidOperationException($"Resources/{Folder}{name} is missing")).text;
             var c = Parse(Text("missions"), Text("mission-places"), Text("mission-routes"), Text("minimap-base"));
+            c.Districts = MissionDistricts.Parse(Text("districts"));
             c.MinimapPng = (Resources.Load<TextAsset>(Folder + "minimap-base.png") ?? throw new InvalidOperationException("minimap-base.png.bytes is missing")).bytes;
             return c;
         }

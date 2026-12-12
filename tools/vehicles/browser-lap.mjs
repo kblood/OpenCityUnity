@@ -5,7 +5,10 @@
 // ambient=off stops the traffic, social=off and animals=off take the NPCs out (the Unity city has none yet). The car comes from
 // the test API's 'vehicle-crash' fixture, whose yard is the lap's whole box: it removes the parked and kerb-slot cars there, keeps
 // the kerb empty and closes those lanes to traffic (the Unity city has no parked cars yet either; with them, the first run's laps
-// all ended stuck behind a kerb car and its wall run hit a parked car, not the building).
+// all ended stuck behind a kerb car and its wall run hit a parked car, not the building). The yard is the box round the lap, the
+// wall run and 12 m beyond the wall, widened by --margin metres on every side (default 12; the fixture's own margin is 4 m, and with
+// that the Halden swung wide at two corners into kerb cars parked just outside the box, which contaminated its lap). A lap that
+// touches any other vehicle is a failed reference (run.problems), never a time to compare against.
 // The lap time is in physics steps (1/120 s), as the Unity smoke counts ticks.
 //
 // It runs inside an OpenCity checkout, so copy it (and the lap) there and run it through the GPU lock or farm, never Chrome
@@ -31,7 +34,7 @@ const options = parseArgs({ options: {
   cars: { type: 'string', default: 'mote_hatch,vireo_coupe,halden_suv' }, tier: { type: 'string', default: 'HIGH' },
   lap: { type: 'string', default: 'scripts/u5-lap.json' }, port: { type: 'string', default: String(slotPort(5793)) },
   out: { type: 'string', default: 'test-results/u5-browser-lap' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
-  'existing-dist': { type: 'boolean' }, 'no-wall': { type: 'boolean' },
+  'existing-dist': { type: 'boolean' }, 'no-wall': { type: 'boolean' }, margin: { type: 'string', default: '12' },
 } }).values;
 const lap = JSON.parse(readFileSync(resolve(root, options.lap), 'utf8'));
 const out = resolve(root, options.out);
@@ -132,6 +135,13 @@ try {
       const [fx, , fz] = lap.wall.from, [wx, wz] = lap.wall.wall, len = Math.hypot(wx - fx, wz - fz);
       clear.push([fx, fz], [wx + (wx - fx) / len * 12, wz + (wz - fz) / len * 12]);
     }
+    // widen the fixture's box (bounding box of the points + 4 m) by `margin` metres on each side with two corner points
+    const margin = Number(options.margin);
+    if (margin > 0) {
+      const xs = clear.map(p => p[0]), zs = clear.map(p => p[1]);
+      clear.push([Math.min(...xs) - margin, Math.min(...zs) - margin], [Math.max(...xs) + margin, Math.max(...zs) + margin]);
+    }
+    run.clearBox = [Math.min(...clear.map(p => p[0])) - 4, Math.min(...clear.map(p => p[1])) - 4, Math.max(...clear.map(p => p[0])) + 4, Math.max(...clear.map(p => p[1])) + 4];
     const fixture = await page.evaluate((name, args) => window.__opencityTest.run(name, args), 'vehicle-crash', {
       cars: [{ modelId, at: [sx - ox, sz - oz], yaw: lap.start.yaw }], clear: clear.map(([x, z]) => [x - ox, z - oz]),
       watch: [sx - ox - 6, sz - oz - 6], closeRoads: true });
@@ -151,11 +161,14 @@ try {
     const shot = async name => page.screenshot({ path: resolve(out, `${modelId}-${options.tier.toLowerCase()}-${name}.png`) });
     await place(sx, sz, lap.start.yaw);
     await shot('idle');
+    const impacts0 = await page.evaluate(id => window.__opencity.getState().vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).length, id);
     const odo0 = await page.evaluate(id => window.__opencity.getState().vehicles.cars.find(c => c.id === id).core.distanceM, id);
     run.lap = await followRoute(page, lap.points, 8);
     run.lap.seconds = run.lap.ticks / 120;
     run.lap.odometerM = (await page.evaluate(id => window.__opencity.getState().vehicles.cars.find(c => c.id === id).core.distanceM, id)) - odo0;
     if (run.lap.timedOut) run.problems.push(`lap timed out on segment ${run.lap.segment}`);
+    run.lap.impacts = await page.evaluate((id, n) => window.__opencity.getState().vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).slice(n), id, impacts0);
+    for (const hit of run.lap.impacts) if (hit.other?.vehicleId) run.problems.push(`lap hit vehicle ${hit.other.vehicleId} at ${hit.speed.toFixed(1)} m/s`);
     await shot('lap-end');
     console.log(modelId, 'lap', run.lap.seconds?.toFixed(2), 's', run.lap.timedOut ? 'TIMED OUT' : '');
     if (!options['no-wall'] && lap.wall) {

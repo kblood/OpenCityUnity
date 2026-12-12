@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "28a3fea55baf8e5e990540541f1543931ef39386",
+  "commit": "6000acd397bba179adc34afec688b2137500f526",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.vehicles/v0.2.0",
+      "version": "0.2.1",
+      "tag": "com.gamesystems.vehicles/v0.2.1",
       "files": {
         "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
@@ -72,7 +72,7 @@
         "Runtime/Core/ChassisShape.cs.meta": "be10588d6ec3769314c5faecbbae978b6e22dc224457485caf0ae1cde2442fed",
         "Runtime/Core/ChassisSolver.cs": "dd51b2615dcbcbbadd3e2757d778c62bb185abe7808adc76a6bda04053645ccc",
         "Runtime/Core/ChassisSolver.cs.meta": "8873d081ddf8b2dfaefb1531bed89bae729c1c4b25f23a177c48040e2db3cf28",
-        "Runtime/Core/CrashTracker.cs": "12bb361cea2750e67bef6ed9b4bf0061cd1012518105a9087e2ad0cbe2954d8b",
+        "Runtime/Core/CrashTracker.cs": "4c6d3fad71330dca6365c0f356179fc07898cb6b37e1b65451aba41bb5e6337a",
         "Runtime/Core/CrashTracker.cs.meta": "b34136752726bc6f55b2ff7809731c13adbb5c8bfebf1f9eb1576198310081fd",
         "Runtime/Core/Crumple.cs": "5c9430bf9360a908ec438dfb43f9a5a38f1c02da140663ce33700211b922f317",
         "Runtime/Core/Crumple.cs.meta": "53d9dd6af97a94b3bc3138972a330e8c7f82ae27af011dad4d5462cce071362d",
@@ -111,7 +111,7 @@
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
         "Runtime/Unity/VehicleRig.cs": "e93bda05fae98a2046ae2d7ac9d2efdb3495c2b1cc48fb7155752693e2e36b1d",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "45e1d6451d6b85bcaeecc34f820cf3a642459111d08155ab20a85f9e12e33937",
+        "package.json": "d5467e492203681b2b34c0e214c9547dec65a98d5ff3adc66cc982f354c6e4c9",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     }

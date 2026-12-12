@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OpenCity.Hud
+{
+    /// <summary>
+    /// The HUD as a UI Toolkit tree, in the browser build's style (OpenCity src/game/style.css and navigation/style.css): the panel
+    /// colour rgb(20 30 33 / 90%), the 1 px rule rgb(230 235 220 / 22%), the accent #f0c77e, uppercase letter-spaced captions over
+    /// monospace values. Top right: the FPS, Quality and Position strip. Bottom left: the speedometer (km/h and gear), only while
+    /// driving. Bottom centre, 24% up: the mission box (prompt, or objective with seconds left, and the contact's line). Top, 16%
+    /// down: the result banner. Bottom right: the round minimap with the district label over it. All positions are in reference
+    /// pixels of a 1920x1080 panel (the PanelSettings scale mode keeps the proportions at any resolution).
+    /// </summary>
+    public sealed class HudView
+    {
+        public const float Inset = 36f;
+        static readonly Color Panel = new Color(20f / 255f, 30f / 255f, 33f / 255f, 0.9f);
+        static readonly Color Rule = new Color(230f / 255f, 235f / 255f, 220f / 255f, 0.22f);
+        static readonly Color Accent = new Color32(0xf0, 0xc7, 0x7e, 255);
+        static readonly Color Caption = new Color32(0xbd, 0xc9, 0xc5, 255);
+        static readonly Color Ink = new Color32(0xf7, 0xf5, 0xef, 255);
+
+        public readonly VisualElement Root;
+        public readonly Minimap Minimap = new Minimap();
+        readonly Label fps, quality, position, speed, gear, mission, report, district;
+        readonly VisualElement telemetry, drive, missionBox, reportBox;
+        readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
+
+        public HudView(VisualElement root)
+        {
+            Root = root;
+            root.name = "oc-hud";
+            root.pickingMode = PickingMode.Ignore;
+            root.style.position = Position.Absolute;
+            root.style.left = 0; root.style.top = 0; root.style.right = 0; root.style.bottom = 0;
+
+            // Top right: FPS, Quality, Position.
+            telemetry = Strip("telemetry");
+            telemetry.style.top = Inset; telemetry.style.right = Inset;
+            fps = Cell(telemetry, "telemetry-fps", "FPS", 62f, out _);
+            quality = Cell(telemetry, "telemetry-quality", "Quality", 62f, out _);
+            quality.style.color = Accent;
+            position = Cell(telemetry, "telemetry-position", "Position", 134f, out _);
+            root.Add(telemetry);
+
+            // Bottom left: the speedometer, only while driving.
+            drive = Strip("drive-hud");
+            drive.style.left = Inset; drive.style.bottom = Inset;
+            speed = Cell(drive, "drive-speed", "km/h", 62f, out _);
+            speed.style.color = Accent; speed.style.fontSize = 18.4f;
+            gear = Cell(drive, "drive-gear", "Gear", 62f, out _);
+            root.Add(drive);
+
+            // Bottom centre: the mission box.
+            var lower = new VisualElement { name = "mission-hud-row", pickingMode = PickingMode.Ignore };
+            lower.style.position = Position.Absolute;
+            lower.style.left = 0; lower.style.right = 0; lower.style.bottom = Length.Percent(24);
+            lower.style.alignItems = Align.Center;
+            missionBox = Banner("mission-hud", 10.4f, 16f, out mission);
+            lower.Add(missionBox);
+            root.Add(lower);
+
+            // Top, 16% down: the result banner.
+            var upper = new VisualElement { name = "mission-report-row", pickingMode = PickingMode.Ignore };
+            upper.style.position = Position.Absolute;
+            upper.style.left = 0; upper.style.right = 0; upper.style.top = Length.Percent(16);
+            upper.style.alignItems = Align.Center;
+            reportBox = Banner("mission-report", 12.8f, 22.4f, out report);
+            report.style.fontSize = 28.8f;
+            upper.Add(reportBox);
+            root.Add(upper);
+
+            // Bottom right: the district label over the minimap.
+            district = new Label { name = "district-label", pickingMode = PickingMode.Ignore };
+            district.style.position = Position.Absolute;
+            district.style.right = Inset; district.style.bottom = Inset + Minimap.Diameter + 10f;
+            district.style.paddingTop = district.style.paddingBottom = 4; district.style.paddingLeft = district.style.paddingRight = 8;
+            district.style.borderTopLeftRadius = district.style.borderTopRightRadius = district.style.borderBottomLeftRadius = district.style.borderBottomRightRadius = 3;
+            district.style.backgroundColor = new Color32(0x17, 0x23, 0x28, 0xec);
+            district.style.color = new Color32(0xe7, 0xee, 0xe8, 255);
+            district.style.fontSize = 12; district.style.unityFontStyleAndWeight = FontStyle.Bold;
+            Zero(district);
+            root.Add(district);
+            Minimap.style.position = Position.Absolute;
+            Minimap.style.right = Inset; Minimap.style.bottom = Inset;
+            root.Add(Minimap);
+
+            foreach (var e in telemetry.Children()) rects.Add((e.name, e));
+            foreach (var e in drive.Children()) rects.Add((e.name, e));
+            rects.Add(("mission-hud", missionBox));
+            rects.Add(("mission-report", reportBox));
+            rects.Add(("district-label", district));
+            rects.Add(("minimap", Minimap));
+            Apply(new HudModel());
+        }
+
+        /// <summary>The elements that must never overlap one another, by name: every cell and box, not their containers.</summary>
+        public IReadOnlyList<(string name, VisualElement element)> LayoutElements => rects;
+
+        public void Apply(HudModel m)
+        {
+            SetText(fps, m.Fps.ToString());
+            SetText(quality, m.Quality.ToUpperInvariant());
+            SetText(position, m.Position);
+            Show(drive, m.Driving);
+            SetText(speed, m.SpeedKmh.ToString());
+            SetText(gear, m.Gear);
+            string text = m.MissionText ?? "";
+            if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;
+            SetText(mission, text);
+            Show(missionBox, text.Length > 0);
+            SetText(report, m.Report ?? "");
+            Show(reportBox, !string.IsNullOrEmpty(m.Report));
+            reportBox.style.borderLeftColor = m.ReportFailed ? new Color32(0xef, 0x88, 0x7f, 255) : new Color32(0xef, 0xbc, 0x65, 255);
+            SetText(district, m.District ?? "");
+            Show(district, !string.IsNullOrEmpty(m.District));
+            Minimap.Apply(m);
+        }
+
+        static void SetText(Label l, string s) { if (l.text != s) l.text = s; }
+        static void Show(VisualElement e, bool on)
+        {
+            var d = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (e.style.display != d) e.style.display = d;
+        }
+
+        static void Zero(VisualElement e)
+        {
+            e.style.marginTop = e.style.marginBottom = e.style.marginLeft = e.style.marginRight = 0;
+        }
+
+        static VisualElement Strip(string name)
+        {
+            var e = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            e.style.position = Position.Absolute;
+            e.style.flexDirection = FlexDirection.Row;
+            e.style.backgroundColor = Panel;
+            e.style.borderTopWidth = e.style.borderRightWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = 1;
+            e.style.borderTopColor = e.style.borderRightColor = e.style.borderBottomColor = e.style.borderLeftColor = Rule;
+            return e;
+        }
+
+        /// <summary>One caption-over-value cell of a strip; returns the value label.</summary>
+        static Label Cell(VisualElement strip, string name, string caption, float minWidth, out Label dt)
+        {
+            var cell = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            cell.style.minWidth = minWidth;
+            cell.style.paddingTop = cell.style.paddingBottom = 8; cell.style.paddingLeft = cell.style.paddingRight = 12;
+            if (strip.childCount > 0) { cell.style.borderLeftWidth = 1; cell.style.borderLeftColor = Rule; }
+            dt = new Label(caption.ToUpperInvariant()) { pickingMode = PickingMode.Ignore };
+            dt.style.fontSize = 10.5f; dt.style.letterSpacing = 1.26f; dt.style.color = Caption;
+            dt.style.unityFontStyleAndWeight = FontStyle.Bold; Zero(dt); dt.style.paddingTop = dt.style.paddingBottom = dt.style.paddingLeft = dt.style.paddingRight = 0;
+            var dd = new Label("") { pickingMode = PickingMode.Ignore };
+            dd.style.fontSize = 13.8f; dd.style.color = Ink; dd.style.marginTop = 2;
+            dd.style.unityFontStyleAndWeight = FontStyle.Bold; dd.style.marginBottom = dd.style.marginLeft = dd.style.marginRight = 0;
+            dd.style.paddingTop = dd.style.paddingBottom = dd.style.paddingLeft = dd.style.paddingRight = 0;
+            cell.Add(dt); cell.Add(dd);
+            strip.Add(cell);
+            return dd;
+        }
+
+        static VisualElement Banner(string name, float padV, float padH, out Label label)
+        {
+            var box = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            box.style.maxWidth = 608; box.style.paddingTop = box.style.paddingBottom = padV; box.style.paddingLeft = box.style.paddingRight = padH;
+            box.style.backgroundColor = new Color32(0x10, 0x19, 0x1d, 0xec);
+            box.style.borderLeftWidth = 3; box.style.borderLeftColor = new Color32(0xef, 0xbc, 0x65, 255);
+            label = new Label { pickingMode = PickingMode.Ignore };
+            label.style.color = new Color32(0xff, 0xf0, 0xc8, 255);
+            label.style.fontSize = 14; label.style.whiteSpace = WhiteSpace.Normal; label.style.unityTextAlign = TextAnchor.UpperCenter;
+            Zero(label); label.style.paddingTop = label.style.paddingBottom = label.style.paddingLeft = label.style.paddingRight = 0;
+            box.Add(label);
+            return box;
+        }
+    }
+}

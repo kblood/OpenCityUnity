@@ -1,0 +1,105 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using OpenCity.Hud;
+using OpenCity.Missions;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace OpenCity.Tests
+{
+    /// <summary>
+    /// U8 acceptance: with every part of the HUD showing at once (a long objective with the contact's line, the result banner, the
+    /// speedometer, the district label, the minimap with blips) no two UI Toolkit element rectangles intersect at 1080p and 1440p,
+    /// and every element lies inside the panel.
+    /// </summary>
+    public class HudLayoutTests
+    {
+        static readonly Vector2Int[] Sizes = { new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1280, 720), new Vector2Int(2560, 1080), new Vector2Int(3840, 2160) };
+
+        static HudModel Everything()
+        {
+            var m = new HudModel
+            {
+                Fps = 144, Quality = "medium", Position = "-1234.5 / 0.2 / -1234.5", Driving = true, SpeedKmh = 188, Gear = "R",
+                MissionText = "Stay alive while the police close in. · 25s",
+                Dialogue = "Neri: That siren is looking for us. Start driving. And keep your head down, because they will not stop at the junction.",
+                Report = "Mission passed · Last Known Address · $1,050", District = "Downtown", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
+            };
+            for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });
+            return m;
+        }
+
+        [UnityTest]
+        public IEnumerator NoTwoHudElementsIntersectAtAnyResolution([ValueSource(nameof(Sizes))] Vector2Int size)
+        {
+            var rt = new RenderTexture(size.x, size.y, 0) { name = $"HudTest{size.x}x{size.y}" };
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var model = Everything();
+                panel.View.Apply(model);
+                for (int i = 0; i < 4; i++) yield return null;
+                var bound = panel.View.Root.worldBound;
+                Assert.AreEqual(size.x, bound.width, 1.5f, $"panel width at {size.x}x{size.y}");
+                var list = panel.View.LayoutElements;
+                Assert.GreaterOrEqual(list.Count, 9);
+                var failures = new List<string>();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var a = list[i].element;
+                    Assert.AreNotEqual(DisplayStyle.None, a.resolvedStyle.display, list[i].name + " is hidden");
+                    var ra = a.worldBound;
+                    Assert.Greater(ra.width, 1f, list[i].name); Assert.Greater(ra.height, 1f, list[i].name);
+                    if (ra.xMin < bound.xMin - 0.5f || ra.yMin < bound.yMin - 0.5f || ra.xMax > bound.xMax + 0.5f || ra.yMax > bound.yMax + 0.5f)
+                        failures.Add($"{list[i].name} {ra} leaves the {bound.width}x{bound.height} panel");
+                    for (int j = i + 1; j < list.Count; j++)
+                        if (MissionRoute.Intersect(ra, list[j].element.worldBound) > 0.5f)
+                            failures.Add($"{list[i].name} {ra} x {list[j].name} {list[j].element.worldBound}");
+                }
+                // The minimap's blips stay inside its rim (they may overlap each other: they are marks on one map).
+                var map = panel.View.Minimap.worldBound;
+                int blips = 0;
+                foreach (var b in panel.View.Minimap.VisibleBlips())
+                {
+                    blips++;
+                    var rb = b.worldBound;
+                    if (rb.xMin < map.xMin - 0.5f || rb.yMin < map.yMin - 0.5f || rb.xMax > map.xMax + 0.5f || rb.yMax > map.yMax + 0.5f) failures.Add($"a blip {rb} leaves the minimap {map}");
+                }
+                Assert.AreEqual(model.Blips.Count, blips);
+                Assert.IsEmpty(failures, string.Join("\n", failures));
+            }
+            finally
+            {
+                Object.Destroy(panel.gameObject);
+                rt.Release();
+                Object.Destroy(rt);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheSpeedometerIsHiddenOnFoot()
+        {
+            var rt = new RenderTexture(1920, 1080, 0);
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = Everything();
+                m.Driving = false;
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                var drive = panel.View.Root.Q("drive-hud");
+                Assert.AreEqual(DisplayStyle.None, drive.resolvedStyle.display);
+                m.Driving = true;
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.AreEqual(DisplayStyle.Flex, drive.resolvedStyle.display);
+                Assert.Greater(drive.worldBound.width, 100f);
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
+        }
+    }
+}

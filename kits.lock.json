@@ -59,6 +59,32 @@
         "package.json": "1b5aef7da740fded7e899f098d1d02806995923d846e8e42e6e9d73001caa519",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
+    },
+    "com.gamesystems.missions": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.missions/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "06e0778c6fb12af181883cb95c012eb179ccdb46cd93567c2925a72f06dcb6c7",
+        "LICENSE-NOTES.md.meta": "6e240b93185f0790a7708bf9244e29457e1038862cd04d6890b92382e5393bdc",
+        "Runtime.meta": "20efd110770214fa8d619c1b1db58b57ba0bfd3550c007e90c8f2488ee22e9fd",
+        "Runtime/Core.meta": "35c67375d99cb76365ff5ec455be5f46518eb7279e20e008353486040eae82a4",
+        "Runtime/Core/GameSystems.Missions.asmdef": "8a3a3874182d32f940d06db34ff642277a2921fa48c737b5e888046d3923991c",
+        "Runtime/Core/GameSystems.Missions.asmdef.meta": "e3f6236dcd4be056bdb9f80b2920e767537765d66bbed733477be3b3d7ac8d7b",
+        "Runtime/Core/MissionCatalog.cs": "81480cc326bd84a010d07fa655bddae0eb669a27d9ffdd836e0fd334c3bc575d",
+        "Runtime/Core/MissionCatalog.cs.meta": "dcd1e8418af7b545348c8d725d2c7a425e6e824564edcd1190b29bca6b7400a4",
+        "Runtime/Core/MissionEngine.cs": "2ef9174290631d312df8514fc25803fdce7f3ee74cb6996e673003752d3d341d",
+        "Runtime/Core/MissionEngine.cs.meta": "0430d07b25cef030dbfe53050261573d3eb0272d953969d4296cce80df1fcda7",
+        "Runtime/Core/MissionJson.cs": "73c5d28f572dbba11fa3f40e51218a38baae3fc4d6796e62bf4d6cf1ba0818d5",
+        "Runtime/Core/MissionJson.cs.meta": "037dab16f86da9fdbe5e702a221f10b4ee57b724c647270256d85d4ec9a8632d",
+        "Runtime/Core/MissionOutcomes.cs": "67bb225ffd1777ca9e1e5ecd0b66e8f34e1567d70494c073a3a9721857cb648b",
+        "Runtime/Core/MissionOutcomes.cs.meta": "4b61ccfa705480f3e657af1029297c2bdf707f028a32379e739df709b266341f",
+        "Runtime/Core/MissionRunner.cs": "93b55a3e9349417a7818ca7530e16be57db2d318b80dae032d6a6f54a52d130c",
+        "Runtime/Core/MissionRunner.cs.meta": "a49d4f404ecdcd60dea9a220e3100cd1958600a6c934fd8e44a70b647c49f55c",
+        "Runtime/Core/MissionWorld.cs": "c7c485a9e21419f993218cbdc8c0942f795ef6db07e1c26664b223658e7565e3",
+        "Runtime/Core/MissionWorld.cs.meta": "98e05c4dda43caae142a7acdd9b15f5b2b97d15cd5f329b4bffbbcac44264b3e",
+        "package.json": "e69318a952468dab62e6d7c113dbf2a918a8689ff9ff389c0272047c3f94e4c1",
+        "package.json.meta": "230a1131f1489f4db1041e074f4226a3a473a7ed520fb92038b128c80d264a32"
+      }
     }
   }
 }

@@ -1,0 +1,304 @@
+{
+ "schema": "opencity.mission-places.v1",
+ "world": "real",
+ "seed": 1704,
+ "source": "src/game/missions/places.js missionPlaces (real world)",
+ "anchors": [
+  {
+   "name": "glass-invoice/start",
+   "kind": "walk",
+   "grid": [
+    0,
+    -1
+   ],
+   "position": [
+    310.248,
+    0.16,
+    149.791
+   ]
+  },
+  {
+   "name": "glass-invoice/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    1,
+    -2
+   ],
+   "position": [
+    452.983,
+    0,
+    20
+   ]
+  },
+  {
+   "name": "glass-invoice/0",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "position": [
+    455.483,
+    0.16,
+    20
+   ]
+  },
+  {
+   "name": "glass-invoice/1",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "position": [
+    455.483,
+    0.16,
+    20
+   ]
+  },
+  {
+   "name": "glass-invoice/3",
+   "kind": "drive",
+   "grid": [
+    -2,
+    1
+   ],
+   "position": [
+    0,
+    0,
+    379.579
+   ]
+  },
+  {
+   "name": "glass-invoice/4",
+   "kind": "drive",
+   "grid": [
+    -2,
+    2
+   ],
+   "position": [
+    0,
+    0,
+    505.7
+   ]
+  },
+  {
+   "name": "last-address/start",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "position": [
+    159.29,
+    0.16,
+    272.679
+   ]
+  },
+  {
+   "name": "last-address/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    -1,
+    0
+   ],
+   "position": [
+    156.79,
+    0,
+    272.679
+   ]
+  },
+  {
+   "name": "last-address/0",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "position": [
+    159.29,
+    0.16,
+    272.679
+   ]
+  },
+  {
+   "name": "last-address/1",
+   "kind": "walk",
+   "grid": [
+    -1,
+    0
+   ],
+   "position": [
+    159.29,
+    0.16,
+    259.679
+   ]
+  },
+  {
+   "name": "last-address/3",
+   "kind": "drive",
+   "grid": [
+    2,
+    1
+   ],
+   "position": [
+    597.7,
+    0,
+    379.579
+   ]
+  },
+  {
+   "name": "last-address/4",
+   "kind": "drive",
+   "grid": [
+    2,
+    -2
+   ],
+   "position": [
+    597.7,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "last-address/5",
+   "kind": "drive",
+   "grid": [
+    2,
+    -2
+   ],
+   "position": [
+    597.7,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "last-address/6",
+   "kind": "drive",
+   "grid": [
+    2,
+    1
+   ],
+   "position": [
+    597.7,
+    0,
+    379.579
+   ]
+  },
+  {
+   "name": "night-manifest/start",
+   "kind": "walk",
+   "grid": [
+    1,
+    0
+   ],
+   "position": [
+    455.483,
+    0.16,
+    272.679
+   ]
+  },
+  {
+   "name": "night-manifest/vehicle",
+   "kind": "vehicle",
+   "grid": [
+    2,
+    1
+   ],
+   "position": [
+    593.15,
+    0,
+    399.579
+   ]
+  },
+  {
+   "name": "night-manifest/0",
+   "kind": "walk",
+   "grid": [
+    2,
+    1
+   ],
+   "position": [
+    590.65,
+    0.16,
+    399.579
+   ]
+  },
+  {
+   "name": "night-manifest/2",
+   "kind": "drive",
+   "grid": [
+    -2,
+    -2
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "night-manifest/3",
+   "kind": "drive",
+   "grid": [
+    -2,
+    2
+   ],
+   "position": [
+    0,
+    0,
+    505.7
+   ]
+  },
+  {
+   "name": "corner-courier/start",
+   "kind": "walk",
+   "grid": [
+    0,
+    0
+   ],
+   "position": [
+    310.248,
+    0.16,
+    272.679
+   ]
+  },
+  {
+   "name": "corner-courier/0",
+   "kind": "walk",
+   "grid": [
+    0,
+    0
+   ],
+   "position": [
+    310.248,
+    0.16,
+    272.679
+   ]
+  },
+  {
+   "name": "corner-courier/1",
+   "kind": "walk",
+   "grid": [
+    1,
+    -2
+   ],
+   "position": [
+    455.483,
+    0.16,
+    20
+   ]
+  }
+ ],
+ "safehouse": [
+  224.819,
+  0.16,
+  13.85
+ ],
+ "bed": [
+  221.219,
+  0.16,
+  13.85
+ ]
+}

@@ -1,0 +1,20 @@
+{
+    "name": "OpenCity.Missions",
+    "rootNamespace": "OpenCity.Missions",
+    "references": [
+        "OpenCity.Runtime",
+        "OpenCity.CityData",
+        "OpenCity.Hud",
+        "GameSystems.Missions",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

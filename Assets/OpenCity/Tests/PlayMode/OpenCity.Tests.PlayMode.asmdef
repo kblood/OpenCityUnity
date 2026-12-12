@@ -6,6 +6,9 @@
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
         "OpenCity.CityData",
+        "OpenCity.Hud",
+        "OpenCity.Missions",
+        "GameSystems.Missions",
         "GameSystems.Core",
         "Unity.InputSystem"
     ],

@@ -27,3 +27,21 @@ Real Input System keyboard and mouse events only: W and mouse-look along the com
 
 - Corner Courier is an on-foot mission, so it has no drive leg. The other three missions need a car; `NoVehicleLeg` still refuses them. The leg interface (`IMissionVehicleLeg`) is the plug for U5's `PlayerCar` plus U5e's enter and exit; not wired in this lane.
 - The first Windows build with `--dev` hung in the shader compiler (IPC protocol errors) and was stopped at 90 minutes; the release build took 32 minutes.
+
+## U8 fix (build `b307afb094`, lane/u8-fix)
+
+The Unity shots under `unity/` and the sheets are the fix reshoot; the browser shots are the earlier ones (job `jmxk0led556c5`), reused.
+
+- Banner: the start prompt "J · Start mission · Corner Courier" now draws on one line inside its box (the box grows to a max width of 608; longer text wraps inside it). `HudView.TextOverflows()` checks measured text against its box.
+- District: the label comes from the city export (`districts.json`, nearest-bbox rule, 450 ms debounce like the browser). All 4 smokes read "Ledger Heights".
+- Start ring vs streetlight: no mismatch. Nearest lamp is 4.31 m from the ring centre, ring radius 1.15 m, ring uses the browser's own coordinates. The smoke now steps to the ring centre (310.2/272.2 vs the browser's 310.2/272.7).
+- Smokes (jobs HIGH `jmxkrkrd041df`, MEDIUM `jmxkrniedd1f0`, LOW `jmxkrqfb9879b`, MINIMAL `jmxkrt8oh1099`): all passed, $115, 86.1 s from start, HUD elements 9, overlaps [], textOverflows [].
+
+| Tier | Frame p50 / p95 | GPU p50 |
+|---|---|---|
+| HIGH | 1.62 / 2.21 ms | 0.75 ms |
+| MEDIUM | 1.53 / 2.04 ms | 0.51 ms |
+| LOW | 1.27 / 1.66 ms | 0.36 ms |
+| MINIMAL | 1.00 / 1.20 ms | 0.20 ms |
+
+Tests: PlayMode `HudLayoutTests` 12 of 12 (job `u8fixplay14`), EditMode pass (`u8fixedit3`).

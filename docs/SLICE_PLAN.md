@@ -815,6 +815,26 @@ Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release b
 | 4 | EditMode and compile | **PASS** | 68 of 68 |
 | 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
 
+**U8 fix (build `b307afb094`, lane/u8-fix)**
+
+The Unity shots under `unity/` and the sheets are the fix reshoot; the browser shots are the earlier ones (job `jmxk0led556c5`), reused.
+
+- Banner: the start prompt "J · Start mission · Corner Courier" now draws on one line inside its box (the box grows to a max width of 608; longer text wraps inside it). `HudView.TextOverflows()` checks measured text against its box.
+- District: the label comes from the city export (`districts.json`, nearest-bbox rule, 450 ms debounce like the browser). All 4 smokes read "Ledger Heights".
+- Start ring vs streetlight: no mismatch. Nearest lamp is 4.31 m from the ring centre, ring radius 1.15 m, ring uses the browser's own coordinates. The smoke now steps to the ring centre (310.2/272.2 vs the browser's 310.2/272.7).
+- Smokes (jobs HIGH `jmxkrkrd041df`, MEDIUM `jmxkrniedd1f0`, LOW `jmxkrqfb9879b`, MINIMAL `jmxkrt8oh1099`): all passed, $115, 86.1 s from start, HUD elements 9, overlaps [], textOverflows [].
+
+| Tier | Frame p50 / p95 | GPU p50 |
+|---|---|---|
+| HIGH | 1.62 / 2.21 ms | 0.75 ms |
+| MEDIUM | 1.53 / 2.04 ms | 0.51 ms |
+| LOW | 1.27 / 1.66 ms | 0.36 ms |
+| MINIMAL | 1.00 / 1.20 ms | 0.20 ms |
+
+Tests: PlayMode `HudLayoutTests` 12 of 12 (job `u8fixplay14`), EditMode pass (`u8fixedit3`).
+
+- Also: `docs/MISSIONS.md` written (VehicleLeg reference), `tools/minimap-base.mjs` regenerates `minimap-base.png.bytes` byte-identical, `tools/mission-districts.mjs` generates `districts.json`.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

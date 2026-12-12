@@ -371,6 +371,96 @@ namespace OpenCity.Look
                 on++;
             }
             BeamsOn = on;
+            UpdatePools(camera, dark);
+        }
+
+        // ---- Car headlight pools (beams.js 'Vehicle headlight pools') ----
+        // Every lit car within 70 m paints an additive wedge on the street ahead, on every tier: a 4.6 x 12 m quad, 6 m ahead
+        // of the lamps at 0.022 m over the ground, white #fff0cc at opacity 0.36 through a 32 x 32 alpha wedge (narrow and
+        // bright at the bumper, widening and fading to nothing 12 m out). The spot lights above only reach the nearest cars on
+        // MEDIUM and HIGH; the pools are what makes a beam read from the chase camera (and on LOW and MINIMAL at all). They draw
+        // with the street pools' material (SG_Pool, OCPool's headlight branch: UV2.z 2), which adds the browser's display
+        // colour x alpha on screen as the street pools do.
+
+        /// <summary>The street pools' material (KitMaterials.Pool); without it no headlight pools are drawn.</summary>
+        public Material PoolMaterial;
+        public const float PoolMaxM = 70f, PoolAheadM = 6f, PoolWidthM = 4.6f, PoolLengthM = 12f, PoolLiftM = 0.022f, PoolOpacity = 0.36f;
+        /// <summary>
+        /// The pool's colour as the browser's frame shows it (display-encoded): #fff0cc through three's ACES filmic at the night
+        /// exposure 0.92 (the alpha scales it after the tone mapping: AdditiveBlending, SrcAlpha One).
+        /// </summary>
+        public static readonly Color PoolDisplayColour = new Color(0.877f, 0.858f, 0.805f, 1f);
+        public int PoolsOn { get; private set; }
+        Mesh poolMesh;
+        GameObject poolObject;
+        readonly List<Vector3> poolPositions = new List<Vector3>(), poolNormals = new List<Vector3>();
+        readonly List<Vector4> poolTangents = new List<Vector4>(), poolUv0 = new List<Vector4>(), poolUv2 = new List<Vector4>();
+        readonly List<Color> poolColours = new List<Color>();
+        readonly List<int> poolIndices = new List<int>();
+
+        void UpdatePools(Vector3 camera, bool dark)
+        {
+            int count = 0;
+            poolPositions.Clear(); poolNormals.Clear(); poolTangents.Clear(); poolUv0.Clear(); poolUv2.Clear(); poolColours.Clear(); poolIndices.Clear();
+            if (dark && PoolMaterial != null)
+            {
+                int mask = Physics.DefaultRaycastLayers & ~OpenCity.Tiers.PhysicsLayers.VehicleMask;
+                foreach (var s in BeamSources)
+                {
+                    if (!s.BeamLit) continue;
+                    Vector3 at = s.BeamPoint;
+                    if ((at - camera).sqrMagnitude > PoolMaxM * PoolMaxM) continue;
+                    Vector3 f = s.BeamForward; f.y = 0f;
+                    if (f.sqrMagnitude < 1e-6f) continue;
+                    f.Normalize();
+                    Vector3 r = new Vector3(f.z, 0f, -f.x), c = at + f * PoolAheadM;
+                    float ground = Physics.Raycast(new Vector3(c.x, at.y + 1f, c.z), Vector3.down, out RaycastHit hit, 8f, mask, QueryTriggerInteraction.Ignore)
+                        ? hit.point.y : at.y - 0.72f;
+                    c.y = ground + PoolLiftM;
+                    int start = poolPositions.Count;
+                    for (int corner = 0; corner < 4; corner++)
+                    {
+                        float u = corner == 1 || corner == 2 ? 1f : 0f, v = corner >= 2 ? 1f : 0f; // v 0 at the lamps, 1 out ahead
+                        poolPositions.Add(c + r * ((u - 0.5f) * PoolWidthM) + f * ((v - 0.5f) * PoolLengthM));
+                        poolNormals.Add(Vector3.up);
+                        poolTangents.Add(new Vector4(r.x, r.y, r.z, -1f));
+                        poolUv0.Add(new Vector4(u * PoolWidthM, v * PoolLengthM, PoolWidthM, PoolLengthM));
+                        poolUv2.Add(new Vector4(0f, PoolOpacity, 2f, 0f));
+                        poolColours.Add(PoolDisplayColour);
+                    }
+                    // clockwise seen from above (Unity's front face)
+                    poolIndices.Add(start); poolIndices.Add(start + 2); poolIndices.Add(start + 1);
+                    poolIndices.Add(start); poolIndices.Add(start + 3); poolIndices.Add(start + 2);
+                    count++;
+                }
+            }
+            PoolsOn = count;
+            if (count == 0)
+            {
+                if (poolObject != null && poolObject.activeSelf) poolObject.SetActive(false);
+                return;
+            }
+            if (poolObject == null)
+            {
+                poolObject = new GameObject("car headlight pools");
+                poolMesh = new Mesh { name = "car headlight pools" };
+                poolMesh.MarkDynamic();
+                poolObject.AddComponent<MeshFilter>().sharedMesh = poolMesh;
+                var renderer = poolObject.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = PoolMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            if (!poolObject.activeSelf) poolObject.SetActive(true);
+            poolMesh.Clear();
+            poolMesh.SetVertices(poolPositions);
+            poolMesh.SetNormals(poolNormals);
+            poolMesh.SetTangents(poolTangents);
+            poolMesh.SetUVs(0, poolUv0);
+            poolMesh.SetUVs(2, poolUv2);
+            poolMesh.SetColors(poolColours);
+            poolMesh.SetTriangles(poolIndices, 0, false);
+            poolMesh.bounds = new Bounds(camera, Vector3.one * (PoolMaxM * 2f + PoolLengthM * 2f));
         }
     }
 }

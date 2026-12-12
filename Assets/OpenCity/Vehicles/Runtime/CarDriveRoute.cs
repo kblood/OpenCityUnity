@@ -518,7 +518,7 @@ namespace OpenCity.Vehicles
                 sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
                     car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
                 sb.AppendFormat(inv, ",\"audio\":{{\"gain\":{0:0.000},\"pitch\":{1:0.000},\"clip\":\"CarAudio/engine-loop\"}}", car.EngineGain, car.EnginePitch);
-                sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false");
+                sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1},\"poolsOn\":{2}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false", look?.Lights?.PoolsOn ?? 0);
                 sb.AppendFormat(inv, ",\"input\":{{\"via\":\"InputSystem.QueueStateEvent\",\"keyboard\":{0}}}", keyboard != null ? "true" : "false");
                 sb.AppendFormat(inv, ",\"limits\":{{\"gapM\":{0},\"dentM\":{1},\"physicsMs\":{2}}}", GapLimitM, DentMinM, PhysicsBudgetMs);
                 sb.Append('}');

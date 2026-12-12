@@ -585,6 +585,17 @@ void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out floa
     Smoothness = 0.0;
     Specular = 0.0;
     Alpha = 1.0;
+    if (Light.z > 1.5)
+    {
+        // A car's headlight pool (CityLight.UpdatePools; beams.js): the browser's 32 x 32 wedge, t 0 at the lamps to 1 out
+        // ahead, narrow (a quarter of the width) and bright near the bumper, full width and faded out at the far end;
+        // Light.y the opacity (0.36), Tint the colour as the browser's frame shows it.
+        float u = Face.x / max(Face.z, 1e-4), t = saturate(Face.y / max(Face.w, 1e-4));
+        float edge = saturate(1.0 - abs(u * 2.0 - 1.0) / (0.25 + 0.75 * t));
+        float a = edge * (1.0 - t) * saturate(t * 9.0) * Light.y;
+        Emission = OCStreetPool(min(a, 1.0), Tint.rgb, _OC_Tune3.w) * _OC_Tune.w;
+        return;
+    }
     if (Light.z > 0.5)
     {
         float glow = saturate(1.0 - length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0);

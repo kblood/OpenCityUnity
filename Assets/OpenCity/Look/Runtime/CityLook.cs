@@ -174,6 +174,7 @@ namespace OpenCity.Look
                 LookEnvironment.Apply(sun, sky, hour);
                 // After the day light is set: the light captures it as its day state and swaps in its own sky instance.
                 Lights = CityLight.Capture();
+                Lights.PoolMaterial = mats.Pool; // the car headlight pools (CityLight.UpdatePools)
                 Clouds = new CloudLayer(mats.Clouds, lookRoot, WeatherKind, ClockHour);
                 if (mats.Rain != null) Rain = new PrecipitationLayer(mats.Rain, lookRoot, "rain") { MirrorX = true, Gain = RainGain };
                 SkyProbe();

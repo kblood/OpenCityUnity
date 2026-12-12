@@ -1,0 +1,460 @@
+{
+  "schema": "opencity-unity.crowd-casts.v1",
+  "note": "The browser build's ambient pedestrian rigs (PEDESTRIAN_CAST 0..7) as CharacterCreator settings, written by tools/character/crowd-casts.mjs. Colours are a reference look; the crowd recolours each walker at run time.",
+  "opencity": {
+    "file": "src/game/people/appearance.js",
+    "export": "PEDESTRIAN_CAST",
+    "commit": "75d5a5be"
+  },
+  "reference": {
+    "skin": "#c99a80",
+    "hairColor": "#4a3223",
+    "garment": "#b4b4b4"
+  },
+  "casts": [
+    {
+      "index": 0,
+      "name": "Cast0",
+      "cast": {
+        "sex": "female",
+        "hair": "long01",
+        "outfit": [
+          "dress",
+          "shoes"
+        ],
+        "age": 0.15,
+        "body": {
+          "height": -0.15,
+          "weight": -0.2,
+          "proportions": 0.4
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "female",
+        "values": {
+          "height": -0.15,
+          "weight": -0.2,
+          "proportions": 0.4,
+          "age": 0.16249999999999998,
+          "breastSize": 0.33999999999999997
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "long01",
+        "outfit": [
+          "dress",
+          "shoes"
+        ],
+        "clothColors": {
+          "dress": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 1,
+      "name": "Cast1",
+      "cast": {
+        "sex": "male",
+        "hair": "short02",
+        "outfit": [
+          "tshirt",
+          "jeans",
+          "shoes"
+        ],
+        "age": 0.1,
+        "body": {
+          "height": 0.35,
+          "muscle": 0.35,
+          "weight": -0.1
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "male",
+        "values": {
+          "height": 0.35,
+          "muscle": 0.35,
+          "weight": -0.1,
+          "age": 0.125
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "short02",
+        "outfit": [
+          "tshirt",
+          "jeans",
+          "shoes"
+        ],
+        "clothColors": {
+          "tshirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jeans": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "Cast2",
+      "cast": {
+        "sex": "female",
+        "hair": "ponytail01",
+        "outfit": [
+          "shirt",
+          "skirt",
+          "boots"
+        ],
+        "age": 0.3,
+        "body": {
+          "height": 0.2,
+          "weight": 0.05
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "female",
+        "values": {
+          "height": 0.2,
+          "weight": 0.05,
+          "age": 0.27499999999999997,
+          "breastSize": 0.41500000000000004
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "ponytail01",
+        "outfit": [
+          "shirt",
+          "skirt",
+          "boots"
+        ],
+        "clothColors": {
+          "shirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "skirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "boots": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 3,
+      "name": "Cast3",
+      "cast": {
+        "sex": "male",
+        "hair": "none",
+        "outfit": [
+          "hoodie",
+          "jeans",
+          "shoes"
+        ],
+        "age": 0.55,
+        "body": {
+          "height": -0.25,
+          "weight": 0.55,
+          "muscle": -0.1
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "male",
+        "values": {
+          "height": -0.25,
+          "weight": 0.55,
+          "muscle": -0.1,
+          "age": 0.4625
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": null,
+        "outfit": [
+          "hoodie",
+          "jeans",
+          "shoes"
+        ],
+        "clothColors": {
+          "hoodie": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jeans": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 4,
+      "name": "Cast4",
+      "cast": {
+        "sex": "female",
+        "hair": "bob02",
+        "outfit": [
+          "tshirt",
+          "jeans",
+          "jacket",
+          "shoes"
+        ],
+        "age": 0.4,
+        "body": {
+          "height": -0.4,
+          "weight": 0.3
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "female",
+        "values": {
+          "height": -0.4,
+          "weight": 0.3,
+          "age": 0.35000000000000003,
+          "breastSize": 0.49
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "bob02",
+        "outfit": [
+          "tshirt",
+          "jeans",
+          "jacket",
+          "shoes"
+        ],
+        "clothColors": {
+          "tshirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jeans": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jacket": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 5,
+      "name": "Cast5",
+      "cast": {
+        "sex": "male",
+        "hair": "afro01",
+        "outfit": [
+          "shirt",
+          "jeans",
+          "shoes"
+        ],
+        "age": 0.2,
+        "body": {
+          "height": 0.6,
+          "weight": -0.3,
+          "muscle": 0.1
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "male",
+        "values": {
+          "height": 0.6,
+          "weight": -0.3,
+          "muscle": 0.1,
+          "age": 0.2
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "afro01",
+        "outfit": [
+          "shirt",
+          "jeans",
+          "shoes"
+        ],
+        "clothColors": {
+          "shirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jeans": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 6,
+      "name": "Cast6",
+      "cast": {
+        "sex": "female",
+        "hair": "braid01",
+        "outfit": [
+          "hoodie",
+          "shorts",
+          "shoes"
+        ],
+        "age": 0.05,
+        "body": {
+          "height": -0.05,
+          "muscle": 0.2,
+          "weight": -0.25
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "female",
+        "values": {
+          "height": -0.05,
+          "muscle": 0.2,
+          "weight": -0.25,
+          "age": 0.08750000000000001,
+          "breastSize": 0.325
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "braid01",
+        "outfit": [
+          "hoodie",
+          "shorts",
+          "shoes"
+        ],
+        "clothColors": {
+          "hoodie": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shorts": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "shoes": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    },
+    {
+      "index": 7,
+      "name": "Cast7",
+      "cast": {
+        "sex": "male",
+        "hair": "short04",
+        "outfit": [
+          "shirt",
+          "jeans",
+          "trenchcoat",
+          "boots"
+        ],
+        "age": 0.8,
+        "body": {
+          "height": 0.05,
+          "weight": 0.2
+        }
+      },
+      "settings": {
+        "format": "charactercreator.character",
+        "version": 1,
+        "sex": "male",
+        "values": {
+          "height": 0.05,
+          "weight": 0.2,
+          "age": 0.6500000000000001
+        },
+        "colors": {
+          "skin": "#c99a80",
+          "hairColor": "#4a3223",
+          "browColor": "#4a3223"
+        },
+        "hair": "short04",
+        "outfit": [
+          "shirt",
+          "jeans",
+          "trenchcoat",
+          "boots"
+        ],
+        "clothColors": {
+          "shirt": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "jeans": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "trenchcoat": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          },
+          "boots": {
+            "primary": "#b4b4b4",
+            "secondary": "#b4b4b4"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -35,7 +35,7 @@ namespace OpenCity.EditorTools.Characters
             foreach (var fbx in new[] { PlayerImport.ModelPath, Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
                 AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceUpdate);
             var meta = PlayerLocomotionMeta.Load() ?? throw new Exception($"{PlayerImport.LocomotionJson} missing or wrong schema");
-            BuildMaterials(log);
+            BuildMaterials(MaterialsJson, PlayerImport.ModelPath, Folder + "/Materials", Folder + "/Textures", log);
             var clips = LoadClips();
             log.AppendLine($"clips: {string.Join(", ", clips.Values.Select(c => $"{c.name} {c.length:0.000}s loop={c.isLooping} human={c.humanMotion}"))}");
             var controller = BuildController(meta, clips);
@@ -58,16 +58,19 @@ namespace OpenCity.EditorTools.Characters
             public bool doubleSided;
         }
 
-        static void BuildMaterials(StringBuilder log)
+        /// <summary>URP Lit materials in <paramref name="materialsFolder"/> from a player-materials record, remapped onto the
+        /// model's imported materials by name (the player, and each crowd cast with its own record and folder).</summary>
+        public static void BuildMaterials(string materialsJson, string modelPath, string materialsFolder, string texturesFolder, StringBuilder log)
         {
-            var rec = JsonUtility.FromJson<MaterialsRecord>(File.ReadAllText(MaterialsJson));
-            if (rec?.schema != "opencity-unity.player-materials.v1") throw new Exception($"{MaterialsJson}: wrong schema");
-            Directory.CreateDirectory(Folder + "/Materials");
+            var rec = JsonUtility.FromJson<MaterialsRecord>(File.ReadAllText(materialsJson));
+            if (rec?.schema != "opencity-unity.player-materials.v1") throw new Exception($"{materialsJson}: wrong schema");
+            Directory.CreateDirectory(materialsFolder);
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? throw new Exception("URP Lit shader not found");
-            var importer = (ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(modelPath);
+            Texture Tex(string file) => string.IsNullOrEmpty(file) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{texturesFolder}/{file}");
             foreach (var d in rec.materials)
             {
-                string path = $"{Folder}/Materials/{d.name}.mat";
+                string path = $"{materialsFolder}/{d.name}.mat";
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
                 bool created = m == null;
                 if (created) m = new Material(shader) { name = d.name };
@@ -96,12 +99,10 @@ namespace OpenCity.EditorTools.Characters
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), d.name), m);
             }
             importer.SaveAndReimport();
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerImport.ModelPath);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             foreach (var r in model.GetComponentsInChildren<Renderer>())
                 log.AppendLine($"renderer {r.name}: {string.Join(", ", r.sharedMaterials.Select(x => x == null ? "(none)" : AssetDatabase.GetAssetPath(x)))}");
         }
-
-        static Texture Tex(string file) => string.IsNullOrEmpty(file) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{Folder}/Textures/{file}");
 
         // ---- animator ---------------------------------------------------------------------------------------------------
         public static Dictionary<string, AnimationClip> LoadClips()

@@ -163,6 +163,7 @@ namespace OpenCity.Smoke
 
             StartCounters();
             city?.BeginMeasure();
+            if (player != null) player.FrameP95BudgetMs = FrameP95Budget();
             player?.BeginMeasure();
             Log($"measuring {args.Frames} frames at {ViewWidth}x{ViewHeight} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
             lastTimingStamp = 0;
@@ -229,9 +230,26 @@ namespace OpenCity.Smoke
                 routeJson = player.ResultJson;
                 if (code == 0 && player.Code != 0) { code = player.Code; problem = player.Problem; }
             }
+            // The frame budget (§3.1: frame p95 <= 16.6 ms on every tier): a route that passes its own checks still fails on it.
+            // A route that gates its own frames (player-crowd: the whole route and each view, Player.PlayerRoute.Gate) has done
+            // so in Finish; the others are gated here on the measured frames.
+            float budget = FrameP95Budget();
+            if (code == 0 && budget > 0f && delta.Count > 0 && !(player != null && player.GatesFrames))
+            {
+                double p95 = FrameStats.Summarize(delta).P95;
+                if (p95 > budget) { code = FrameBudgetCode; problem = FormattableString.Invariant($"frame p95 {p95:0.00} ms over the {budget:0.0} ms budget (tier {QualityTiers.Current})"); }
+            }
             WriteResults(info, code, problem);
             Finish(code, problem);
         }
+
+        /// <summary>Exit code of a run whose measured frames' p95 is over <see cref="FrameP95Budget"/>.</summary>
+        public const int FrameBudgetCode = 11;
+        /// <summary>The §3.1 frame budget: frame p95 at most this on every tier (60 fps).</summary>
+        public const float DefaultFrameP95BudgetMs = 16.6f;
+
+        /// <summary>--frame-p95-budget, or the route's default: 16.6 ms on player-crowd, off elsewhere.</summary>
+        float FrameP95Budget() => args.FrameP95BudgetMs >= 0f ? args.FrameP95BudgetMs : args.Route == "player-crowd" ? DefaultFrameP95BudgetMs : 0f;
 
         /// <summary>A route's shot: OUT/NAME.png from the frame on screen (call after WaitForEndOfFrame).</summary>
         ShotResult RouteShot(string name)
@@ -409,6 +427,7 @@ namespace OpenCity.Smoke
             j.Prop("ok", code == 0);
             j.Prop("exitCode", code);
             j.Prop("problem", problem);
+            j.Prop("frameP95BudgetMs", Math.Round((double)FrameP95Budget(), 2));
             j.Prop("route", args.Route);
             j.Prop("tier", QualityTiers.Current);
             j.Prop("renderPipeline", GraphicsSettings.currentRenderPipeline != null ? GraphicsSettings.currentRenderPipeline.name : null);

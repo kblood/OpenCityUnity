@@ -26,6 +26,8 @@ def args():
     p.add_argument('--glb', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--renders', default='')
+    p.add_argument('--name', default='Player', help='FBX base name (Player, or Cast<n> for a crowd cast)')
+    p.add_argument('--mesh-only', action='store_true', help='only <name>.fbx (a crowd cast: it plays the player clips through its Humanoid avatar)')
     return p.parse_args(argv)
 
 
@@ -78,12 +80,12 @@ def main():
     for t in list(arm.animation_data.nla_tracks):
         arm.animation_data.nla_tracks.remove(t)
     select([arm] + meshes)
-    path = os.path.join(out, 'Player.fbx')
+    path = os.path.join(out, f'{a.name}.fbx')
     bpy.ops.export_scene.fbx(filepath=path, object_types={'ARMATURE', 'MESH'}, use_mesh_modifiers=False,
                              mesh_smooth_type='FACE', use_tspace=False, bake_anim=False, **common)
     log(f'wrote {path} ({os.path.getsize(path) / 1048576:.2f} MB)')
 
-    for group, names in GROUPS.items():
+    for group, names in ({} if a.mesh_only else GROUPS).items():
         missing = [n for n in names if n not in clip_names]
         if missing:
             raise SystemExit(f'clips missing from the GLB: {missing}')
@@ -98,7 +100,7 @@ def main():
             if hasattr(strip, 'action_slot') and act.slots:
                 strip.action_slot = act.slots[0]
         select([arm])
-        path = os.path.join(out, f'Player@{group}.fbx')
+        path = os.path.join(out, f'{a.name}@{group}.fbx')
         bpy.ops.export_scene.fbx(filepath=path, object_types={'ARMATURE'}, bake_anim=True, bake_anim_use_all_bones=True,
                                  bake_anim_use_nla_strips=True, bake_anim_use_all_actions=False,
                                  bake_anim_force_startend_keying=True, bake_anim_step=1.0, bake_anim_simplify_factor=0.0,
@@ -107,7 +109,7 @@ def main():
     for t in list(arm.animation_data.nla_tracks):
         arm.animation_data.nla_tracks.remove(t)
 
-    if a.renders:
+    if a.renders and not a.mesh_only:
         render_checks(os.path.abspath(a.renders), arm, meshes)
 
 

@@ -15,7 +15,7 @@ namespace OpenCity.Player
     /// planted feet still, from <see cref="GaitTable"/>; on stairs the rate that steps tread by tread), Grounded.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMotor : MonoBehaviour
+    public sealed class PlayerMotor : MonoBehaviour, ILocomotionBody
     {
         public const float Radius = 0.34f, Height = 1.76f;
         public const float GripGround = 36f, GripAir = 13f;
@@ -53,6 +53,18 @@ namespace OpenCity.Player
         public bool readDevices = true;
 
         public PlayerIntent Intent;
+
+        /// <summary>Bodies the player's capsule may not walk into that are no colliders (the crowd's walkers, lane U7b).</summary>
+        public interface IBlockers
+        {
+            /// <summary>Cuts the flat <paramref name="step"/> from <paramref name="from"/> (engine frame) so the capsule slides
+            /// round the bodies instead of into them.</summary>
+            void Clip(Vector3 from, ref Vector3 step);
+        }
+
+        /// <summary>The crowd director while a crowd is up (null: nothing but colliders blocks the player).</summary>
+        public static IBlockers Blockers;
+
         public Vector3 Velocity { get; private set; }
         public float Yaw { get; private set; }
         public bool Grounded { get; private set; }
@@ -69,6 +81,8 @@ namespace OpenCity.Player
         public float AnimSpeed { get; private set; }
         /// <summary>Steps in the ground on the way (probed along the heading).</summary>
         public readonly StairSense Stairs = new StairSense();
+        StairSense ILocomotionBody.Stairs => Stairs;
+        GaitTable ILocomotionBody.Gaits => gaits;
         /// <summary>0 away from stairs, 1 on a flight (the stair gait), in between on the approach and the way off.</summary>
         public float StairWeight { get; private set; }
         /// <summary>Treads per step of the stair gait (1, or 2 sprinting).</summary>
@@ -201,7 +215,15 @@ namespace OpenCity.Player
             if (Grounded && vy < 0f) vy = -2f; // keep the capsule pressed to the ground
 
             Vector3 before = transform.position;
-            Controller.Move(new Vector3(planar.x, vy, planar.z) * dt);
+            Vector3 move = new Vector3(planar.x, vy, planar.z) * dt;
+            if (Blockers != null)
+            {
+                Vector3 flat = new Vector3(move.x, 0f, move.z);
+                Blockers.Clip(before, ref flat);
+                move.x = flat.x;
+                move.z = flat.z;
+            }
+            Controller.Move(move);
             bool hitGround = Controller.isGrounded;
             if (!hitGround && Grounded && !jumped && vy <= 0f) hitGround = Snap();
             if (hitGround)

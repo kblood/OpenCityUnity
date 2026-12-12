@@ -325,6 +325,99 @@ All sheets were read.
 - **The near rigs' Animator** is the next cost on the 3080 Ti: 1.82 ms of main-thread markers and 0.72 ms of skinning on HIGH (`d15t-high`).
 - **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms.
 
+## Follow-up 3 (2026-12-12)
+
+The record is in [`docs/SLICE_PLAN.md`](../../SLICE_PLAN.md) §6.6, "U7b follow-up 3". The files are in `followup3/`.
+
+- **Players.** IL2CPP release players, built by unity-run:
+  - Build 1: `win64-d44220c496.zip`, the tree of `3eb7f65`.
+  - Build 3: `win64-692ff3a12f.zip`, the tree of `692ff3a`.
+  - Build 4: `win64-ece8b194c5.zip`, the tree of `ece8b19` (job `umxk7jxr01d39`).
+- **GameSystems.** `com.gamesystems.crowd` 0.3.13 (tag `com.gamesystems.crowd/v0.3.13`, `c456763`). Kits are pinned at `a2d879e` (branch `lane/u7b-crowd-f3-kit`): crowd 0.3.13 with vehicles kept at 0.2.0. 0.3.12 is also tagged (`aa19f73`).
+- **Command.** As in follow-up 2 (2560x1440, d3d12, `--offscreen`). The LOW runs add `--crowd-trace-windows=0.05`. The route is gated on the whole run and on every view of 20 frames or more: p95 at most 16.6 ms, or exit 11.
+- **3080 Ti runs.** Each local run (`--local --exclusive`) first waited for the quiet check: GPU under 10% at P8 or P5, no Unity, OpenCity, Chrome or Blender process, CPU under 35%. Each run's check is in `cond-<run>.txt`.
+  - **The box was not quiet.** MTGA (Magic: The Gathering Arena) and a bot launcher for it had been running since 10:19 local time, before every build-4 run. Brave, Opera, Discord and Steam were also running. The quiet check does not look for these.
+  - Before each run, the GPU showed 11–24% use at P8. The other lane's local player (u5f) ran right after `t4-high`.
+  - The 3080 Ti numbers below therefore have an unknown amount of contention in them.
+  - `gpu-t4-high.csv` and `gpu-t4b-high.csv` are the nvidia-smi samples (every 2 s). The sampler wrote empty files for the later runs, so they are not kept.
+
+### Runs (`followup3/runs/`)
+
+| Run | Machine | Build | What it is |
+|---|---|---|---|
+| `f3a-<tier>` | 5090 | 1 | HIGH, LOW (traces), MINIMAL |
+| `f3aoff-low` | 5090 | 1 | The LOW fixes off (`--crowd-anchor-now=off --crowd-pull-pins=off --crowd-snap-pose=off`) |
+| `f3acc-high`, `f3an40-high` | 5090 | 1 | Levers: `--crowd-cull-complete=on`, `--crowd-near=40` |
+| `f3b-low`, `f3b2-low`, `f3b3-low` | 5090 | 3 | LOW three times, with the event films |
+| `f3bnf-low` | 5090 | 3 | LOW without the event films (`--crowd-film-events=off`), comparable to `f3a-low` |
+| `f3b-minimal` | 5090 | 3 | MINIMAL with the push carry |
+| `f3c-<tier>` | 5090 | 4 | All four tiers on the final build. The sheets are from these runs |
+| `t4-<tier>`, `t4b-high` | 3080 Ti, local | 4 | All four tiers, and HIGH again |
+| `t4nm-high` | 3080 Ti, local | 4 | HIGH with the smoke's drift measure off (`--crowd-measure=off`) |
+
+### Results
+
+| | HIGH | MEDIUM | LOW | MINIMAL |
+|---|---|---|---|---|
+| Pre-IK slide p95 (cm), follow-up 2 (5090 `n18` / `n18b`, 3080 Ti `t18`) | 4.13 / 4.43 / 4.02 | 2.31 / – / 2.91 | 6.05 / 4.62 / 6.26 | 4.26 / 4.23 / 1.85 |
+| Pre-IK slide p95 (cm), 5090, build 3 | | | 1.79 / 1.50 / 2.52 (`f3b`, `f3b2`, `f3b3`), 2.55 without films | 1.22 |
+| Pre-IK slide p95 (cm), 5090, build 4 `f3c` | 2.46 | 0.98 | 1.50 | 1.15 |
+| Pre-IK slide p95 (cm), 3080 Ti, build 4 `t4` / `t4b` | 2.60 / 1.88 | 1.11 | 1.37 | 1.51 |
+| Frame gate, 5090 build 4: route p95 (ms), every view | 6.56, all pass | 6.52, all pass | 4.83, all pass | 2.74, all pass |
+| Highest view p95 (ms), 5090 build 4 | plaza-look 9.38 | plaza-stop 10.15 | end 8.46 | plaza-look 3.52 |
+| Frame gate, 3080 Ti build 4: route p95 (ms) | 38.26 (`t4`), 17.02 (`t4b`), 21.92 (`t4nm`) | 16.53 | 22.16 | 11.35 |
+| 3080 Ti HIGH anchors, downtown / plaza (ms): `t18` → `t4` / `t4b` | 19.59 / 26.05 → 17.46 / 15.77, 15.46 / 16.05 | | | |
+
+Per-view frame p95 on the 3080 Ti, build 4 (ms; **bold** is over 16.6):
+
+| View | HIGH `t4` | HIGH `t4b` | HIGH `t4nm` (no drift measure) | MEDIUM `t4` | LOW `t4` | MINIMAL `t4` |
+|---|---|---|---|---|---|---|
+| downtown | **17.46** | 15.46 | **16.63** | 14.37 | **19.76** | 7.63 |
+| downtown-look | 15.12 | 15.40 | 15.63 | 12.58 | 11.66 | 10.07 |
+| downtown-walk | 16.41 | 15.05 | 15.77 | 13.74 | **25.69** | 10.34 |
+| downtown-crossing | 16.30 | 15.39 | 15.21 | 13.93 | **23.21** | 7.38 |
+| downtown-stop | **22.60** | 15.80 | 16.28 | 13.98 | **17.97** | 7.26 |
+| downtown-events | **42.15** | 15.91 | 16.38 | 15.30 | **27.70** | 11.22 |
+| plaza | 15.77 | 16.05 | **23.85** | **18.79** | 9.46 | **19.06** |
+| plaza-look | **28.30** | **27.86** | **19.63** | **21.39** | 14.42 | 14.06 |
+| plaza-walk | **29.91** | **22.09** | **19.96** | **21.53** | 14.92 | 10.29 |
+| plaza-stop | **37.96** | **25.16** | 14.41 | **23.25** | 15.19 | 9.33 |
+| plaza-events | **46.22** | **21.65** | **25.09** | **20.52** | 14.77 | 14.51 |
+| end | **18.94** | **16.74** | 15.82 | **18.25** | 14.38 | 13.93 |
+
+- **HIGH plaza views.** With the drift measure on, the plaza walk views' main-thread work is 17–26 ms p95 (`t4b`). With it off (`t4nm`) it is 7.4–9.5 ms. The smoke's measure is the largest main-thread cost there; a shipped build does not run it.
+- **The frame–work gap.** Even with the measure off, frame p95 stays at 20–25 ms in three plaza views. Up to half of their frame timings are invalid (the present wait is as long as the frame), and frame p50 is about twice the main-thread work. The rest of the frame is not in the main thread's work.
+- **LOW.** LOW's downtown views are over 16.6 ms while main-thread work is 5–7 ms. In follow-up 2's quiet `t18`, LOW's downtown anchor was 9.64 ms.
+
+**HIGH levers on the 5090** (crowd cost, on minus off, downtown / plaza):
+
+| Run | Frame (ms) | Main thread (ms) |
+|---|---|---|
+| `f3a-high` | 2.34 / 2.61 | 2.55 / 2.37 |
+| `f3acc-high` (cull completely) | 2.27 / 2.50 | 2.39 / 1.85 |
+| `f3an40-high` (40 near) | 1.97 / 2.47 | 1.99 / 1.94 |
+| `f3c-high` (both, the new default) | 1.92 / 2.44 | 2.01 / 1.99 |
+
+### Sheets
+
+All sheets were read.
+
+- **`sbs/sbs-<tier>.jpg`.** Browser | Unity at the same anchors, from `f3c-<tier>`.
+- **`sequences/low-downtown-starting.jpg`, `low-downtown-turning.jpg`.** From `f3c-low` (build 4), 60 frames at 30 fps. The camera stays in one place and turns with the walker.
+  - The starting walker goes from standing to a walk with its feet planted, then crosses behind a pole at the end.
+  - `f3c-low` found no walker about to stop within 8 s.
+- **`sequences/low-b3-downtown-{starting,stopping,turning}.jpg`.** From `f3b-low` (build 3), with the fixed camera.
+  - The start reads from a stand to the walk.
+  - The stopping walker walks out of the frame before it stops (hence the panning camera in build 4).
+  - The turn is filmed from behind and to the side.
+- **The plaza.** The plaza's event watch found no candidate within 9 m in 8 s, in any run.
+
+### Editor (`followup3/editor/`)
+
+- EditMode: 66 of 66 at `ece8b19` (job `umxkbcjs80c62`).
+- PlayMode: see `editor/playmode.txt`.
+- GameSystems `com.gamesystems.crowd` 0.3.13: 33 of 34. The one failure is `BodiesKeepWalkersApart`'s "mean crowd tick < 3 ms" timing assertion, at 3.0–3.2 ms on the loaded box.
+
 ## How to rerun
 
 - Goldens: `dotnet test unity/dotnet/GameSystems.Crowd.Tests -c Release` in GameSystems (21 tests at `5cfde58`; 31 at `6e679fa`).

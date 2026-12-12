@@ -937,6 +937,54 @@ The crowd cost windows on HIGH keep 309 and 78 valid frames (downtown, plaza), s
 - **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms. The near rigs' Animator (1.82 ms of main-thread markers on the 3080 Ti) is the next cost: fewer near rigs at the plaza, or a lower Animator rate past the nearest few.
 - **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
 
+#### U7b follow-up 3 (2026-12-12): LOW slide under 5 cm, a per-view frame gate, fewer near rigs on HIGH
+
+Evidence: [`docs/evidence/u7b/followup3/`](evidence/u7b/README.md#follow-up-3-2026-12-12).
+
+- **Players.** The final player is build 4, IL2CPP, from the tree of `ece8b19` (`win64-ece8b194c5.zip`, unity-run job `umxk7jxr01d39`). Builds 1 (`3eb7f65`) and 3 (`692ff3a`) carry the A/B and the repeat LOW runs.
+- **GameSystems.** `com.gamesystems.crowd` 0.3.12 (`aa19f73`): `Gait.PullX/PullZ`, the pull toward the simulation as a vector. Then 0.3.13 (`c456763`, tag `com.gamesystems.crowd/v0.3.13`): `DrawnSpacing.PushCarry`.
+- **Kits.** Pinned at `a2d879e` (branch `lane/u7b-crowd-f3-kit`). It is crowd 0.3.13 on the GameSystems commit OCU main uses, so vehicles stay at 0.2.0.
+- **How the smokes ran.** One at a time through gpu-run.
+- **The 3080 Ti was not quiet.** Its runs passed the quiet check (GPU idle by utilisation, no Unity, OpenCity, Chrome or Blender process, CPU under 35%). But MTGA and a bot launcher for it ran through every build-4 run, and the GPU showed 11–24% use at P8 between runs.
+
+| # | Brief item | Result |
+|---|---|---|
+| 1 | LOW pre-IK slide under 5 cm p95, 3 of 3 runs; no regression on HIGH or MINIMAL | **Met.** LOW p95, 5090: 1.79 / 1.50 / 2.52 cm (build 3), 1.50 (build 4), 2.55 without the event films. LOW p95, 3080 Ti: 1.37. Was 4.5–6.3. HIGH 2.46 (5090) and 2.60 / 1.88 (3080 Ti), was 4.0–4.4. MEDIUM 0.98 / 1.11. MINIMAL 1.15 / 1.51, was 1.85–4.26. Feet after IK: 0 windows over 5 cm. The changes are listed below the table |
+| 2 | The frame gate over the whole route and every crowd view | **Done.** `FrameGate` puts every measured frame of player-crowd into its view: fill, anchor, crowd-off, look, walk, crossing, stop, events, end. Shots, films and the plaza teleport are counted apart. The route and every view with 20 or more frames must be at p95 ≤ 16.6 ms, or the route exits 11. `results.player.frameGate` has each view's frame, main work, present wait, render thread and GPU. EditMode `FrameGateTests` cover it. **5090: every view passes on all four tiers** (route p95 6.56 / 6.52 / 4.83 / 2.74 ms) |
+| 3 | 3080 Ti HIGH crowd views at 16.6 ms or less | **Partly.** The anchors went from 19.59 / 26.05 ms (`t18`) to 15.46 / 16.05 (`t4b`) and 17.46 / 15.77 (`t4`). The plaza look, walk, stop and events views are still 21–28 ms p95, and the box was not quiet (see above). MEDIUM, LOW and MINIMAL on the 3080 Ti also fail some views (16.5–27.7 ms) while their main-thread work is 5–15 ms. Detail below the table |
+
+**Item 1, the LOW changes.**
+
+- **Same-frame anchor.** `FootIK.AnchorNow` puts the body back on the pins inside the IK pass.
+- **Pulls on the pins.** A pull toward the simulation stays on the pins as a push (`--crowd-pull-pins`; the 0.3.12 vector).
+- **Snapped poses.** A new person, or a walker entering the near band, starts its Animator in the root's state (`--crowd-snap-pose`).
+- **Push carry.** A hard push is carried into the steer offset, so the walker walks it instead of being pushed again (0.3.13, `--crowd-push-carry`).
+
+On build 1 with the first three off (`f3aoff-low`), LOW was 4.33 cm, with the slide in starts (141 cm summed), walking turns (114) and stands (94).
+
+**Item 3, the levers.** HIGH now draws 40 near rigs instead of the tier's 60; the other 20 go to the mid band (`--crowd-near=60` restores them). HIGH and MEDIUM near rigs off screen now cull their Animator completely (`--crowd-cull-complete=off` restores the old mode). On the 5090, the HIGH crowd cost (downtown / plaza) went from 2.34 / 2.61 ms to 1.92 / 2.44 ms.
+
+**Item 3, why the plaza views still fail.**
+
+- **The smoke's own measure.** The near rigs' drift measure accounts for most of the main thread in those views. On HIGH, main-work p95 is 17–26 ms with it and 7.4–9.5 ms without (`t4nm-high`). A shipped build does not run it.
+- **The rest is not main-thread work.** With the measure off, frame p95 is still 20–25 ms in three plaza views. Up to half of those frames have invalid timings (the present wait is the whole frame).
+- **A later attempt.** Reading each leg's stretch once a frame did not lower the measure's average (1.97 ms against 1.82).
+
+**Event films.** On downtown, the route waits up to 8 s for a near walker within 9 m that is about to start, stop or turn, and films it for 60 frames at 30 fps. Build 4's camera stays in one place and turns with the walker. The JSON records whether the event came. In five LOW runs, downtown filmed a start in all five (the start came in all five films). It filmed a turning walker in all five, which turned 20–176° in the 60 frames. It filmed a stop in two of the five (both came). The plaza found no candidates.
+
+**Tests.**
+
+- EditMode: 66 of 66 at `ece8b19` (`umxkbcjs80c62`). PlayMode: in `editor/playmode.txt`.
+- GameSystems crowd 0.3.13: 33 of 34. `BodiesKeepWalkersApart`'s "mean crowd tick < 3 ms" fails at 3.0–3.2 ms on the loaded box, as a timing flake.
+
+**Not merged.** Left:
+
+- **3080 Ti.** HIGH's plaza walk views, and the views over 16.6 ms on the other tiers. They need a quiet box to tell contention from cost, and a cheaper drift measure (or one gated apart) for the walk views.
+- **Walkers sensing the vehicle layer.** Not landed here; it is only on `origin/lane/u5-followup` `df44b85`.
+- **The GameSystems timing test.** It flakes under load (above).
+- **The plaza event films.** They found no candidates.
+- **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
+
 ---
 
 ## 7. Slice acceptance vs the browser build (parity first)

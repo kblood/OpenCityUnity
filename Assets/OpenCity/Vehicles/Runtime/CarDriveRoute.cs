@@ -38,7 +38,7 @@ namespace OpenCity.Vehicles
     {
         public const string Name = "car-drive";
         public const int FailCode = 10;
-        public const float GapLimitM = 0.02f, DentMinM = 0.03f, PhysicsBudgetMs = 2f;
+        public const float GapLimitM = 0.02f, DentMinM = 0.03f, PhysicsBudgetMs = 2f, DentFrameLimitMs = 4f;
         const float Hz = 120f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -242,10 +242,13 @@ namespace OpenCity.Vehicles
                     yield return Shot("car-wall-hit");
                     yield return Stop();
                     yield return Ticks(60);
+                    // the crush runs on a worker and uploads over frames (DentBinding.Pump): measure until it has landed
+                    yield return DentsSettled();
                     car.Measure = false;
                     car.Place(from, UnityYaw(yaw));
                     chase.Snap();
                     yield return Ticks(60);
+                    yield return DentsSettled();
                     yield return FixedShot("car-dent-after");
                     chase.enabled = true;
                     chase.Snap();
@@ -276,6 +279,14 @@ namespace OpenCity.Vehicles
                 car?.Shift(delta);
                 facePoint += delta;
                 chase?.Snap();
+            }
+
+            /// <summary>Frames until the dent queue is empty and every staged range is on the GPU, at most 10 s.</summary>
+            IEnumerator DentsSettled()
+            {
+                float guard = Time.realtimeSinceStartup + 10f;
+                while (car.Dents != null && car.Dents.Busy && Time.realtimeSinceStartup < guard) yield return null;
+                if (car.Dents != null && car.Dents.Busy) Fail("the dent queue did not settle within 10 s");
             }
 
             IEnumerator Ticks(long n)
@@ -493,12 +504,19 @@ namespace OpenCity.Vehicles
                     string.Join(",", lapResult.Reached.Select(V2)));
                 sb.AppendFormat(inv, ",\"wall\":{{\"hit\":{0},\"targetMps\":{1:0.000},\"approachMps\":{2:0.000},\"impactNormalMps\":{3:0.000},\"deltaV\":{4:0.000},\"maxSpeedMps\":{5:0.00},\"facePenetrationM\":{6:0.0000},\"faceFound\":{7},\"contactDepthM\":{8:0.0000},\"health\":{9:0.000}}}",
                     wall.Hit ? "true" : "false", lap.WallMps, wall.ImpactApproachMps, car.LastImpactSpeed, car.LastImpactDeltaV, wall.MaxSpeed, facePenetration, haveFace ? "true" : "false", wallContact, car.Rig.Damage.Health);
-                sb.AppendFormat(inv, ",\"dent\":{{\"maxDisplacementM\":{0:0.0000},\"beforeM\":{1:0.0000},\"hits\":{2},\"depthM\":{3},\"radiusM\":{4},\"vertices\":{5},\"meshes\":{6},\"ms\":{7:0.00},\"deformableVertices\":{8},\"parts\":{9},\"minM\":{10},\"shots\":[\"car-dent-before.png\",\"car-dent-after.png\"]}}",
+                sb.AppendFormat(inv, ",\"dent\":{{\"maxDisplacementM\":{0:0.0000},\"beforeM\":{1:0.0000},\"hits\":{2},\"depthM\":{3},\"radiusM\":{4},\"vertices\":{5},\"meshes\":{6},\"ms\":{7:0.00},\"deformableVertices\":{8},\"parts\":{9},\"minM\":{10},\"shots\":[\"car-dent-before.png\",\"car-dent-after.png\"]",
                     car.Dents.MaxDisplacementM, beforeDisp, car.DentHits, dent.HasValue ? dent.Value.Depth.ToString("0.0000", inv) : "null", dent.HasValue ? dent.Value.Radius.ToString("0.0000", inv) : "null",
                     dent.HasValue ? dent.Value.Vertices : 0, dent.HasValue ? dent.Value.Meshes : 0, car.DentMs, car.Dents.DeformableVertices, car.Dents.Parts, DentMinM);
-                sb.AppendFormat(inv, ",\"physics\":{{\"budgetMs\":{0},\"tickMs\":{1},\"simulateMs\":{2},\"frameMs\":{3},\"ticksPerFrame\":{4:0.00},\"per60HzFrameMs\":{5},\"frameP95Ms\":{6:0.0000},\"per60HzFrameP95Ms\":{7:0.0000},\"withinBudget\":{8},\"suspensionRays\":{9}}}",
+                // async write-back: the crush's worker time, and the main thread's share per measured frame (upload + bookkeeping)
+                var dentFrames = car.FrameDentMs.Where(x => x > 0.05f).ToList();
+                sb.AppendFormat(inv, ",\"async\":{{\"mode\":\"worker crush + SetVertexBufferData ranges\",\"budgetMs\":{0},\"workerMs\":{1:0.00},\"twinParts\":{2},\"worstFrameMs\":{3:0.000},\"mainThreadFrameMs\":{4},\"limitMs\":{5}}}}}",
+                    PlayerCar.DentBudgetMs, car.Dents.LastWorkerMs, car.Dents.TwinParts, car.DentWorstFrameMs, Stats(dentFrames), DentFrameLimitMs);
+                sb.AppendFormat(inv, ",\"physics\":{{\"budgetMs\":{0},\"tickMs\":{1},\"simulateMs\":{2},\"frameMs\":{3},\"ticksPerFrame\":{4:0.00},\"per60HzFrameMs\":{5},\"frameP95Ms\":{6:0.0000},\"per60HzFrameP95Ms\":{7:0.0000},\"withinBudget\":{8},\"suspensionRays\":{9},\"frameP99Ms\":{10:0.0000},\"frameMaxMs\":{11:0.0000},\"frameDtMs\":{12}}}",
                     PhysicsBudgetMs, Stats(car.TickMs), Stats(car.SimulateMs), Stats(car.FrameMs), car.FrameTicks.Count == 0 ? 0 : car.FrameTicks.Average(), Stats(pairs),
-                    frameP95, pairP95, pairP95 <= PhysicsBudgetMs ? "true" : "false", car.Rig.Physics.Rays);
+                    frameP95, pairP95, pairP95 <= PhysicsBudgetMs ? "true" : "false", car.Rig.Physics.Rays,
+                    Percentile(car.FrameMs, 0.99f), car.FrameMs.Count == 0 ? 0f : car.FrameMs.Max(), Stats(car.FrameDtMs));
+                sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
+                    car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
                 sb.AppendFormat(inv, ",\"audio\":{{\"gain\":{0:0.000},\"pitch\":{1:0.000},\"clip\":\"CarAudio/engine-loop\"}}", car.EngineGain, car.EnginePitch);
                 sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false");
                 sb.AppendFormat(inv, ",\"input\":{{\"via\":\"InputSystem.QueueStateEvent\",\"keyboard\":{0}}}", keyboard != null ? "true" : "false");

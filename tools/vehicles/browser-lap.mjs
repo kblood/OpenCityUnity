@@ -10,6 +10,11 @@
 // that the Halden swung wide at two corners into kerb cars parked just outside the box, which contaminated its lap). A lap that
 // touches any other vehicle is a failed reference (run.problems), never a time to compare against.
 // The lap time is in physics steps (1/120 s), as the Unity smoke counts ticks.
+// The dent: before the wall run and after it (the car set back on the run's start, as the Unity smoke does) a camera fixed to the
+// car (followCar) takes <car>-<tier>-dent-before/after.png with CarDriveRoute.FixedShot's framing, mirrored to the JS frame (x
+// left) and pulled in to the browser's 59 degree field of view (the Unity shot uses 50); run.wall.dent is the crumple's stats
+// (visualStats, which flushes the dent queue first). --hour 0 is the night reference (the browser lights the lamps itself after
+// dark); --lap-shots takes lap-1..3 from the chase camera at 20, 50 and 80% of the lap distance, as the Unity smoke does.
 //
 // It runs inside an OpenCity checkout, so copy it (and the lap) there and run it through the GPU lock or farm, never Chrome
 // directly:
@@ -35,6 +40,7 @@ const options = parseArgs({ options: {
   lap: { type: 'string', default: 'scripts/u5-lap.json' }, port: { type: 'string', default: String(slotPort(5793)) },
   out: { type: 'string', default: 'test-results/u5-browser-lap' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
   'existing-dist': { type: 'boolean' }, 'no-wall': { type: 'boolean' }, margin: { type: 'string', default: '12' },
+  hour: { type: 'string', default: '12' }, 'lap-shots': { type: 'boolean' }, suffix: { type: 'string', default: '' },
 } }).values;
 const lap = JSON.parse(readFileSync(resolve(root, options.lap), 'utf8'));
 const out = resolve(root, options.out);
@@ -42,6 +48,8 @@ const dist = resolve(root, 'node_modules/.cache/u5-browser-lap-dist');
 const width = Number(options.width), height = Number(options.height);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+// Car sizes (m: width, height, length) from the Unity car data, for the fixed dent camera when the state carries none.
+const DIMS = { mote_hatch: [2.007, 1.482, 4.051], vireo_coupe: [2.064, 1.318, 4.621], halden_suv: [2.316, 1.731, 4.767] };
 const HIDE_HUD = 'body *:not(canvas) { visibility: hidden !important; } canvas { visibility: visible !important; } .minimap, .minimap * { display: none !important; }';
 
 // scripts/driving-smoke.mjs followRoute (2026-12, OpenCity b557d566), plus the speed just before an impact.
@@ -56,7 +64,8 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
     }
     const { car, impacts, steps } = window.__opencity.getDriveState();
     const points = [[car.position[0], car.position[2]], ...waypoints];
-    let segment = 0, maxSpeed = 0, lastSpeed = 0;
+    let segment = 0, maxSpeed = 0, lastSpeed = 0, travelled = 0, last = points[0];
+    window.__u5LapFraction = 0;
     const reached = [];
     const routeMetres = waypoints.reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i][0], point[1] - points[i][1]), 0);
     const deadline = performance.now() + Math.max(85_000, routeMetres * 506);
@@ -67,6 +76,9 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
         const { position: [x, , z], quaternion: [qx, qy, qz, qw], speed } = now.car;
         const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2));
         maxSpeed = Math.max(maxSpeed, speed);
+        travelled += Math.hypot(x - last[0], z - last[1]);
+        last = [x, z];
+        window.__u5LapFraction = travelled / routeMetres;
         if (stopOnImpact && now.impacts > impacts) return { hit: true, position: now.car.position, maxSpeed, approachMps: lastSpeed, ticks: now.steps - steps };
         lastSpeed = speed;
         const [fromX, fromZ] = points[segment];
@@ -108,7 +120,7 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   }, { waypoints, limit, stopOnImpact });
 }
 
-const report = { lap: { source: lap.source, metres: lap.metres, start: lap.start, points: lap.points, wall: lap.wall }, tier: options.tier, runs: [] };
+const report = { hour: Number(options.hour), lap: { source: lap.source, metres: lap.metres, start: lap.start, points: lap.points, wall: lap.wall }, tier: options.tier, runs: [] };
 let server, browser, failed = false;
 try {
   await mkdir(out, { recursive: true });
@@ -122,7 +134,7 @@ try {
     report.runs.push(run);
     page.on('pageerror', error => run.errors.push(error.stack ?? error.message));
     const url = new URL(server.resolvedUrls.local[0]);
-    url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', quality: options.tier, hour: '12', daySeconds: '1e15', tips: 'off',
+    url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', quality: options.tier, hour: options.hour, daySeconds: '1e15', tips: 'off',
       ambient: 'off', social: 'off', weather: 'clear', animals: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
     const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 'raf' }, ...args);
@@ -158,12 +170,32 @@ try {
       const s0 = await page.evaluate(() => window.__opencity.getDriveState().steps);
       await wait(s => window.__opencity.getDriveState().steps >= s + 180, 30_000, s0);
     };
-    const shot = async name => page.screenshot({ path: resolve(out, `${modelId}-${options.tier.toLowerCase()}-${name}.png`) });
+    const shot = async name => page.screenshot({ path: resolve(out, `${modelId}-${options.tier.toLowerCase()}${options.suffix}-${name}.png`) });
+    // CarDriveRoute.FixedShot: eye (dims.x * 1.35, 1.35, dims.z / 2 + 3.1), target (0, 0.55, dims.z * 0.38) in Unity's car frame at a
+    // 50 degree field of view; x mirrored to the JS frame and the eye pulled toward the target by tan(25) / tan(29.5) for the 59 degrees.
+    const dims = await page.evaluate(id => { const c = window.__opencity.getState().vehicles.cars.find(c => c.id === id); return c.dimensions ?? null; }, id);
+    const fixedShot = async name => {
+      const [w, , l] = Array.isArray(dims) ? dims : [DIMS[modelId][0], 0, DIMS[modelId][2]];
+      const at = [0, 0.55, l * 0.38], eye0 = [-w * 1.35, 1.35, l * 0.5 + 3.1], k = Math.tan(25 * Math.PI / 180) / Math.tan(29.5 * Math.PI / 180);
+      const eye = eye0.map((v, i) => at[i] + (v - at[i]) * k);
+      await page.evaluate((id, eye, at) => window.__opencityTest.followCar(id, eye, at), id, eye, at);
+      const f0 = await page.evaluate(() => window.__opencity.getFrameCount());
+      await wait(f => window.__opencity.getFrameCount() >= f + 6, 30_000, f0);
+      await shot(name);
+      await page.evaluate(() => window.__opencityTest.clearLookAt());
+    };
     await place(sx, sz, lap.start.yaw);
     await shot('idle');
     const impacts0 = await page.evaluate(id => window.__opencity.getState().vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).length, id);
     const odo0 = await page.evaluate(id => window.__opencity.getState().vehicles.cars.find(c => c.id === id).core.distanceM, id);
-    run.lap = await followRoute(page, lap.points, 8);
+    const lapRun = followRoute(page, lap.points, 8);
+    if (options['lap-shots']) {
+      for (const [i, f] of [0.2, 0.5, 0.8].entries()) {
+        await page.waitForFunction(f => (window.__u5LapFraction ?? 0) >= f, { timeout: 200_000, polling: 100 }, f).catch(() => {});
+        await shot(`lap-${i + 1}`);
+      }
+    }
+    run.lap = await lapRun;
     run.lap.seconds = run.lap.ticks / 120;
     run.lap.odometerM = (await page.evaluate(id => window.__opencity.getState().vehicles.cars.find(c => c.id === id).core.distanceM, id)) - odo0;
     if (run.lap.timedOut) run.problems.push(`lap timed out on segment ${run.lap.segment}`);
@@ -178,6 +210,7 @@ try {
       const [fx, , fz] = lap.wall.from, [wx, wz] = lap.wall.wall;
       const yaw = Math.atan2(wx - fx, wz - fz), len = Math.hypot(wx - fx, wz - fz);
       await place(fx, fz, yaw);
+      await fixedShot('dent-before');
       const beyond = [wx + (wx - fx) / len * 12, wz + (wz - fz) / len * 12];
       run.wall = await followRoute(page, [beyond], lap.wall.targetMps, true);
       if (!run.wall.hit) run.problems.push('no wall impact');
@@ -185,6 +218,13 @@ try {
       await shot('wall-hit');
       const crash = await page.evaluate(id => { const s = window.__opencity.getState(); return { events: s.vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).slice(-3), health: s.vehicles.cars.find(c => c.id === id).health }; }, id);
       Object.assign(run.wall, crash);
+      // as the Unity smoke: stop, set the car back on the run's start, settle, then the fixed camera
+      await page.keyboard.down('KeyS'); await page.keyboard.down('Space');
+      await wait(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43, 10_000).catch(() => {});
+      await page.keyboard.up('Space'); await page.keyboard.up('KeyS');
+      await place(fx, fz, yaw);
+      run.wall.dent = await page.evaluate(id => window.__opencityTest.visualStats(id) ?? null, id);
+      await fixedShot('dent-after');
       console.log(modelId, 'wall', JSON.stringify({ hit: run.wall.hit, approachMps: run.wall.approachMps, health: crash.health }));
     }
     run.fps = await page.evaluate(() => window.__opencity.getState().fps ?? null);
@@ -198,6 +238,6 @@ try {
 } finally {
   await browser?.close();
   await new Promise(r => server ? server.httpServer.close(r) : r());
-  await writeFile(resolve(out, 'browser-lap.json'), JSON.stringify(report, null, 2) + '\n');
+  await writeFile(resolve(out, `browser-lap${options.suffix}.json`), JSON.stringify(report, null, 2) + '\n');
 }
 process.exit(failed || report.runs.some(r => r.problems.length) ? 1 : 0);

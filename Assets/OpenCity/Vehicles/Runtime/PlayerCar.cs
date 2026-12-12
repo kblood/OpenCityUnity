@@ -20,14 +20,25 @@ namespace OpenCity.Vehicles
     /// order matches the browser's (solver, step, read back) and the cost of the PhysX step is measured on its own. Catch-up is
     /// capped at 0.25 s a frame (the browser's cap). The model is interpolated between the last two ticks. Measured on the
     /// downtown lap (docs/evidence/u5): see the record in SLICE_PLAN §6 for the per-frame cost.
+    /// Dents (U5 follow-up): a crumple is queued (<see cref="DentBinding.Queue"/>), crushed on a worker thread and uploaded a few
+    /// milliseconds a frame at most (<see cref="DentBinding.Pump"/>, <see cref="DentBudgetMs"/>), as the browser's dent queue
+    /// spreads it, instead of 19-82 ms in the frame of the crash.
+    /// Paint: the browser's per-car paint (vehicles/index.js spawn: '#396c6b' unless the caller picks one) replaces the model's.
     /// </summary>
     [DefaultExecutionOrder(-200)]
     public sealed class PlayerCar : MonoBehaviour, CityLight.IBeamSource
     {
         public const double Step = VehicleDynamics.Step;
         public const float MaxCatchUpSeconds = 0.25f;
-        /// <summary>The chassis layer: Ignore Raycast, so the wheel rays and the chase camera's sweep never meet the car itself.</summary>
-        public const int Layer = 2;
+        /// <summary>
+        /// The chassis layer: <see cref="PhysicsLayers.Vehicle"/>, so traffic and pedestrians can sense the car. The wheel and
+        /// impact rays skip the car's own body (VehicleRig's ray filter); the chase camera's sweep leaves the layer out.
+        /// </summary>
+        public const int Layer = PhysicsLayers.Vehicle;
+        /// <summary>The browser's default car paint (src/game/vehicles/index.js spawn).</summary>
+        public const string DefaultPaint = "#396c6b";
+        /// <summary>Main-thread milliseconds a frame for dent uploads (the browser's dent queue budget is 3 ms for every car).</summary>
+        public static double DentBudgetMs = 2.0;
         /// <summary>The browser's PhysX/Jolt surface (physics.js): friction 0.65, no restitution.</summary>
         public const float Friction = 0.65f;
 
@@ -70,16 +81,23 @@ namespace OpenCity.Vehicles
         /// <summary>Per rendered frame that ran at least one tick: the frame's whole physics time (ms) and its tick count.</summary>
         public readonly List<float> FrameMs = new List<float>();
         public readonly List<int> FrameTicks = new List<int>();
+        /// <summary>Per measured frame, aligned with <see cref="FrameMs"/>: the dent work's main-thread share (ms).</summary>
+        public readonly List<float> FrameDentMs = new List<float>();
+        /// <summary>Every measured frame's whole duration (Time.unscaledDeltaTime, ms): stalls show here whatever caused them.</summary>
+        public readonly List<float> FrameDtMs = new List<float>();
         public bool Measure;
-        public int DentHits { get; private set; }
+        public int DentHits => Dents?.Hits ?? 0;
+        /// <summary>Main-thread milliseconds of every dent pump so far, and the worst single frame's.</summary>
         public float DentMs { get; private set; }
-        public DentResult? LastDent { get; private set; }
+        public float DentWorstFrameMs { get; private set; }
+        public DentResult? LastDent => Dents?.LastResult;
+        public string Paint { get; private set; }
         /// <summary>The last crumple onset: speed into the surface (m/s) and the crash's delta-v.</summary>
         public double LastImpactSpeed { get; private set; }
         public double LastImpactDeltaV { get; private set; }
 
         /// <summary>A car <paramref name="id"/> with its model root at <paramref name="root"/>, ready to drive.</summary>
-        public static PlayerCar Spawn(string id, Vector3 root, Quaternion rotation, string quality = null)
+        public static PlayerCar Spawn(string id, Vector3 root, Quaternion rotation, string quality = null, string paint = DefaultPaint)
         {
             quality ??= QualityTiers.Current;
             var data = CarCatalog.Load(id);
@@ -98,17 +116,28 @@ namespace OpenCity.Vehicles
             };
             // The browser's player car: the high dynamics tier on HIGH, medium below (scripts/driving-smoke.mjs checks it).
             var tier = string.Equals(quality, "HIGH", System.StringComparison.OrdinalIgnoreCase) ? DynamicsTier.High : DynamicsTier.Medium;
-            car.Rig.Build(data.Tuning, physics, tier, material, Layer);
+            // every layer the default raycasts see, other cars included; the rig skips this car's own colliders
+            car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers);
 
             var model = Instantiate(prefab);
             model.name = "Car model " + id;
             foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
             car.Model = model.transform;
             car.Visual = new CarkitVisual(car.Model);
+            car.SetPaint(paint);
             car.Dents = new DentBinding(car.Model, CrumpleTier.ForQuality(quality.ToUpperInvariant()));
+            car.Dents.Prepare(); // the per-car mesh copies now, not in the frame of the first crash
             car.Place(root, rotation);
             car.SetupAudio();
             return car;
+        }
+
+        /// <summary>The car's paint as a CSS hex colour ('#396c6b'), or null for the model's own.</summary>
+        public void SetPaint(string hex)
+        {
+            Paint = hex;
+            if (hex != null && ColorUtility.TryParseHtmlString(hex, out Color c)) Visual.SetPaint(c);
+            else Visual.SetPaint(null);
         }
 
         /// <summary>Puts the car (model root) at <paramref name="root"/>, at rest.</summary>
@@ -173,9 +202,20 @@ namespace OpenCity.Vehicles
                 Crumple();
                 accumulator -= Step;
             }
-            if (Measure && ticks > 0)
+            float dentMs = 0f;
+            if (Dents != null)
             {
-                FrameMs.Add((float)frameMs);
+                long d0 = Stopwatch.GetTimestamp();
+                Dents.Pump(DentBudgetMs);
+                dentMs = Ms(Stopwatch.GetTimestamp() - d0);
+                DentMs += dentMs;
+                if (dentMs > DentWorstFrameMs) DentWorstFrameMs = dentMs;
+            }
+            if (Measure) FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
+            if (Measure && (ticks > 0 || dentMs > 0.05f))
+            {
+                FrameMs.Add((float)frameMs + dentMs);
+                FrameDentMs.Add(dentMs);
                 FrameTicks.Add(ticks);
             }
 
@@ -188,7 +228,7 @@ namespace OpenCity.Vehicles
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
 
-        /// <summary>The crumples of the last tick dent the model (crumple.js hit: model-frame point, outward normal, delta-v).</summary>
+        /// <summary>The crumples of the last tick queue dents (crumple.js hit: model-frame point, outward normal, delta-v).</summary>
         void Crumple()
         {
             foreach (CrumpleEvent e in Rig.Crumples)
@@ -202,11 +242,9 @@ namespace OpenCity.Vehicles
                 Vector3 world = JsMirror.ToUnity(e.Point);
                 Vec3 local = Rig.LocalModelPoint(world);
                 Vec3 normal = JsMirror.ToJs(Quaternion.Inverse(Rig.Body.rotation) * JsMirror.ToUnity(e.Normal));
-                long t0 = Stopwatch.GetTimestamp();
-                DentResult? result = Dents.Hit(new DentHit { LocalPoint = local, LocalNormal = normal, DeltaV = e.DeltaV, Damage = e.Damage, Crash = e.Crash });
-                DentMs += Ms(Stopwatch.GetTimestamp() - t0);
+                // queued: crushed on a worker and uploaded over the next frames (Update's Pump)
+                Dents.Queue(new DentHit { LocalPoint = local, LocalNormal = normal, DeltaV = e.DeltaV, Damage = e.Damage, Crash = e.Crash });
                 LastImpactDeltaV = e.DeltaV;
-                if (result.HasValue) { LastDent = result; DentHits++; }
             }
         }
 

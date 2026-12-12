@@ -123,6 +123,7 @@ namespace OpenCity.EditorTools
             player.ApplyModifiedPropertiesWithoutUndo();
             StaticBatching(false);
             RenderingLayers();
+            NamedLayers();
 
             // Fixed timestep stays at the 50 Hz default; U5 picks 100 Hz or sub-stepping by measurement (plan 3, Vehicles).
         }
@@ -145,6 +146,21 @@ namespace OpenCity.EditorTools
             }
             tags.ApplyModifiedPropertiesWithoutUndo();
             Log($"rendering layers: {string.Join(", ", RenderLayers.Names)}");
+        }
+
+        /// <summary>Names the game's physics layers (<see cref="PhysicsLayers.Names"/>: 8 Vehicle) in the tag manager.</summary>
+        static void NamedLayers()
+        {
+            var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tags.FindProperty("layers");
+            if (layers == null) { Log("layers: no layers in the tag manager"); return; }
+            foreach (var (layer, name) in PhysicsLayers.Names)
+            {
+                if (layers.arraySize <= layer) layers.arraySize = layer + 1;
+                layers.GetArrayElementAtIndex(layer).stringValue = name;
+            }
+            tags.ApplyModifiedPropertiesWithoutUndo();
+            Log("layers: 8 Vehicle");
         }
 
         static void StaticBatching(bool on)

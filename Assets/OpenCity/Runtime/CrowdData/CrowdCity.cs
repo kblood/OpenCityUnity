@@ -1,0 +1,414 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using GameSystems.Crowd;
+using OpenCity.CityData;
+
+namespace OpenCity.CrowdData
+{
+    /// <summary>
+    /// Axis-aligned rectangles on a uniform grid: the tiles' carriageways (kerb to kerb) or their raised pavement slabs. Answers
+    /// "is this point on a road" for the crowd's own checks and the soak.
+    /// </summary>
+    public sealed class RectField
+    {
+        private readonly double cell;
+        private readonly List<Rect2> rects = new List<Rect2>();
+        private readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
+
+        public RectField(double cellSize = 16) { cell = cellSize; }
+
+        public int Count => rects.Count;
+
+        public void Add(double x0, double z0, double x1, double z1)
+        {
+            var r = new Rect2(Math.Min(x0, x1), Math.Min(z0, z1), Math.Max(x0, x1), Math.Max(z0, z1));
+            if (r.Width <= 0 || r.Depth <= 0) return;
+            int index = rects.Count;
+            rects.Add(r);
+            for (int cx = CellOf(r.MinX); cx <= CellOf(r.MaxX); cx++)
+            {
+                for (int cz = CellOf(r.MinZ); cz <= CellOf(r.MaxZ); cz++)
+                {
+                    long key = Key(cx, cz);
+                    if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(2);
+                    list.Add(index);
+                }
+            }
+        }
+
+        /// <summary>Whether (x, z) lies inside a rectangle shrunk by <paramref name="margin"/> on every side.</summary>
+        public bool Contains(double x, double z, double margin = 0)
+        {
+            if (!grid.TryGetValue(Key(CellOf(x), CellOf(z)), out var list)) return false;
+            foreach (int i in list)
+            {
+                var r = rects[i];
+                if (x > r.MinX + margin && x < r.MaxX - margin && z > r.MinZ + margin && z < r.MaxZ - margin) return true;
+            }
+            return false;
+        }
+
+        private int CellOf(double v) => (int)Math.Floor(v / cell);
+        private static long Key(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+    }
+
+    /// <summary>One walk edge of the export (graph.json walk.edges) as read, before the walk graph is built from it.</summary>
+    public sealed class WalkEdgeRecord
+    {
+        public string Kind, A, B, Id, Link, Junction;
+        public double? Width;
+        public bool Controlled, MidBlock;
+        /// <summary>Set when this reader turned a sidewalk or corner line that runs over a carriageway into a crossing.</summary>
+        public bool Reclassified;
+    }
+
+    /// <summary>
+    /// The street as the crowd needs it, read engine-free from the pinned city export: the walk graph (graph.json walk), the
+    /// districts (layout.json), the solids a walker's knee ray meets (tile props, signal poles, tree trunks and the solid tile boxes
+    /// near a walk line: bus shelters, kiosks, bollards, facades), the carriageways and pavements, and the junctions' signals.
+    /// The game and the dotnet soak build it the same way, so the soak checks the field the game walks on.
+    /// </summary>
+    public sealed class CrowdCity
+    {
+        /// <summary>The knee ray's height above the pavement (pedestrians.js blocked).</summary>
+        public const double KneeHeight = 0.65;
+
+        public WalkGraph Graph { get; private set; }
+        public DistrictMap Districts { get; private set; }
+        public ObstacleField Solids { get; private set; }
+        /// <summary>Street carriageways kerb to kerb (tile roads, alleys left out).</summary>
+        public RectField Roads { get; private set; }
+        /// <summary>Alley carriageways (tile roads of no street): driven, but a sidewalk crosses their mouths at grade.</summary>
+        public RectField Alleys { get; private set; }
+        /// <summary>Raised block and edge slabs (tile slabs, medians left out).</summary>
+        public RectField Pavement { get; private set; }
+        public CrossingSignals Signals { get; private set; }
+        public IReadOnlyList<WalkEdgeRecord> Edges { get; private set; }
+        public double Curb { get; private set; }
+        /// <summary>How many solids of each kind the field holds.</summary>
+        public readonly SortedDictionary<string, int> SolidCounts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        public int Reclassified { get; private set; }
+
+        /// <summary>A point a walker may stand on without being in traffic: on pavement, or off every carriageway.</summary>
+        public bool OnRoad(double x, double z, double margin = 0.05) => Roads.Contains(x, z, margin) && !Pavement.Contains(x, z, -margin);
+
+        /// <summary>Whether a person standing at (x, y, z) has their knee inside a solid (expanded by <paramref name="clearance"/>).</summary>
+        public bool InSolid(double x, double y, double z, double clearance = 0) => Solids.Inside(x, y + KneeHeight, z, -clearance, out _);
+
+        /// <summary>The crowd's street straight from the export (the soak; the editor bakes the same two texts for the build).</summary>
+        /// <summary>
+        /// The crowd of a tier on this street, as the game and the soak run it: the tier's people, radii and rate, the district
+        /// densities, the actuated walk signals at the crossings, the solids to steer round, spawns kept out of solids and off
+        /// the carriageways, and a teleport (a jump of over <see cref="ReseedJump"/> between two ticks) seeding the tier round the
+        /// new spot.
+        /// </summary>
+        /// <summary>
+        /// Metres the player moves between two crowd ticks that count as a teleport (a respawn, a fast travel, a smoke's jump to the
+        /// plaza). Driving never comes near: 60 m/s over a frame capped at a third of a second is 20 m.
+        /// </summary>
+        public const double ReseedJump = 50;
+
+        public CrowdSim CreateSim(CrowdTier tier, double originX, double originZ, double seed = 1704, bool bodies = true)
+        {
+            var options = new CrowdOptions
+            {
+                Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
+                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
+                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
+                Bodies = bodies ? Bodies() : null,
+            };
+            var sim = new CrowdSim(Graph, options);
+            sim.SetQuality(tier.Quality());
+            return sim;
+        }
+
+        /// <summary>The capsule radius the crowd's bodies keep (and the audits check: two of them apart, one from a solid).</summary>
+        public const double BodyRadius = 0.25;
+
+        /// <summary>
+        /// Walkers with bodies on this street: they stand only off the carriageway (0.3 m from it) and clear of solids, never cut
+        /// over it off their walk strip (to a spot, onto a line: they keep 5 cm short of the kerb), and stand
+        /// at the height of what is under them (the pavement up to the kerb, the road past it), not at the browser walk line's,
+        /// which drops to the road 0.48 m into a crossing, well before the kerb.
+        /// </summary>
+        public BodyOptions Bodies() => new BodyOptions
+        {
+            Radius = BodyRadius,
+            Standable = (x, y, z) => !OnRoad(x, z, -0.3),
+            Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
+            GroundAt = GroundAt,
+        };
+
+        /// <summary>
+        /// The ground under (x, z): the kerb's height on pavement, the road's on a carriageway, with a 0.2 m ramp over the kerb
+        /// line so a walker steps up and down it instead of popping (<paramref name="line"/>: the walk line's height, kept off the
+        /// street's rectangles).
+        /// </summary>
+        public double GroundAt(double x, double line, double z)
+        {
+            int on = 0;
+            for (int k = -2; k <= 2; k++) if (OnRoad(x, z, k * 0.05)) on++;
+            if (on == 0) return Math.Max(line, Curb);
+            return Curb * (1 - on / 5.0);
+        }
+
+        public static CrowdCity Load(CityExport export, bool reclassify = true)
+        {
+            string graph = File.ReadAllText(Path.Combine(export.Root, "graph.json"));
+            return FromTexts(graph, StreetJson(export, graph), reclassify);
+        }
+
+        /// <summary>
+        /// The street from graph.json's text and the street text <see cref="StreetJson"/> wrote: what a player build carries
+        /// (Resources CrowdGraph and CrowdStreet, baked by the editor's CrowdStreetBuilder), parsed the same way the soak parses it.
+        /// </summary>
+        public static CrowdCity FromTexts(string graphText, string streetText, bool reclassify = true)
+        {
+            var graphJson = Jn.Obj(MiniJson.Parse(graphText), "graph.json");
+            var street = Jn.Obj(MiniJson.Parse(streetText), "crowd street");
+            if (Jn.Str(street, "schema") != StreetSchema) throw new InvalidDataException($"crowd street schema is not {StreetSchema}");
+            var city = new CrowdCity { Curb = Jn.Num(street, "curb"), Roads = new RectField(), Alleys = new RectField(), Pavement = new RectField(), Solids = new ObstacleField() };
+            foreach (var r in Jn.Arr(street, "roads")) { var a = Jn.Nums(r); city.Roads.Add(a[0], a[1], a[2], a[3]); }
+            foreach (var r in Jn.Arr(street, "alleys")) { var a = Jn.Nums(r); city.Alleys.Add(a[0], a[1], a[2], a[3]); }
+            foreach (var r in Jn.Arr(street, "pavement")) { var a = Jn.Nums(r); city.Pavement.Add(a[0], a[1], a[2], a[3]); }
+            var tags = new List<string>();
+            foreach (var t in Jn.Arr(street, "tags")) tags.Add((string)t);
+            foreach (var c in Jn.Arr(street, "circles")) { var a = Jn.Nums(c); city.Solids.AddCircle(a[0], a[1], a[2], a[3], a[4], tags[(int)a[5]]); city.Count(tags[(int)a[5]]); }
+            foreach (var b in Jn.Arr(street, "boxes")) { var a = Jn.Nums(b); city.Solids.AddBox(a[0], a[1], a[2], a[3], a[4], a[5], a[6], tags[(int)a[7]]); city.Count(tags[(int)a[7]]); }
+
+            var (nodes, edges) = ReadWalk(graphJson);
+            var nodeAt = new Dictionary<string, (double x, double z)>(StringComparer.Ordinal);
+            foreach (var n in nodes) nodeAt[n.Id] = (n.X, n.Z);
+            // A sidewalk or corner line that runs over a carriageway (a turnaround's corner, a street mouth at the city's rim) is a
+            // crossing in all but name: walkers on it are in the road. It crosses as an unmarked crossing of its junction.
+            if (reclassify)
+            {
+                foreach (var e in edges)
+                {
+                    if (e.Kind == "crossing") continue;
+                    var (ax, az) = nodeAt[e.A];
+                    var (bx, bz) = nodeAt[e.B];
+                    double length = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                    int steps = Math.Max(1, (int)Math.Ceiling(length / 0.25));
+                    for (int i = 0; i <= steps; i++)
+                    {
+                        double t = (double)i / steps;
+                        if (!city.OnRoad(ax + (bx - ax) * t, az + (bz - az) * t, 0.05)) continue;
+                        e.Reclassified = true;
+                        e.Kind = "crossing";
+                        e.Id = e.Junction ?? "street:" + (e.Link ?? e.A + "/" + e.B);
+                        city.Reclassified++;
+                        break;
+                    }
+                }
+            }
+            city.Edges = edges;
+            city.Graph = BuildGraph(nodes, edges, city.Curb);
+            city.Districts = new DistrictMap();
+            foreach (var d in Jn.Arr(street, "districts"))
+            {
+                var o = Jn.Obj(d, "district");
+                var polygon = new List<(double x, double z)>();
+                foreach (var p in Jn.Arr(o, "polygon")) { var a = Jn.Nums(p); polygon.Add((a[0], a[1])); }
+                city.Districts.Add(Jn.Str(o, "id"), polygon);
+            }
+            city.Signals = new CrossingSignals(graphJson);
+            return city;
+        }
+
+        public const string StreetSchema = "opencity-unity.crowd-street.v1";
+
+        private static (List<WalkNodeData> nodes, List<WalkEdgeRecord> edges) ReadWalk(Dictionary<string, object> graphJson)
+        {
+            var walk = Jn.Obj(graphJson, "walk");
+            var nodes = new List<WalkNodeData>();
+            foreach (var n in Jn.Arr(walk, "nodes"))
+            {
+                var o = Jn.Obj(n, "walk node");
+                nodes.Add(new WalkNodeData(Jn.Str(o, "id"), Jn.Num(o, "x"), Jn.Num(o, "z")));
+            }
+            var edges = new List<WalkEdgeRecord>();
+            foreach (var e in Jn.Arr(walk, "edges"))
+            {
+                var o = Jn.Obj(e, "walk edge");
+                edges.Add(new WalkEdgeRecord
+                {
+                    Kind = Jn.Str(o, "kind"), A = Jn.Str(o, "a"), B = Jn.Str(o, "b"), Id = Jn.OptStr(o, "id"), Link = Jn.OptStr(o, "link"),
+                    Junction = Jn.OptStr(o, "junction"), Width = Jn.Opt(o, "width") is double w ? w : (double?)null,
+                    Controlled = Jn.Opt(o, "controlled") is bool c && c, MidBlock = Jn.Opt(o, "midBlock") is bool m && m,
+                });
+            }
+            return (nodes, edges);
+        }
+
+        private static WalkGraph BuildGraph(List<WalkNodeData> nodes, List<WalkEdgeRecord> edges, double curb)
+        {
+            var data = new List<WalkEdgeData>(edges.Count);
+            foreach (var e in edges) data.Add(new WalkEdgeData(e.A, e.B, e.Kind, e.Id, e.Width));
+            return WalkGraph.Build(nodes, data, curb);
+        }
+
+        /// <summary>
+        /// The street text of the export: curb, districts, the tiles' carriageways, alleys and pavement slabs, and the solids a
+        /// walker can reach (within 2 m of a walk line's strip) as circles and boxes with their height ranges.
+        /// </summary>
+        public static string StreetJson(CityExport export, string graphText)
+        {
+            var (nodes, edges) = ReadWalk(Jn.Obj(MiniJson.Parse(graphText), "graph.json"));
+            var graph = BuildGraph(nodes, edges, export.Layout.Curb);
+            var tiles = new List<CityTile>();
+            foreach (var reference in export.Layout.Tiles) tiles.Add(export.LoadTile(reference.Key));
+            var inv = CultureInfo.InvariantCulture;
+            string N(double v) => Math.Round(v, 4).ToString("R", inv);
+            var sb = new StringBuilder();
+            sb.Append("{\"schema\":\"").Append(StreetSchema).Append("\",\"exportSha256\":\"").Append(export.Lock.ExportSha256).Append("\",\"curb\":").Append(N(export.Layout.Curb));
+            sb.Append(",\"districts\":[");
+            for (int i = 0; i < export.Layout.Districts.Count; i++)
+            {
+                var d = export.Layout.Districts[i];
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"id\":\"").Append(d.Id).Append("\",\"polygon\":[");
+                for (int k = 0; k < d.Polygon.Length; k++) sb.Append(k > 0 ? "," : "").Append('[').Append(N(d.Polygon[k][0])).Append(',').Append(N(d.Polygon[k][1])).Append(']');
+                sb.Append("]}");
+            }
+            sb.Append(']');
+            void Rects(string name, IEnumerable<(double, double, double, double)> rects)
+            {
+                sb.Append(",\"").Append(name).Append("\":[");
+                bool first = true;
+                foreach (var (x0, z0, x1, z1) in rects)
+                {
+                    sb.Append(first ? "" : ",").Append('[').Append(N(x0)).Append(',').Append(N(z0)).Append(',').Append(N(x1)).Append(',').Append(N(z1)).Append(']');
+                    first = false;
+                }
+                sb.Append(']');
+            }
+            var roads = new List<(double, double, double, double)>();
+            var alleys = new List<(double, double, double, double)>();
+            var pavement = new List<(double, double, double, double)>();
+            foreach (var tile in tiles)
+            {
+                // An alley's mouth is a driveway the sidewalk runs straight across (no slab, no crossing); the alley is not a street.
+                foreach (var r in tile.Roads) (r.Street < 0 ? alleys : roads).Add((r.X0, r.Z0, r.X1, r.Z1));
+                foreach (var s in tile.Slabs) if (s.Kind != SlabRow.Median) pavement.Add((s.X0, s.Z0, s.X1, s.Z1));
+            }
+            Rects("roads", roads);
+            Rects("alleys", alleys);
+            Rects("pavement", pavement);
+            var solids = new SolidList();
+            AddSolids(tiles, graph, export.Layout.Curb, solids);
+            sb.Append(",\"tags\":[").Append(string.Join(",", solids.Tags.ConvertAll(t => "\"" + t + "\""))).Append(']');
+            sb.Append(",\"circles\":[");
+            for (int i = 0; i < solids.Circles.Count; i++)
+            {
+                var c = solids.Circles[i];
+                sb.Append(i > 0 ? "," : "").Append('[').Append(N(c[0])).Append(',').Append(N(c[1])).Append(',').Append(N(c[2])).Append(',').Append(N(c[3])).Append(',').Append(N(c[4])).Append(',').Append(N(c[5])).Append(']');
+            }
+            sb.Append("],\"boxes\":[");
+            for (int i = 0; i < solids.Boxes.Count; i++)
+            {
+                var b = solids.Boxes[i];
+                sb.Append(i > 0 ? "," : "").Append('[');
+                for (int k = 0; k < b.Length; k++) sb.Append(k > 0 ? "," : "").Append(N(b[k]));
+                sb.Append(']');
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
+        private sealed class SolidList
+        {
+            public readonly List<string> Tags = new List<string>();
+            public readonly List<double[]> Circles = new List<double[]>();
+            public readonly List<double[]> Boxes = new List<double[]>();
+            private int Tag(string tag) { int i = Tags.IndexOf(tag); if (i < 0) { Tags.Add(tag); i = Tags.Count - 1; } return i; }
+            public void Circle(double x, double z, double r, double minY, double maxY, string tag) => Circles.Add(new[] { x, z, r, minY, maxY, Tag(tag) });
+            public void Box(double x, double z, double w, double d, double yaw, double minY, double maxY, string tag) => Boxes.Add(new[] { x, z, w, d, yaw, minY, maxY, Tag(tag) });
+        }
+
+        // Street furniture as the browser's physics city has it (props/kit.js shapes, the smashables' bodies): pole radius, body
+        // radius or footprint, height above the pavement.
+        private const double LampRadius = 0.11, LampHeight = 5.5, SignalRadius = 0.14, SignalHeight = 5.6;
+        private const double BinRadius = 0.3, BinHeight = 0.93, HydrantRadius = 0.23, HydrantHeight = 0.8;
+        private const double BenchWidth = 1.8, BenchDepth = 0.6, BenchHeight = 0.85, TreeRadius = 0.2, TreeHeight = 3;
+
+        private void Count(string kind) => SolidCounts[kind] = SolidCounts.TryGetValue(kind, out int n) ? n + 1 : 1;
+
+        private static void AddSolids(List<CityTile> tiles, WalkGraph graph, double curb, SolidList solids)
+        {
+            // Walk strips widened by 2 m, on a 2 m raster: a tile box is a walker's obstacle only where a walker can reach it.
+            const double Raster = 2;
+            var reach = new HashSet<long>();
+            long Cell(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+            foreach (var edge in graph.Edges)
+            {
+                double half = edge.Width + 2;
+                double minX = Math.Min(edge.From.X, edge.To.X) - half, maxX = Math.Max(edge.From.X, edge.To.X) + half;
+                double minZ = Math.Min(edge.From.Z, edge.To.Z) - half, maxZ = Math.Max(edge.From.Z, edge.To.Z) + half;
+                double ux = (edge.To.X - edge.From.X) / edge.Length, uz = (edge.To.Z - edge.From.Z) / edge.Length;
+                for (int cx = (int)Math.Floor(minX / Raster); cx <= (int)Math.Floor(maxX / Raster); cx++)
+                {
+                    for (int cz = (int)Math.Floor(minZ / Raster); cz <= (int)Math.Floor(maxZ / Raster); cz++)
+                    {
+                        double px = (cx + 0.5) * Raster - edge.From.X, pz = (cz + 0.5) * Raster - edge.From.Z;
+                        double along = Math.Max(0, Math.Min(edge.Length, px * ux + pz * uz));
+                        double dx = px - along * ux, dz = pz - along * uz;
+                        if (dx * dx + dz * dz <= (half + Raster) * (half + Raster)) reach.Add(Cell(cx, cz));
+                    }
+                }
+            }
+            bool Near(double x, double z, double radius)
+            {
+                for (int cx = (int)Math.Floor((x - radius) / Raster); cx <= (int)Math.Floor((x + radius) / Raster); cx++)
+                    for (int cz = (int)Math.Floor((z - radius) / Raster); cz <= (int)Math.Floor((z + radius) / Raster); cz++)
+                        if (reach.Contains(Cell(cx, cz))) return true;
+                return false;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var tile in tiles)
+            {
+                foreach (var p in tile.Props)
+                {
+                    if (p.Id != null && !seen.Add(p.Id)) continue;
+                    switch (p.Kind)
+                    {
+                        case "lamp": solids.Circle(p.X, p.Z, LampRadius, p.Y, p.Y + LampHeight, "lamp"); break;
+                        case "bin": solids.Circle(p.X, p.Z, BinRadius, p.Y, p.Y + BinHeight, "bin"); break;
+                        case "hydrant": solids.Circle(p.X, p.Z, HydrantRadius, p.Y, p.Y + HydrantHeight, "hydrant"); break;
+                        case "bench": solids.Box(p.X, p.Z, BenchWidth, BenchDepth, p.Yaw, p.Y, p.Y + BenchHeight, "bench"); break;
+                        default: continue;
+                    }
+                }
+                foreach (var p in tile.SignalPoles)
+                {
+                    if (p.Id != null && !seen.Add(p.Id)) continue;
+                    solids.Circle(p.X, p.Z, SignalRadius, 0, SignalHeight, "signal");
+                }
+                if (tile.Trees != null)
+                {
+                    foreach (var t in tile.Trees)
+                    {
+                        if (!Near(t.X, t.Z, 1)) continue;
+                        solids.Circle(t.X, t.Z, TreeRadius * Math.Max(0.8, Math.Min(1.4, t.S)), 0, TreeHeight, "tree");
+                    }
+                }
+                if (tile.Boxes == null) continue;
+                foreach (var b in tile.Boxes)
+                {
+                    if (!b.IsSolid || b.IsHidden) continue;
+                    double minY = b.Y - b.Height / 2, maxY = b.Y + b.Height / 2;
+                    if (maxY < curb + 0.2 || minY > curb + 1.8) continue; // nothing at a walker's knee
+                    double radius = Math.Sqrt(b.Width * b.Width + b.Depth * b.Depth) / 2;
+                    if (!Near(b.X, b.Z, radius)) continue;
+                    // A pitched box (a ramp, a stair flight) is walked on, not into; its footprint stays a solid only above knee height.
+                    if (Math.Abs(b.Pitch) > 0.02) continue;
+                    solids.Box(b.X, b.Z, b.Width, b.Depth, b.Yaw, minY, maxY, "box");
+                }
+            }
+        }
+    }
+}

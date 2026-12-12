@@ -1058,7 +1058,7 @@ Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release b
 
 ### 6.9 U6 acceptance record: traffic in Unity (2026-12-12)
 
-Branch `lane/u6`. GameSystems `com.gamesystems.traffic/v0.2.0` (`TrafficRun`, `SignalFaces`; GS main `2cacd4b`), unchanged in the follow-up. Evidence in `docs/evidence/u6/` (README there). Two builds, both IL2CPP release, on the RTX 5090 farm runner at 2560x1440:
+Branch `lane/u6`. GameSystems `com.gamesystems.traffic/v0.2.0` (`TrafficRun`, `SignalFaces`; GS main `2cacd4b`), unchanged in the follow-up; follow-up 2 (protected left, below) pins `com.gamesystems.traffic/v0.2.1` (`631d472`, GS branch `lane/u6-traffic-021`). Evidence in `docs/evidence/u6/` (README there). Two builds, both IL2CPP release, on the RTX 5090 farm runner at 2560x1440:
 - `93a56f2`: the headless sim and soak runs (`traffic-sim`), the 35-car and night city shots. The sim code is unchanged since.
 - `80d166b` (follow-up after the first verify failed): the city shots on 4 tiers and the player drive on 4 tiers.
 
@@ -1091,6 +1091,27 @@ Honest notes:
 Open:
 - Check 2 as written (35 near cars).
 - No keyboard-driven free traffic camera; the city route uses a fixed harness camera.
+
+**Follow-up 2: protected left (2026-12-12, build `9360a50`, evidence [`docs/evidence/u6/leftfix/`](evidence/u6/README.md#follow-up-2-protected-left-build-9360a50)).** The verify found one must-fix: a protected left lit the whole axis, so the held approach saw a full green. `SignalFaces.For(phase, axis)` returned Left for either direction on the axis, `CarCatalog.PackLamp` mapped Left to the green lamp, and `SignalHeads` lit faces per axis. The browser (life-view.js drawSignals) shows the left colour `#c6e949` only on the pole whose direction matches `${axis}:${dx+dz}`, red on every other pole.
+
+The fix:
+- **Per approach.** GameSystems `com.gamesystems.traffic` 0.2.1 adds `SignalFaces.For(phase, axis, sign)`. A left group `axis:s` (TrafficGraph names it by the entry lane's direction of travel) lights only the approach travelling `s`. The opposite approach stays red, also through the left's clearance. `SignalHeads` groups its faces by approach (axis and `-Facing`, `SignalHeadLayout.Approach`).
+- **Arrow lamp.** The board gets a fourth section with a left arrow (part 9, user-value bit 3), in the browser's left colour (linear `#c6e949`). Left no longer packs to the green bit.
+- **Tests.** dotnet `ProtectedLeftLightsOnlyTheFacesTheTurningLaneSees` covers all 128 left groups of the export: the group sign equals the entry lane's direction, 4 arrow faces per left look back against it, and every other face is red. EditMode `SignalHeadsTests` builds the real faces and checks that each of the 4 lefts lights only its approach, with the arrow face's transform looking against the turning cars; it also checks the clearance and the through stage. EditMode 78/78 (unity-run `u6leftedit1`); GS traffic tests 34/34; OCU traffic dotnet 19/19.
+- **traffic-city** runs on to the junction's protected left and shoots it from the turning approach (`left-turning`) and the held one (`left-held`). It exits 7 if the turning approach is not on the arrow (or its amber) or the held approach is not red.
+- **MINIMAL red wait.** `traffic-drive` now stages at the line (`--stage 6`, was 30 m back), so the car waits through the whole red. `drive.redLengthS` is the red the controller gave the group. The browser reference is `tools/traffic/red-reference.mjs` -> `docs/evidence/u6/js-red-reference.json`: the JS signal at this junction, without a player car, over 3 seeds x 240 s. JS reds of group x: HIGH 19.0-40.8 s, MEDIUM 24.0-39.7 s, LOW 20.1-36.1 s. On MINIMAL the JS signal rests on x: one red of 8.6 s in the three runs, because the cross street rarely calls.
+
+| Check | Result | Numbers (IL2CPP `9360a50`, RTX 5090 farm runner, 2560x1440, gpu-run jobs `jmxkxpaq8f377` ... `jmxky18cjb53d`) |
+|---|---|---|
+| Protected left lights only the turning approach (city shots, 4 tiers + HIGH night) | **PASS** | Left stage reached after 0.5 / 11.25 / 6.25 / 0 s (HIGH / MEDIUM / LOW / MINIMAL), groups x:-1, x:1, z:-1, x:1; night x:-1. In every left shot the lamps were exactly the turning approach = Left and the other three = Red (e.g. HIGH `x+=Red x-=Left z+=Red z-=Red`). The shots show the arrow on the 4 faces of the turning approach and red on the held approach. No exit 7 |
+| Junction shot lamps | **PASS** | First shot: HIGH `z-=Left`, others red (the arrow faces the camera's approach); MEDIUM z green; LOW x green; MINIMAL all red. Cars drawn (far): 18 (13), 11 (6), 5 (3), 4 (1); night 17 (12) |
+| Player drive waits the red (real keyboard input) | **PASS** | Waited at the red / red the controller gave: HIGH 32.3 / 32.5 s, MEDIUM 29.3 / 29.5 s, LOW 20.0 / 20.2 s, MINIMAL 20.0 / 20.1 s (was 2.5 s). Entered on red: no on every tier. Queued behind at the red: 4, 4, 2, 2. Closest box gap 1.40, 1.40, 1.40, 1.75 m. Impacts 0 |
+| MINIMAL red vs the browser | **PARTIAL** | Unity MINIMAL now waits the whole red (20.1 s), which is inside the JS red range of the other tiers (19-41 s). The JS MINIMAL run gives one red of 8.6 s in 720 s, so there is no like-for-like MINIMAL sample. The red length is set by the cross street's calls, and the drive's MINIMAL has the player-observer's cars on it |
+| Blob check | **PASS** | Pure-white pixels at most 0.004 % in any of the 58 shots |
+
+Note on the browser: on its real-scale poles (real-props.js realSignalPoles) `dx = -sx`, `dz = -sz`, so `dx + dz` is -2, 0 or 2 and never matches a left group `x:±1`. The browser's real city therefore shows every pole red during a protected left; only its legacy grid poles (one per direction) light the left colour. Unity follows the rule's intent, which is the arrow on the turning approach and red on the held one.
+
+Still open: check 2 as written (the 35-near-car soak) and a keyboard-driven free traffic camera. GS `lane/u6-traffic-021` (`631d472`, tag `com.gamesystems.traffic/v0.2.1`) is branched from `e8c4b1e`, the commit OCU main pins, so only the traffic kit moves. It still has to be merged into GS main before OCU main can pin it.
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

@@ -19,12 +19,32 @@ namespace OpenCity.Traffic
     public sealed class TrafficRunner : MonoBehaviour
     {
         public const double NearMeshMetres = 38, NearMeshHysteresis = 6;
+        /// <summary>
+        /// Proxy colliders for the cars near a driven car sit on layer 2 (Ignore Raycast), the layer the player car's chassis uses today: the wheel
+        /// rays and the chase camera's sweep skip it, so a proxy is never mistaken for ground, and the chassis (also layer 2, or a vehicle layer
+        /// that collides with it) still meets it in the physics matrix. A lane that moves the player car to its own layer must keep
+        /// this layer in that layer's collision row.
+        /// </summary>
+        public const int ProxyLayer = 2;
+        public const double ProxyMetres = 24;
+        public const float CarLengthM = 4.5f, CarWidthM = 1.9f, CarHeightM = 1.45f;
         public Transform observer;
         public FloatingOrigin origin;
         public double Density = 1;
         public double TimeScale = 1;
         /// <summary>Hide the car views (CPU measure of the sim alone).</summary>
         public bool DrawCars = true, DrawSignals = true;
+        /// <summary>
+        /// The car the player drives, if any: it enters the sim's spatial hash as the browser's "player-car" obstacle (OpenCity
+        /// src/game/city/life.js), so traffic brakes behind it, steers round it and honks, and the actuated signals detect it. Cars within
+        /// <see cref="ProxyMetres"/> of it get a kinematic box collider so it cannot drive through them.
+        /// </summary>
+        public Rigidbody PlayerBody;
+        public double PlayerLengthM = 4.4;
+        public int Honks;
+        /// <summary>The nearest traffic car's centre distance to the player car this frame (m), infinity when none is near.</summary>
+        public double NearestToPlayerM { get; private set; } = double.PositiveInfinity;
+        public int ProxiesLive => proxies.Count;
 
         public TrafficSystem Traffic { get; private set; }
         public LaneGraph Graph { get; private set; }
@@ -42,13 +62,26 @@ namespace OpenCity.Traffic
         readonly Dictionary<string, CarView> views = new Dictionary<string, CarView>();
         readonly Stack<CarView> pool = new Stack<CarView>();
         readonly List<string> gone = new List<string>();
+        readonly Dictionary<string, Proxy> proxies = new Dictionary<string, Proxy>();
+        readonly Stack<Proxy> proxyPool = new Stack<Proxy>();
+        SpatialAgent playerAgent;
         int frame;
         Transform root;
         Vector3 observerEngine;
         double observerX, observerZ;
 
+        sealed class Proxy
+        {
+            public GameObject Go;
+            public Transform Tf;
+            public Rigidbody Body;
+            public int Stamp;
+        }
+
         sealed class NearAdapter : TrafficAdapter
         {
+            public TrafficRunner Owner;
+            public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk" && Owner != null) Owner.Honks++; }
             public double X, Z, Radius = 60;
             public override bool? Visible(TrafficPose pose) => Math.Sqrt((pose.X - X) * (pose.X - X) + (pose.Z - Z) * (pose.Z - Z)) < Radius;
         }
@@ -69,7 +102,7 @@ namespace OpenCity.Traffic
         public bool Begin(LaneGraph graph, long seed, Quality quality)
         {
             Graph = graph;
-            adapter = new NearAdapter();
+            adapter = new NearAdapter { Owner = this };
             scheduler = new SimulationScheduler();
             Traffic = new TrafficSystem(new TrafficSystemOptions
             {
@@ -114,11 +147,13 @@ namespace OpenCity.Traffic
             context.ObserverX = observerX;
             context.ObserverZ = observerZ;
             context.Density = Density;
+            SyncPlayer();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
             double tickMs = tick.Elapsed.TotalMilliseconds;
             Steps++;
             if (DrawCars) UpdateViews(); else HideAll();
+            UpdateProxies();
             if (DrawSignals) Signals.Update(Traffic, observerX, observerZ);
             FrameMs.Add((float)sw.Elapsed.TotalMilliseconds);
             TickMs.Add((float)tickMs);
@@ -136,6 +171,70 @@ namespace OpenCity.Traffic
             context.Density = Density;
             double end = SimTime + seconds;
             while (SimTime < end) { SimTime += 0.05; scheduler.Tick(SimTime, context); }
+        }
+
+        /// <summary>The player car as the sim's "player-car" obstacle (life.js: kind, obstacle, pose, speed), in the JS frame.</summary>
+        void SyncPlayer()
+        {
+            if (PlayerBody == null)
+            {
+                if (playerAgent != null) { scheduler.Spatial.Remove(playerAgent.Id); playerAgent = null; }
+                return;
+            }
+            var t = PlayerBody.transform;
+            double wx, wz;
+            if (origin != null) { origin.ToWorld(t.position, out wx, out _, out wz); } else { wx = t.position.x; wz = t.position.z; }
+            Vector3 f = t.forward;
+            double yaw = Math.Atan2(-f.x, f.z);
+            Vector3 v = PlayerBody.linearVelocity;
+            double speed = Math.Sqrt(v.x * v.x + v.z * v.z);
+            if (playerAgent == null) playerAgent = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = PlayerLengthM };
+            playerAgent.Pose = new TrafficPose(-wx, wz, yaw);
+            playerAgent.Speed = speed;
+            playerAgent.Stationary = speed < 0.3;
+            scheduler.Spatial.Set(playerAgent.Id, playerAgent.Pose.X, playerAgent.Pose.Z, playerAgent);
+        }
+
+        /// <summary>Kinematic box colliders on the cars within <see cref="ProxyMetres"/> of the player car (none without one).</summary>
+        void UpdateProxies()
+        {
+            NearestToPlayerM = double.PositiveInfinity;
+            if (PlayerBody == null)
+            {
+                if (proxies.Count > 0) foreach (var kv in proxies) { kv.Value.Go.SetActive(false); proxyPool.Push(kv.Value); }
+                proxies.Clear();
+                return;
+            }
+            double px = playerAgent.Pose.X, pz = playerAgent.Pose.Z;
+            foreach (var car in Traffic.Cars)
+            {
+                var pose = car.Pose;
+                double d = Math.Sqrt((pose.X - px) * (pose.X - px) + (pose.Z - pz) * (pose.Z - pz));
+                if (d < NearestToPlayerM) NearestToPlayerM = d;
+                if (d > ProxyMetres) continue;
+                if (!proxies.TryGetValue(car.Id, out var p)) proxies[car.Id] = p = NewProxy();
+                p.Stamp = frame;
+                double y = pose.HasY ? pose.Y : 0;
+                var pos = origin != null ? origin.ToEngine(-pose.X, y + CarHeightM * 0.5, pose.Z) : new Vector3((float)-pose.X, (float)(y + CarHeightM * 0.5), (float)pose.Z);
+                p.Body.position = pos;
+                p.Body.rotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(pose.Yaw), 0f);
+            }
+            gone.Clear();
+            foreach (var kv in proxies) if (kv.Value.Stamp != frame) gone.Add(kv.Key);
+            foreach (string id in gone) { var p = proxies[id]; proxies.Remove(id); p.Go.SetActive(false); proxyPool.Push(p); }
+        }
+
+        Proxy NewProxy()
+        {
+            if (proxyPool.Count > 0) { var reuse = proxyPool.Pop(); reuse.Go.SetActive(true); return reuse; }
+            var go = new GameObject("Car proxy") { layer = ProxyLayer };
+            go.transform.SetParent(root, false);
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(CarWidthM, CarHeightM, CarLengthM);
+            var body = go.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
+            return new Proxy { Go = go, Tf = go.transform, Body = body };
         }
 
         void HideAll()

@@ -25,7 +25,8 @@ namespace OpenCity.Traffic
     ///   traffic-city   the dressed city with the live traffic: the camera stands at a signalled junction (--cam X,Y,Z --at X,Y,Z in the
     ///                  browser frame to override), the sim fast-forwards --warm seconds, shots of the junction, its far band and
     ///                  the signals a few seconds later, then --measure frames of the runner's own CPU time (traffic.cpu*, fails over --cpu-max ms).
-    ///                  --night F --hour H as the look route.
+    ///                  --night F --hour H as the look route. --busy puts the junction and later shots behind the live car nearest the junction
+    ///                  (the tier's car cap can leave none in frame of the fixed camera; MINIMAL has 6 cars in a 60 m disc).
     /// </summary>
     public static class TrafficRoute
     {
@@ -192,16 +193,46 @@ namespace OpenCity.Traffic
             Place(camAt, lookAt);
             yield return null;
             Place(camAt, lookAt);
+            bool busy = ctx.Flag("busy");
             if (!runner.Begin(graph, (long)Num(ctx, "seed", 7), CurrentQuality())) { ctx.Fail(1, "traffic did not start"); yield break; }
             ctx.Note("traffic.signalJunctions", runner.Signals.Junctions.ToString(CultureInfo.InvariantCulture));
             ctx.Note("traffic.signalFaces", runner.Signals.Faces.ToString(CultureInfo.InvariantCulture));
 
+            // --busy: the camera follows the live car nearest the junction, 16 m behind it and 3.4 m up, looking 14 m past it
+            bool BusyView(out double[] eye, out double[] target)
+            {
+                eye = camAt; target = lookAt;
+                TrafficCar pick = null;
+                double bestD = 60 * 60;
+                foreach (var car in runner.Traffic.Cars)
+                {
+                    double dx = car.Pose.X - junction.X, dz = car.Pose.Z - junction.Z;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 < bestD) { bestD = d2; pick = car; }
+                }
+                if (pick == null) return false;
+                double fx = Math.Sin(pick.Pose.Yaw), fz = Math.Cos(pick.Pose.Yaw);
+                eye = new[] { pick.Pose.X - fx * 16, 3.4, pick.Pose.Z - fz * 16 };
+                target = new[] { pick.Pose.X + fx * 14, 1.2, pick.Pose.Z + fz * 14 };
+                return true;
+            }
+            void Frame(double[] eyeAt, double[] targetAt)
+            {
+                if (!busy) { Place(eyeAt, targetAt); return; }
+                if (BusyView(out var e, out var t)) Place(e, t); else Place(eyeAt, targetAt);
+            }
+            IEnumerator Settle(double[] eyeAt, double[] targetAt, int frames)
+            {
+                for (int i = 0; i < frames; i++) { Frame(eyeAt, targetAt); yield return null; }
+                Frame(eyeAt, targetAt);
+            }
+
             // fast-forward the sim (cars spawn at their band rates), then let frames pass so the views and signals settle
             runner.FastForward(Num(ctx, "warm", 90));
-            for (int i = 0; i < 30; i++) yield return null;
-            Place(camAt, lookAt);
+            yield return Settle(camAt, lookAt, 30);
             string tier = QualityTiers.Current.ToLowerInvariant();
             yield return new WaitForEndOfFrame();
+            if (busy) ctx.Note("traffic.busyView", BusyView(out _, out _) ? "car" : "none");
             var shot = ctx.Shot($"{tier}-junction");
             if (shot.Problem != null) { ctx.Fail(1, "shot junction: " + shot.Problem); yield break; }
             ctx.Note("traffic.drawn", runner.Drawn.ToString(CultureInfo.InvariantCulture));
@@ -224,8 +255,7 @@ namespace OpenCity.Traffic
             // a phase later: the same junction, lamps changed
             Place(camAt, lookAt);
             runner.FastForward(Num(ctx, "later", 14));
-            for (int i = 0; i < 20; i++) yield return null;
-            Place(camAt, lookAt);
+            yield return Settle(camAt, lookAt, 20);
             yield return new WaitForEndOfFrame();
             shot = ctx.Shot($"{tier}-later");
             if (shot.Problem != null) { ctx.Fail(1, "shot later: " + shot.Problem); yield break; }

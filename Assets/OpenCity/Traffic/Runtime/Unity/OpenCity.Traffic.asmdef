@@ -8,7 +8,11 @@
         "OpenCity.Look",
         "OpenCity.CityData",
         "OpenCity.TrafficCore",
-        "GameSystems.Traffic"
+        "GameSystems.Traffic",
+        "OpenCity.Vehicles",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

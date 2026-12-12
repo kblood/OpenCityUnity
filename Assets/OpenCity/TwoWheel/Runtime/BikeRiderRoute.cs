@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 namespace OpenCity.TwoWheel
 {
     /// <summary>
-    /// Smoke route "bike-rider-poses": the U7a player on the two stub bikes (Tallow, Basalt 650) on the locomotion test
+    /// Smoke route "bike-rider-poses": the U7a player on the two production bikes (Tallow, Basalt 650) on the locomotion test
     /// ground. For each bike: standing at the entry point, the mount (a frame sequence from the mount side), a pedal turn or
     /// the pegs, a lean sweep from behind, wheelie and stoppie, the foot going down at a stop, the dismount, then a crash
     /// into a wall at speed: the tumble, lying, getting up and the hand-back (a sequence). Shots are OUT/rider-NAME.png
@@ -35,7 +35,7 @@ namespace OpenCity.TwoWheel
             GameObject playerGo, wall;
             PlayerMotor motor;
             BikeRider rider;
-            StubBike bike;
+            RiderPoseBike bike;
             BikeSpec spec;
             float crank;
             readonly StringBuilder json = new StringBuilder();
@@ -105,20 +105,20 @@ namespace OpenCity.TwoWheel
                 ctx.Json = json.ToString();
                 try { File.WriteAllText(Path.Combine(ctx.OutDir, "bike-rider.json"), ctx.Json + "\n"); } catch (Exception e) { Debug.LogWarning("bike-rider: " + e.Message); }
                 // Leave a riding view for the frame-time measurement.
-                if (bike != null) Chase(bike, 4.2f, 30f);
+                if (bike != null) Chase(bike.Root, 4.2f, 30f);
             }
 
             IEnumerator OneBike(string id, Vector3 at)
             {
                 spec = BikeSpec.Load(id);
-                if (bike != null) UnityEngine.Object.Destroy(bike.gameObject);
+                if (bike != null) UnityEngine.Object.Destroy(bike.Root.gameObject);
                 if (wall != null) UnityEngine.Object.Destroy(wall);
-                bike = StubBike.Build(spec);
+                bike = new RiderPoseBike(spec);
                 crank = 0.6f;
                 float fdLean = spec.FootDownLeanRad * (spec.FootDownLeft ? 1f : -1f);
                 bike.SetPose(at, 0f, fdLean, 0f, 0f, crank);
                 Physics.SyncTransforms();
-                if (!rider.Setup(bike.transform, spec)) { ctx.Fail(1, $"{id}: {rider.Problem}"); yield break; }
+                if (!rider.Setup(bike.Root, spec)) { ctx.Fail(1, $"{id}: {rider.Problem}"); yield break; }
                 motor.Teleport(rider.EntryWorld, rider.EntryYawDeg);
                 motor.Intent = default;
                 for (int i = 0; i < 20; i++) yield return null;
@@ -126,12 +126,12 @@ namespace OpenCity.TwoWheel
                 var nums = new Dictionary<string, string>();
 
                 // Standing at the entry, then the mount seen from the mount side, ending with the foot down.
-                Chase(bike, 4.4f, spec.MountLeft ? -38f : 38f);
+                Chase(bike.Root, 4.4f, spec.MountLeft ? -38f : 38f);
                 yield return Shot(p + "-entry");
                 rider.Input = new BikeRiderInput { State = RiderState.FootDown, LeanRad = fdLean };
                 float side = spec.MountLeft ? -1f : 1f;
-                Vector3 focus = bike.transform.position + Vector3.up * 0.85f + bike.transform.forward * -0.1f;
-                Vector3 eye = focus + bike.transform.right * side * 3.6f + bike.transform.forward * -0.9f + Vector3.up * 0.25f;
+                Vector3 focus = bike.Root.position + Vector3.up * 0.85f + bike.Root.forward * -0.1f;
+                Vector3 eye = focus + bike.Root.right * side * 3.6f + bike.Root.forward * -0.9f + Vector3.up * 0.25f;
                 bool mounted = false;
                 rider.Mounted += _ => mounted = true;
                 int mountFrames = 0;
@@ -143,14 +143,14 @@ namespace OpenCity.TwoWheel
                 nums["mountSeconds"] = F(rider.TransitionSeconds);
                 nums["mountFramesAt30"] = mountFrames.ToString(Inv);
                 nums["mount"] = Jump(BikeRider.Phase.Mounting);
-                Chase(bike, 3.6f, spec.MountLeft ? -40f : 40f);
+                Chase(bike.Root, 3.6f, spec.MountLeft ? -40f : 40f);
                 yield return Shot(p + "-footdown");
                 nums["plantedCm"] = F(rider.PlantedError() * 100f);
                 nums["footDownKnee"] = F(rider.KneeFlexionDeg(spec.FootDownLeft));
 
                 // Riding in place: the foot comes up, a crank turn (or the pegs), the lean sweep, wheelie, stoppie.
-                Vector3 sideFocus = bike.transform.position + Vector3.up * 0.8f;
-                Vector3 rightEye = sideFocus + bike.transform.right * 3.4f + Vector3.up * 0.2f;
+                Vector3 sideFocus = bike.Root.position + Vector3.up * 0.8f;
+                Vector3 rightEye = sideFocus + bike.Root.right * 3.4f + Vector3.up * 0.2f;
                 float hand = 0f, foot = 0f, kneeMin = 999f, kneeMax = 0f;
                 void Sample()
                 {
@@ -171,11 +171,11 @@ namespace OpenCity.TwoWheel
                     if (i > 9) Sample();
                 });
                 yield return Shot(p + "-riding-side", () => Look(rightEye, sideFocus));
-                Chase(bike, 4.2f, 18f);
+                Chase(bike.Root, 4.2f, 18f);
                 yield return Shot(p + "-riding-chase");
 
-                Vector3 rearFocus = bike.transform.position + Vector3.up * 0.9f;
-                Vector3 rearEye = rearFocus - bike.transform.forward * 4.2f + Vector3.up * 0.35f;
+                Vector3 rearFocus = bike.Root.position + Vector3.up * 0.9f;
+                Vector3 rearEye = rearFocus - bike.Root.forward * 4.2f + Vector3.up * 0.35f;
                 yield return Sequence(p + "-lean", 40, rearEye, rearFocus, 600, 480, i =>
                 {
                     float x = Mathf.Sin(i / 39f * Mathf.PI * 2f);
@@ -193,7 +193,7 @@ namespace OpenCity.TwoWheel
                     bike.SetPose(at, 0f, l, 0f, -l * 0.06f, crank);
                     yield return null;
                     Sample();
-                    yield return Shot(p + "-" + name, () => Look(rearEye + bike.transform.right * 1.2f, rearFocus));
+                    yield return Shot(p + "-" + name, () => Look(rearEye + bike.Root.right * 1.2f, rearFocus));
                 }
                 rider.Input = new BikeRiderInput { State = RiderState.Wheelie, SpeedMps = 6f, PitchRad = 0.38f, Throttle = 1f };
                 bike.SetPose(at, 0f, 0f, 0.38f, 0f, crank);
@@ -211,7 +211,7 @@ namespace OpenCity.TwoWheel
                 nums["kneeMaxDeg"] = F(kneeMax);
 
                 // Stop, foot down (a sequence from behind on the foot's side), then the dismount.
-                Vector3 fdEye = rearFocus - bike.transform.forward * 3.4f + bike.transform.right * (spec.FootDownLeft ? -1.6f : 1.6f);
+                Vector3 fdEye = rearFocus - bike.Root.forward * 3.4f + bike.Root.right * (spec.FootDownLeft ? -1.6f : 1.6f);
                 yield return Sequence(p + "-footdown", 16, fdEye, rearFocus - Vector3.up * 0.3f, 600, 480, i =>
                 {
                     float lean = Mathf.Lerp(0f, fdLean, Mathf.Clamp01(i / 8f));
@@ -227,7 +227,7 @@ namespace OpenCity.TwoWheel
                 for (int i = 0; i < 30 && !back; i++) yield return null;
                 nums["dismount"] = Jump(BikeRider.Phase.Dismounting);
                 nums["handBack"] = Jump(BikeRider.Phase.HandingBack);
-                Chase(bike, 4.4f, spec.MountLeft ? -38f : 38f);
+                Chase(bike.Root, 4.4f, spec.MountLeft ? -38f : 38f);
                 yield return Shot(p + "-dismounted");
 
                 if (!ctx.Flag("no-crash"))

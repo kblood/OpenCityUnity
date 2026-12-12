@@ -41,8 +41,8 @@ namespace OpenCity.TwoWheel
         public Effector HandL, HandR, FootL, FootR;
         /// <summary>Finger closure 0 (open, relaxed) .. 1 (wrapped round a bar).</summary>
         public float GripL, GripR;
-        /// <summary>Pitch the torso forward when a hand target is out of reach.</summary>
-        public bool ReachAssist;
+        /// <summary>Procedural torso adjustment weight when a hand target is out of reach.</summary>
+        public float ReachAssist;
         /// <summary>Distance behind the ball of the foot of the contact point (0 = ball on the pedal; a peg sits under the arch).</summary>
         public float FootContactBack;
 
@@ -62,7 +62,7 @@ namespace OpenCity.TwoWheel
                 FootR = Effector.Lerp(a.FootR, b.FootR, t),
                 GripL = Mathf.Lerp(a.GripL, b.GripL, t),
                 GripR = Mathf.Lerp(a.GripR, b.GripR, t),
-                ReachAssist = t < 0.5f ? a.ReachAssist : b.ReachAssist,
+                ReachAssist = Mathf.Lerp(a.ReachAssist, b.ReachAssist, t),
                 FootContactBack = Mathf.Lerp(a.FootContactBack, b.FootContactBack, t),
             };
             return r;
@@ -363,7 +363,7 @@ namespace OpenCity.TwoWheel
             // Spine: bend the three spine bones so the spine-to-neck line runs along TorsoDir, then the twist.
             Vector3 torso = t.TorsoDir.sqrMagnitude > 1e-6f ? t.TorsoDir.normalized : t.Pelvis * Vector3.up;
             Bend(torso);
-            if (t.ReachAssist) ReachAssist(t, ref torso);
+            if (t.ReachAssist > 0f) ReachAssist(t, ref torso);
             if (Mathf.Abs(t.TorsoTwistDeg) > 0.01f)
             {
                 var half = Quaternion.AngleAxis(t.TorsoTwistDeg * 0.5f, torso);
@@ -445,7 +445,7 @@ namespace OpenCity.TwoWheel
                 }
                 if (worst <= 0.002f) return;
                 float len = Vector3.Distance(Spine.position, Neck.position) + 0.05f;
-                float deg = Mathf.Min(20f, Mathf.Rad2Deg * worst / len * 1.15f);
+                float deg = Mathf.Min(20f, Mathf.Rad2Deg * worst / len * 1.15f) * t.ReachAssist;
                 Vector3 axis = Vector3.Cross(torso, towards);
                 if (axis.sqrMagnitude < 1e-8f) return;
                 torso = Quaternion.AngleAxis(deg, axis.normalized) * torso;
@@ -565,7 +565,11 @@ namespace OpenCity.TwoWheel
         public Vector3 AnkleFor(bool left, Vector3 contact, Quaternion frame, float contactBack) =>
             contact - frame * ((left ? SoleBallL : SoleBallR) + Vector3.back * contactBack);
 
-        public static float FlexionDeg(Limb l) => Vector3.Angle(l.B.position - l.A.position, l.C.position - l.B.position);
+        public static float FlexionDeg(Limb l)
+        {
+            Vector3 hinge = l.A.rotation * Vector3.Cross(l.AxisA, l.BendA);
+            return Vector3.SignedAngle(l.B.position - l.A.position, l.C.position - l.B.position, hinge);
+        }
 
         /// <summary>The humanoid bones (for the jump metric).</summary>
         public IEnumerable<Transform> Bones
@@ -584,9 +588,15 @@ namespace OpenCity.TwoWheel
 
         public Snapshot Capture()
         {
-            var s = new Snapshot { Local = new Quaternion[bones.Length], HipsLocal = Hips.localPosition };
-            for (int i = 0; i < bones.Length; i++) if (bones[i] != null) s.Local[i] = bones[i].localRotation;
+            var s = new Snapshot { Local = new Quaternion[bones.Length] };
+            Capture(s);
             return s;
+        }
+
+        public void Capture(Snapshot s)
+        {
+            s.HipsLocal = Hips.localPosition;
+            for (int i = 0; i < bones.Length; i++) if (bones[i] != null) s.Local[i] = bones[i].localRotation;
         }
 
         /// <summary>Each bone from <paramref name="from"/> towards the pose it has now, by <paramref name="t"/> (local rotations).</summary>

@@ -12,8 +12,7 @@ using UnityEngine.TestTools;
 namespace OpenCity.Tests
 {
     /// <summary>
-    /// The U7a player on the two stub bikes (built from the shared specs: proxy geometry, the real hard-point transforms, a
-    /// turning crank) at a fixed 60 fps: hands on the grips within 1 cm, feet on the pedals over a whole crank turn (or on the
+    /// The U7a player on the production bikes at a fixed 60 fps: hands on the grips within 1 cm, feet over a whole crank turn (or on the
     /// pegs) within 1.5 cm, the knee range, the planted foot at foot-down within 2 cm and its drift, mount and dismount with no
     /// bone moving more than 5 cm in a frame, and a crash ending on foot with the PlayerMotor enabled and grounded. The
     /// numbers go to the test log and to test-results/rider/rider-tests.txt.
@@ -24,7 +23,7 @@ namespace OpenCity.Tests
         GameObject stub, player, wall;
         PlayerMotor motor;
         BikeRider rider;
-        StubBike bike;
+        RiderPoseBike bike;
         static readonly StringBuilder Numbers = new StringBuilder();
 
         [UnitySetUp]
@@ -50,7 +49,7 @@ namespace OpenCity.Tests
             Time.captureFramerate = 0;
             Object.Destroy(player);
             Object.Destroy(stub);
-            if (bike != null) Object.Destroy(bike.gameObject);
+            if (bike != null) Object.Destroy(bike.Root.gameObject);
             if (wall != null) Object.Destroy(wall);
             yield return null;
             try
@@ -73,10 +72,10 @@ namespace OpenCity.Tests
         BikeSpec Make(string id)
         {
             var spec = BikeSpec.Load(id);
-            bike = StubBike.Build(spec);
+            bike = new RiderPoseBike(spec);
             bike.SetPose(BikeAt, 0f, 0f, 0f, 0f, 0f);
             rider = player.AddComponent<BikeRider>();
-            Assert.IsTrue(rider.Setup(bike.transform, spec), rider.Problem);
+            Assert.IsTrue(rider.Setup(bike.Root, spec), rider.Problem);
             Line($"[{id}] {rider.Log[0]}");
             return spec;
         }
@@ -96,11 +95,21 @@ namespace OpenCity.Tests
             yield return null;
 
             float hand = 0f, foot = 0f, kneeMin = 999f, kneeMax = 0f, elbowMin = 999f, elbowMax = 0f;
+            float soleToPedal = 0f, headRollRatio = 0f;
             void Sample()
             {
                 rider.PoseNow();
                 hand = Mathf.Max(hand, Mathf.Max(rider.HandError(true), rider.HandError(false)));
                 foot = Mathf.Max(foot, Mathf.Max(rider.FootError(true), rider.FootError(false)));
+                soleToPedal = Mathf.Max(soleToPedal, Vector3.Distance(rider.SolePoint(true), rider.FootTarget(true)),
+                    Vector3.Distance(rider.SolePoint(false), rider.FootTarget(false)));
+                if (Mathf.Abs(rider.Input.LeanRad) > 0.01f)
+                {
+                    var head = rider.Skeleton.Head.rotation * Quaternion.Inverse(rider.Skeleton.HeadOffset);
+                    Vector3 forward = head * Vector3.forward;
+                    float roll = Vector3.Angle(head * Vector3.up, Vector3.ProjectOnPlane(Vector3.up, forward));
+                    headRollRatio = Mathf.Max(headRollRatio, roll * Mathf.Deg2Rad / Mathf.Abs(rider.Input.LeanRad));
+                }
                 foreach (bool left in new[] { true, false })
                 {
                     float k = rider.KneeFlexionDeg(left), e = rider.ElbowFlexionDeg(left);
@@ -116,8 +125,6 @@ namespace OpenCity.Tests
                 Sample();
             }
             float pedalHand = hand, pedalFoot = foot, pedalKneeMin = kneeMin, pedalKneeMax = kneeMax;
-            // The independent check: the sole's contact point to the pedal or peg top over HP_Foot (not the solver's own target).
-            float soleToPedal = Mathf.Max(Vector3.Distance(rider.SolePoint(true), rider.FootTarget(true)), Vector3.Distance(rider.SolePoint(false), rider.FootTarget(false)));
             Line($"[{id}] crank/pegs: hand {Cm(pedalHand)} cm, foot {Cm(pedalFoot)} cm (sole to pedal top {Cm(soleToPedal)} cm), knee flexion {pedalKneeMin:0.0}..{pedalKneeMax:0.0} deg, elbow {elbowMin:0.0}..{elbowMax:0.0} deg");
 
             // Lean sweeps at a walking pace (bicycle counter-lean) and at speed, steering a little, the crank turning.
@@ -134,7 +141,16 @@ namespace OpenCity.Tests
                     Sample();
                 }
             }
-            Line($"[{id}] lean sweep (+-{spec.MaxLeanRad:0.00} rad, 2 and 9 m/s): hand {Cm(hand)} cm, foot {Cm(foot)} cm, knee {kneeMin:0.0}..{kneeMax:0.0} deg");
+            Line($"[{id}] lean sweep (+-{spec.MaxLeanRad:0.00} rad, 2 and 9 m/s): hand {Cm(hand)} cm, foot {Cm(foot)} cm, knee {kneeMin:0.0}..{kneeMax:0.0} deg, max head roll {headRollRatio:P1} of bike lean");
+
+            for (int i = 0; i <= 32; i++)
+            {
+                float steer = Mathf.Lerp(-0.56f, 0.56f, i / 32f);
+                rider.Input = new BikeRiderInput { SpeedMps = 2f, State = RiderState.Riding, SteerRad = steer };
+                bike.SetPose(BikeAt, 0f, 0f, 0f, steer, i * 0.16f);
+                Sample();
+            }
+            Line($"[{id}] steer sweep (+-0.56 rad): cumulative hand {Cm(hand)} cm, foot {Cm(foot)} cm");
 
             // Wheelie and stoppie (and the throttle and brake cues).
             rider.Input = new BikeRiderInput { SpeedMps = 6f, State = RiderState.Wheelie, PitchRad = 0.35f, Throttle = 1f };
@@ -167,13 +183,15 @@ namespace OpenCity.Tests
                 yield return null;
             }
             float plantedKnee = rider.KneeFlexionDeg(spec.FootDownLeft);
-            Line($"[{id}] foot down: planted foot {Cm(plantMax)} cm from its ground point, drift over 1 s {Cm(drift)} cm, other foot on its pedal/peg {Cm(otherFoot)} cm, planted knee {plantedKnee:0.0} deg, hips moved {Cm(Vector3.Distance(rider.LastTargets.HipMid, bike.transform.Find("Body/HP_Seat").position))} cm from the seat point");
+            Line($"[{id}] foot down: planted foot {Cm(plantMax)} cm from its ground point, drift over 1 s {Cm(drift)} cm, other foot on its pedal/peg {Cm(otherFoot)} cm, planted knee {plantedKnee:0.0} deg, hips moved {Cm(Vector3.Distance(rider.LastTargets.HipMid, bike.Root.Find("Body/HP_Seat").position))} cm from the seat point");
 
             Assert.LessOrEqual(hand, 0.01f, $"hand to grip {Cm(hand)} cm");
             Assert.LessOrEqual(foot, 0.015f, $"foot to pedal/peg {Cm(foot)} cm");
             Assert.LessOrEqual(soleToPedal, 0.015f, $"sole to pedal/peg top {Cm(soleToPedal)} cm");
+            Assert.LessOrEqual(otherFoot, 0.015f, $"supported foot to pedal/peg {Cm(otherFoot)} cm");
             Assert.LessOrEqual(plantMax, 0.02f, $"planted foot {Cm(plantMax)} cm");
             Assert.LessOrEqual(drift, 0.005f, $"planted foot drift {Cm(drift)} cm");
+            Assert.LessOrEqual(headRollRatio, 0.30f, "head roll relative to bike lean");
             Assert.Greater(kneeMin, 1f, "a knee went straight or past it");
             Assert.Less(kneeMax, 150f, "a knee folded past 150 degrees");
         }
@@ -224,6 +242,8 @@ namespace OpenCity.Tests
             Line($"[{id}] dismount: {d}; hand-back: {h}; stands {Cm(standOff)} cm from the entry point, motor {(motor.enabled ? "on" : "off")}, animator {(anim.enabled ? "on" : "off")}, controller {(motor.Controller.enabled ? "on" : "off")}");
             Assert.IsTrue(motor.enabled && anim.enabled && motor.Controller.enabled, "handed back");
             Assert.Less(standOff, 0.05f, "stands at the entry point");
+            Assert.That(m.Seconds, Is.InRange(0.8f, 1.1f), "mount duration");
+            Assert.That(d.Seconds, Is.InRange(0.8f, 1.1f), "dismount duration");
             Assert.LessOrEqual(m.MaxStepM, 0.05f, $"mount: a bone moved {Cm(m.MaxStepM)} cm in a frame ({m.MaxStepBone})");
             Assert.LessOrEqual(d.MaxStepM, 0.05f, $"dismount: a bone moved {Cm(d.MaxStepM)} cm in a frame ({d.MaxStepBone})");
             Assert.LessOrEqual(h.MaxStepM, 0.05f, $"hand-back: a bone moved {Cm(h.MaxStepM)} cm in a frame ({h.MaxStepBone})");
@@ -243,6 +263,7 @@ namespace OpenCity.Tests
             float wallZ = BikeAt.z + 7.5f;
             wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "CrashWall";
+            if (id == "basalt_roadster") wall.layer = OpenCity.Tiers.PhysicsLayers.Vehicle;
             wall.transform.position = new Vector3(BikeAt.x, 1f, wallZ + 0.25f);
             wall.transform.localScale = new Vector3(6f, 2f, 0.5f);
             Physics.SyncTransforms();
@@ -282,6 +303,7 @@ namespace OpenCity.Tests
             Assert.IsTrue(motor.enabled, "PlayerMotor on again");
             Assert.IsTrue(motor.Grounded, "grounded");
             Assert.Greater(lowest, -0.02f, "a bone went through the floor");
+            Assert.Greater(furthest, wallZ - 0.6f, "the crash reached the test wall");
             Assert.Less(furthest, wallZ + 0.02f, "a bone went through the wall");
             Assert.LessOrEqual(g.MaxSnapM, 0.05f, "get-up snapped");
             Assert.LessOrEqual(h.MaxStepM, 0.05f, "hand-back jumped");

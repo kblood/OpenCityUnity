@@ -20,7 +20,8 @@ namespace OpenCity.TwoWheel
         public float LeanRad;
         public float SteerRad;
         public float PitchRad;
-        /// <summary>Crank angle (rad, + = right pedal from the top forward). Used only when the bike has no HP_Foot_R under a Crank.</summary>
+        /// <summary>Radians added about local +X to the imported crank rest. Positive moves the top of the crank forward.
+        /// The posed right pedal controls ankle pitch when available.</summary>
         public float CrankRad;
         public float CadenceRpm;
         public float Throttle;
@@ -32,11 +33,12 @@ namespace OpenCity.TwoWheel
 
     /// <summary>
     /// The parts of a shared two-wheel spec (Resources/TwoWheelData/ID.json, "opencity-unity.two-wheel.v1") the rider and the
-    /// stub bike read: the rider block, the hard points and the frame geometry. Positions are in the spec's "unity-model"
+    /// pose preview read: the rider block, the hard points and the frame geometry. Positions are in the spec's "unity-model"
     /// frame (+x right, +y up, +z forward, metres, origin on the ground midway between the contact points).
     /// </summary>
     public sealed class BikeSpec
     {
+        internal const float RightCrankRestRad = (90f + 28f) * Mathf.Deg2Rad;
         public string Id, Name, Class;
         public bool IsBicycle => Class == "bicycle";
 
@@ -52,7 +54,7 @@ namespace OpenCity.TwoWheel
         public Vector3? FootL, FootR;
         public readonly Dictionary<string, Vector3> Points = new Dictionary<string, Vector3>();
 
-        // Geometry (for the stub bike).
+        // Geometry in the model frame.
         public float Wheelbase, WheelRadiusF, WheelRadiusR, TyreWidthF = 0.04f, TyreWidthR = 0.04f, CrankLength = 0.17f, PedalSpindleX = 0.155f;
         public Vector3 FrontAxle, RearAxle, HeadTubeBottom, HeadTubeTop, StemTop, BottomBracket, SaddleTop, SwingarmPivot, SteeringAxisDir = Vector3.up;
         public float MaxLeanRad = 0.7f, CadenceRpm = 80f;

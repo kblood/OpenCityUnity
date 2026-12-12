@@ -24,17 +24,19 @@ namespace OpenCity.TwoWheel
         public enum Phase { OnFoot, Mounting, Riding, Dismounting, Crashing, Lying, GettingUp, HandingBack }
 
         // ---- tuning ----
-        [Tooltip("Nominal mount and dismount time, s (stretched when MaxBoneSpeed needs it).")]
+        [Tooltip("Mount and dismount duration, in seconds.")]
         public float MountSeconds = 1.0f;
-        [Tooltip("Cap on the speed of any effector during mount and dismount, m/s (5 cm a frame at 60 fps is 3 m/s); 0 = no cap.")]
-        public float MaxBoneSpeed = 2.7f;
+        [Tooltip("Maximum bone speed relative to a parked bike while mounting or dismounting, in m/s.")]
+        public float MaxBoneSpeed = 2.85f;
         public float HandOverSeconds = 0.25f, FootDownBlendSeconds = 0.25f, LieSeconds = 1.0f, GetUpSeconds = 1.05f;
         [Tooltip("Hip-joint midpoint above the seat hard point, m.")]
         public float SeatToHip = 0.09f;
         [Tooltip("The rider leaves the bike with its velocity plus this toss (up, forward), m/s.")]
         public Vector2 CrashToss = new Vector2(1.6f, 0.6f);
-        [Tooltip("Layers the rider's feet, the crash body and the get-up stand on (default: all but Ignore Raycast and Vehicle).")]
+        [Tooltip("Ground layers for foot placement and recovery.")]
         public LayerMask GroundMask = ~((1 << 2) | (1 << OpenCity.Tiers.PhysicsLayers.Vehicle));
+        [Tooltip("Collision layers for the thrown rider, including vehicles.")]
+        public LayerMask CrashMask = Physics.DefaultRaycastLayers;
         [Tooltip("Pose in LateUpdate (off: call PoseNow after the bike's visual pose).")]
         public bool AutoPose = true;
         [Tooltip("Move the player's root with the bike while riding (the root stays put while mounting).")]
@@ -51,7 +53,7 @@ namespace OpenCity.TwoWheel
         public string Problem { get; private set; }
         /// <summary>The foot-down blend (0 = both feet on the pedals or pegs, 1 = the spec-side foot on the ground).</summary>
         public float FootDownWeight { get; private set; }
-        /// <summary>Seconds the current mount or dismount takes (MountSeconds stretched by the bone speed cap).</summary>
+        /// <summary>Seconds the current mount or dismount takes.</summary>
         public float TransitionSeconds { get; private set; }
         public float PhaseTime { get; private set; }
 
@@ -65,11 +67,12 @@ namespace OpenCity.TwoWheel
         FootIK footIK;
 
         // ---- bike parts ----
-        Transform hpSeat, hpGripL, hpGripR, hpFootL, hpFootR, hpFootDown, crank;
+        Transform hpSeat, hpGripL, hpGripR, hpFootL, hpFootR, hpFootDown, crank, bikeCollisionRoot;
+        const float OwnBikeGraceSeconds = 0.3f;
 
         PoseTargets last;
         bool haveLast;
-        RiderSkeleton.Snapshot handSnapshot;
+        RiderSkeleton.Snapshot handSnapshot, transitionPrevious;
         float transitionU;
 
         // ---- crash body ----
@@ -85,11 +88,12 @@ namespace OpenCity.TwoWheel
         // ---- stats ----
         public sealed class JumpStats
         {
-            public float MaxStepM, MaxSnapM, Seconds;
+            public float MaxStepM, MaxSnapM, MaxStepTime, Seconds;
             public string MaxStepBone = "", MaxSnapBone = "";
             public int Frames;
             public override string ToString() => string.Format(CultureInfo.InvariantCulture,
-                "{0:0.00} s, {1} frames, max bone step {2:0.0} cm ({3}), max snap {4:0.0} cm ({5})", Seconds, Frames, MaxStepM * 100f, MaxStepBone, MaxSnapM * 100f, MaxSnapBone);
+                "{0:0.00} s, {1} frames, max bone step {2:0.00} cm ({3} at {4:0.00} s), max snap {5:0.00} cm ({6})",
+                Seconds, Frames, MaxStepM * 100f, MaxStepBone, MaxStepTime, MaxSnapM * 100f, MaxSnapBone);
         }
 
         /// <summary>Per phase: the largest per-frame bone displacement (in the bike's frame while on the bike, the world's
@@ -104,11 +108,12 @@ namespace OpenCity.TwoWheel
         // =================================================================================================================
         // Setup
 
-        /// <summary>Binds the rider to a bike: its visual root (leaned and pitched) and spec. Calibrates the skeleton once.</summary>
-        public bool Setup(Transform bike, BikeSpec spec)
+        /// <summary>Binds the leaned and pitched visual root and spec. Pass the physics root if it owns separate colliders.</summary>
+        public bool Setup(Transform bike, BikeSpec spec, Transform collisionRoot = null)
         {
             Problem = null;
-            if (OnBike) { Problem = "cannot change bikes while on one"; return false; }
+            if (Current != Phase.OnFoot) { Problem = $"cannot change bikes while {Current}"; return false; }
+            if (bike == null || spec == null) { Problem = "a bike and spec are required"; return false; }
             motor = GetComponent<PlayerMotor>();
             controller = GetComponent<CharacterController>();
             animator = GetComponentInChildren<Animator>();
@@ -123,26 +128,35 @@ namespace OpenCity.TwoWheel
                 prevPrevPos = new Vector3[jumpBones.Count];
                 Note("skeleton " + Skeleton.Report);
             }
+            var seat = Find(bike, "HP_Seat");
+            var gripL = Find(bike, "HP_Grip_L");
+            var gripR = Find(bike, "HP_Grip_R");
+            var footL = Find(bike, "HP_Foot_L");
+            var footR = Find(bike, "HP_Foot_R");
+            var footDown = Find(bike, spec.FootDownLeft ? "HP_FootDown_L" : "HP_FootDown_R");
+            var missing = new List<string>();
+            if (seat == null) missing.Add("HP_Seat");
+            if (gripL == null) missing.Add("HP_Grip_L");
+            if (gripR == null) missing.Add("HP_Grip_R");
+            if (footL == null) missing.Add("HP_Foot_L");
+            if (footR == null) missing.Add("HP_Foot_R");
+            if (footDown == null) missing.Add(spec.FootDownLeft ? "HP_FootDown_L" : "HP_FootDown_R");
+            if (missing.Count > 0) { Problem = "bike lacks " + string.Join(", ", missing); return false; }
             Bike = bike;
             Spec = spec;
-            hpSeat = Find(bike, "HP_Seat");
-            hpGripL = Find(bike, "HP_Grip_L");
-            hpGripR = Find(bike, "HP_Grip_R");
-            hpFootL = Find(bike, "HP_Foot_L");
-            hpFootR = Find(bike, "HP_Foot_R");
-            hpFootDown = Find(bike, "HP_FootDown_L") ?? Find(bike, "HP_FootDown_R");
+            bikeCollisionRoot = collisionRoot != null ? collisionRoot : bike;
+            hpSeat = seat;
+            hpGripL = gripL;
+            hpGripR = gripR;
+            hpFootL = footL;
+            hpFootR = footR;
+            hpFootDown = footDown;
             crank = Find(bike, "Crank");
-            var missing = new List<string>();
-            if (hpSeat == null) missing.Add("HP_Seat");
-            if (hpGripL == null) missing.Add("HP_Grip_L");
-            if (hpGripR == null) missing.Add("HP_Grip_R");
-            if (hpFootL == null) missing.Add("HP_Foot_L");
-            if (hpFootR == null) missing.Add("HP_Foot_R");
-            if (missing.Count > 0) { Problem = "bike lacks " + string.Join(", ", missing); return false; }
+            Jumps.Clear();
             return true;
         }
 
-        static Transform Find(Transform root, string name)
+        internal static Transform Find(Transform root, string name)
         {
             if (root == null) return null;
             if (root.name == name) return root;
@@ -167,9 +181,10 @@ namespace OpenCity.TwoWheel
         public bool Mount(bool instant = false)
         {
             if (Bike == null || Skeleton == null) { Problem = "Setup first"; return false; }
-            if (Current != Phase.OnFoot && Current != Phase.HandingBack) { Problem = $"cannot mount while {Current}"; return false; }
+            if (Current != Phase.OnFoot) { Problem = $"cannot mount while {Current}"; return false; }
             if (!instant && Vector3.Distance(Flat(transform.position), Flat(EntryWorld)) > 1.5f) { Problem = "too far from the entry point"; return false; }
             handSnapshot = instant ? null : Skeleton.Capture();
+            if (!instant) transitionPrevious = Skeleton.Capture();
             TakeOver();
             FootDownWeight = Input.State == RiderState.FootDown ? 1f : 0f;
             if (instant)
@@ -178,7 +193,7 @@ namespace OpenCity.TwoWheel
                 Mounted?.Invoke(this);
                 return true;
             }
-            TransitionSeconds = TransitionTime();
+            TransitionSeconds = Mathf.Max(0.3f, MountSeconds);
             transitionU = 0f;
             SetPhase(Phase.Mounting);
             return true;
@@ -189,8 +204,9 @@ namespace OpenCity.TwoWheel
         public bool Dismount()
         {
             if (Current != Phase.Riding) { Problem = $"cannot dismount while {Current}"; return false; }
-            TransitionSeconds = TransitionTime();
+            TransitionSeconds = Mathf.Max(0.3f, MountSeconds);
             transitionU = 1f;
+            transitionPrevious = Skeleton.Capture();
             SetPhase(Phase.Dismounting);
             return true;
         }
@@ -200,7 +216,11 @@ namespace OpenCity.TwoWheel
         public bool Crash(Vector3 bikeVelocity)
         {
             if (!OnBike) { Problem = $"cannot crash while {Current}"; return false; }
-            if (!haveLast) Solve(Time.deltaTime);
+            if (!haveLast)
+            {
+                last = Current == Phase.Mounting ? MountPose(0f, Ease(FootDownWeight)) : Seated(Ease(FootDownWeight), true);
+                haveLast = true;
+            }
             Vector3 fwd = Flat(Bike.forward).normalized;
             if (fwd.sqrMagnitude < 0.5f) fwd = Flat(transform.forward).normalized;
             bodyPos = last.HipMid;
@@ -271,7 +291,8 @@ namespace OpenCity.TwoWheel
             FootDownWeight = Mathf.MoveTowards(FootDownWeight, fdWant, dt / Mathf.Max(0.01f, FootDownBlendSeconds));
 
             PoseTargets t;
-            if (Current == Phase.Riding) t = Seated(Ease(FootDownWeight), true);
+            bool transitioning = Current != Phase.Riding;
+            if (!transitioning) t = Seated(Ease(FootDownWeight), true);
             else
             {
                 float du = dt / Mathf.Max(0.05f, TransitionSeconds);
@@ -285,18 +306,45 @@ namespace OpenCity.TwoWheel
             haveLast = true;
             if (Current == Phase.Mounting && handSnapshot != null && PhaseTime < HandOverSeconds)
                 Skeleton.BlendFrom(handSnapshot, Ease(PhaseTime / HandOverSeconds));
+            bool reachedPose = !transitioning || LimitTransitionSpeed(dt);
             Measure();
 
-            if (Current == Phase.Mounting && transitionU >= 1f)
+            if (Current == Phase.Mounting && transitionU >= 1f && reachedPose)
             {
                 SetPhase(Phase.Riding);
                 Mounted?.Invoke(this);
             }
-            else if (Current == Phase.Dismounting && transitionU <= 0f)
+            else if (Current == Phase.Dismounting && transitionU <= 0f && reachedPose)
             {
-                HandBack(EntryWorld, EntryYawDeg, t);
+                HandBack(EntryWorld, EntryYawDeg);
                 Dismounted?.Invoke(this);
             }
+        }
+
+        bool LimitTransitionSpeed(float dt)
+        {
+            float limit = MaxBoneSpeed * dt;
+            if (limit <= 0f) return true;
+            float step = LargestBikeSpaceStep();
+            bool reached = step <= limit;
+            // A fast turn of a hinge can move the intermediate joints farther than the effector.
+            // Ease the whole skeleton back toward the last displayed pose until the step is within the limit.
+            for (int i = 0; i < 4 && step > limit; i++)
+            {
+                Skeleton.BlendFrom(transitionPrevious, 0.95f * limit / step);
+                step = LargestBikeSpaceStep();
+            }
+            if (step > limit) Skeleton.BlendFrom(transitionPrevious, 0f);
+            Skeleton.Capture(transitionPrevious);
+            return reached;
+        }
+
+        float LargestBikeSpaceStep()
+        {
+            float squared = 0f;
+            for (int i = 0; i < jumpBones.Count; i++)
+                squared = Mathf.Max(squared, (Bike.InverseTransformPoint(jumpBones[i].position) - prevPos[i]).sqrMagnitude);
+            return Mathf.Sqrt(squared);
         }
 
         // =================================================================================================================
@@ -343,7 +391,7 @@ namespace OpenCity.TwoWheel
                 Vector3 d = Quaternion.Inverse(Bike.rotation) * (hpFootR.position - crank.position);
                 return Mathf.Atan2(d.z, d.y);
             }
-            return Input.CrankRad;
+            return Input.CrankRad + BikeSpec.RightCrankRestRad;
         }
 
         // =================================================================================================================
@@ -377,7 +425,7 @@ namespace OpenCity.TwoWheel
                 HipMid = hpSeat.position + up * SeatToHip + fwd * hipFwd,
                 GripL = 1f,
                 GripR = 1f,
-                ReachAssist = true,
+                ReachAssist = 1f,
                 FootContactBack = pedal ? 0f : PegContactBack,
             };
 
@@ -508,7 +556,7 @@ namespace OpenCity.TwoWheel
                 for (int i = 0; i < 14; i++) { float mid = (lo + hi) * 0.5f; if (Gap(foot, mid) > 0f) lo = mid; else hi = mid; }
                 deg = hi;
             }
-            foot.Frame = foot.Frame * Quaternion.AngleAxis(deg, Vector3.right);
+            foot.Frame = foot.Frame * Quaternion.AngleAxis(deg * w, Vector3.right);
             float gap = Gap(foot, 0f);
             if (gap > 0f)
             {
@@ -524,172 +572,77 @@ namespace OpenCity.TwoWheel
         // =================================================================================================================
         // Mount and dismount (u: 0 standing at the entry .. 1 seated)
 
-        // The timeline: the swing-side foot steps in towards the bike, the support foot (the mount side's) steps to the
-        // foot-down point while the hands take the grips; the swing leg goes back, up over the rear and round onto its pedal
-        // or peg while the hips move over the seat; the hips sit and the support foot comes up (or stays down).
-        const float USwingStep = 0.14f, USupportStart = 0.1f, UApproach = 0.24f, UOver = 0.8f, USupportUp = 0.82f, USwingEnd = 0.95f;
-
         PoseTargets MountPose(float u, float footDownW)
         {
-            var s = Spec;
-            float sd = s.MountLeft ? -1f : 1f;
-            bool supportLeft = s.MountLeft;
-            Quaternion Y = Yaw;
-            Vector3 up = Vector3.up, gf = Y * Vector3.forward, gr = Y * Vector3.right;
-            Vector3 E = s.Entry;
-            Vector3 fd = s.FootDownL;
-            if (s.FootDownLeft != s.MountLeft) fd.x = -fd.x;
+            bool supportLeft = Spec.MountLeft;
+            float side = supportLeft ? -1f : 1f;
+            Quaternion yaw = Yaw;
+            Vector3 forward = yaw * Vector3.forward, right = yaw * Vector3.right;
 
-            var T0 = Standing(GroundAt(BikeGround(E.x, E.z)), Y);
-            var T3 = Seated(footDownW, true);
-            Vector3 fdGround = hpFootDown != null && s.FootDownLeft == s.MountLeft
-                ? GroundAt(new Vector3(hpFootDown.position.x, BikeGroundY(), hpFootDown.position.z))
-                : GroundAt(BikeGround(fd.x, fd.z));
-            Vector3 swingStepAt = GroundAt(BikeGround(fd.x - sd * 0.15f, fd.z - 0.25f));
+            var stand = Standing(EntryWorld, yaw);
+            var seat = Seated(footDownW, true);
+            var t = PoseTargets.Lerp(stand, seat, Ease(u));
+            float over = Mathf.Sin(Mathf.PI * u);
+            t.HipMid += (Vector3.up * 0.075f + forward * 0.035f) * over * over;
+            t.TorsoDir = Quaternion.AngleAxis(20f * over, right) * t.TorsoDir;
 
-            // Approach: between the feet, leaning to the bars, both hands on the grips.
-            var T1 = T0;
-            Quaternion turned = Y * Quaternion.AngleAxis(-sd * 16f, Vector3.up);
-            T1.HipMid = GroundAt(BikeGround(fd.x - sd * 0.08f, fd.z - 0.12f)) + up * (Skeleton.HipHeight - 0.07f);
-            T1.Pelvis = turned * Quaternion.AngleAxis(12f, Vector3.right);
-            T1.TorsoDir = Quaternion.AngleAxis(38f, turned * Vector3.right) * up;
-            T1.TorsoTwistDeg = -sd * 12f;
-            T1.HandL = T3.HandL;
-            T1.HandR = T3.HandR;
-            T1.GripL = T1.GripR = 1f;
-            T1.ReachAssist = true;
-            T1.Look = (gf - up * 0.25f).normalized;
-            T1.HeadUp = up;
+            float hands = Ease(u / 0.68f);
+            t.HandL = Effector.Lerp(stand.HandL, seat.HandL, hands);
+            t.HandR = Effector.Lerp(stand.HandR, seat.HandR, hands);
+            t.GripL = t.GripR = hands;
+            t.ReachAssist = hands;
 
-            // Over: the hips over the bike above the seat, the torso low over the bars.
-            var T2 = T1;
-            T2.HipMid = hpSeat.position + up * (SeatToHip + 0.07f) + gf * 0.07f + gr * sd * 0.1f;
-            T2.Pelvis = Y * Quaternion.AngleAxis(-sd * 5f, Vector3.up) * Quaternion.AngleAxis(20f, Vector3.right);
-            T2.TorsoDir = Quaternion.AngleAxis(46f, gr) * up;
-            T2.TorsoTwistDeg = -sd * 4f;
+            Vector3 point = Spec.FootDownLeft == supportLeft
+                ? hpFootDown.position
+                : BikeGround(-Spec.FootDownL.x, Spec.FootDownL.z);
+            var planted = PlantedFoot(supportLeft, point, forward);
+            var supportStart = supportLeft ? stand.FootL : stand.FootR;
+            var supportEnd = supportLeft ? seat.FootL : seat.FootR;
+            var support = u < 0.35f
+                ? StepFoot(supportStart, planted, u / 0.35f, 0.04f)
+                : StepFoot(planted, supportEnd, (u - 0.60f) / 0.40f, 0.035f * (1f - footDownW));
+            var swing = SwingFoot(u, supportLeft ? stand.FootR : stand.FootL,
+                supportLeft ? seat.FootR : seat.FootL, side, yaw);
+            if (supportLeft) { t.FootL = support; t.FootR = swing; }
+            else { t.FootR = support; t.FootL = swing; }
 
-            PoseTargets t;
-            if (u < UApproach) t = PoseTargets.Lerp(T0, T1, Ease(u / UApproach));
-            else if (u < UOver) t = PoseTargets.Lerp(T1, T2, Ease((u - UApproach) / (UOver - UApproach)));
-            else t = PoseTargets.Lerp(T2, T3, Ease((u - UOver) / (1f - UOver)));
-            t.GripL = t.GripR = Ease(Mathf.Clamp01((u - 0.04f) / UApproach));
-            t.ReachAssist = u > UApproach * 0.4f;
-
-            // The support foot: steps to the foot-down point, stands there, then (riding) up onto its pedal or peg.
-            Effector supStand = supportLeft ? T0.FootL : T0.FootR;
-            Effector supPlant = PlantedFoot(supportLeft, fdGround, gf);
-            Effector supSeat = supportLeft ? T3.FootL : T3.FootR;
-            Effector sup;
-            if (u < UApproach) sup = Step(supStand, supPlant, (u - USupportStart) / (UApproach - USupportStart), 0.07f);
-            else if (u < USupportUp) sup = supPlant;
-            else sup = Step(supPlant, supSeat, (u - USupportUp) / (1f - USupportUp), Vector3.Distance(supPlant.Point, supSeat.Point) > 0.05f ? 0.06f : 0f);
-            if (supportLeft) t.FootL = sup; else t.FootR = sup;
-            if (u >= UApproach * 0.7f && u < USupportUp + 0.06f) ReachPlanted(ref t, supportLeft, 1f, t.FootContactBack);
-
-            // The swing foot: a step in, then back, up over the rear (the leg near straight, the knee down) and round onto
-            // its pedal or peg.
-            Effector swStand = supportLeft ? T0.FootR : T0.FootL;
-            Effector swStep = StandFoot(swingStepAt, Quaternion.AngleAxis(-sd * 12f, Vector3.up) * gf, !supportLeft);
-            Effector swSeat = supportLeft ? T3.FootR : T3.FootL;
-            Effector sw;
-            if (u < UApproach) sw = Step(swStand, swStep, u / USwingStep, 0.07f);
-            else if (u >= USwingEnd) sw = swSeat;
-            else sw = SwingFoot(Trapezoid((u - UApproach) / (USwingEnd - UApproach), 0.3f), swStep, swSeat, sd, Y);
-            if (supportLeft) t.FootR = sw; else t.FootL = sw;
+            float reach = Ease((u - 0.05f) / 0.25f) * Ease((1f - u) / 0.25f);
+            if (reach > 0f) ReachPlanted(ref t, supportLeft, reach, t.FootContactBack);
             return t;
         }
 
-        static Effector Step(in Effector from, in Effector to, float x, float lift)
+        static Effector StepFoot(in Effector from, in Effector to, float u, float lift)
         {
-            float a = Ease(x);
-            var e = Effector.Lerp(from, to, a);
-            e.Point += Vector3.up * lift * Mathf.Sin(Mathf.PI * a);
-            return e;
+            float w = Ease(u);
+            var foot = Effector.Lerp(from, to, w);
+            foot.Point += Vector3.up * (lift * Mathf.Sin(Mathf.PI * w));
+            return foot;
         }
 
-        /// <summary>The swing path, as a fraction of its length.</summary>
-        Effector SwingFoot(float along, in Effector from, in Effector to, float sd, Quaternion Y)
+        Effector SwingFoot(float u, in Effector from, in Effector to, float mountSide, Quaternion yaw)
         {
-            var path = SwingPath(from.Point, to.Point, sd, Y);
-            Vector3 p = PathPoint(path, along);
-            float apexY = path[2].y;
-            Vector3 gf = Y * Vector3.forward, gr = Y * Vector3.right;
-            Quaternion apexFrame = Y * Quaternion.AngleAxis(70f, Vector3.right);
-            Vector3 apexPole = -Vector3.up - gf * 0.35f;
-            var e = new Effector { Point = p, Weight = 1f };
-            if (along < 0.5f)
-            {
-                float a = along / 0.5f;
-                e.Frame = Quaternion.Slerp(from.Frame, apexFrame, a);
-                e.Pole = Vector3.Slerp(from.Pole.normalized, apexPole.normalized, a);
-            }
-            else
-            {
-                float a = (along - 0.5f) / 0.5f;
-                e.Frame = Quaternion.Slerp(apexFrame, to.Frame, a);
-                e.Pole = Vector3.Slerp(apexPole.normalized, to.Pole.normalized, a);
-            }
-            return e;
-        }
+            float travel = Mathf.Clamp01((u - 0.04f) / 0.96f);
+            const float apexTime = 0.57f;
+            float rise = travel / apexTime;
+            float fall = (travel - apexTime) / (1f - apexTime);
+            float across = Ease((travel - 0.15f) / 0.76f);
+            var foot = Effector.Lerp(from, to, across);
 
-        Vector3[] SwingPath(Vector3 from, Vector3 to, float sd, Quaternion Y)
-        {
-            var s = Spec;
-            Vector3 g = GroundPlane();
-            float top = Mathf.Max(s.Seat.y, s.SaddleTop.y) + 0.17f;
-            float z = s.Seat.z;
-            return new[]
-            {
-                from,
-                g + Y * new Vector3(Vector3.Dot(from - g, Y * Vector3.right) * 0.5f, 0.45f, z - 0.36f),
-                g + Y * new Vector3(0f, top, z - 0.62f),
-                g + Y * new Vector3(-sd * 0.27f, top - 0.08f, z - 0.42f),
-                to + Vector3.up * 0.05f,
-                to,
-            };
+            // The sole clears the rack or pillion behind the saddle as it crosses the centre line.
+            float apexY = hpSeat.position.y + (Spec.IsBicycle ? 0.07f : 0.15f);
+            foot.Point.y = travel < apexTime
+                ? Mathf.Lerp(from.Point.y, apexY, Ease(rise))
+                : Mathf.Lerp(apexY, to.Point.y, Ease(fall));
+            Vector3 forward = yaw * Vector3.forward, right = yaw * Vector3.right;
+            float sweep = Mathf.Sin(Mathf.PI * travel);
+            foot.Point -= forward * (sweep * sweep * (Spec.IsBicycle ? 0.41f : 0.36f));
+            var raisedFrame = yaw * Quaternion.AngleAxis(35f, Vector3.right);
+            foot.Frame = travel < apexTime
+                ? Quaternion.Slerp(from.Frame, raisedFrame, Ease(rise))
+                : Quaternion.Slerp(raisedFrame, to.Frame, Ease(fall));
+            foot.Pole = Vector3.Lerp(foot.Pole, -mountSide * right + forward * 0.35f, sweep * sweep);
+            return foot;
         }
-
-        static Vector3 PathPoint(Vector3[] pts, float along)
-        {
-            // Arc length along a Catmull-Rom through the points, sampled.
-            const int N = 24;
-            int segs = pts.Length - 1;
-            var samples = new List<Vector3>(segs * N + 1);
-            for (int i = 0; i < segs; i++)
-            {
-                Vector3 p0 = pts[Mathf.Max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Mathf.Min(pts.Length - 1, i + 2)];
-                for (int k = 0; k < N; k++) samples.Add(CatmullRom(p0, p1, p2, p3, k / (float)N));
-            }
-            samples.Add(pts[pts.Length - 1]);
-            float total = 0f;
-            var cum = new float[samples.Count];
-            for (int i = 1; i < samples.Count; i++) { total += Vector3.Distance(samples[i - 1], samples[i]); cum[i] = total; }
-            float want = Mathf.Clamp01(along) * total;
-            for (int i = 1; i < samples.Count; i++)
-                if (cum[i] >= want)
-                {
-                    float seg = cum[i] - cum[i - 1];
-                    return Vector3.Lerp(samples[i - 1], samples[i], seg > 1e-6f ? (want - cum[i - 1]) / seg : 0f);
-                }
-            return samples[samples.Count - 1];
-        }
-
-        static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
-        {
-            float t2 = t * t, t3 = t2 * t;
-            return 0.5f * (2f * p1 + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
-        }
-
-        /// <summary>Distance fraction for a time fraction with a trapezoid speed profile (accelerate over <paramref name="ramp"/>).</summary>
-        static float Trapezoid(float tau, float ramp)
-        {
-            tau = Mathf.Clamp01(tau);
-            float vmax = 1f / (1f - ramp);
-            if (tau < ramp) return 0.5f * vmax / ramp * tau * tau;
-            if (tau > 1f - ramp) { float r = 1f - tau; return 1f - 0.5f * vmax / ramp * r * r; }
-            return 0.5f * vmax * ramp + vmax * (tau - ramp);
-        }
-
         /// <summary>Standing upright at a ground point, facing the frame's forward, arms at the sides.</summary>
         PoseTargets Standing(Vector3 ground, Quaternion facing)
         {
@@ -739,27 +692,6 @@ namespace OpenCity.TwoWheel
             };
         }
 
-        float TransitionTime()
-        {
-            float T = Mathf.Max(0.3f, MountSeconds);
-            if (MaxBoneSpeed <= 0f) return T;
-            // The fastest effector of the whole timeline, per unit of u, sampled on the bike as it stands now.
-            float fd = Ease(FootDownWeight);
-            const int N = 160;
-            float maxPerU = 0f;
-            PoseTargets prev = MountPose(0f, fd);
-            for (int i = 1; i <= N; i++)
-            {
-                float u = i / (float)N;
-                var cur = MountPose(u, fd);
-                float d = Mathf.Max(Mathf.Max(Vector3.Distance(cur.HipMid, prev.HipMid), Vector3.Distance(cur.HandL.Point, prev.HandL.Point)),
-                    Mathf.Max(Mathf.Max(Vector3.Distance(cur.HandR.Point, prev.HandR.Point), Vector3.Distance(cur.FootL.Point, prev.FootL.Point)), Vector3.Distance(cur.FootR.Point, prev.FootR.Point)));
-                maxPerU = Mathf.Max(maxPerU, d * N);
-                prev = cur;
-            }
-            return Mathf.Max(T, maxPerU / MaxBoneSpeed);
-        }
-
         // =================================================================================================================
         // Crash, lying, getting up
 
@@ -800,7 +732,7 @@ namespace OpenCity.TwoWheel
                     if (u >= 1f)
                     {
                         Vector3 f = Flat(-lieHead).normalized;
-                        HandBack(GroundAt(lieOrigin + f * 0.42f), Quaternion.LookRotation(f, Vector3.up).eulerAngles.y, t);
+                        HandBack(GroundAt(lieOrigin + f * 0.42f), Quaternion.LookRotation(f, Vector3.up).eulerAngles.y);
                     }
                     break;
                 }
@@ -816,7 +748,7 @@ namespace OpenCity.TwoWheel
                 bodyVel += Physics.gravity * h;
                 Vector3 move = bodyVel * h;
                 float len = move.magnitude;
-                if (len > 1e-6f && Physics.SphereCast(bodyPos, BodyRadius, move / len, out var hit, len + 0.01f, GroundMask, QueryTriggerInteraction.Ignore))
+                if (len > 1e-6f && CrashCast(bodyPos, BodyRadius, move / len, len + 0.01f, out var hit))
                 {
                     bodyPos += move / len * Mathf.Max(0f, hit.distance - 0.01f);
                     Vector3 n = hit.normal;
@@ -830,9 +762,10 @@ namespace OpenCity.TwoWheel
                 }
                 else bodyPos += move;
                 // Depenetrate (a start inside something, or a resting contact).
-                var overlaps = Physics.OverlapSphere(bodyPos, BodyRadius * 0.98f, GroundMask, QueryTriggerInteraction.Ignore);
+                var overlaps = Physics.OverlapSphere(bodyPos, BodyRadius * 0.98f, CrashMask, QueryTriggerInteraction.Ignore);
                 foreach (var c in overlaps)
                 {
+                    if (IgnoreCollision(c)) continue;
                     if (Physics.ComputePenetration(sphereProbe, bodyPos, Quaternion.identity, c, c.transform.position, c.transform.rotation, out Vector3 dir, out float dist))
                     {
                         bodyPos += dir * (dist + 0.001f);
@@ -875,7 +808,36 @@ namespace OpenCity.TwoWheel
             }
         }
 
-        bool OnGround() => Physics.SphereCast(bodyPos + Vector3.up * 0.05f, BodyRadius * 0.9f, Vector3.down, out _, 0.12f + BodyRadius * 0.1f, GroundMask, QueryTriggerInteraction.Ignore);
+        bool IgnoreCollision(Collider collider)
+        {
+            Transform t = collider.transform;
+            if (t == transform || t.IsChildOf(transform)) return true;
+            return Current == Phase.Crashing && PhaseTime < OwnBikeGraceSeconds
+                && bikeCollisionRoot != null && (t == bikeCollisionRoot || t.IsChildOf(bikeCollisionRoot));
+        }
+
+        bool CrashCast(Vector3 origin, float radius, Vector3 direction, float distance, out RaycastHit hit)
+        {
+            bool ray = radius <= 0f;
+            bool found = ray
+                ? Physics.Raycast(origin, direction, out hit, distance, CrashMask, QueryTriggerInteraction.Ignore)
+                : Physics.SphereCast(origin, radius, direction, out hit, distance, CrashMask, QueryTriggerInteraction.Ignore);
+            if (!found || !IgnoreCollision(hit.collider)) return found;
+            found = false;
+            var hits = ray
+                ? Physics.RaycastAll(origin, direction, distance, CrashMask, QueryTriggerInteraction.Ignore)
+                : Physics.SphereCastAll(origin, radius, direction, distance, CrashMask, QueryTriggerInteraction.Ignore);
+            foreach (var candidate in hits)
+            {
+                if (IgnoreCollision(candidate.collider) || (found && candidate.distance >= hit.distance)) continue;
+                hit = candidate;
+                found = true;
+            }
+            return found;
+        }
+
+        bool OnGround() => CrashCast(bodyPos + Vector3.up * 0.05f, BodyRadius * 0.9f, Vector3.down,
+            0.12f + BodyRadius * 0.1f, out var hit) && hit.normal.y > 0.5f;
 
         /// <summary>The tumbling body's pose in its own frame: tucked, the arms up round the head.</summary>
         PoseTargets Tumble()
@@ -921,10 +883,10 @@ namespace OpenCity.TwoWheel
                 float deg = (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 30f;
                 Vector3 h = Quaternion.AngleAxis(deg, Vector3.up) * want;
                 Vector3 low = origin + Vector3.up * 0.18f;
-                if (Physics.Raycast(low, h, 0.85f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
-                if (Physics.Raycast(low, -h, 1.05f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                if (CrashCast(low, 0.12f, h, 0.85f, out _)) continue;
+                if (CrashCast(low, 0.12f, -h, 1.05f, out _)) continue;
                 Vector3 stand = origin - h * 0.42f;
-                if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 1.45f, 0.3f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 1.45f, 0.3f, CrashMask, QueryTriggerInteraction.Ignore)) continue;
                 return h;
             }
             return want;
@@ -1038,7 +1000,7 @@ namespace OpenCity.TwoWheel
                     lift = Mathf.Max(lift, g.point.y + radius - p.y);
                 Vector3 d = p - hips;
                 float len = d.magnitude;
-                if (len > 0.05f && Physics.Raycast(hips, d / len, out var wall, len + radius, GroundMask, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.6f)
+                if (len > 0.05f && CrashCast(hips, 0f, d / len, len + radius, out var wall) && wall.normal.y < 0.6f)
                 {
                     float pen = len + radius - wall.distance;
                     Vector3 need = Vector3.ProjectOnPlane(wall.normal, Vector3.up).normalized * pen;
@@ -1092,12 +1054,14 @@ namespace OpenCity.TwoWheel
         }
 
         /// <summary>Stands the player at a ground point and heading and blends from the procedural pose to the Animator's.</summary>
-        void HandBack(Vector3 ground, float yawDeg, in PoseTargets final)
+        void HandBack(Vector3 ground, float yawDeg)
         {
+            Vector3 hipsPosition = Skeleton.Hips.position;
+            Quaternion hipsRotation = Skeleton.Hips.rotation;
             if (motor != null) motor.Teleport(ground, yawDeg);
             else transform.SetPositionAndRotation(ground, Quaternion.Euler(0f, yawDeg, 0f));
             if (controller != null) controller.enabled = true;
-            Skeleton.Apply(final);   // the same world pose under the moved root
+            Skeleton.Hips.SetPositionAndRotation(hipsPosition, hipsRotation);
             handSnapshot = Skeleton.Capture();
             if (animator != null)
             {
@@ -1117,7 +1081,9 @@ namespace OpenCity.TwoWheel
         {
             // The bike vanished mid-ride: stand where the hips are.
             Vector3 p = Skeleton.Hips.position;
-            HandBack(GroundAt(p, p.y - 1f), transform.eulerAngles.y, haveLast ? last : Standing(GroundAt(p, p.y - 1f), Quaternion.Euler(0f, transform.eulerAngles.y, 0f)));
+            Vector3 ground = GroundAt(p, p.y - 1f);
+            Skeleton.Apply(Standing(ground, Quaternion.Euler(0f, transform.eulerAngles.y, 0f)));
+            HandBack(ground, transform.eulerAngles.y);
         }
 
         // =================================================================================================================
@@ -1131,7 +1097,13 @@ namespace OpenCity.TwoWheel
             PhaseTime = 0f;
             jumpHistory = 0;
             jumpPhase = p;
-            if (!Jumps.ContainsKey(p)) Jumps[p] = new JumpStats();
+            Jumps[p] = new JumpStats();
+            if (p == Phase.Mounting || p == Phase.Dismounting || p == Phase.HandingBack)
+            {
+                for (int i = 0; i < jumpBones.Count; i++)
+                    prevPos[i] = p == Phase.HandingBack ? jumpBones[i].position : Bike.InverseTransformPoint(jumpBones[i].position);
+                jumpHistory = 1;
+            }
             PhaseChanged?.Invoke(this, was, p);
         }
 
@@ -1148,7 +1120,12 @@ namespace OpenCity.TwoWheel
                 if (jumpHistory >= 1)
                 {
                     float step = Vector3.Distance(p, prevPos[i]);
-                    if (step > stats.MaxStepM) { stats.MaxStepM = step; stats.MaxStepBone = jumpBones[i].name; }
+                    if (step > stats.MaxStepM)
+                    {
+                        stats.MaxStepM = step;
+                        stats.MaxStepBone = jumpBones[i].name;
+                        stats.MaxStepTime = PhaseTime;
+                    }
                 }
                 if (jumpHistory >= 2)
                 {

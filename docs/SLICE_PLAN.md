@@ -84,7 +84,7 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 | Draw cost | **GPU Resident Drawer** = Instanced Drawing (URP asset; BatchRendererGroup Variants = Keep All, static batching off, Forward+ required), Small-Mesh Screen-Percentage culling per tier. GPU Occlusion Culling only after an A/B bench shows a gain. 6.3's Renderer Shader User Value (`SetShaderUserValue`) for per-car paint and per-window variation on one material | GRD suits a modular city. GPU occlusion can cost more than it saves in open scenes |
 | LOD | Mesh LOD for props. Authored LOD Groups for buildings, LOD Cross Fade (Blue Noise on HIGH, Bayer below). Our own HLOD (merged block proxies plus octahedral impostors baked in Blender) out to 8 to 12 km | Unity 6.3 has no built-in HLOD |
 | Ground | Mesh tiles for city streets, kerbs and plazas. Unity Terrain only for non-urban sections (after the slice) | Mesh tiles get GRD, decals and exact road geometry. GRD does not draw Terrain |
-| Vehicles | A custom raycast/spherecast vehicle on a PhysX Rigidbody, using the ported GameSystems solver and tyres (Pacejka-lite), continuous-speculative collision. Unity has one global fixed timestep, so "100 to 120 Hz for the player car" means: either the whole PhysX scene at 100 Hz (budgeted in §3.1), or PhysX at 50/60 Hz with the tyre/suspension solver sub-stepped 2x inside the player car's FixedUpdate. U5 picks by measurement. Traffic uses the same three simulation LOD bands as the browser game (full, cheap, kinematic or path-follow) | WheelCollider is too weak for player cars. There is no official Jolt integration in 6.3 |
+| Vehicles | A custom raycast/spherecast vehicle on a PhysX Rigidbody, using the ported GameSystems solver and tyres (Pacejka-lite), continuous-speculative collision. Unity has one global fixed timestep, so "100 to 120 Hz for the player car" means: either the whole PhysX scene at 100 Hz (budgeted in §3.1), or PhysX at 50/60 Hz with the tyre/suspension solver sub-stepped 2x inside the player car's FixedUpdate. U5 picks by measurement. **U5 measured and chose the whole scene at 120 Hz in `SimulationMode.Script` (§6.6)**. Traffic uses the same three simulation LOD bands as the browser game (full, cheap, kinematic or path-follow) | WheelCollider is too weak for player cars. There is no official Jolt integration in 6.3 |
 | Deformation | The GameSystems dent maths ported to C#, applied with a Burst job or compute shader and written back through the Mesh API | Keeps parity with the A3 tuning, which still needs re-validation on PhysX |
 | Crowds | Near: Mecanim with GPU skinning, and Animation Rigging only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays | The CPU (Animator plus AI) is the limit, not the GPU |
 | DOTS | Not for gameplay. Burst jobs plus plain arrays for far traffic and far crowds | Mixing ECS with GameObjects adds friction for agents |
@@ -662,6 +662,60 @@ Stairs up gained a lean (8.5°, was 0.7°) and a slightly straighter stance (0.9
 - **MINIMAL and LOW toe on ramps** (no foot tilt or ball ray, by tier design), and **camera parity** (the browser's chase camera closes in on a standing player), carried over.
 - **The clip's right foot lands toe up** with the heel low. The uphill lift leaves the heel alone for that reason.
 - **Crossing paint shows on a low swing foot on HIGH.** The marking decal projectors are 0.3 m deep with no rendering-layer mask (a `LookKit` item, not the gait).
+
+### 6.6 U5 acceptance record: driving in Unity, Mote, Vireo and Halden in the imported city (2026-12-12)
+
+Evidence: [`docs/evidence/u5/`](evidence/u5/README.md).
+
+- **Build:** an IL2CPP player built from `lane/u5-driving` at `fba549a` with the city (unity-run `u5build02`). GameSystems is pinned at `28a3fea` (`com.gamesystems.vehicles` 0.2.0, `Runtime/Unity`).
+- **Smokes:** 7 `car-drive` smokes, run on the RTX 5090 through gpu-run, headless, one at a time:
+  - all three cars on HIGH
+  - the Mote on MEDIUM, LOW and MINIMAL
+  - the Mote on HIGH at night
+- **Route:** the browser's `downtown` lap (552.3 m, four corners, from the lane graph), then a 30 mph run into a building wall.
+- **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `b557d566`: the same route, start and driver, with the yard cleared by the `vehicle-crash` fixture.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Scripted drive-loop smoke with real input for each car | **PASS, 7 of 7 exit 0** | The driver uses only Input System keyboard events (`QueueStateEvent`: W, S, A, D) toward the lap points, on all 4 tiers and at night. Shots of every run: `smoke/<run>-shots.jpg` |
+| 2 | Lap time within 5% of the browser on the same route | **PASS, worst −1.87%** | Mote +0.24%, Vireo +0.37%, Halden −1.87% on HIGH (the Halden is −0.95% against its MINIMAL browser lap). The Mote is +0.26 to +0.29% on MEDIUM, LOW and MINIMAL. Times in solver ticks ÷ 120 on both sides |
+| 3 | No pass-through: contact gap ≤ 2 cm | **PASS, 0.00 cm face, 0.01 cm contact** | Two measures. The deepest chassis-box corner past the wall's face plane, read every tick, is 0.00 cm on all 7 runs. The deepest PhysX `ContactPoint.separation` on the lap and the wall run is at most 0.01 cm. The first run failed at 2.17 cm and was fixed (below) |
+| 4 | A 30 mph wall hit dents the car by ≥ 3 cm max vertex displacement, in `results.json`, with before and after shots | **PASS, 61–81 cm** | Approach 13.44–13.46 m/s, impact 12.76–12.87 m/s (browser 12.79–12.83). `route.dent.maxDisplacementM` in each `results.json`: Mote 63.1, Vireo 75.4, Halden 67.3 cm on HIGH. Fixed-camera crops in `dent/<run>-before-after.jpg` |
+| 5 | Physics ≤ 2 ms per frame | **PASS, p95 0.36–0.62 ms, max 1.54 ms** | This is the cost of the two 120 Hz ticks in a 60 Hz frame: solver, `Physics.Simulate` and the crash bookkeeping. The PhysX step alone is p95 0.17–0.28 ms. The dent mesh write-back is outside this budget: 16–42 ms once per crumple step (left, below) |
+| 6 | Chase camera as the browser's | **PASS** | camera.js drive mode one to one (boom, pivot, pitch, look-ahead, field of view, orbit and recentre). `compare/sbs-high.jpg` and `compare/sbs-minimal.jpg` put the browser's idle, lap-end and wall-hit shots next to Unity's |
+| 7 | Head and tail lights: emission plus pooled lights | **PASS** | At night: the tail lamps are lit through the lap, the head lamp emission is on, and one head lamp beam comes from U2's `CityLight` pool (`lamps.beamsOn` 1). See `smoke/mote-night-shots.jpg` |
+| 8 | Engine audio (CC0) | **PASS** | `engine-loop.wav` comes from the browser's engine synthesis (`tools/vehicles/engine-audio.mjs`) and has a CC0 entry in the ledger. Gain and rate follow sound/city.js, logged in `route.audio` |
+| 9 | Drivable car in the imported city, keyboard or gamepad | **PASS** | `--smoke car-drive --interactive`: keyboard and gamepad (`DrivingInput`, the browser's `drivingControls`); F puts the car back on the road. U5e does the real entry |
+| 10 | Timestep chosen and documented | **DONE: 120 Hz, whole scene** | Below and in the evidence README |
+
+**Timestep.** The whole PhysX scene steps at 120 Hz, the browser's `FIXED_STEP`, with one solver tick per PhysX step and no sub-stepping. While a player car is enabled, physics runs in `SimulationMode.Script` and `PlayerCar` owns the clock. Each tick runs in the browser's order:
+
+1. The solver.
+2. `Physics.Simulate(1/120)`.
+3. The crash and dent bookkeeping.
+
+Catch-up is capped at 0.25 s and the model is interpolated. §3's other option (PhysX at 50/60 Hz with the solver sub-stepped 2x) was not needed: two ticks cost at most 1.54 ms. The mode is set from code at runtime.
+
+**Collision.** §3 named continuous-speculative collision. The rig uses `ContinuousDynamic`. In addition, the chassis boxes' contact offset grows with each tick's travel, linear plus the farthest corner's swing (GameSystems `28a3fea`).
+
+That change came from the first Mote run (`jmxjlpb443620`), which failed at 2.17 cm past the wall's face. With the 1 cm default contact offset, the corner that swings in on impact crossed the face before PhysX made the contact.
+
+Contacts inside the offset that carry no impulse are not crashes; the first one that pushes is the onset. The lap times did not change (72.00 s before, 71.98 s after).
+
+**§4.4 changes:** none. `ProjectSettings` (fixed timestep 0.02), `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
+**Left (U5e, U6, U8, or a U5 follow-up):**
+
+- **Paint tint:** the GLBs show their own paint, not the browser's per-car paint (Shader User Value, §3).
+- **Damage per hit is lower than the browser's:** health after the wall is 0.82–0.85 in Unity and 0.77–0.79 in the browser, at the same impact speed. The crash impulse comes from PhysX's `Collision.impulse`, and the browser derives it from Jolt's contact.
+- **The dent mesh write-back costs 16–42 ms once per crumple step,** on the main thread. A Burst job (§3 Deformation) would spread it.
+- **Not ported yet:**
+  - skid audio
+  - the ground pools for cars without a beam
+  - a tilt guard after a roll
+- **Real car entry** is U5e.
+- **No parked cars or traffic in the Unity city yet** (U6).
+- **The city export (`6a3255b`) is older than the lap and browser reference (`b557d566`).** They agree on this route.
 
 ---
 

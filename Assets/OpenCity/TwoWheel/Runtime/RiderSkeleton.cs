@@ -607,5 +607,7 @@ namespace OpenCity.TwoWheel
                 if (bones[i] != null) bones[i].localRotation = Quaternion.Slerp(from.Local[i], bones[i].localRotation, t);
             Hips.localPosition = Vector3.Lerp(from.HipsLocal, Hips.localPosition, t);
         }
+
+        internal void Dispose() => handler.Dispose();
     }
 }

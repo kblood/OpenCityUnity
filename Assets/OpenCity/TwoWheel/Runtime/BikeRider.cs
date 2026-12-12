@@ -625,7 +625,7 @@ namespace OpenCity.TwoWheel
             const float apexTime = 0.57f;
             float rise = travel / apexTime;
             float fall = (travel - apexTime) / (1f - apexTime);
-            float across = Ease((travel - 0.15f) / 0.76f);
+            float across = Ease((travel - 0.20f) / 0.57f);
             var foot = Effector.Lerp(from, to, across);
 
             // The sole clears the rack or pillion behind the saddle as it crosses the centre line.
@@ -636,6 +636,9 @@ namespace OpenCity.TwoWheel
             Vector3 forward = yaw * Vector3.forward, right = yaw * Vector3.right;
             float sweep = Mathf.Sin(Mathf.PI * travel);
             foot.Point -= forward * (sweep * sweep * (Spec.IsBicycle ? 0.41f : 0.36f));
+            // Put the boot outside the bodywork before lowering it from the tail to the pedal or peg.
+            float clear = Mathf.Sin(Mathf.PI * Mathf.Clamp01((travel - 0.30f) / 0.70f));
+            foot.Point -= mountSide * right * (clear * clear * (Spec.IsBicycle ? 0.115f : 0.19f));
             var raisedFrame = yaw * Quaternion.AngleAxis(35f, Vector3.right);
             foot.Frame = travel < apexTime
                 ? Quaternion.Slerp(from.Frame, raisedFrame, Ease(rise))
@@ -644,7 +647,7 @@ namespace OpenCity.TwoWheel
             return foot;
         }
         /// <summary>Standing upright at a ground point, facing the frame's forward, arms at the sides.</summary>
-        PoseTargets Standing(Vector3 ground, Quaternion facing)
+        PoseTargets Standing(Vector3 ground, Quaternion facing, bool crashGround = false)
         {
             Vector3 up = Vector3.up, f = facing * Vector3.forward, r = facing * Vector3.right;
             var t = new PoseTargets
@@ -657,18 +660,18 @@ namespace OpenCity.TwoWheel
                 GripL = 0f,
                 GripR = 0f,
             };
-            t.FootL = StandFoot(ground - r * 0.1f, f, true);
-            t.FootR = StandFoot(ground + r * 0.1f, f, false);
+            t.FootL = StandFoot(ground - r * 0.1f, f, true, crashGround);
+            t.FootR = StandFoot(ground + r * 0.1f, f, false, crashGround);
             t.HandL = HangingHand(t, true);
             t.HandR = HangingHand(t, false);
             return t;
         }
 
-        Effector StandFoot(Vector3 ankleOverGround, Vector3 f, bool left)
+        Effector StandFoot(Vector3 ankleOverGround, Vector3 f, bool left, bool crashGround = false)
         {
             float side = left ? -1f : 1f;
             var frame = Quaternion.LookRotation(Quaternion.AngleAxis(side * 7f, Vector3.up) * f, Vector3.up);
-            Vector3 g = GroundAt(ankleOverGround, ankleOverGround.y);
+            Vector3 g = crashGround ? CrashGroundAt(ankleOverGround) : GroundAt(ankleOverGround, ankleOverGround.y);
             // The point is the ball of the foot: the ankle stands over the given point.
             Vector3 ball = g + frame * new Vector3(0f, 0f, (left ? Skeleton.SoleBallL : Skeleton.SoleBallR).z);
             return new Effector { Point = ball, Frame = frame, Pole = f + Vector3.up * 0.1f, Weight = 1f };
@@ -732,7 +735,7 @@ namespace OpenCity.TwoWheel
                     if (u >= 1f)
                     {
                         Vector3 f = Flat(-lieHead).normalized;
-                        HandBack(GroundAt(lieOrigin + f * 0.42f), Quaternion.LookRotation(f, Vector3.up).eulerAngles.y);
+                        HandBack(CrashGroundAt(lieOrigin + f * 0.42f), Quaternion.LookRotation(f, Vector3.up).eulerAngles.y);
                     }
                     break;
                 }
@@ -785,7 +788,7 @@ namespace OpenCity.TwoWheel
             }
             if (RootFollowsBike)
             {
-                Vector3 g = GroundAt(bodyPos, bodyPos.y - 0.5f);
+                Vector3 g = CrashGroundAt(bodyPos);
                 transform.position = new Vector3(bodyPos.x, g.y, bodyPos.z);
             }
         }
@@ -813,7 +816,8 @@ namespace OpenCity.TwoWheel
             Transform t = collider.transform;
             if (t == transform || t.IsChildOf(transform)) return true;
             return Current == Phase.Crashing && PhaseTime < OwnBikeGraceSeconds
-                && bikeCollisionRoot != null && (t == bikeCollisionRoot || t.IsChildOf(bikeCollisionRoot));
+                && ((Bike != null && (t == Bike || t.IsChildOf(Bike)))
+                    || (bikeCollisionRoot != null && (t == bikeCollisionRoot || t.IsChildOf(bikeCollisionRoot))));
         }
 
         bool CrashCast(Vector3 origin, float radius, Vector3 direction, float distance, out RaycastHit hit)
@@ -839,6 +843,12 @@ namespace OpenCity.TwoWheel
         bool OnGround() => CrashCast(bodyPos + Vector3.up * 0.05f, BodyRadius * 0.9f, Vector3.down,
             0.12f + BodyRadius * 0.1f, out var hit) && hit.normal.y > 0.5f;
 
+        Vector3 CrashGroundAt(Vector3 at)
+        {
+            return CrashCast(at + Vector3.up * 0.3f, 0f, Vector3.down, 3.5f, out var hit) && hit.normal.y > 0.5f
+                ? hit.point : at;
+        }
+
         /// <summary>The tumbling body's pose in its own frame: tucked, the arms up round the head.</summary>
         PoseTargets Tumble()
         {
@@ -860,7 +870,7 @@ namespace OpenCity.TwoWheel
         void StartLying()
         {
             // The ground under the body; the head's direction along the ground: where the spine points, or away from a wall.
-            lieOrigin = GroundAt(bodyPos, bodyPos.y - BodyRadius);
+            lieOrigin = CrashGroundAt(bodyPos);
             Vector3 spine = Flat(bodyRot * Vector3.up);
             if (spine.sqrMagnitude < 0.04f) spine = Flat(bodyRot * Vector3.forward);
             if (spine.sqrMagnitude < 1e-4f) spine = Flat(transform.forward);
@@ -885,8 +895,12 @@ namespace OpenCity.TwoWheel
                 Vector3 low = origin + Vector3.up * 0.18f;
                 if (CrashCast(low, 0.12f, h, 0.85f, out _)) continue;
                 if (CrashCast(low, 0.12f, -h, 1.05f, out _)) continue;
-                Vector3 stand = origin - h * 0.42f;
-                if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 1.45f, 0.3f, CrashMask, QueryTriggerInteraction.Ignore)) continue;
+                Vector3 stand = CrashGroundAt(origin - h * 0.42f);
+                float radius = controller != null ? controller.radius : PlayerMotor.Radius;
+                float height = controller != null ? controller.height : PlayerMotor.Height;
+                Vector3 bottom = stand + Vector3.up * (radius + 0.05f);
+                Vector3 top = stand + Vector3.up * (height - radius + 0.05f);
+                if (Physics.CheckCapsule(bottom, top, radius, CrashMask, QueryTriggerInteraction.Ignore)) continue;
                 return h;
             }
             return want;
@@ -967,7 +981,7 @@ namespace OpenCity.TwoWheel
             K2.HandL = new Effector { Point = o + f * 0.62f - r * 0.17f + up * 0.47f, Frame = Quaternion.LookRotation((f - up * 0.6f).normalized, up), Pole = -f * 0.3f - r - up * 0.4f, Weight = 1f };
             K2.HandR = new Effector { Point = o + f * 0.62f + r * 0.17f + up * 0.47f, Frame = Quaternion.LookRotation((f - up * 0.6f).normalized, up), Pole = -f * 0.3f + r - up * 0.4f, Weight = 1f };
 
-            var K3 = Standing(GroundAt(o + f * 0.42f), F);
+            var K3 = Standing(CrashGroundAt(o + f * 0.42f), F, crashGround: true);
 
             PoseTargets t;
             if (u < 0.35f) t = PoseTargets.Lerp(K0, K1, Ease(u / 0.35f));
@@ -978,7 +992,7 @@ namespace OpenCity.TwoWheel
 
         Effector FlatFoot(Vector3 ankleOver, Vector3 f, bool left, Vector3 pole)
         {
-            var e = StandFoot(ankleOver, f, left);
+            var e = StandFoot(ankleOver, f, left, crashGround: true);
             e.Pole = pole;
             return e;
         }
@@ -992,11 +1006,12 @@ namespace OpenCity.TwoWheel
             Vector3 push = Vector3.zero;
             float lift = 0f;
             Vector3 hips = Skeleton.Hips.position;
-            foreach (var (bone, radius) in ClampBones())
+            foreach (var bone in jumpBones)
             {
-                if (bone == null) continue;
+                float radius = ClearanceRadius(bone);
                 Vector3 p = bone.position;
-                if (GroundHit(new Vector3(p.x, Mathf.Max(p.y, hips.y), p.z), out var g))
+                var above = new Vector3(p.x, Mathf.Max(p.y + radius, hips.y + 0.12f), p.z);
+                if (CrashCast(above, 0f, Vector3.down, 3.5f, out var g) && g.normal.y > 0.5f)
                     lift = Mathf.Max(lift, g.point.y + radius - p.y);
                 Vector3 d = p - hips;
                 float len = d.magnitude;
@@ -1023,22 +1038,14 @@ namespace OpenCity.TwoWheel
             Measure();
         }
 
-        IEnumerable<(Transform, float)> ClampBones()
+        float ClearanceRadius(Transform bone)
         {
             var s = Skeleton;
-            yield return (s.Head, 0.11f);
-            yield return (s.UpperChest, 0.12f);
-            yield return (s.Hips, 0.1f);
-            yield return (s.ArmL.B, 0.045f);
-            yield return (s.ArmR.B, 0.045f);
-            yield return (s.ArmL.C, 0.035f);
-            yield return (s.ArmR.C, 0.035f);
-            yield return (s.LegL.B, 0.06f);
-            yield return (s.LegR.B, 0.06f);
-            yield return (s.LegL.C, 0.05f);
-            yield return (s.LegR.C, 0.05f);
-            if (s.ToesL != null) yield return (s.ToesL, 0.025f);
-            if (s.ToesR != null) yield return (s.ToesR, 0.025f);
+            if (bone == s.Head || bone == s.UpperChest || bone == s.Hips) return 0.1f;
+            if (bone == s.LegL.B || bone == s.LegR.B || bone == s.LegL.C || bone == s.LegR.C) return 0.05f;
+            if (bone == s.ArmL.B || bone == s.ArmR.B || bone == s.ArmL.C || bone == s.ArmR.C) return 0.035f;
+            if (bone == s.ToesL || bone == s.ToesR) return 0.025f;
+            return 0.008f;
         }
 
         // =================================================================================================================
@@ -1210,6 +1217,7 @@ namespace OpenCity.TwoWheel
 
         void OnDestroy()
         {
+            Skeleton?.Dispose();
             if (sphereProbeCollider != null) Destroy(sphereProbeCollider.gameObject);
         }
     }

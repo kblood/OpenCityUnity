@@ -256,6 +256,44 @@ namespace OpenCity.Tests
         [UnityTest] public IEnumerator TallowCrashRecovers() => CrashRecovers("tallow_city", 7f);
         [UnityTest] public IEnumerator BasaltCrashRecovers() => CrashRecovers("basalt_roadster", 14f);
 
+        [UnityTest]
+        public IEnumerator BasaltCrashRecoversOnVehicleSurface()
+        {
+            Make("basalt_roadster");
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "VehicleRoof";
+            wall.layer = OpenCity.Tiers.PhysicsLayers.Vehicle;
+            wall.transform.position = BikeAt + new Vector3(0f, 0.5f, 0.8f);
+            wall.transform.localScale = new Vector3(4f, 1f, 6f);
+            bike.SetPose(BikeAt + Vector3.up, 0f, 0f, 0f, 0f, 0f);
+            Physics.SyncTransforms();
+            Bounds roof = wall.GetComponent<Collider>().bounds;
+            Assert.IsTrue(rider.Mount(instant: true), rider.Problem);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rider.Crash(Vector3.forward * 1.5f), rider.Problem);
+            float minimum = float.PositiveInfinity;
+            string lowest = "";
+            for (int i = 0; i < 520 && rider.Current != BikeRider.Phase.OnFoot; i++)
+            {
+                yield return null;
+                foreach (var bone in rider.Skeleton.Bones)
+                {
+                    Vector3 p = bone.position;
+                    if (p.x < roof.min.x || p.x > roof.max.x || p.z < roof.min.z || p.z > roof.max.z || p.y >= minimum) continue;
+                    minimum = p.y;
+                    lowest = $"{bone.name} at {p} during {rider.Current}";
+                }
+            }
+            for (int i = 0; i < 10; i++) yield return null;
+            Line($"[basalt_roadster] vehicle surface: lowest bone {Cm(minimum - roof.max.y)} cm above roof ({lowest}), feet at y={player.transform.position.y:0.00} m, motor {motor.enabled}, grounded {motor.Grounded}");
+            Assert.AreEqual(BikeRider.Phase.OnFoot, rider.Current);
+            Assert.IsTrue(motor.enabled && motor.Grounded);
+            Assert.That(player.transform.position.y, Is.EqualTo(1f).Within(0.03f));
+            Assert.IsFalse(float.IsInfinity(minimum), "the rider passed above the vehicle");
+            Assert.GreaterOrEqual(minimum, 0.98f, $"a bone crossed the vehicle roof ({lowest})");
+        }
+
         IEnumerator CrashRecovers(string id, float speed)
         {
             Make(id);

@@ -29,6 +29,7 @@ namespace OpenCity.TwoWheel
 
         sealed class Run
         {
+            const float PoseStep = 1f / 60f;
             readonly SmokeRouteContext ctx;
             readonly string shotBase;
             Camera cam;
@@ -80,7 +81,7 @@ namespace OpenCity.TwoWheel
                 Physics.SyncTransforms();
 
                 float before = Time.captureDeltaTime;
-                Time.captureDeltaTime = 1f / 30f;
+                Time.captureDeltaTime = PoseStep;
                 string list = ctx.Option("bikes") ?? "tallow_city,basalt_roadster";
                 var ids = list.Split(',');
                 for (int b = 0; b < ids.Length; b++)
@@ -131,21 +132,23 @@ namespace OpenCity.TwoWheel
                 rider.Input = new BikeRiderInput { State = RiderState.FootDown, LeanRad = fdLean };
                 float side = spec.MountLeft ? -1f : 1f;
                 Vector3 focus = bike.Root.position + Vector3.up * 0.85f + bike.Root.forward * -0.1f;
-                Vector3 eye = focus + bike.Root.right * side * 3.6f + bike.Root.forward * -0.9f + Vector3.up * 0.25f;
+                Vector3 eye = focus + bike.Root.right * side * 3.35f - bike.Root.forward * 1.65f + Vector3.up * 0.48f;
                 bool mounted = false;
                 rider.Mounted += _ => mounted = true;
                 int mountFrames = 0;
-                yield return Sequence(p + "-mount", 64, eye, focus, 480, 600, i =>
+                yield return Sequence(p + "-mount", 40, eye, focus, 480, 600, i =>
                 {
                     if (i == 2 && !rider.Mount()) ctx.Fail(1, $"{id} mount: {rider.Problem}");
                     if (i > 2 && !mounted) mountFrames++;
                 });
                 nums["mountSeconds"] = F(rider.TransitionSeconds);
-                nums["mountFramesAt30"] = mountFrames.ToString(Inv);
+                nums["mountFramesAt60"] = mountFrames.ToString(Inv);
                 nums["mount"] = Jump(BikeRider.Phase.Mounting);
+                if (!mounted) { ctx.Fail(1, $"{id}: mount did not finish"); yield break; }
                 Chase(bike.Root, 3.6f, spec.MountLeft ? -40f : 40f);
                 yield return Shot(p + "-footdown");
-                nums["plantedCm"] = F(rider.PlantedError() * 100f);
+                float plant = rider.PlantedError();
+                nums["plantedCm"] = F(plant * 100f);
                 nums["footDownKnee"] = F(rider.KneeFlexionDeg(spec.FootDownLeft));
 
                 // Riding in place: the foot comes up, a crank turn (or the pegs), the lean sweep, wheelie, stoppie.
@@ -162,17 +165,28 @@ namespace OpenCity.TwoWheel
                 float rate = spec.CadenceRpm / 60f * Mathf.PI * 2f;
                 yield return Sequence(p + "-pedal", 34, rightEye, sideFocus, 480, 600, i =>
                 {
-                    // Foot up over the first frames, then one crank turn at the spec's cadence (1/30 s a frame).
+                    // Foot up over the first frames, then one crank turn at the spec's cadence.
                     float lean = Mathf.Lerp(fdLean, 0f, Mathf.Clamp01(i / 6f));
                     rider.Input = new BikeRiderInput { State = i < 1 ? RiderState.FootDown : RiderState.Riding, SpeedMps = 4f, LeanRad = lean, CadenceRpm = spec.CadenceRpm };
-                    if (spec.IsBicycle && i >= 8) crank += rate / 30f;
+                    if (spec.IsBicycle && i >= 8) crank += rate * PoseStep;
                     bike.SetPose(at, 0f, lean, 0f, 0f, crank);
-                    bike.Roll(4f / 30f);
-                    if (i > 9) Sample();
+                    bike.Roll(4f * PoseStep);
+                }, sample: i =>
+                {
+                    if (i >= 9f) Sample();
                 });
                 yield return Shot(p + "-riding-side", () => Look(rightEye, sideFocus));
                 Chase(bike.Root, 4.2f, 18f);
                 yield return Shot(p + "-riding-chase");
+
+                Vector3 frontEye = sideFocus + Vector3.right * 2.45f + Vector3.forward * 2.3f + Vector3.up * 0.75f;
+                yield return Sequence(p + "-steer", 32, frontEye, sideFocus, 560, 480, i =>
+                {
+                    float steer = 0.56f * Mathf.Sin(i / 31f * Mathf.PI * 2f);
+                    rider.Input = new BikeRiderInput { State = RiderState.Riding, SpeedMps = 2f, SteerRad = steer };
+                    bike.SetPose(at, 0f, 0f, 0f, steer, crank);
+                }, sample: _ => Sample());
+                yield return Shot(p + "-riding-front", () => Look(frontEye, sideFocus));
 
                 Vector3 rearFocus = bike.Root.position + Vector3.up * 0.9f;
                 Vector3 rearEye = rearFocus - bike.Root.forward * 4.2f + Vector3.up * 0.35f;
@@ -181,11 +195,10 @@ namespace OpenCity.TwoWheel
                     float x = Mathf.Sin(i / 39f * Mathf.PI * 2f);
                     float lean = x * spec.MaxLeanRad * 0.9f;
                     rider.Input = new BikeRiderInput { State = RiderState.Riding, SpeedMps = 9f, LeanRad = lean, SteerRad = -lean * 0.06f };
-                    if (spec.IsBicycle) crank += rate / 30f;
+                    if (spec.IsBicycle) crank += rate * PoseStep;
                     bike.SetPose(at, 0f, lean, 0f, -lean * 0.06f, crank);
-                    bike.Roll(9f / 30f);
-                    Sample();
-                });
+                    bike.Roll(9f * PoseStep);
+                }, sample: _ => Sample());
                 foreach (var (name, lean) in new[] { ("lean-left", 0.85f), ("lean-right", -0.85f) })
                 {
                     float l = lean * spec.MaxLeanRad;
@@ -220,13 +233,17 @@ namespace OpenCity.TwoWheel
                 });
                 bool back = false;
                 rider.Recovered += _ => back = true;
-                yield return Sequence(p + "-dismount", 64, eye, focus, 480, 600, i =>
+                yield return Sequence(p + "-dismount", 42, eye, focus, 480, 600, i =>
                 {
                     if (i == 2 && !rider.Dismount()) ctx.Fail(1, $"{id} dismount: {rider.Problem}");
                 });
                 for (int i = 0; i < 30 && !back; i++) yield return null;
                 nums["dismount"] = Jump(BikeRider.Phase.Dismounting);
                 nums["handBack"] = Jump(BikeRider.Phase.HandingBack);
+                if (!back || hand > 0.01f || foot > 0.015f || !(plant <= 0.02f) || kneeMin <= 1f || kneeMax >= 150f
+                    || rider.Jumps[BikeRider.Phase.Mounting].MaxStepM > 0.05f
+                    || rider.Jumps[BikeRider.Phase.Dismounting].MaxStepM > 0.05f)
+                    ctx.Fail(1, $"{id}: riding contact, joint range or dismount outside tolerance");
                 Chase(bike.Root, 4.4f, spec.MountLeft ? -38f : 38f);
                 yield return Shot(p + "-dismounted");
 
@@ -238,6 +255,7 @@ namespace OpenCity.TwoWheel
                     float wallZ = at.z + 9f;
                     wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     wall.name = "CrashWall";
+                    if (!spec.IsBicycle) wall.layer = OpenCity.Tiers.PhysicsLayers.Vehicle;
                     wall.transform.position = new Vector3(at.x, 1.1f, wallZ + 0.3f);
                     wall.transform.localScale = new Vector3(7f, 2.2f, 0.6f);
                     wall.GetComponent<Renderer>().sharedMaterial = WallMaterial();
@@ -248,18 +266,18 @@ namespace OpenCity.TwoWheel
                     float z = start.z;
                     bool crashed = false, recovered = false;
                     rider.Recovered += _ => recovered = true;
-                    Vector3 crashFocus = new Vector3(at.x, 0.7f, wallZ - 3.2f);
-                    Vector3 crashEye = crashFocus + Vector3.right * 9.5f + Vector3.up * 1.2f;
+                    Vector3 crashFocus = start + Vector3.up * 1.2f;
+                    Vector3 crashEye = crashFocus + Vector3.right * 4.8f + Vector3.up * 0.85f - Vector3.forward * 0.7f;
                     float lowest = 9f, furthest = -9f;
                     var bones = new List<Transform>(rider.Skeleton.Bones);
-                    yield return Sequence(p + "-crash", 96, crashEye, crashFocus, 800, 450, i =>
+                    yield return Sequence(p + "-crash", 84, crashEye, crashFocus, 800, 450, _ =>
                     {
                         if (!crashed)
                         {
-                            z += speed / 30f;
-                            if (spec.IsBicycle) crank += rate * 1.6f / 30f;
+                            z += speed * PoseStep;
+                            if (spec.IsBicycle) crank += rate * 1.6f * PoseStep;
                             bike.SetPose(new Vector3(at.x, 0f, z), 0f, 0f, 0f, 0f, crank);
-                            bike.Roll(speed / 30f);
+                            bike.Roll(speed * PoseStep);
                             if (z >= wallZ - 6f)
                             {
                                 crashed = true;
@@ -267,17 +285,22 @@ namespace OpenCity.TwoWheel
                                 bike.SetPose(new Vector3(at.x, 0f, z + 0.4f), 0f, spec.FootDownLeft ? 1.42f : -1.42f, 0f, 0f, crank);
                             }
                         }
+                    }, every: 2, sample: _ =>
+                    {
                         foreach (var bone in bones) { lowest = Mathf.Min(lowest, bone.position.y); furthest = Mathf.Max(furthest, bone.position.z); }
-                    }, every: 2);
+                    }, trackingFocus: () => rider.Skeleton.Hips.position + Vector3.up * 0.25f);
                     for (int i = 0; i < 150 && !recovered; i++) yield return null;
                     nums["crash"] = Jump(BikeRider.Phase.Crashing);
+                    nums["lying"] = Jump(BikeRider.Phase.Lying);
                     nums["getUp"] = Jump(BikeRider.Phase.GettingUp);
+                    nums["crashHandBack"] = Jump(BikeRider.Phase.HandingBack);
                     nums["crashLowestBoneCm"] = F(lowest * 100f);
                     nums["crashFurthestBoneToWallM"] = F(furthest - wallZ);
                     nums["recovered"] = recovered ? "true" : "false";
                     nums["motorOn"] = motor.enabled ? "true" : "false";
                     nums["grounded"] = motor.Grounded ? "true" : "false";
-                    if (!recovered) ctx.Fail(1, $"{id}: not back on foot after the crash ({rider.Current})");
+                    if (!recovered || !motor.Grounded || !motor.enabled || furthest > wallZ + 0.02f)
+                        ctx.Fail(1, $"{id}: crash recovery or wall clearance outside tolerance ({rider.Current})");
                     Chase(playerGo.transform, 4f, 35f);
                     yield return Shot(p + "-recovered");
                 }
@@ -327,9 +350,9 @@ namespace OpenCity.TwoWheel
                 yield return null;
             }
 
-            /// <summary>Frames from a camera fixed at <paramref name="eye"/> into SHOT-seq-NAME-NN.png, one every
-            /// <paramref name="every"/> frames at 30 fps; <paramref name="perFrame"/> runs each frame before the rider poses.</summary>
-            IEnumerator Sequence(string name, int frames, Vector3 eye, Vector3 at, int w, int h, Action<int> perFrame, int every = 1)
+            /// <summary>Captures at 30 fps (15 for every = 2) from the 60 Hz simulation. Callback time is in 30 fps frames.</summary>
+            IEnumerator Sequence(string name, int frames, Vector3 eye, Vector3 at, int w, int h, Action<float> perFrame,
+                int every = 1, Action<float> sample = null, Func<Vector3> trackingFocus = null)
             {
                 var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "SequenceView", antiAliasing = 1 };
                 rt.Create();
@@ -346,12 +369,16 @@ namespace OpenCity.TwoWheel
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
                 try
                 {
-                    for (int i = 0; i < frames * every; i++)
+                    int stride = every * 2;
+                    for (int i = 0; i < frames * stride; i++)
                     {
-                        perFrame?.Invoke(i);
+                        float time = i * 0.5f;
+                        perFrame(time);
                         yield return new WaitForEndOfFrame();
-                        if (i % every == 0)
+                        sample?.Invoke(time);
+                        if (i % stride == 0)
                         {
+                            if (trackingFocus != null) go.transform.position = trackingFocus() + eye - at;
                             var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(side, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(side, request);
                             else side.Render();
@@ -360,7 +387,7 @@ namespace OpenCity.TwoWheel
                             tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
                             tex.Apply(false);
                             RenderTexture.active = active;
-                            File.WriteAllBytes(Path.Combine(ctx.OutDir, $"{shotBase}-seq-{name}-{i / every:00}.png"), tex.EncodeToPNG());
+                            File.WriteAllBytes(Path.Combine(ctx.OutDir, $"{shotBase}-seq-{name}-{i / stride:00}.png"), tex.EncodeToPNG());
                         }
                         yield return null;
                     }

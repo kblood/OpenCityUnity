@@ -415,7 +415,7 @@ All sheets were read.
 ### Editor (`followup3/editor/`)
 
 - EditMode: 66 of 66 at `ece8b19` (job `umxkbcjs80c62`).
-- PlayMode: see `editor/playmode.txt`.
+- PlayMode: 64 of 64 at `ece8b19` (job `umxkc8bssd090`).
 - GameSystems `com.gamesystems.crowd` 0.3.13: 33 of 34. The one failure is `BodiesKeepWalkersApart`'s "mean crowd tick < 3 ms" timing assertion, at 3.0–3.2 ms on the loaded box.
 
 ## How to rerun

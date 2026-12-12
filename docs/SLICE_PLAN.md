@@ -974,7 +974,7 @@ On build 1 with the first three off (`f3aoff-low`), LOW was 4.33 cm, with the sl
 
 **Tests.**
 
-- EditMode: 66 of 66 at `ece8b19` (`umxkbcjs80c62`). PlayMode: in `editor/playmode.txt`.
+- EditMode: 66 of 66 at `ece8b19` (`umxkbcjs80c62`). PlayMode: 64 of 64 at `ece8b19` (`umxkc8bssd090`).
 - GameSystems crowd 0.3.13: 33 of 34. `BodiesKeepWalkersApart`'s "mean crowd tick < 3 ms" fails at 3.0–3.2 ms on the loaded box, as a timing flake.
 
 **Not merged.** Left:

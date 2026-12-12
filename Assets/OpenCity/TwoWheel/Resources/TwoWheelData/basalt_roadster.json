@@ -1,0 +1,238 @@
+{
+  "schema": "opencity-unity.two-wheel.v1",
+  "id": "basalt_roadster",
+  "name": "Basalt 650",
+  "class": "motorcycle",
+  "platform": "m1",
+  "note": "Shared spec for the two-wheel lane (core tuning, Blender model, rider IK all read this file). Positions are in the 'unity-model' frame: +x right, +y up, +z forward, metres, origin on the ground midway between the two tyre contact points, bike upright at design ride height with the rider on. Original design: no real brand, logo or text anywhere.",
+  "frame": "unity-model",
+  "dimensionsM": [
+    0.8,
+    1.12,
+    2.1
+  ],
+  "geometry": {
+    "wheelbaseM": 1.42,
+    "wheelRadiusFM": 0.305,
+    "wheelRadiusRM": 0.315,
+    "tyreWidthFM": 0.12,
+    "tyreWidthRM": 0.18,
+    "rakeRad": 0.436,
+    "trailM": 0.1,
+    "forkOffsetM": 0.0382,
+    "steeringAxisGroundZ": 0.81,
+    "steeringAxisDir": [
+      0,
+      0.9064,
+      -0.4223
+    ],
+    "frontAxle": [
+      0,
+      0.305,
+      0.71
+    ],
+    "rearAxle": [
+      0,
+      0.315,
+      -0.71
+    ],
+    "headTubeBottom": [
+      0,
+      0.7,
+      0.4839
+    ],
+    "headTubeTop": [
+      0,
+      0.9,
+      0.3907
+    ],
+    "topYoke": [
+      0,
+      0.92,
+      0.3814
+    ],
+    "swingarmPivot": [
+      0,
+      0.42,
+      -0.13
+    ],
+    "forkTravelM": 0.12,
+    "rearTravelM": 0.11,
+    "seatTop": [
+      0,
+      0.8,
+      -0.12
+    ],
+    "chainSide": "left",
+    "exhaustSide": "right",
+    "engine": "parallel twin, about 650 cc"
+  },
+  "hardPoints": {
+    "seat": [
+      0,
+      0.8,
+      -0.14
+    ],
+    "gripL": [
+      -0.34,
+      1.0,
+      0.33
+    ],
+    "gripR": [
+      0.34,
+      1.0,
+      0.33
+    ],
+    "footL": [
+      -0.19,
+      0.32,
+      -0.14
+    ],
+    "footR": [
+      0.19,
+      0.32,
+      -0.14
+    ],
+    "footDownL": [
+      -0.42,
+      0.0,
+      -0.1
+    ],
+    "lampHead": [
+      0,
+      0.93,
+      0.55
+    ],
+    "lampTail": [
+      0,
+      0.8,
+      -0.93
+    ],
+    "indicatorFL": [
+      -0.16,
+      0.88,
+      0.5
+    ],
+    "indicatorFR": [
+      0.16,
+      0.88,
+      0.5
+    ],
+    "indicatorRL": [
+      -0.13,
+      0.72,
+      -0.98
+    ],
+    "indicatorRR": [
+      0.13,
+      0.72,
+      -0.98
+    ],
+    "kickstandPivot": [
+      -0.14,
+      0.3,
+      -0.18
+    ]
+  },
+  "rider": {
+    "pose": "straddle",
+    "torsoLeanRad": 0.26,
+    "footDownSide": "left",
+    "footDownLeanRad": 0.06,
+    "mount": "from the left: swing the right leg over the seat",
+    "mountSide": "left",
+    "entry": [
+      -0.85,
+      0.0,
+      -0.1
+    ]
+  },
+  "dynamics": {
+    "massKg": 195.0,
+    "comM": [
+      0,
+      0.56,
+      0.02
+    ],
+    "riderMassKg": 72.0,
+    "idleRpm": 1250,
+    "redlineRpm": 9500,
+    "peakPowerW": 52000,
+    "peakPowerRpm": 8500,
+    "peakTorqueNm": 64,
+    "peakTorqueRpm": 6500,
+    "primaryRatio": 2.09,
+    "gearRatios": [
+      2.75,
+      2.0,
+      1.6,
+      1.35,
+      1.18,
+      1.05
+    ],
+    "finalRatio": 2.87,
+    "efficiency": 0.9,
+    "dragAreaM2": 0.6,
+    "rollingResistance": 0.012,
+    "maxLeanRad": 0.85,
+    "note": "the core lane may refine numbers but keeps the field names"
+  },
+  "materials": [
+    "Paint",
+    "PaintAccent",
+    "Chrome",
+    "Aluminium",
+    "BrushedSteel",
+    "EngineBlack",
+    "Rubber",
+    "BlackPlastic",
+    "Seat",
+    "Chain",
+    "Glass",
+    "Lens",
+    "Lamp_Head",
+    "Lamp_Tail",
+    "Lamp_Indicator",
+    "Gauge",
+    "Exhaust"
+  ],
+  "paint": {
+    "default": "#3d4148",
+    "accent": "#b5562e"
+  },
+  "nodes": {
+    "required": [
+      "Body",
+      "Steer_F",
+      "Fork_Lower",
+      "Handlebar",
+      "Wheel_F",
+      "Tire_F",
+      "Steer_R",
+      "Swingarm",
+      "Wheel_R",
+      "Tire_R",
+      "Kickstand",
+      "HP_Seat",
+      "HP_Grip_L",
+      "HP_Grip_R",
+      "HP_Foot_L",
+      "HP_Foot_R",
+      "HP_FootDown_L",
+      "HP_LampHead",
+      "HP_LampTail",
+      "HP_Indicator_FL",
+      "HP_Indicator_FR",
+      "HP_Indicator_RL",
+      "HP_Indicator_RR",
+      "HP_FrontAxle",
+      "HP_RearAxle"
+    ],
+    "note": "As the bicycle, plus: Swingarm pivots at swingarmPivot about local X (rear suspension) and carries Steer_R/Wheel_R; Fork_Lower slides along Steer_F's local -Y over forkTravelM; HP_Foot_* are the footpegs on Body."
+  },
+  "lodTriangles": {
+    "lod0": 80000,
+    "lod1": 22000,
+    "lod2": 4000
+  }
+}

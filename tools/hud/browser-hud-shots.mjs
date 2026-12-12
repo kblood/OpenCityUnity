@@ -63,15 +63,15 @@ try {
       ambient: 'off', social: 'off', weather: 'clear', animals: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
     const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 'raf' }, ...args);
-    await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 180_000);
+    await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0, 180_000);
     await page.evaluate(() => window.__opencity.waitForActivation());
     const put = async (position, yaw) => {
       await page.evaluate(({ position, yaw }) => { window.__opencity.player.teleport({ position, yaw }); window.__opencity.player.setView(yaw, 0.17); }, { position, yaw });
       await delay(1800);
     };
     await put([START[0] - 14, START[1], START[2] + 6], Math.PI);
-    await page.click('#capture');
-    await wait(() => document.pointerLockElement, 10_000);
+    await page.click('#capture').catch(() => {});
+    await wait(() => document.pointerLockElement, 10_000).catch(() => console.log(tier, 'no pointer lock (headless); the HUD is shot as is'));
     const snap = async name => {
       const file = `${tier.toLowerCase()}-${name}.png`;
       await page.screenshot({ path: resolve(out, file) });

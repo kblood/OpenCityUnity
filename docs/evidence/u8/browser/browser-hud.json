@@ -1,0 +1,362 @@
+{
+  "start": [
+    310.248,
+    0.16,
+    272.679
+  ],
+  "drop": [
+    455.483,
+    0.16,
+    20
+  ],
+  "runs": [
+    {
+      "tier": "HIGH",
+      "shots": [
+        {
+          "name": "hud-01-idle",
+          "file": "high-hud-01-idle.png",
+          "position": [
+            296.24798583984375,
+            0.17131876468658447,
+            278.6789855957031
+          ],
+          "hudText": ""
+        },
+        {
+          "name": "hud-02-prompt",
+          "file": "high-hud-02-prompt.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "J Start mission · Corner Courier"
+        },
+        {
+          "name": "hud-03-objective-pickup",
+          "file": "high-hud-03-objective-pickup.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 160s"
+        },
+        {
+          "name": "hud-04-objective-drop",
+          "file": "high-hud-04-objective-drop.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 158s"
+        },
+        {
+          "name": "hud-05-underway",
+          "file": "high-hud-05-underway.png",
+          "position": [
+            310.79998779296875,
+            0.17131876468658447,
+            169.61973571777344
+          ],
+          "hudText": "Take the envelope to the courier drop. · 156s"
+        },
+        {
+          "name": "hud-06-halfway",
+          "file": "high-hud-06-halfway.png",
+          "position": [
+            366.599365234375,
+            0.17131876468658447,
+            122.19000244140625
+          ],
+          "hudText": "Take the envelope to the courier drop. · 154s"
+        },
+        {
+          "name": "hud-07-near-drop",
+          "file": "high-hud-07-near-drop.png",
+          "position": [
+            456.0299987792969,
+            0.17131876468658447,
+            87.76325225830078
+          ],
+          "hudText": "Take the envelope to the courier drop. · 151s"
+        },
+        {
+          "name": "hud-08-passed",
+          "file": "high-hud-08-passed.png",
+          "position": [
+            455.4830017089844,
+            0.17131876468658447,
+            20
+          ],
+          "hudText": "Mission passed · Corner Courier · $115"
+        }
+      ],
+      "errors": [],
+      "problems": []
+    },
+    {
+      "tier": "MEDIUM",
+      "shots": [
+        {
+          "name": "hud-01-idle",
+          "file": "medium-hud-01-idle.png",
+          "position": [
+            296.24798583984375,
+            0.17131876468658447,
+            278.6789855957031
+          ],
+          "hudText": ""
+        },
+        {
+          "name": "hud-02-prompt",
+          "file": "medium-hud-02-prompt.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "J Start mission · Corner Courier"
+        },
+        {
+          "name": "hud-03-objective-pickup",
+          "file": "medium-hud-03-objective-pickup.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 160s"
+        },
+        {
+          "name": "hud-04-objective-drop",
+          "file": "medium-hud-04-objective-drop.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 158s"
+        },
+        {
+          "name": "hud-05-underway",
+          "file": "medium-hud-05-underway.png",
+          "position": [
+            310.79998779296875,
+            0.17131876468658447,
+            169.61973571777344
+          ],
+          "hudText": "Take the envelope to the courier drop. · 156s"
+        },
+        {
+          "name": "hud-06-halfway",
+          "file": "medium-hud-06-halfway.png",
+          "position": [
+            366.599365234375,
+            0.17131876468658447,
+            122.19000244140625
+          ],
+          "hudText": "Take the envelope to the courier drop. · 154s"
+        },
+        {
+          "name": "hud-07-near-drop",
+          "file": "medium-hud-07-near-drop.png",
+          "position": [
+            456.0299987792969,
+            0.17131876468658447,
+            87.76325225830078
+          ],
+          "hudText": "Take the envelope to the courier drop. · 151s"
+        },
+        {
+          "name": "hud-08-passed",
+          "file": "medium-hud-08-passed.png",
+          "position": [
+            455.4830017089844,
+            0.17131876468658447,
+            20
+          ],
+          "hudText": "Mission passed · Corner Courier · $115"
+        }
+      ],
+      "errors": [],
+      "problems": []
+    },
+    {
+      "tier": "LOW",
+      "shots": [
+        {
+          "name": "hud-01-idle",
+          "file": "low-hud-01-idle.png",
+          "position": [
+            296.24798583984375,
+            0.17131876468658447,
+            278.6789855957031
+          ],
+          "hudText": ""
+        },
+        {
+          "name": "hud-02-prompt",
+          "file": "low-hud-02-prompt.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "J Start mission · Corner Courier"
+        },
+        {
+          "name": "hud-03-objective-pickup",
+          "file": "low-hud-03-objective-pickup.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 160s"
+        },
+        {
+          "name": "hud-04-objective-drop",
+          "file": "low-hud-04-objective-drop.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 158s"
+        },
+        {
+          "name": "hud-05-underway",
+          "file": "low-hud-05-underway.png",
+          "position": [
+            310.79998779296875,
+            0.17131876468658447,
+            169.61973571777344
+          ],
+          "hudText": "Take the envelope to the courier drop. · 156s"
+        },
+        {
+          "name": "hud-06-halfway",
+          "file": "low-hud-06-halfway.png",
+          "position": [
+            366.599365234375,
+            0.17131876468658447,
+            122.19000244140625
+          ],
+          "hudText": "Take the envelope to the courier drop. · 154s"
+        },
+        {
+          "name": "hud-07-near-drop",
+          "file": "low-hud-07-near-drop.png",
+          "position": [
+            456.0299987792969,
+            0.17131876468658447,
+            87.76325225830078
+          ],
+          "hudText": "Take the envelope to the courier drop. · 151s"
+        },
+        {
+          "name": "hud-08-passed",
+          "file": "low-hud-08-passed.png",
+          "position": [
+            455.4830017089844,
+            0.17131876468658447,
+            20
+          ],
+          "hudText": "Mission passed · Corner Courier · $115"
+        }
+      ],
+      "errors": [],
+      "problems": []
+    },
+    {
+      "tier": "MINIMAL",
+      "shots": [
+        {
+          "name": "hud-01-idle",
+          "file": "minimal-hud-01-idle.png",
+          "position": [
+            296.24798583984375,
+            0.17131876468658447,
+            278.6789855957031
+          ],
+          "hudText": ""
+        },
+        {
+          "name": "hud-02-prompt",
+          "file": "minimal-hud-02-prompt.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "J Start mission · Corner Courier"
+        },
+        {
+          "name": "hud-03-objective-pickup",
+          "file": "minimal-hud-03-objective-pickup.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 160s"
+        },
+        {
+          "name": "hud-04-objective-drop",
+          "file": "minimal-hud-04-objective-drop.png",
+          "position": [
+            310.24798583984375,
+            0.17131876468658447,
+            272.6789855957031
+          ],
+          "hudText": "Take the envelope to the courier drop. · 137s"
+        },
+        {
+          "name": "hud-05-underway",
+          "file": "minimal-hud-05-underway.png",
+          "position": [
+            310.79998779296875,
+            0.17131876468658447,
+            169.61973571777344
+          ],
+          "hudText": "Take the envelope to the courier drop. · 113s"
+        },
+        {
+          "name": "hud-06-halfway",
+          "file": "minimal-hud-06-halfway.png",
+          "position": [
+            366.599365234375,
+            0.17131876468658447,
+            122.19000244140625
+          ],
+          "hudText": "Take the envelope to the courier drop. · 105s"
+        },
+        {
+          "name": "hud-07-near-drop",
+          "file": "minimal-hud-07-near-drop.png",
+          "position": [
+            456.0299987792969,
+            0.17131876468658447,
+            87.76325225830078
+          ],
+          "hudText": "Take the envelope to the courier drop. · 75s"
+        },
+        {
+          "name": "hud-08-passed",
+          "file": "minimal-hud-08-passed.png",
+          "position": [
+            455.4830017089844,
+            0.17131876468658447,
+            20
+          ],
+          "hudText": ""
+        }
+      ],
+      "errors": [],
+      "problems": []
+    }
+  ]
+}

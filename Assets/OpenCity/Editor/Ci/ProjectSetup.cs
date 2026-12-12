@@ -45,6 +45,11 @@ namespace OpenCity.EditorTools
             public float SmallMeshPercent;
             public float LodBias;
             public int Aniso;                // 0 off, 1 per texture, 2 forced
+            // MsaaQuality name. FSR 1.0 has no anti-aliasing of its own, so the FSR tiers take MSAA (the browser renders every
+            // tier with MSAA): without it, a car's sub-pixel panel gaps break into dotted seams. MINIMAL renders at half
+            // resolution and needs 4x to keep them whole (2x still left dashes); LOW at 0.67 is whole with 2x.
+            // STP is temporal anti-aliasing and does not combine with MSAA.
+            public string Msaa = "Disabled";
         }
 
         // docs/SLICE_PLAN.md 3.1. Stubs: U2 tunes them, U9 measures them.
@@ -52,10 +57,10 @@ namespace OpenCity.EditorTools
         {
             new Tier { Name = "MINIMAL", RenderScale = 0.5f, Upscaler = "FSR", ShadowDistance = 120, Cascades = 2, MainShadowRes = 1024, SoftShadow = "Low",
                 AdditionalShadows = false, AdditionalShadowRes = 512, Ssao = false, Decals = null, ProbeBlending = false, ProbeAtlas = false,
-                Bloom = "Kawase", CrossFade = "BayerMatrix", SmallMeshPercent = 2.0f, LodBias = 0.6f, Aniso = 0 },
+                Bloom = "Kawase", CrossFade = "BayerMatrix", SmallMeshPercent = 2.0f, LodBias = 0.6f, Aniso = 0, Msaa = "_4x" },
             new Tier { Name = "LOW", RenderScale = 0.67f, Upscaler = "FSR", ShadowDistance = 200, Cascades = 2, MainShadowRes = 2048, SoftShadow = "Medium",
                 AdditionalShadows = false, AdditionalShadowRes = 1024, Ssao = false, Decals = "ScreenSpace", ProbeBlending = false, ProbeAtlas = false,
-                Bloom = "Dual", CrossFade = "BayerMatrix", SmallMeshPercent = 1.0f, LodBias = 0.8f, Aniso = 1 },
+                Bloom = "Dual", CrossFade = "BayerMatrix", SmallMeshPercent = 1.0f, LodBias = 0.8f, Aniso = 1, Msaa = "_2x" },
             new Tier { Name = "MEDIUM", RenderScale = 0.67f, Upscaler = "STP", ShadowDistance = 400, Cascades = 3, MainShadowRes = 2048, SoftShadow = "Medium",
                 AdditionalShadows = true, AdditionalShadowRes = 2048, Ssao = true, SsaoDownsample = true, Decals = "DBuffer", ProbeBlending = true, ProbeAtlas = false,
                 Bloom = "Gaussian", CrossFade = "BayerMatrix", SmallMeshPercent = 0.5f, LodBias = 1.0f, Aniso = 1 },
@@ -123,6 +128,7 @@ namespace OpenCity.EditorTools
             player.ApplyModifiedPropertiesWithoutUndo();
             StaticBatching(false);
             RenderingLayers();
+            NamedLayers();
 
             // Fixed timestep stays at the 50 Hz default; U5 picks 100 Hz or sub-stepping by measurement (plan 3, Vehicles).
         }
@@ -145,6 +151,21 @@ namespace OpenCity.EditorTools
             }
             tags.ApplyModifiedPropertiesWithoutUndo();
             Log($"rendering layers: {string.Join(", ", RenderLayers.Names)}");
+        }
+
+        /// <summary>Names the game's physics layers (<see cref="PhysicsLayers.Names"/>: 8 Vehicle) in the tag manager.</summary>
+        static void NamedLayers()
+        {
+            var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tags.FindProperty("layers");
+            if (layers == null) { Log("layers: no layers in the tag manager"); return; }
+            foreach (var (layer, name) in PhysicsLayers.Names)
+            {
+                if (layers.arraySize <= layer) layers.arraySize = layer + 1;
+                layers.GetArrayElementAtIndex(layer).stringValue = name;
+            }
+            tags.ApplyModifiedPropertiesWithoutUndo();
+            Log("layers: 8 Vehicle");
         }
 
         static void StaticBatching(bool on)
@@ -209,7 +230,7 @@ namespace OpenCity.EditorTools
             SetBool(a, "m_SupportsHDR", true);
             SetFloat(a, "m_RenderScale", t.RenderScale);
             SetEnum(a, "m_UpscalingFilter", t.Upscaler);
-            SetEnum(a, "m_MSAA", "Disabled");
+            SetEnum(a, "m_MSAA", t.Msaa);
             SetBool(a, "m_RequireDepthTexture", true);
             SetBool(a, "m_RequireOpaqueTexture", t.Name == "HIGH" || t.Name == "MEDIUM");
             SetBool(a, "m_MainLightShadowsSupported", true);

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "28a3fea55baf8e5e990540541f1543931ef39386",
+  "commit": "df83587131585c9fd1c6dd3e886c378ae88391c7",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -99,8 +99,8 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.vehicles/v0.2.0",
+      "version": "0.4.1",
+      "tag": "com.gamesystems.vehicles/v0.4.1",
       "files": {
         "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
@@ -110,12 +110,16 @@
         "Runtime/Core/ChassisShape.cs.meta": "be10588d6ec3769314c5faecbbae978b6e22dc224457485caf0ae1cde2442fed",
         "Runtime/Core/ChassisSolver.cs": "dd51b2615dcbcbbadd3e2757d778c62bb185abe7808adc76a6bda04053645ccc",
         "Runtime/Core/ChassisSolver.cs.meta": "8873d081ddf8b2dfaefb1531bed89bae729c1c4b25f23a177c48040e2db3cf28",
-        "Runtime/Core/CrashTracker.cs": "12bb361cea2750e67bef6ed9b4bf0061cd1012518105a9087e2ad0cbe2954d8b",
+        "Runtime/Core/CrashTracker.cs": "4c6d3fad71330dca6365c0f356179fc07898cb6b37e1b65451aba41bb5e6337a",
         "Runtime/Core/CrashTracker.cs.meta": "b34136752726bc6f55b2ff7809731c13adbb5c8bfebf1f9eb1576198310081fd",
-        "Runtime/Core/Crumple.cs": "5c9430bf9360a908ec438dfb43f9a5a38f1c02da140663ce33700211b922f317",
+        "Runtime/Core/Crumple.cs": "61af11a9e1bcaae044ecba38f07db7b0cc6ad1894a3126b747aae4561ac3050d",
         "Runtime/Core/Crumple.cs.meta": "53d9dd6af97a94b3bc3138972a330e8c7f82ae27af011dad4d5462cce071362d",
         "Runtime/Core/CrumpleMath.cs": "bc437a5e3a160666ed04810785cf6b2f94368acd5a587849c27f240b82f526df",
         "Runtime/Core/CrumpleMath.cs.meta": "6d20f44f76f1eda0887d1cc98263f67f70a2b57d50f84ebdda9b617ef206561d",
+        "Runtime/Core/DamageParts.cs": "9e39f367ca358f6b3f8b1c107b8a1f9343bb7c554a3620c867b229cad1be0fe5",
+        "Runtime/Core/DamageParts.cs.meta": "92f02ca55d1da898b074657da52f463bfc2dafe7e08d8ffe226b8005172eafdc",
+        "Runtime/Core/DentBacklog.cs": "c4c7f2536186cc9510055c37560b5c5f08a8dec059044f91b922625aeccfc142",
+        "Runtime/Core/DentBacklog.cs.meta": "bf7c647aac95ee70fedde84f59dbd93847feb69c039253c930231a80365b36cd",
         "Runtime/Core/DynamicsTuning.cs": "82551fd1a2125a9ae1207613e9c7d3b4be9abc1a71b7f00e48ba69c88e9de07f",
         "Runtime/Core/DynamicsTuning.cs.meta": "fefffb8af7f8b143ee7ac217beda819853daf466c503bea455497cba10159acf",
         "Runtime/Core/GameSystems.Vehicles.asmdef": "30ee94f7bb63ddf6837b3aede205d2933b4b2d32c23ff75af70c19f4ae6266f0",
@@ -137,9 +141,11 @@
         "Runtime/Core/VehicleDamage.cs": "c76cd5b1896e916517639b9dfdbb058b899769ef9ef787c2ae5c660ee45131f3",
         "Runtime/Core/VehicleDamage.cs.meta": "750b82bc0c63aa5a6f4c472e62ecf77b566f7b254ad26c871fee45fc19552996",
         "Runtime/Unity.meta": "6a228976376af08f1e632d9c3dfd815256ed7e95d750aac54cf5f3b90043064a",
-        "Runtime/Unity/CarkitVisual.cs": "0d172cd9e317f17b5b317175d789824e7dd1427595473c04209fb98b58eb227d",
+        "Runtime/Unity/CarkitVisual.cs": "af245682c92bb692eeea630bbcd9ddd7568acfd9caa1916933a214e8f6f32bdf",
         "Runtime/Unity/CarkitVisual.cs.meta": "9a123d94cd1e8cd45620404357c1f36754ea4fde2eaf3a19cc51963f050ff61f",
-        "Runtime/Unity/DentBinding.cs": "5f6aa953ad4448903062ff03044abe05ee730feb35dc6f0e299c5f9331275bd0",
+        "Runtime/Unity/DamagePartsBinding.cs": "859e9a0d5d7da586deb607b094636b4dbe85a67e097bf2d6cef0aa4de89aef31",
+        "Runtime/Unity/DamagePartsBinding.cs.meta": "5b4ecd44299f7d8fb455f7245b2fb0ab3cb3db0ce524084966bcb3e34b6fecdc",
+        "Runtime/Unity/DentBinding.cs": "bbbd6129177bc7ede5b4367bf8dc690e303191c963a6cd46da071b983ae1ec7a",
         "Runtime/Unity/DentBinding.cs.meta": "9a5abb7719b7502999cb985c419da49b7d90db45cbdd0b3899660b7a76913bfd",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef": "8cab51ce1b4b65aca0346d0e7b3c86bbbc3b7ce391e783ecbabf97feffb249ba",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef.meta": "91e2b9df9a51d89620f8cd3b2eb686daf06890f6851c641ba52a5d5ce2e2e410",
@@ -147,10 +153,36 @@
         "Runtime/Unity/JsMirror.cs.meta": "68295a3a1004ac23b0f6df6cbdecd3eb423e071375b083be60ce084f893ba4ef",
         "Runtime/Unity/PhysxVehiclePhysics.cs": "e12e463858a4682fa17a8da82e85de7a6ac61b84992a27cb644c89af18598357",
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
-        "Runtime/Unity/VehicleRig.cs": "e93bda05fae98a2046ae2d7ac9d2efdb3495c2b1cc48fb7155752693e2e36b1d",
+        "Runtime/Unity/VehicleRig.cs": "862a1df5a407813a2e22ce39944f0e23431ef185988980efec59e22d7411b4c3",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "45e1d6451d6b85bcaeecc34f820cf3a642459111d08155ab20a85f9e12e33937",
+        "package.json": "aa9b1938b341f3fcdea03ecc245c7dc9633cd55333aa511925af3982dfb17466",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
+      }
+    },
+    "com.gamesystems.missions": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.missions/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "06e0778c6fb12af181883cb95c012eb179ccdb46cd93567c2925a72f06dcb6c7",
+        "LICENSE-NOTES.md.meta": "6e240b93185f0790a7708bf9244e29457e1038862cd04d6890b92382e5393bdc",
+        "Runtime.meta": "20efd110770214fa8d619c1b1db58b57ba0bfd3550c007e90c8f2488ee22e9fd",
+        "Runtime/Core.meta": "35c67375d99cb76365ff5ec455be5f46518eb7279e20e008353486040eae82a4",
+        "Runtime/Core/GameSystems.Missions.asmdef": "8a3a3874182d32f940d06db34ff642277a2921fa48c737b5e888046d3923991c",
+        "Runtime/Core/GameSystems.Missions.asmdef.meta": "e3f6236dcd4be056bdb9f80b2920e767537765d66bbed733477be3b3d7ac8d7b",
+        "Runtime/Core/MissionCatalog.cs": "81480cc326bd84a010d07fa655bddae0eb669a27d9ffdd836e0fd334c3bc575d",
+        "Runtime/Core/MissionCatalog.cs.meta": "dcd1e8418af7b545348c8d725d2c7a425e6e824564edcd1190b29bca6b7400a4",
+        "Runtime/Core/MissionEngine.cs": "2ef9174290631d312df8514fc25803fdce7f3ee74cb6996e673003752d3d341d",
+        "Runtime/Core/MissionEngine.cs.meta": "0430d07b25cef030dbfe53050261573d3eb0272d953969d4296cce80df1fcda7",
+        "Runtime/Core/MissionJson.cs": "73c5d28f572dbba11fa3f40e51218a38baae3fc4d6796e62bf4d6cf1ba0818d5",
+        "Runtime/Core/MissionJson.cs.meta": "037dab16f86da9fdbe5e702a221f10b4ee57b724c647270256d85d4ec9a8632d",
+        "Runtime/Core/MissionOutcomes.cs": "67bb225ffd1777ca9e1e5ecd0b66e8f34e1567d70494c073a3a9721857cb648b",
+        "Runtime/Core/MissionOutcomes.cs.meta": "4b61ccfa705480f3e657af1029297c2bdf707f028a32379e739df709b266341f",
+        "Runtime/Core/MissionRunner.cs": "93b55a3e9349417a7818ca7530e16be57db2d318b80dae032d6a6f54a52d130c",
+        "Runtime/Core/MissionRunner.cs.meta": "a49d4f404ecdcd60dea9a220e3100cd1958600a6c934fd8e44a70b647c49f55c",
+        "Runtime/Core/MissionWorld.cs": "c7c485a9e21419f993218cbdc8c0942f795ef6db07e1c26664b223658e7565e3",
+        "Runtime/Core/MissionWorld.cs.meta": "98e05c4dda43caae142a7acdd9b15f5b2b97d15cd5f329b4bffbbcac44264b3e",
+        "package.json": "e69318a952468dab62e6d7c113dbf2a918a8689ff9ff389c0272047c3f94e4c1",
+        "package.json.meta": "230a1131f1489f4db1041e074f4226a3a473a7ed520fb92038b128c80d264a32"
       }
     }
   }

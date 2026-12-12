@@ -1,0 +1,76 @@
+{
+  "schema": "opencity-unity.car-lap.v1",
+  "district": "downtown",
+  "source": {
+    "repo": "kblood/OpenCity",
+    "commit": "b557d56638685719ed4ab000d2dac600e93aa8d2",
+    "world": "real"
+  },
+  "frame": "JS ([x, z]; Unity x = -JS x)",
+  "start": {
+    "position": [
+      302.773,
+      0,
+      268.429
+    ],
+    "yaw": 0,
+    "lane": "lane:downtown.v2.0#2:f0"
+  },
+  "points": [
+    [
+      302.773,
+      379.154
+    ],
+    [
+      152.665,
+      379.154
+    ],
+    [
+      152.665,
+      253.104
+    ],
+    [
+      302.773,
+      253.104
+    ],
+    [
+      302.773,
+      268.429
+    ]
+  ],
+  "metres": 552.316,
+  "lanes": 4,
+  "driver": {
+    "limitMps": 8,
+    "cornerMps": 5,
+    "cornerError": 0.36,
+    "steerDeadband": 0.065,
+    "passRadius": 3.2,
+    "lookAhead": 4.2,
+    "lookPerMps": 0.21,
+    "brakeOver": 0.9
+  },
+  "wall": {
+    "from": [
+      296.665,
+      0,
+      253.104
+    ],
+    "yaw": 1.265,
+    "wall": [
+      349.583,
+      269.835
+    ],
+    "building": {
+      "x": 375.816,
+      "z": 278.129,
+      "width": 52,
+      "depth": 24,
+      "height": 10.8,
+      "site": null
+    },
+    "distance": 55.5,
+    "leg": 3,
+    "targetMps": 13.411
+  }
+}

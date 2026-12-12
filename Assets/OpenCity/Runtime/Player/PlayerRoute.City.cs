@@ -19,7 +19,7 @@ namespace OpenCity.Player
     /// frame) along the sidewalk: walk, down the kerb onto the zebra crossing of street u2, over it and up the far kerb,
     /// sprint, release until the player has really stopped (planar speed under <see cref="StopSpeed"/>), settle, a 180 degree
     /// turn (S); then on the plaza (anchor plaza-centre) a short walk toward the market and a stop. Chase-camera shots at each
-    /// stage carry the browser's names; side-view sequences record the kerb down and the kerb up. Fails (exit 10) when a
+    /// stage carry the browser's names; side-view sequences record the kerb down, the crossing and the kerb up. Fails (exit 10) when a
     /// contact window drifts more than 5 cm, when the player does not step down onto the crossing and back up, does not
     /// sprint, does not stop, does not turn in place, or misses a mark within its time.
     /// </summary>
@@ -132,6 +132,9 @@ namespace OpenCity.Player
             Segment("crossing");
             yield return Until(() => JsZ() <= CityCrossing, 6f, "reach the middle of the crossing");
             yield return Shot("crossing");
+            // Side view over the zebra stripes: the swing foot passes low over the paint (the marking decals once painted the
+            // shoe and the trouser hem on HIGH; RenderLayers keeps characters out of their mask).
+            yield return Sequence("crossing", SequenceFrames, left: true);
             yield return Until(() => JsZ() <= CityKerbSouth + KerbSequenceLead, 6f, "reach the far kerb");
             Segment("kerb-up");
             yield return Sequence("kerb-up", 30, left: true, focusAt: KerbFocus(CityKerbSouth - 0.1, CitySpotY), distance: 3.8f);

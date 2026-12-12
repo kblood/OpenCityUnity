@@ -1,0 +1,11 @@
+{
+  "schema": "opencity-unity.vehicles-lock.v1",
+  "note": "Written by tools/fetch-vehicles.mjs --update. Assets/OpenCity/Imported/Vehicles/Resources/CarModels/ is fetched, never committed; the car data in Assets/OpenCity/Vehicles/Resources/CarData is.",
+  "repo": "https://github.com/kblood/GameSystems.git",
+  "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+  "files": {
+    "mote_hatch.glb": "46b8ba32101cae2fba3d7b5386b76cac42fab71fb3eb5fcb32fb01b7a66ca13f",
+    "vireo_coupe.glb": "ca68a0f7379bc451635f07203de4f1957a313776643a05131aa85463537c64b3",
+    "halden_suv.glb": "76c4c851dad09f334c824af0ad1cb8c102acf1bc315088c4b2c2d9bf88499073"
+  }
+}

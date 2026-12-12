@@ -30,6 +30,9 @@ tools/
   check-asset-store.mjs  pre-commit + CI: no Asset Store content or references, no file over 5 MB
   fetch-kits.mjs      fetch the GameSystems kits pinned in kits.lock.json into Packages/
   fetch-opencity.mjs  fetch the OpenCity city export pinned in opencity.lock.json
+  fetch-vehicles.mjs  fetch the GameSystems carkit cars (Mote, Vireo, Halden GLBs) pinned in vehicles.lock.json
+  vehicles/           U5: car-lap.mjs (the drive smoke's lap from the browser's lane graph), browser-lap.mjs (the
+                      browser reference), engine-audio.mjs (the CC0 engine loop)
   locked-content.mjs  shared by both and by unity-run: list, verify, copy and prune the pinned files
   make-meta.mjs       stable-GUID .meta files for new scripts, asmdefs and folders
   city-golden.mjs     the anchor round-trip golden (tools/golden/city-anchors.json) from the pinned export
@@ -63,11 +66,13 @@ Two lock files pin content the repo does not commit, file by file, by sha256:
 ```sh
 node tools/fetch-kits.mjs                     # kits.lock.json: GameSystems packages -> Packages/com.gamesystems.*/
 node tools/fetch-opencity.mjs                 # opencity.lock.json: city export -> Assets/OpenCity/Imported/CityExport~/
+node tools/fetch-vehicles.mjs                 # vehicles.lock.json: car GLBs -> Assets/OpenCity/Imported/Vehicles/Resources/CarModels/
 node tools/fetch-kits.mjs --check             # verify only (exit 1 on any missing or different file)
 node tools/fetch-opencity.mjs --from <OpenCity checkout>   # export from a local checkout at the pinned commit
 # Re-pin (review the lock diff like code):
 node tools/fetch-kits.mjs --update <GameSystems ref> com.gamesystems.core
 node tools/fetch-opencity.mjs --update --from <OpenCity checkout at the new commit>
+node tools/fetch-vehicles.mjs --update <GameSystems ref>   # also rewrites Assets/OpenCity/Vehicles/Resources/CarData/*.json
 ```
 
 The kits are embedded packages, so `Packages/manifest.json` does not change. The city export is OpenCity's
@@ -102,6 +107,12 @@ City smoke routes (player, through gpu-run like any smoke): `--smoke city-street
 (also writes `<shot>-topdown.png`, compared with `node tools/minimap-compare.mjs` against OpenCity
 `tools/city-minimap.mjs --rect=-48,-48,720,528 --ppm 4`), `--smoke city-rebase` (keyboard-driven walker across the 768 m
 floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` with the tile load times.
+
+Driving (U5): `--smoke car-drive -- --car mote_hatch|vireo_coupe|halden_suv [--night 1]` drives the downtown lap and a 30 mph
+wall run with real keys and writes `car-drive.json` (lap time, contact depth, dent, physics ms). To drive yourself, run a
+windowed player with `-- --smoke car-drive --interactive [--car ID]`: W/A/S/D or arrows (or a gamepad: triggers, left
+stick), Space handbrake, R reverse, C look back, mouse or right stick orbits, F puts the car back on its wheels (the
+temporary spawn key; U5e brings real entry), 1/2/3 switch cars, L toggles the lamps, Esc ends.
 
 `unity-run` snapshots the checkout (uncommitted work included) to a local ref, takes one of 2 slots
 (`C:/UnitySlots/s1..s2`, FIFO), checks the snapshot out there with `Library/` kept warm, runs the editor, and copies

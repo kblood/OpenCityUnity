@@ -398,6 +398,7 @@ namespace OpenCity.Look
             Apply();
             var cam = Camera.main;
             if (cam != null) Lights?.UpdateLamps(cam.transform.position, tierIndex);
+            if (cam != null) Lights?.UpdateBeams(cam.transform.position, tierIndex);
             LookDoor.StepAll(Time.deltaTime);
         }
 

@@ -835,3 +835,134 @@ ran on `9b5bcbc` plus the new evidence files and the SLICE_PLAN edit.
   fix it. MINIMAL draws markings as a mesh and is clean.
 - **MINIMAL and LOW toe on ramps** (no foot tilt or ball ray, by tier design) and **camera parity** (the browser's chase
   camera closes in on a standing player) carry over from follow-up 2. Ramp let-gos are now 0 of 14 in PlayMode.
+
+## Follow-up 4: the rear foot down the ramp, street paint on feet, stairs-down framing, ramp-up double support (2026-12-12)
+
+Lane `lane/u7a-polish`. The four items the last U7a check left open:
+
+1. Down the 25 degree ramp the pinned rear foot stood on its toes (heel about 47 degrees up) while its knee folded to
+   about 0.65 of the leg.
+2. On HIGH the crossing's paint showed on the swing foot and the trouser hem.
+3. The stairs-down sequence cut the feet off.
+4. Up the ramp, both feet were down for about 5–6 frames per step.
+
+### What changed
+
+- **`FootIK`, down a slope (item 1).**
+  - **Heel limit.** A pinned foot's heel may rise at most `downhillHeelRise` (6 degrees) over the flat sole. While the
+    other foot is also pinned (the toe-off) the limit is `downhillToeOffRise` (12 degrees). The limit eases between the
+    two at `heelRiseRate`.
+  - **Heel axis.** The heel is turned about the axis across the foot (`HeelAxis`). Taking the heading from the toe
+    flipped it once the heel was far up, and the angle then read 88 or −22 degrees.
+  - **Downhill settle.** Downhill locks now settle the ball onto the ramp, as uphill landings already did (`downhillSettle`).
+    - A ball pinned high comes down. The clip lands the right foot toe up, 6 cm higher than the left down the ramp.
+    - A ball pinned in the ramp rises at `settleRiseRate` (0.4 m/s). The left ball was 3 cm in the ramp, and lifting it
+      at once popped the foot up in a single frame.
+  - **Pin plane.** Every lock records its pin plane (`PinAt`/`PinN`). Before, only uphill locks did.
+- **Decal layers (item 2).**
+  - The road-marking projectors paint only the `StreetPaint` rendering layer, and only the street ground is on it. The
+    player is on `Characters`.
+  - Decal layers are on in the LOW, MEDIUM and HIGH renderers. MINIMAL has no decals: its markings are a mesh.
+  - The bits are named in the tag manager (`Default`, `StreetPaint`, `Characters`), and `ProjectSetup` writes the names.
+  - **Found in this pass:** URP masks every projector's layers with the *named* rendering layers
+    (`DecalEntityManager` → `RenderingLayerUtils.ToValidRenderingLayers`). The first player of this lane (`c942a46`) had
+    the bits but not the names, and it drew no road markings at all on LOW, MEDIUM and HIGH
+    ([high-crossing-layers-unnamed-vs-named.jpg](polish/city/high-crossing-layers-unnamed-vs-named.jpg): left unnamed,
+    right named). The EditMode test `MarkingDecalsPaintOnlyTheStreetGround` now also checks that both bits are named.
+- **Sequence framing (item 3).** `PlayerRoute.Sequence` frames the vertical travel of the sequence: 42 degree field of
+  view, a 1.85 m figure, and the ground found by a ray. The city route adds a 24-frame `crossing` sequence over the
+  zebra.
+- **Ramp up (item 4): checked, not changed.**
+  - The pose traces show both feet pinned for 3 frames per step at 30 fps. The flat walk has runs of 2–3. By eye it is
+    about 5 frames: the landing foot is within a centimetre of the ramp 1 frame before its pin, and the rear foot rolls
+    onto its toe for 1–2 frames after.
+  - I tried an early release at the clip's toe-off. It let 7–8 of 14 rear pins go early and moved the planted feet
+    5.5 cm, over the 5 cm limit, so it was taken out.
+
+### Measured (PlayMode pose traces, 25 degree ramp down)
+
+From `RampsAndStairs` and `LongFramesOverTheCourse`, PlayMode job `umxjnjr35f199` (runtime as `60e8242`), and the
+30 fps traces in [polish/pose/](polish/pose/). "Before" is follow-up 3's code (`ocu-u7a`'s traces). The pitch is the
+foot's pitch over the flat sole, and `LankAbove` is the ankle's height over the ramp. A flat foot's ankle reads 0.077.
+
+| | Before (HIGH) | After (HIGH) | Before (MINIMAL) | After (MINIMAL) |
+|---|---|---|---|---|
+| Pinned rear foot: heel over the flat sole, max | 47.6° | 12.3° | 22.6° | 12.1° |
+| Pinned rear foot: ankle over the ramp, max | 0.127 m | 0.106 m (2.9 cm over a flat foot) | 0.157 m | 0.105 m |
+| Most folded pinned leg | 0.643 | 0.648 (0.656–0.673 over the PlayMode cases) | 0.610 | 0.651 (0.659–0.673) |
+| Contact drift | 0.00 cm | 0.00 cm | 0.00 cm | 0.00 cm |
+| Left ball at landing | 3 cm in the ramp | settled onto it over 3 frames (0.072 → 0.077) | – | – |
+
+- `RampsAndStairs` now requires the pinned rear heel to stay within `downhillToeOffRise` + 5 degrees, and the most folded
+  pinned leg at ≥ 0.64 on every quality.
+- **The knee is mostly geometry.** With 0.42 m steps the front foot lands about 20 cm lower, and the hips may not climb.
+  So the rear leg still folds to about 0.65 at its toe-off, with the foot now flat-ish on the ramp instead of on its
+  toes. MINIMAL improved most (0.610 → 0.651).
+- **The front foot lands on its forefoot.** Its heel is up to 33–47 degrees over the flat sole at contact (the reach
+  heel-up) and comes down as the body passes over it, in about 5 frames. This is the toe-first contact of a steep
+  descent. The test checks the rear foot only.
+
+### Player smokes (`player-walk` and `player-city`, real input, 4 tiers)
+
+The player is IL2CPP, built with the city from `8d31750` (unity-run `umxjqbyxb9b60`, `win64-96b42926e4.zip`, 131 MB). The
+snapshot adds only the evidence files. The 8 smokes ran through gpu-run, one at a time, headless, at 2560x1440 on D3D12,
+all on the farm's RTX 5090. All exit 0, with 0 unfocused frames. Records and shot sheets are in
+[polish/stub/](polish/stub/) and [polish/city/](polish/city/).
+
+| Run | Exit | Worst contact drift, cm (windows) | Straightest stance leg: stairs down / up | Ramp up let go | Ramp down let go | Frame p50 (ms) | Farm job |
+|---|---|---|---|---|---|---|---|
+| walk HIGH | 0 | 0.00 (120) | 0.976 / 0.971 | 0 of 13 | 0 of 11 | 1.00 | `jmxjqmabud952` |
+| walk MEDIUM | 0 | 0.00 (121) | 0.977 / 0.970 | 0 of 13 | 0 of 11 | 1.00 | `jmxjqnmlnee8f` |
+| walk LOW | 0 | 0.00 (120) | 0.976 / 0.970 | 0 of 13 | 0 of 11 | 1.00 | `jmxjqoyoi9ff6` |
+| walk MINIMAL | 0 | 0.00 (121) | 0.976 / 0.971 | 0 of 13 | 0 of 11 | 1.00 | `jmxjqqaug7c9c` |
+| city HIGH | 0 | 0.01 (64) | – | – | – | 2.19 | `jmxjqf9fk8067` |
+| city MEDIUM | 0 | 0.01 (64) | – | – | – | 2.01 | `jmxjqhnpe0d65` |
+| city LOW | 0 | 0.01 (64) | – | – | – | 1.48 | `jmxjqkeki6e38` |
+| city MINIMAL | 0 | 0.01 (64) | – | – | – | 1.00 | `jmxjqlcrpfc7b` |
+
+The first player of the lane (`c942a46`, farm jobs `jmxjphbth6a01` to `jmxjps6ob30e9`, all exit 0) is the one that drew
+no markings. Its gait numbers match the table.
+
+### Sequence sheets, read frame by frame (30 fps, fixed side camera, 4 tiers)
+
+The sheets are in [polish/sequences/](polish/sequences/) (`stub-<tier>-<ramp-up|ramp-down|stairs-up|stairs-down>.jpg`,
+`city-<tier>-<crossing|kerb-down>.jpg`).
+
+- **Ramp down** ([HIGH](polish/sequences/stub-high-ramp-down.jpg),
+  [MINIMAL](polish/sequences/stub-minimal-ramp-down.jpg)): **the rear foot stays planted flat on the ramp.**
+  - Frames 02–04: both feet are down, and the rear foot lies along the ramp.
+  - Frames 05–09: the rear foot rolls up only at its toe-off, then swings. It no longer stands on its toes for the whole
+    single support.
+  - The front foot lands toe first and its heel comes down by frame 10 (above).
+  - The rear knee bends deeply while the front foot reaches down. The trunk is upright. MEDIUM and LOW read the same.
+- **Stairs down** (all 4 tiers): **the whole figure is in frame** in all 36 frames, head to treads, with the feet clear
+  of the bottom edge. It is still foot over foot, with the lead foot reaching down toe first.
+- **Stairs up** (all 4 tiers): **unchanged.** The knee lifts over the nosing and the stance leg straightens.
+- **Ramp up** (all 4 tiers): the swing foot is carried clear, and both feet are down in frames 06–10 and again in 17–21
+  (item 4 above). It reads as a slightly cautious uphill walk, with no lunge or shuffle.
+- **Crossing** ([HIGH](polish/sequences/city-high-crossing.jpg), MEDIUM, LOW, MINIMAL): **the paint stays on the
+  road.**
+  - The zebra stripes are drawn on every tier, and the shoes and hems stay dark over them.
+  - [city-high-crossing-feet.jpg](polish/sequences/city-high-crossing-feet.jpg) crops HIGH's feet at 0.68 scale.
+    - Frames 00–03: the planted foot is on a stripe's edge.
+    - Frames 18–21: the swing foot passes low over a stripe.
+    - No white on either shoe or on the trouser hem.
+- **Kerb down** (all 4 tiers): the lead foot steps off the paving onto the asphalt. Same as follow-up 3.
+
+The chase-camera shots of every run were read too (`<tier>-shots.jpg`). The markings, the crossing and the plaza match
+follow-up 3.
+
+### Editor tests
+
+- **PlayMode:** 64 of 64 at `8d31750` (job `umxjqc03kd6df`,
+  [polish/editor/playmode.txt](polish/editor/playmode.txt)). It was also 64 of 64 at `60e8242` (job `umxjnjr35f199`), the
+  run the numbers above come from.
+- **EditMode:** 53 of 53 at `8d31750` (job `umxjpzw2cd2f4`, [polish/editor/editmode.txt](polish/editor/editmode.txt)).
+
+### Left
+
+- **Ramp down: the rear knee still folds to about 0.65 of the leg** at its toe-off. The foot is now flat-ish, so the fold
+  comes from the 20 cm drop to the front foot with 0.42 m steps.
+- **The front foot lands on its forefoot down the ramp** (heel 33–47 degrees up for about 5 frames).
+- **Ramp-up double support** is 3 pinned frames per step, about 5 by eye.
+- **MINIMAL and LOW tilt no feet on ramps** (by tier design), and **camera parity**. Both are carried over.

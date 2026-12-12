@@ -344,6 +344,53 @@ namespace OpenCity.Tests
             Assert.That(Vector3.Distance(tilted, new Vector3(0f, -Mathf.Sin(0.3f), Mathf.Cos(0.3f))), Is.LessThan(1e-5f));
         }
 
+        /// <summary>
+        /// Road markings paint only the street ground: every marking projector's rendering-layer mask is StreetPaint alone
+        /// (not Default, which feet, trousers, tyres and props carry), the street ground carries StreetPaint, and the decal
+        /// tiers' renderers have decal layers on (without them URP ignores the masks and a 0.3 m deep projector painted a
+        /// swing foot passing low over a crossing stripe on HIGH).
+        /// </summary>
+        [Test]
+        public void MarkingDecalsPaintOnlyTheStreetGround()
+        {
+            // URP drops the bits of a decal's mask that have no name in the tag manager: unnamed, StreetPaint painted nothing.
+            foreach (var (bit, name) in new[] { (OpenCity.Tiers.RenderLayers.StreetPaint, "StreetPaint"), (OpenCity.Tiers.RenderLayers.Characters, "Characters") })
+            {
+                Assert.That(OpenCity.Tiers.RenderLayers.Defined(bit), Is.True, name + " is a named rendering layer");
+                Assert.That(RenderingLayerMask.RenderingLayerToName(Mathf.RoundToInt(Mathf.Log(bit, 2))), Is.EqualTo(name));
+            }
+            var mats = KitMaterials.Load();
+            var site = Stub.sites[0];
+            var root = new GameObject("streets (test)");
+            try
+            {
+                var sub = Stub.Clip(site.lot.x - 96f, site.lot.z - 96f, site.lot.x + 96f, site.lot.z + 96f);
+                var marks = StreetKit.Build(sub, mats, root.transform, new KitReport(), horizon: false);
+                var projectors = root.GetComponentsInChildren<UnityEngine.Rendering.Universal.DecalProjector>(true);
+                Assert.That(projectors, Is.Not.Empty, "markings near the first site");
+                foreach (var p in projectors) Assert.That((uint)p.renderingLayerMask, Is.EqualTo(OpenCity.Tiers.RenderLayers.StreetPaint), p.name);
+                var ground = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name == "ground").ToArray();
+                Assert.That(ground, Is.Not.Empty);
+                foreach (var r in ground)
+                {
+                    Assert.That(r.renderingLayerMask & OpenCity.Tiers.RenderLayers.StreetPaint, Is.Not.Zero, "the ground takes the paint");
+                    Assert.That(r.renderingLayerMask & OpenCity.Tiers.RenderLayers.Default, Is.Not.Zero, "and keeps Default (lights)");
+                }
+                foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name != "ground"))
+                    Assert.That(r.renderingLayerMask & OpenCity.Tiers.RenderLayers.StreetPaint, Is.Zero, r.name + " is not street ground");
+            }
+            finally { Object.DestroyImmediate(root); }
+            foreach (var tier in new[] { "LOW", "MEDIUM", "HIGH" })
+            {
+                var data = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>($"Assets/OpenCity/Settings/Tiers/{tier}_URP_Renderer.asset");
+                Assert.That(data, Is.Not.Null, tier);
+                var decals = data.rendererFeatures.FirstOrDefault(f => f != null && f.GetType().Name == "DecalRendererFeature");
+                Assert.That(decals, Is.Not.Null, tier + " has the decal feature");
+                var so = new UnityEditor.SerializedObject(decals);
+                Assert.That(so.FindProperty("m_Settings.decalLayers").boolValue, Is.True, tier + " decal layers");
+            }
+        }
+
         [Test]
         public void SiteStepsBuildWhatSiteBuildsInShortSteps()
         {

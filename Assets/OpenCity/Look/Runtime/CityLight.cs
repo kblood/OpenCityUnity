@@ -294,5 +294,83 @@ namespace OpenCity.Look
             }
             LampsOn = on;
         }
+
+        // ---- Car headlight beams (lane U5; browser src/game/vehicles/beams.js) ----
+        // The pool's other half: a fixed set of spot lights the nearest lit cars borrow. As in the browser the tier alone sets how
+        // many exist (HIGH 4, MEDIUM 2, LOW and MINIMAL none: a light-count change relinks lit programs there, and Forward+ here
+        // keeps the per-tile light lists short), night only drives the intensity: lit when the lamps are (night above zero).
+        // The browser's 205 cd beam is scaled by the same factor as the street lamps (its 29 cd bulb is LampIntensity here).
+
+        /// <summary>A car whose head lamps can borrow a beam light: where the lamps are, which way they face, whether they are lit.</summary>
+        public interface IBeamSource
+        {
+            bool BeamLit { get; }
+            Vector3 BeamPoint { get; }
+            Vector3 BeamForward { get; }
+        }
+
+        public static readonly List<IBeamSource> BeamSources = new List<IBeamSource>();
+        public static readonly int[] BeamCount = { 0, 0, 2, 4 };
+        public static readonly Color BeamColour = new Color(1f, 0xf0 / 255f, 0xcc / 255f);
+        public const float BeamIntensity = 205f * LampIntensity / 29f, BeamRange = 24f, BeamAheadM = 14f, BeamDropM = 2.8f, BeamMaxM = 40f;
+        /// <summary>three.js SpotLight angle 0.26 rad (half angle), penumbra 0.7.</summary>
+        public const float BeamOuterAngle = 0.26f * 2f * Mathf.Rad2Deg, BeamInnerAngle = BeamOuterAngle * 0.3f;
+
+        readonly List<Light> beams = new List<Light>();
+        readonly List<(float d, IBeamSource s)> beamOrder = new List<(float, IBeamSource)>();
+        Transform beamRoot;
+        public int BeamsOn { get; private set; }
+
+        public static int BeamsAt(int tierIndex) => BeamCount[Mathf.Clamp(tierIndex, 0, BeamCount.Length - 1)];
+
+        /// <summary>The nearest lit cars (within <see cref="BeamMaxM"/> of the camera) get the tier's beam lights; the rest go dark.</summary>
+        public void UpdateBeams(Vector3 camera, int tierIndex)
+        {
+            int count = BeamsAt(tierIndex);
+            while (beams.Count < count)
+            {
+                if (beamRoot == null) beamRoot = new GameObject("car beams").transform;
+                var go = new GameObject("beam " + beams.Count);
+                go.transform.SetParent(beamRoot, false);
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Spot;
+                light.color = BeamColour;
+                light.range = BeamRange;
+                light.spotAngle = BeamOuterAngle;
+                light.innerSpotAngle = BeamInnerAngle;
+                light.shadows = LightShadows.None;
+                light.renderMode = LightRenderMode.ForcePixel;
+                light.intensity = 0f;
+                light.enabled = false;
+                beams.Add(light);
+            }
+            beamOrder.Clear();
+            bool dark = night > 0.001f;
+            if (dark)
+            {
+                BeamSources.RemoveAll(s => s == null || s is Object o && o == null);
+                foreach (var s in BeamSources)
+                {
+                    if (!s.BeamLit) continue;
+                    float d = (s.BeamPoint - camera).magnitude;
+                    if (d < BeamMaxM) beamOrder.Add((d, s));
+                }
+                beamOrder.Sort((a, b) => a.d.CompareTo(b.d));
+            }
+            int on = 0;
+            for (int i = 0; i < beams.Count; i++)
+            {
+                var light = beams[i];
+                bool lit = i < count && i < beamOrder.Count;
+                if (light.enabled != lit) light.enabled = lit;
+                if (!lit) continue;
+                var s = beamOrder[i].s;
+                Vector3 at = s.BeamPoint, target = at + s.BeamForward * BeamAheadM + Vector3.down * BeamDropM;
+                light.transform.SetPositionAndRotation(at, Quaternion.LookRotation(target - at));
+                light.intensity = BeamIntensity;
+                on++;
+            }
+            BeamsOn = on;
+        }
     }
 }

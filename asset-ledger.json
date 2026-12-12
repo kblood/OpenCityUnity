@@ -254,7 +254,7 @@
       ],
       "licence": "CC0-1.0",
       "author": "OpenCityUnity contributors",
-      "source": "rendered from the OpenCity road graph (src/game/navigation/real-map.js drawRealBase) by tools/mission-routes.mjs / the minimap bake; see minimap-base.json",
+      "source": "rendered from the OpenCity road graph (src/game/navigation/real-map.js drawRealBase) by tools/minimap-base.mjs (OpenCity tools/city-minimap.mjs); see minimap-base.json",
       "notes": "Original top-down road raster; no third-party imagery."
     },
     {

@@ -25,7 +25,7 @@ namespace OpenCity.Tests
                 Fps = 144, Quality = "medium", Position = "-1234.5 / 0.2 / -1234.5", Driving = true, SpeedKmh = 188, Gear = "R",
                 MissionText = "Stay alive while the police close in. · 25s",
                 Dialogue = "Neri: That siren is looking for us. Start driving. And keep your head down, because they will not stop at the junction.",
-                Report = "Mission passed · Last Known Address · $1,050", District = "Downtown", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
+                Report = "Mission passed · Last Known Address · $1,050", District = "Ledger Heights", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
             };
             for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });
             return m;
@@ -79,6 +79,51 @@ namespace OpenCity.Tests
                 rt.Release();
                 Object.Destroy(rt);
             }
+        }
+
+        /// <summary>The start prompt alone (the browser draws it on one line): it must not wrap or draw outside its box.</summary>
+        [UnityTest]
+        public IEnumerator TheStartPromptIsOneLineInsideItsBox([ValueSource(nameof(Sizes))] Vector2Int size)
+        {
+            var rt = new RenderTexture(size.x, size.y, 0) { name = $"HudPrompt{size.x}x{size.y}" };
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = new HudModel { Fps = 144, Quality = "high", Position = "310.1 / 0.2 / 270.2", District = "Ledger Heights", MissionText = "J \u00b7 Start mission \u00b7 Corner Courier" };
+                panel.View.Apply(m);
+                for (int i = 0; i < 4; i++) yield return null;
+                TextElement prompt = null;
+                foreach (var t in panel.View.TextElements) if (t.name == "mission-hud") prompt = t.element;
+                Assert.IsNotNull(prompt);
+                var one = prompt.MeasureTextSize(prompt.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                Assert.Less(prompt.worldBound.height, one.y * 1.5f, $"the prompt wrapped: label {prompt.worldBound.size}, one line is {one}");
+                Assert.GreaterOrEqual(prompt.contentRect.width, one.x - 0.5f, "the prompt's box is narrower than its text");
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
+        }
+
+        /// <summary>A single line too long for the banner (no line breaks) wraps inside its 608 px maximum instead of running out of the box.</summary>
+        [UnityTest]
+        public IEnumerator ALongObjectiveWrapsInsideItsBox()
+        {
+            var rt = new RenderTexture(1920, 1080, 0);
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = new HudModel { Fps = 60, Quality = "high", Position = "1 / 2 / 3", District = "Ledger Heights",
+                    MissionText = "Take the envelope to the courier drop on the far side of the river and do not stop for anything or anyone on the way there. \u00b7 118s" };
+                panel.View.Apply(m);
+                for (int i = 0; i < 6; i++) yield return null;
+                var box = panel.View.Root.Q("mission-hud");
+                Assert.LessOrEqual(box.worldBound.width, 608f * 1.2f, "the banner grew past its maximum width (scaled)");
+                var label = box.Q<Label>();
+                Assert.Greater(label.contentRect.height, label.MeasureTextSize("x", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).y * 1.5f, "a text this long wraps onto a second line");
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
         }
 
         [UnityTest]

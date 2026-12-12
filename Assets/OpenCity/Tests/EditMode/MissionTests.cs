@@ -27,6 +27,23 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void TheDistrictLabelNamesTheDistrictUnderThePlayerLikeTheBrowser()
+        {
+            var d = content.Districts;
+            Assert.AreEqual(4, d.Entries.Count);
+            // The Corner Courier start and the player spawn are in downtown: the browser prints "Ledger Heights" there.
+            Assert.AreEqual("Ledger Heights", d.NameAt(me.X, me.Z));
+            Assert.AreEqual("Ledger Heights", d.NameAt(295.598, 277.679));
+            // The other real-world districts, by their boxes (OpenCity districts.js DISTRICTS names).
+            Assert.AreEqual("Midrise", d.NameAt(-300, 300));
+            Assert.AreEqual("Corridor", d.NameAt(-300, -300));
+            Assert.AreEqual("Alderbank", d.NameAt(300, -300));
+            // Off the map the nearest box wins, never a district the real world does not have.
+            Assert.AreEqual("Ledger Heights", d.NameAt(2000, 300));
+            Assert.AreEqual("Alderbank", d.NameAt(300, -2000));
+        }
+
+        [Test]
         public void CornerCourierAnchorsAreOnTheRealDowntownGrid()
         {
             var start = content.Place("corner-courier/start");

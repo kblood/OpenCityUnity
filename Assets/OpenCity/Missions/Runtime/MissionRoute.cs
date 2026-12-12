@@ -99,9 +99,22 @@ namespace OpenCity.Missions
             yield return Walk(d, toStart, director, () => director.NearStart() != null, false, ctx, ok => arrived = ok);
             d.Keys();
             if (!arrived) yield break;
+            // The route ends as soon as the player is inside the 2.5 m start radius; the browser's reference shot stands at the ring's
+            // centre, so step on to it (the ring is 1.15 m, the nearest streetlight is 4.3 m from it).
+            var centre = content.Place(mission.Start);
+            for (float until = Time.time + 4f; d.Distance(centre.X, centre.Z) > 0.5 && Time.time < until;)
+            {
+                d.Turn(Mathf.DeltaAngle(motor.cameraYaw, d.Bearing(centre.X, centre.Z)) * Mathf.Deg2Rad / PlayerMotor.LookGain * 0.3f);
+                d.Keys(Key.W);
+                yield return null;
+            }
+            d.Keys();
             yield return Wait(0.8f);
             if (director.NearStart() == null) { ctx.Fail(FailCode, "at the end of the route to the start the player is not inside the start ring"); yield break; }
             yield return Shot("hud-02-prompt");
+            if (host.Model.District != "Ledger Heights") { ctx.Fail(HudFailCode, $"the district label reads \"{host.Model.District}\" at the start ring in downtown (the browser prints Ledger Heights)"); yield break; }
+            var promptOverflow = host.Panel.View.TextOverflows();
+            if (promptOverflow.Count > 0) { ctx.Fail(HudFailCode, "HUD text overflows its box at the start prompt: " + string.Join("; ", promptOverflow)); yield break; }
 
             // 2. J starts the mission; objective 0 (pick up the envelope) is where the player stands.
             yield return Tap(d, Key.J);
@@ -155,12 +168,14 @@ namespace OpenCity.Missions
             yield return Wait(0.5f);
             yield return Shot("hud-09-all");
             var overlaps = Overlaps(host.Panel.View);
-            notes.Append(",\"hud\":{\"staged\":\"hud-09-all\",\"overlaps\":[").Append(string.Join(",", overlaps.ConvertAll(o => "\"" + o + "\""))).Append("],\"elements\":")
-                .Append(host.Panel.View.LayoutElements.Count).Append('}');
+            var overflows = host.Panel.View.TextOverflows();
+            notes.Append(",\"hud\":{\"staged\":\"hud-09-all\",\"overlaps\":[").Append(string.Join(",", overlaps.ConvertAll(o => "\"" + o + "\""))).Append("],\"textOverflows\":[").Append(string.Join(",", overflows.ConvertAll(o => "\"" + o.Replace("\"", "'") + "\"")))
+                .Append("],\"district\":\"").Append(host.Model.District).Append("\",\"elements\":").Append(host.Panel.View.LayoutElements.Count).Append('}');
             host.ModelHook = null;
             notes.Append(string.Format(CultureInfo.InvariantCulture, ",\"hudRedraws\":{0},\"originShifts\":{1},\"seconds\":{2:0.0}}}", host.Redraws, origin.ShiftCount, Time.time - t0));
             ctx.Note("mission", notes.ToString());
             if (overlaps.Count > 0) ctx.Fail(HudFailCode, "HUD elements overlap: " + string.Join("; ", overlaps));
+            else if (overflows.Count > 0) ctx.Fail(HudFailCode, "HUD text overflows its box: " + string.Join("; ", overflows));
         }
 
         /// <summary>Pairs of laid-out HUD elements whose rectangles share area.</summary>

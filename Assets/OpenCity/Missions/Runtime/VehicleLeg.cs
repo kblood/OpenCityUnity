@@ -8,7 +8,7 @@ namespace OpenCity.Missions
     /// car the player is driving and how fast, reports its health and loss, and takes it away when the mission ends.
     /// <para>Until U5 lands the client uses <see cref="NoVehicleLeg"/>: <see cref="Available"/> is false, a mission that needs a car
     /// (a vehicle in its export, or an enter, deliver, in-vehicle or vehicle-target objective) cannot be started and says so, and
-    /// the on-foot missions (Corner Courier) play in full. See docs/MISSIONS.md for what U5 has to implement.</para>
+    /// the on-foot missions (Corner Courier) play in full. See docs/MISSIONS.md for what the car lane has to implement.</para>
     /// </summary>
     public interface IMissionVehicleLeg
     {

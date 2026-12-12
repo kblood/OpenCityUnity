@@ -25,11 +25,15 @@ namespace OpenCity.Missions
         public FloatingOrigin Origin;
         /// <summary>The HUD's last model, for the smoke's record and tests.</summary>
         public readonly HudModel Model = new HudModel();
-        public string District = "Downtown";
+        /// <summary>The district label now showing; it changes 450 ms after the player is in another one (the browser's hud.js debounce).</summary>
+        public string District = "Ledger Heights";
         public int Redraws { get; private set; }
         /// <summary>Called with the model after each frame's fill and before it is applied: the smoke stages HUD states with it.</summary>
         public Action<HudModel> ModelHook;
 
+        string districtCandidate;
+        float districtSince;
+        bool districtSet;
         float fpsSince, fpsValue;
         int fpsFrames;
         Texture2D minimap;
@@ -82,6 +86,7 @@ namespace OpenCity.Missions
             m.Driving = driving != null;
             m.SpeedKmh = driving != null ? Mathf.RoundToInt((float)Math.Abs(driving.Speed) * 3.6f) : 0;
             Director.Fill(m);
+            UpdateDistrict(me);
             m.District = District;
             m.MapX = me.X; m.MapZ = me.Z;
             m.Heading = -Motor.cameraYaw * Math.PI / 180.0;
@@ -92,6 +97,15 @@ namespace OpenCity.Missions
             ModelHook?.Invoke(m);
             Panel.View.Apply(m);
             Redraws++;
+        }
+
+        void UpdateDistrict(JsPoint me)
+        {
+            string here = Content.Districts.NameAt(me.X, me.Z);
+            float now = Time.realtimeSinceStartup;
+            if (!districtSet) { District = here; districtCandidate = here; districtSince = now; districtSet = true; return; }
+            if (here != districtCandidate) { districtCandidate = here; districtSince = now; }
+            if (here != District && now - districtSince > 0.45f) District = here;
         }
 
         void OnDestroy()

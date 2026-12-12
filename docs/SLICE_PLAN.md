@@ -817,44 +817,43 @@ The follow-up's own checks. Each one fails the smoke route.
 
 Evidence: [`docs/evidence/u7b/followup2/`](evidence/u7b/README.md#follow-up-2-2026-12-12). origin/main is merged into the lane at `81b7c73` (no rebase). Build 18 is the IL2CPP player from the tree of `29f0c11` (unity-run snapshot `2cad8c1179`, job `umxjn4bxh54f6`) on GameSystems `com.gamesystems.crowd` 0.3.11 (tag `com.gamesystems.crowd/v0.3.11`, kits pinned at `5d455cf`). The development player for the marker profile is build 15 (`win64dev-c424ab9d8c.zip`). Smokes ran one at a time through gpu-run at 2560x1440: the 5090 runner over the farm, the 3080 Ti box with `--local` on the private desktop.
 
-**A quiet 3080 Ti bench.** Each local run waited until unity-run held no editor slot, the GPU was idle at P8 or P5 with no other player, Chrome, Blender or Unity process, and CPU load was under 35%. HIGH started after 26 min, MEDIUM after 35 s and LOW after 24 min. MINIMAL waited 40 min while another lane held an editor slot and was not run (`q13` is the quiet baseline on build 13; `t13` was the loaded follow-up 1 run).
+**A quiet 3080 Ti bench.** Each local run waited until unity-run held no editor slot, the GPU was idle at P8 or P5 with no other player, Chrome, Blender or Unity process, and CPU load was under 35%. HIGH started after 26 min, MEDIUM after 35 s, LOW after 24 min. MINIMAL's first wait ran out after 40 min while another lane held an editor slot; it ran at 03:41 after 35 s. `q13` is the quiet baseline on build 13; `t13` was the loaded follow-up 1 run.
 
 | # | Brief item | Result |
 |---|---|---|
 | 1 | Merge origin/main | **Done.** `81b7c73`, a merge commit |
 | 2 | The frame gate | **Done.** `--frame-p95-budget MS` (player-crowd defaults to 16.6 ms on every tier): a route whose measured frames' p95 is over it is not ok and exits 11. EditMode `SmokeArgsTests` cover the parse |
-| 3 | Perf on the 3080 Ti | **Frame p95 inside 16.6 ms on HIGH, MEDIUM and LOW, quietly** (below). Follow-up 1's "foot IK 1.95 ms" was mostly the smoke's own drift measure (`footIkMeasure`, 1.82 ms on HIGH now), which a shipped build does not run. The IK itself is 0.17 ms on HIGH: full-quality IK only for the nearest 16 / 12 / 10 / 8 near rigs (HIGH / MEDIUM / LOW / MINIMAL; was all 63 on HIGH), Minimal (one ray a foot) beyond. In the development profile on HIGH (5090) the near rigs' Animator markers lead (`Animator.ProcessGraph` 2.23 ms a frame over all threads, nested markers below); skinning is about 0.33 ms |
-| 4 | Pre-IK slide p95 < 5 cm on HIGH and MINIMAL | **Met.** HIGH 4.13 / 4.43 (5090 n18 / n18b) and 4.02 (3080 Ti t18); MINIMAL 4.26 / 4.23 (5090). **LOW is now noisy round the limit:** 6.05 / 4.62 (5090) and 6.26 (3080 Ti), so its route exits 10 in two of three runs (Left) |
+| 3 | Perf on the 3080 Ti | **Frame p95 inside 16.6 ms on all four tiers, quietly** (below). Follow-up 1's "foot IK 1.95 ms" was mostly the smoke's own drift measure (`footIkMeasure`, 1.82 ms on HIGH now), which a shipped build does not run. The IK itself is 0.17 ms on HIGH: full-quality IK only for the nearest 16 / 12 / 10 / 8 near rigs (HIGH / MEDIUM / LOW / MINIMAL; was all 63 on HIGH), Minimal (one ray a foot) beyond. The development profile (below) puts the Animator's main-thread markers at 1.82 ms a frame on HIGH on the 3080 Ti (1.26 on the 5090) and skinning at 0.72 ms (0.33) |
+| 4 | Pre-IK slide p95 < 5 cm on HIGH and MINIMAL | **Met.** HIGH 4.13 / 4.43 (5090 n18 / n18b) and 4.02 (3080 Ti t18); MINIMAL 4.26 / 4.23 (5090) and 1.85 (3080 Ti). **LOW is now noisy round the limit:** 6.05 / 4.62 (5090) and 6.26 (3080 Ti), so its route exits 10 in two of three runs (Left) |
 | 5 | The MINIMAL stall | **Fixed.** GameSystems 0.3.11: a walker the player walks at steps aside, square to the player's approach, at any tick rate (`Bodies.YieldToPlayer`, `StepAside`), and the shove leads the approach. MINIMAL routes complete on both boxes, 0 stalls, about 49 s on the 5090. The new GameSystems test walks the player through a busy sidewalk at a low tick rate without being held |
 | 6 | Gait | **Upright.** `FootIK` lifts the hips until each leg, planted or swinging, is at most 0.995 of its length to the ankle goal (at most 8 cm). The SmoothDamp target had been held at or below 0 on the flat, so the lift never applied. Stance knee median 39.5° → 27°, hips 105.5–106% → 108.5–109.5% of leg length, pelvis drop p95 still 1.5–2.75 cm. The 30 fps sequences show an upright walk on every tier: a straight stance leg at mid-stance, a modest stride on HIGH downtown |
 | 7 | Simulation overlaps | **0 on both boxes in every run.** GameSystems 0.3.11 adds an untangle pass after each tick that parts any pair closer than two radii, and `Legal` re-queries after a solid push-out. Soak: 0 walker overlaps and 0 brushes on every tier |
 
 | Measure (3080 Ti unless noted) | HIGH | MEDIUM | LOW | MINIMAL |
 |---|---|---|---|---|
-| Frame p95, whole run (ms): follow-up 1 `t13` (loaded box) → quiet `q13` (build 13) → quiet `t18` (build 18) | 27.66 → 13.40 → **16.54** | 49.40 → 12.15 → **13.86** | 42.50 → 11.08 → **9.33** | 35.22 → 6.50 → not run |
-| Frame p95 at the downtown / plaza anchors (ms), `t18` | 19.59 / 26.05 | 16.06 / 14.63 | 9.64 / 8.47 | |
-| Crowd cost, on minus off, downtown / plaza (ms): `q13` → `t18` | 1.64 / 1.46 → 2.26 / 2.73 | 0.66 / 0.32 → 1.52 / 0.56 | 0.80 / 0.80 → 0.05 / 0.87 | |
-| Crowd scripts as shipped (ms), `t18`: loop, figure draws, foot IK, IK pass, drawn spacing | 2.05 | 1.38 | 0.79 | |
-| Foot IK and drift measure (ms): follow-up 1 `t13` → `q13` → `t18` IK + measure | 1.95 → 1.78 → 0.17 + 1.82 | → 1.19 → 0.11 + 1.21 | → 0.87 → 0.07 + 0.88 | → 0.55 → |
-| Pre-IK slide p95 (cm), `q13` → `t18` | 4.63 → 4.02 | 3.05 → 2.91 | 4.63 → 6.26 | 3.56 → |
+| Frame p95, whole run (ms): follow-up 1 `t13` (loaded box) → quiet `q13` (build 13) → quiet `t18` (build 18) | 27.66 → 13.40 → **16.54** | 49.40 → 12.15 → **13.86** | 42.50 → 11.08 → **9.33** | 35.22 → 6.50 → **6.62** |
+| Frame p95 at the downtown / plaza anchors (ms), `t18` | 19.59 / 26.05 | 16.06 / 14.63 | 9.64 / 8.47 | 6.78 / 6.07 |
+| Crowd cost, on minus off, downtown / plaza (ms): `q13` → `t18` | 1.64 / 1.46 → 2.26 / 2.73 | 0.66 / 0.32 → 1.52 / 0.56 | 0.80 / 0.80 → 0.05 / 0.87 | -0.25 / 0.68 → -0.01 / 0.63 |
+| Crowd scripts as shipped (ms), `t18`: loop, figure draws, foot IK, IK pass, drawn spacing | 2.05 | 1.38 | 0.79 | 0.52 |
+| Foot IK and drift measure (ms): follow-up 1 `t13` → `q13` → `t18` IK + measure | 1.95 → 1.78 → 0.17 + 1.82 | → 1.19 → 0.11 + 1.21 | → 0.87 → 0.07 + 0.88 | → 0.55 → 0.04 + 0.61 |
+| Pre-IK slide p95 (cm), `q13` → `t18` | 4.63 → 4.02 | 3.05 → 2.91 | 4.63 → 6.26 | 3.56 → 1.85 |
 | Pre-IK slide p95 (cm), 5090 `n18` / `n18b` | 4.13 / 4.43 | 2.31 / – | 6.05 / 4.62 | 4.26 / 4.23 |
-| Overlaps, simulation / drawn, `t18` and all 5090 runs | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 (5090) |
-| Feet after IK: windows over 5 cm, `t18` | 0 of 2017 | 0 of 1373 | 0 of 850 | |
-| Route, `t18` / `n18` | exit 0 / exit 0 | exit 0 / exit 0 | exit 10 (pre-IK) / exit 10 | not run / exit 0 |
+| Overlaps, simulation / drawn, `t18` and all 5090 runs | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Feet after IK: windows over 5 cm, `t18` | 0 of 2017 | 0 of 1373 | 0 of 850 | 0 of 627 |
+| Route, `t18` / `n18` | exit 0 / exit 0 | exit 0 / exit 0 | exit 10 (pre-IK) / exit 10 | exit 0 / exit 0 |
 
 The crowd cost windows on HIGH keep 309 and 78 valid frames (downtown, plaza), so the plaza figure is loose. The 5090's frame p95 is 5.72 / 4.92 / 3.50 / 2.19 ms (n18).
 
 **The anchor.** `CrowdBody` now follows both pinned feet of a double support, weighted by each foot's contact and moved over to the foot pinned first as the idle blend rises (`FootIK.AnchorFeet`, `--crowd-anchor-blend`, on by default). A pin keeps its pushes until its foot lifts. On the 5090, HIGH with the blend off is 5.17 cm (`n18off`).
 
-**Development profile** (`runs/d15-high.results.json`, 5090, downtown, crowd on minus off, ms a frame summed over threads): `Animator.ProcessGraph` 2.23, `Director.PrepareFrameJob` 1.30, `EvaluateClip` 1.11, `Animators.Update` 0.58, `AnimatorControllerPlayable.PrepareFrame` 0.52, `EvaluateIK` 0.43, `DirectorUpdateAnimationEnd` 0.41, `EvaluateRetargeter` 0.30, `DirectorUpdateAnimationBegin` 0.27, `EvaluateTwistBone` 0.22; skinning (`MeshSkinning.*`) about 0.33. The Animator's humanoid IK pass, retargeter and twist bones are about 1 ms of it.
+**Development profile** (build 15 development player, HIGH, downtown, crowd on minus off, ms a frame summed over threads). 3080 Ti (`runs/d15t-high.results.json`): the main-thread Animator markers (`Animators.Update` 0.86, `DirectorUpdateAnimationEnd` 0.66, `DirectorUpdateAnimationBegin` 0.30) 1.82, `Animator.ProcessGraph` 0.87, `Director.PrepareFrameJob` 0.80, `EvaluateRetargeter` 0.34, `EvaluateIK` 0.27, `EvaluateTwistBone` 0.23; skinning (`MeshSkinning.*`) 0.72; the crowd cost in that player 3.22 / 3.10 ms. 5090 (`runs/d15-high.results.json`): `Animator.ProcessGraph` 2.23, `Director.PrepareFrameJob` 1.30, `EvaluateClip` 1.11, `Animators.Update` 0.58, `AnimatorControllerPlayable.PrepareFrame` 0.52, `EvaluateIK` 0.43, `DirectorUpdateAnimationEnd` 0.41, `EvaluateRetargeter` 0.30, `DirectorUpdateAnimationBegin` 0.27, `EvaluateTwistBone` 0.22; skinning (`MeshSkinning.*`) about 0.33. The Animator's humanoid IK pass, retargeter and twist bones are about 1 ms of it.
 
 **Tests.** GameSystems `com.gamesystems.crowd` 32 of 32 at `5d455cf`. `OpenCity.Crowd.Tests` 13 of 13 (Release). EditMode 53 of 53 (`umxjkdnh08194`). PlayMode 64 of 64 at `a40db7a` (`umxjl7okd666c`).
 
 **Not merged.** Left:
 
 - **LOW pre-IK slide.** The tail in starts (p95 19–24 cm), stops, standing turns and pushes (21–29 cm) sets LOW's p95 at 4.6–6.3 cm run to run; plain walking windows are 1.5–1.7 cm. The blend raised `snapped` windows on LOW (p95 2.4 → 6–10 cm). Next: treat a push as a step, and carry the anchor through the Animator's start and stop transitions.
-- **MINIMAL on the quiet 3080 Ti.** Not run: another lane held an editor slot for the 40 min the run waited. The 3080 Ti development profile (`d15t`) is in the same queue.
-- **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms. The near rigs' Animator (`Animator.ProcessGraph` 2.23 ms a frame over all threads on the 5090) is the next cost: fewer near rigs at the plaza, or a lower Animator rate past the nearest few.
+- **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms. The near rigs' Animator (1.82 ms of main-thread markers on the 3080 Ti) is the next cost: fewer near rigs at the plaza, or a lower Animator rate past the nearest few.
 - **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
 
 ---

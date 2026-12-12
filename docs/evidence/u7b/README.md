@@ -285,23 +285,24 @@ The record is in [`docs/SLICE_PLAN.md`](../../SLICE_PLAN.md) §6.6, "U7b follow-
 | `n18-<tier>` | 5090 | 18 | The sheets and sequences are from these runs |
 | `n18b-high`, `-low`, `-minimal` | 5090 | 18 | Repeat |
 | `n18off-high`, `-low` | 5090 | 18 | `--crowd-anchor-blend=0` |
-| `t18-high`, `-medium`, `-low` | 3080 Ti, local, quiet | 18 | MINIMAL was not run: another lane held an editor slot for the whole 40 min wait |
+| `t18-<tier>` | 3080 Ti, local, quiet | 18 | With `gpu-t18-<tier>.csv`. MINIMAL ran later (`t18m`) after its first 40 min wait ran out |
+| `d15t-high` | 3080 Ti, local, quiet | 15, development | `markerCostMs` on the 3080 Ti |
 
 ### Results, build 18
 
 | | HIGH | MEDIUM | LOW | MINIMAL |
 |---|---|---|---|---|
-| Frame p95, whole run (ms), 3080 Ti: `t13` loaded / `q13` quiet / `t18` quiet | 27.66 / 13.40 / 16.54 | 49.40 / 12.15 / 13.86 | 42.50 / 11.08 / 9.33 | 35.22 / 6.50 / – |
+| Frame p95, whole run (ms), 3080 Ti: `t13` loaded / `q13` quiet / `t18` quiet | 27.66 / 13.40 / 16.54 | 49.40 / 12.15 / 13.86 | 42.50 / 11.08 / 9.33 | 35.22 / 6.50 / 6.62 |
 | Frame p95, whole run (ms), 5090 `n18` | 5.72 | 4.92 | 3.50 | 2.19 |
-| Crowd cost downtown / plaza (ms), 3080 Ti `t18` | 2.26 / 2.73 | 1.52 / 0.56 | 0.05 / 0.87 | – |
-| Crowd scripts as shipped (ms), 3080 Ti `t18` / 5090 `n18` | 2.05 / 0.90 | 1.38 / 0.59 | 0.79 / 0.32 | – / 0.18 |
-| Foot IK / smoke drift measure (ms), 3080 Ti `t18` | 0.17 / 1.82 | 0.11 / 1.21 | 0.07 / 0.88 | – |
-| Pre-IK slide p95 (cm), `n18` / `n18b` / `n18off` / `t18` | 4.13 / 4.43 / 5.17 / 4.02 | 2.31 / – / – / 2.91 | 6.05 / 4.62 / 4.49 / 6.26 | 4.26 / 4.23 / – / – |
+| Crowd cost downtown / plaza (ms), 3080 Ti `t18` | 2.26 / 2.73 | 1.52 / 0.56 | 0.05 / 0.87 | -0.01 / 0.63 |
+| Crowd scripts as shipped (ms), 3080 Ti `t18` / 5090 `n18` | 2.05 / 0.90 | 1.38 / 0.59 | 0.79 / 0.32 | 0.52 / 0.18 |
+| Foot IK / smoke drift measure (ms), 3080 Ti `t18` | 0.17 / 1.82 | 0.11 / 1.21 | 0.07 / 0.88 | 0.04 / 0.61 |
+| Pre-IK slide p95 (cm), `n18` / `n18b` / `n18off` / `t18` | 4.13 / 4.43 / 5.17 / 4.02 | 2.31 / – / – / 2.91 | 6.05 / 4.62 / 4.49 / 6.26 | 4.26 / 4.23 / – / 1.85 |
 | Stance knee median (°), `m14` → `n18` | 39.5 → 27.0 | | | 39.5 → 27.0 |
 | Hip height, median % of leg length, `q13` → `n18` | 106.0 → 109.5 | 105.5 → 108.5 | 106.0 → 109.5 | 106.5 → 108.5 |
 | Capsule overlaps (simulation / drawn), every run | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Feet: contact windows over 5 cm after IK, `n18` / `t18` | 0 of 1843 / 0 of 2017 | 0 of 1379 / 0 of 1373 | 0 of 903 / 0 of 850 | 0 of 563 / – |
-| Route, `n18` / `t18` | exit 0 / exit 0 | exit 0 / exit 0 | exit 10 (pre-IK) / exit 10 | exit 0 / – |
+| Feet: contact windows over 5 cm after IK, `n18` / `t18` | 0 of 1843 / 0 of 2017 | 0 of 1379 / 0 of 1373 | 0 of 903 / 0 of 850 | 0 of 563 / 0 of 627 |
+| Route, `n18` / `t18` | exit 0 / exit 0 | exit 0 / exit 0 | exit 10 (pre-IK) / exit 10 | exit 0 / exit 0 |
 
 **Crowd scripts as shipped** is the loop, the figure draws, the near foot IK, the IK pass and the drawn spacing, without the smoke's drift measure. **Soak** (`followup2/soak.txt`): 0 in a road, a solid or off the strip, 0 walker overlaps and 0 brushes on every tier; HIGH crowd CPU mean 1.16 ms.
 
@@ -321,7 +322,7 @@ All sheets were read.
 ### Left after follow-up 2
 
 - **LOW pre-IK slide** is 4.5–6.3 cm at p95 run to run, so LOW's route exits 10 in two of three build-18 runs. The tail is in starts, stops, standing turns and pushes.
-- **MINIMAL on the quiet 3080 Ti box** and the 3080 Ti development profile were not run (no quiet window).
+- **The near rigs' Animator** is the next cost on the 3080 Ti: 1.82 ms of main-thread markers and 0.72 ms of skinning on HIGH (`d15t-high`).
 - **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms.
 
 ## How to rerun

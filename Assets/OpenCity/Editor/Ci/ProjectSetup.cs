@@ -45,8 +45,9 @@ namespace OpenCity.EditorTools
             public float SmallMeshPercent;
             public float LodBias;
             public int Aniso;                // 0 off, 1 per texture, 2 forced
-            // MsaaQuality name. FSR 1.0 has no anti-aliasing of its own, so the FSR tiers take 2x MSAA (the browser renders every
-            // tier with MSAA): without it, a car's sub-pixel panel gaps break into dotted seams at MINIMAL's half resolution.
+            // MsaaQuality name. FSR 1.0 has no anti-aliasing of its own, so the FSR tiers take MSAA (the browser renders every
+            // tier with MSAA): without it, a car's sub-pixel panel gaps break into dotted seams. MINIMAL renders at half
+            // resolution and needs 4x to keep them whole (2x still left dashes); LOW at 0.67 is whole with 2x.
             // STP is temporal anti-aliasing and does not combine with MSAA.
             public string Msaa = "Disabled";
         }
@@ -56,7 +57,7 @@ namespace OpenCity.EditorTools
         {
             new Tier { Name = "MINIMAL", RenderScale = 0.5f, Upscaler = "FSR", ShadowDistance = 120, Cascades = 2, MainShadowRes = 1024, SoftShadow = "Low",
                 AdditionalShadows = false, AdditionalShadowRes = 512, Ssao = false, Decals = null, ProbeBlending = false, ProbeAtlas = false,
-                Bloom = "Kawase", CrossFade = "BayerMatrix", SmallMeshPercent = 2.0f, LodBias = 0.6f, Aniso = 0, Msaa = "_2x" },
+                Bloom = "Kawase", CrossFade = "BayerMatrix", SmallMeshPercent = 2.0f, LodBias = 0.6f, Aniso = 0, Msaa = "_4x" },
             new Tier { Name = "LOW", RenderScale = 0.67f, Upscaler = "FSR", ShadowDistance = 200, Cascades = 2, MainShadowRes = 2048, SoftShadow = "Medium",
                 AdditionalShadows = false, AdditionalShadowRes = 1024, Ssao = false, Decals = "ScreenSpace", ProbeBlending = false, ProbeAtlas = false,
                 Bloom = "Dual", CrossFade = "BayerMatrix", SmallMeshPercent = 1.0f, LodBias = 0.8f, Aniso = 1, Msaa = "_2x" },

@@ -1924,6 +1924,10 @@ namespace OpenCity.Player
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
                 Vector3 fin = f.Toes.position;
                 Vector3 raw = f.AnimPos + f.AnimRot * f.BallLocal;
+                // The leg's stretch reads two bone positions (a hierarchy walk each): read once a frame for both windows (U7b
+                // follow-up 3: the smoke's measure was 1.8 ms a frame on HIGH on the 3080 Ti).
+                float stretchNow = -1f;
+                float Stretch() => stretchNow >= 0f ? stretchNow : stretchNow = Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
                 if (stance && f.InStance && f.LockId != f.StanceLockId)
                 {
                     // Re-pinned since the last frame (a step that started and ended in one long frame): close that stance.
@@ -1943,7 +1947,7 @@ namespace OpenCity.Player
                 {
                     f.MaxFinal = Mathf.Max(f.MaxFinal, Horizontal(fin - f.StartFinal));
                     f.MaxRaw = Mathf.Max(f.MaxRaw, Horizontal(raw - f.StartRaw));
-                    float stretch = Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
+                    float stretch = Stretch();
                     f.MaxStretch = Mathf.Max(f.MaxStretch, stretch);
                     if (ReachTrace != null && (stretch > 1f || Horizontal(fin - f.StartFinal) > 0.02f) && ReachTrace.Count < 200)
                     {
@@ -1996,7 +2000,7 @@ namespace OpenCity.Player
                     f.ContactLetGo |= !f.Locked;
                     f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
-                    f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength);
+                    f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Stretch());
                     f.ContactFrames++;
                     float slid = Horizontal(raw - f.ContactPrevRaw);
                     f.ContactPrevRaw = raw;

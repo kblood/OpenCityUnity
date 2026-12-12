@@ -104,6 +104,28 @@ namespace OpenCity.Tests
             finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
         }
 
+        /// <summary>A single line too long for the banner (no line breaks) wraps inside its 608 px maximum instead of running out of the box.</summary>
+        [UnityTest]
+        public IEnumerator ALongObjectiveWrapsInsideItsBox()
+        {
+            var rt = new RenderTexture(1920, 1080, 0);
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = new HudModel { Fps = 60, Quality = "high", Position = "1 / 2 / 3", District = "Ledger Heights",
+                    MissionText = "Take the envelope to the courier drop on the far side of the river and do not stop for anything or anyone on the way there. \u00b7 118s" };
+                panel.View.Apply(m);
+                for (int i = 0; i < 6; i++) yield return null;
+                var box = panel.View.Root.Q("mission-hud");
+                Assert.LessOrEqual(box.worldBound.width, 608f * 1.2f, "the banner grew past its maximum width (scaled)");
+                var label = box.Q<Label>();
+                Assert.Greater(label.contentRect.height, label.MeasureTextSize("x", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).y * 1.5f, "a text this long wraps onto a second line");
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
+        }
+
         [UnityTest]
         public IEnumerator TheSpeedometerIsHiddenOnFoot()
         {

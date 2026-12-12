@@ -175,6 +175,8 @@
     "dragAreaM2": 0.6,
     "rollingResistance": 0.012,
     "maxLeanRad": 0.85,
+    "brakeFrontMaxDecel": 12.5,
+    "brakeRearMaxDecel": 4.0,
     "note": "the core lane may refine numbers but keeps the field names"
   },
   "materials": [

@@ -72,7 +72,7 @@ namespace OpenCity.TwoWheel
 
         PoseTargets last;
         bool haveLast;
-        RiderSkeleton.Snapshot handSnapshot, transitionPrevious;
+        RiderSkeleton.Snapshot handSnapshot, transitionPrevious, fallSnapshot;
         float transitionU;
 
         // ---- crash body ----
@@ -81,9 +81,6 @@ namespace OpenCity.TwoWheel
         PoseTargets crashFromLocal;
         float settleTimer;
         Vector3 lieOrigin, lieHead;
-        PoseTargets lieFromLocal;
-        Vector3 crashFromBodyPos;
-        Quaternion crashFromBodyRot;
 
         // ---- stats ----
         public sealed class JumpStats
@@ -230,8 +227,6 @@ namespace OpenCity.TwoWheel
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             float lean = Input.LeanRad;
             bodyOmega = right * Mathf.Clamp(speed * 0.9f, 2.5f, 8f) + fwd * Mathf.Clamp(lean * 3f, -2f, 2f);
-            crashFromBodyPos = bodyPos;
-            crashFromBodyRot = bodyRot;
             crashFromLocal = ToLocal(last, bodyPos, bodyRot);
             settleTimer = 0f;
             SetPhase(Phase.Crashing);
@@ -722,9 +717,14 @@ namespace OpenCity.TwoWheel
                     // Blend into lying on the back (0.45 s), then lie still.
                     float w = Ease(Mathf.Clamp01(PhaseTime / 0.45f));
                     var lie = LyingPose();
-                    var t = PoseTargets.Lerp(ToWorld(lieFromLocal, crashFromBodyPos, crashFromBodyRot), lie, w);
-                    ApplyClamped(t, dt);
-                    if (PhaseTime >= 0.45f + LieSeconds) SetPhase(Phase.GettingUp);
+                    Skeleton.Apply(lie);
+                    Skeleton.BlendFrom(fallSnapshot, w);
+                    KeepCrashClear();
+                    if (PhaseTime >= 0.45f + LieSeconds)
+                    {
+                        fallSnapshot = null;
+                        SetPhase(Phase.GettingUp);
+                    }
                     break;
                 }
                 case Phase.GettingUp:
@@ -875,12 +875,8 @@ namespace OpenCity.TwoWheel
             if (spine.sqrMagnitude < 0.04f) spine = Flat(bodyRot * Vector3.forward);
             if (spine.sqrMagnitude < 1e-4f) spine = Flat(transform.forward);
             lieHead = ClearLyingDirection(lieOrigin, spine.normalized);
-            // The lie blends from the tumble as it stands (in the body's frame at this moment).
-            var tumbleNow = ToWorld(Tumble(), bodyPos, bodyRot);
-            if (PhaseTime < 0.3f) tumbleNow = PoseTargets.Lerp(ToWorld(crashFromLocal, bodyPos, bodyRot), tumbleNow, Ease(Mathf.Clamp01(PhaseTime / 0.3f)));
-            crashFromBodyPos = bodyPos;
-            crashFromBodyRot = bodyRot;
-            lieFromLocal = ToLocal(tumbleNow, bodyPos, bodyRot);
+            // Blend from the displayed joints. Interpolating a wrist target through a shoulder can flip the elbow.
+            fallSnapshot = Skeleton.Capture();
             SetPhase(Phase.Lying);
         }
 
@@ -1003,6 +999,11 @@ namespace OpenCity.TwoWheel
             Skeleton.Apply(t, 720f * dt);
             last = t;
             haveLast = true;
+            KeepCrashClear();
+        }
+
+        void KeepCrashClear()
+        {
             Vector3 push = Vector3.zero;
             float lift = 0f;
             Vector3 hips = Skeleton.Hips.position;

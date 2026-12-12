@@ -35,8 +35,10 @@ namespace OpenCity.Vehicles
     /// the main thread's and the process's CPU time, the contact reports after the step) with the host's priority and job
     /// object CPU cap, and lists each lap's worst step.
     /// Options after "--": --car ID (mote_hatch, vireo_coupe, halden_suv), --lap NAME, --night 0..1 (lamps on from 0.5),
-    /// --hour H, --no-wall, --laps N, --interactive (no script: the player drives with keyboard or gamepad until Esc; F puts the car back on
-    /// its wheels where it is, 1/2/3 switch to Mote/Vireo/Halden, L toggles the lamps).
+    /// --hour H, --no-wall, --laps N, --prop-replay (the wall run takes the browser reference's street-prop hit first, from the
+    /// lap's wall.props, through PlayerCar.PropImpact: the Unity city's props have no physics yet), --interactive (no script:
+    /// the player drives with keyboard or gamepad until Esc; F puts the car back on its wheels where it is, 1/2/3 switch to
+    /// Mote/Vireo/Halden, L toggles the lamps).
     /// </summary>
     public static class CarDriveRoute
     {
@@ -56,6 +58,8 @@ namespace OpenCity.Vehicles
             public bool HasWall;
             public double WallFromX, WallFromZ, WallX, WallZ, WallMps = 13.4112, WallDistance;
             public string Commit, Name;
+            /// <summary>wall.props: per car id, the street prop the browser's car clips on the wall run (--prop-replay).</summary>
+            public readonly Dictionary<string, PropHit> Props = new Dictionary<string, PropHit>();
 
             public static LapData Parse(string name, string json)
             {
@@ -80,9 +84,30 @@ namespace OpenCity.Vehicles
                     lap.WallFromX = f[0]; lap.WallFromZ = f[2]; lap.WallX = at[0]; lap.WallZ = at[1];
                     lap.WallMps = Jn.Num(w, "targetMps", lap.WallMps);
                     lap.WallDistance = Jn.Num(w, "distance", 0);
+                    if (Jn.Opt(w, "props") is Dictionary<string, object> props)
+                        foreach (var kv in props)
+                        {
+                            if (!(kv.Value is Dictionary<string, object> h)) continue;
+                            lap.Props[kv.Key] = new PropHit
+                            {
+                                LocalPoint = Jn.Nums(Jn.Get(h, "localPoint")), LocalNormal = Jn.Nums(Jn.Get(h, "localNormal")),
+                                DeltaV = Jn.Num(h, "deltaV"), Damage = Jn.Num(h, "damage", 0), Source = Jn.OptStr(h, "source"),
+                            };
+                        }
                 }
                 return lap;
             }
+        }
+
+        /// <summary>
+        /// The browser's street-prop hit on the wall run (vehicles propImpact, from browser-lap.mjs's run.wall.crash.log): the
+        /// prop crash's crumple report (JS model frame point and normal, delta-v) and its health damage.
+        /// </summary>
+        sealed class PropHit
+        {
+            public double[] LocalPoint, LocalNormal;
+            public double DeltaV, Damage;
+            public string Source;
         }
 
         /// <summary>What one followRoute run did.</summary>
@@ -114,6 +139,7 @@ namespace OpenCity.Vehicles
             int originShifts;
             // wall face (Unity engine space at the time of the run) and the deepest a chassis corner went past it
             bool haveFace;
+            PropHit propReplayed;
             Vector3 facePoint, faceNormal;
             float facePenetration = -1f;
             // --laps: screenshots on the last lap only; every lap's PhysX steps pooled
@@ -247,6 +273,16 @@ namespace OpenCity.Vehicles
                         yield return Ticks(120);
                         beforeDisp = (float)car.Dents.MaxDisplacementM;
                         yield return FixedShot("car-dent-before");
+                        // --prop-replay: the street prop the browser's car clips about 2.5 s before the wall (the Unity city's props
+                        // have no physics yet), through the same propImpact path, before the run: its dent and zone damage come first,
+                        // as in the browser
+                        propReplayed = null;
+                        if (ctx.Flag("prop-replay") && lap.Props.TryGetValue(carId, out PropHit prop))
+                        {
+                            car.PropImpact(new GameSystems.Vehicles.Vec3(prop.LocalPoint[0], prop.LocalPoint[1], prop.LocalPoint[2]),
+                                new GameSystems.Vehicles.Vec3(prop.LocalNormal[0], prop.LocalNormal[1], prop.LocalNormal[2]), prop.DeltaV, prop.Damage);
+                            propReplayed = prop;
+                        }
                         // the wall's face on the run's line, from a ray at bumper height
                         Vector3 at = Engine(lap.WallX, 0, lap.WallZ);
                         Vector3 dir = at - from; dir.y = 0f; dir.Normalize();
@@ -607,8 +643,9 @@ namespace OpenCity.Vehicles
                 var worstClean = Enumerable.Range(0, car.FrameDtMs.Count)
                     .Where(i => { string g = i < car.FrameTags.Count ? car.FrameTags[i] : null; return g == null || !(g.Contains("shot:") || g.Contains("place")); })
                     .OrderByDescending(i => car.FrameDtMs[i]).Take(4)
-                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2}}}", i, car.FrameDtMs[i],
-                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null"));
+                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2},\"processCpuMs\":{3:0.00},\"mainCpuMs\":{4:0.00}}}", i, car.FrameDtMs[i],
+                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null",
+                        i < car.FrameCpuMs.Count ? car.FrameCpuMs[i] : 0f, i < car.FrameMainMs.Count ? car.FrameMainMs[i] : 0f));
                 var worstTicks = car.TickTags.OrderByDescending(t => t.SimulateMs).Take(6)
                     .Select(t => string.Format(inv, "{{\"tick\":{0},\"ms\":{1:0.000},\"gc\":{2},\"dentWorking\":{3},\"sincePlace\":{4},\"contactOffsetM\":{5:0.000},\"offsetChanged\":{6},\"touching\":{7},\"speedMps\":{8:0.00}}}",
                         t.Tick, t.SimulateMs, t.Gc, t.DentWorking ? "true" : "false", t.SincePlace, t.ContactOffsetM, t.OffsetChanged ? "true" : "false", t.Touching, t.SpeedMps));
@@ -634,6 +671,12 @@ namespace OpenCity.Vehicles
                     car.CrashLog.Count(c => c.Crumple), string.Join(",", car.Rig.Damage.Zones.Select(z => z.ToString("0.0000", inv))),
                     car.Dents.CrackedPanes, car.Dents.BrokenLamps, string.Join(",", car.Dents.BrokenNames.Select(n => "\"" + n + "\"")), string.Join(",", crash),
                     string.Join(",", points));
+                // --prop-replay: the browser's street-prop hit, replayed before the wall run (null without it)
+                sb.Append(",\"propReplay\":");
+                if (propReplayed == null) sb.Append("null");
+                else sb.AppendFormat(inv, "{{\"localPoint\":[{0:0.0000},{1:0.0000},{2:0.0000}],\"localNormal\":[{3:0.0000},{4:0.0000},{5:0.0000}],\"deltaV\":{6:0.0000},\"damage\":{7:0.0000},\"source\":\"{8}\"}}",
+                    propReplayed.LocalPoint[0], propReplayed.LocalPoint[1], propReplayed.LocalPoint[2], propReplayed.LocalNormal[0], propReplayed.LocalNormal[1],
+                    propReplayed.LocalNormal[2], propReplayed.DeltaV, propReplayed.Damage, propReplayed.Source ?? "");
                 sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
                     car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
                 // the browser's damage rig (visuals.js stats.parts): node -> open, cracked or detached

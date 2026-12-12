@@ -89,6 +89,14 @@ namespace OpenCity.Vehicles
         public readonly List<float> FrameDentMs = new List<float>();
         /// <summary>Every measured frame's whole duration (Time.unscaledDeltaTime, ms): stalls show here whatever caused them.</summary>
         public readonly List<float> FrameDtMs = new List<float>();
+        /// <summary>
+        /// Per measured frame, aligned with <see cref="FrameDtMs"/>: the CPU time (<see cref="CpuClock"/>) between this Update and
+        /// the previous one, the whole process's (every thread: render, jobs, PhysX, audio) and the main thread's. A long frame with
+        /// little process CPU was waiting (on the GPU, a present, or the OS holding the process), not computing.
+        /// </summary>
+        public readonly List<float> FrameCpuMs = new List<float>(), FrameMainMs = new List<float>();
+        ulong frameProcess, frameThread;
+        bool crashedThisFrame, partsSynced;
         public bool Measure;
 
         /// <summary>What a measured tick was doing besides the step: the worst ticks are reported with these tags.</summary>
@@ -289,10 +297,21 @@ namespace OpenCity.Vehicles
             lastGcCount = gcNow;
             if (Measure)
             {
+                ulong process = CpuClock.Process(), thread = CpuClock.Thread();
                 FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
                 FrameTags.Add(pendingTag);
+                FrameCpuMs.Add(frameProcess == 0 ? 0f : CpuClock.Ms(process - frameProcess));
+                FrameMainMs.Add(frameThread == 0 ? 0f : CpuClock.Ms(thread - frameThread));
+                frameProcess = process;
+                frameThread = thread;
             }
             pendingTag = null;
+            // this Update's own events land in the next frame's dt (as a screenshot does): the crash onset and the dent and parts
+            // work that follows it, so a long frame after a crash is named (lane U5 polish 2, the untagged Halden LOW frame)
+            if (crashedThisFrame) MarkFrame("crash");
+            if (partsSynced) MarkFrame("parts");
+            if (dentMs > 0.5f) MarkFrame("dent");
+            crashedThisFrame = partsSynced = false;
             if (Measure && (ticks > 0 || dentMs > 0.05f))
             {
                 FrameMs.Add((float)frameMs + dentMs);
@@ -320,15 +339,51 @@ namespace OpenCity.Vehicles
             partsHits = Dents.Hits;
             partsZones = zones;
             Parts.Sync(Rig.Damage.Zones, Dents.Crumple.CrushAt);
+            partsSynced = true;
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
+
+        int propSerial;
+
+        /// <summary>
+        /// A street prop struck this car (OpenCity vehicles index.js propImpact): a crumple report of the prop's own crash at the
+        /// model-frame point (JS frame) with a level normal, and with <paramref name="damage"/> the health and zone damage
+        /// (vehicle-dynamics damageBody, cause 'prop': no normal, so the zone comes from the point) with a dent report of its own,
+        /// as the browser's renderer queues one for every 'vehicle:crumple' and 'vehicle:damaged'. The prop crashes count down
+        /// from -1, apart from the PhysX crash ids. The Unity city's props have no physics yet: the car-drive smoke replays the
+        /// browser reference's prop hit through here (--prop-replay); a knockable prop calls it once props collide.
+        /// </summary>
+        public void PropImpact(Vec3 localPoint, Vec3 localNormal, double deltaV, double damage)
+        {
+            if (Rig == null || Rig.Damage.Health <= 0) return;
+            int crash = -++propSerial;
+            double level = System.Math.Sqrt(localNormal.X * localNormal.X + localNormal.Z * localNormal.Z);
+            var normal = level > 1e-9 ? new Vec3(localNormal.X / level, 0, localNormal.Z / level) : new Vec3(0, 0, 1);
+            crashedThisFrame = true;
+            if (Measure && CrashLog.Count < 256)
+                CrashLog.Add(new CrashLogEntry
+                {
+                    Tick = Rig.Ticks, Crash = crash, Onset = true, Crumple = true, DeltaV = deltaV, Speed = deltaV * 2, Health = Rig.Damage.Health,
+                    LocalPoint = localPoint, LocalNormal = normal, Zone = VehicleDamage.Zone(localPoint, Rig.Tuning.ChassisSizeM, normal),
+                });
+            Dents?.Queue(new DentHit { LocalPoint = localPoint, LocalNormal = normal, DeltaV = deltaV, Crash = crash });
+            if (!(damage > 0)) return;
+            DamageZone zone = VehicleDamage.Accumulate(Rig.Damage, System.Math.Min(1, damage), localPoint, null, Rig.Tuning.ChassisSizeM);
+            if (Measure && CrashLog.Count < 256)
+                CrashLog.Add(new CrashLogEntry
+                {
+                    Tick = Rig.Ticks, Crash = crash, Damage = damage, Health = Rig.Damage.Health, LocalPoint = localPoint, Zone = zone,
+                });
+            Dents?.Queue(new DentHit { LocalPoint = localPoint, Damage = damage });
+        }
 
         /// <summary>The crumples of the last tick queue dents (crumple.js hit: model-frame point, outward normal, delta-v).</summary>
         void Crumple()
         {
             foreach (CrumpleEvent e in Rig.Crumples)
             {
+                crashedThisFrame = true;
                 if (e.Onset)
                 {
                     LastImpactSpeed = e.Speed;

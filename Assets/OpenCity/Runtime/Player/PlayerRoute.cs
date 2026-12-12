@@ -201,12 +201,22 @@ namespace OpenCity.Player
             // The main camera's post (exposure, tonemapping) too, so the side view reads like the chase shots.
             var mainData = cam != null ? cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
             if (mainData != null) side.GetUniversalAdditionalCameraData().renderPostProcessing = mainData.renderPostProcessing;
-            side.fieldOfView = 42f;
+            side.fieldOfView = SequenceFov;
             side.nearClipPlane = 0.05f;
             side.farClipPlane = 200f;
             Transform t = motor.transform;
             Vector3 way = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z) * (frames / (float)SequenceFps * 0.5f);
             Vector3 focus = focusAt ?? t.position + way + Vector3.up * 0.85f;
+            if (!focusAt.HasValue)
+            {
+                // The whole way in view, feet to head: the ground where the player starts and where it will be at the end
+                // (a flight or a ramp down drops 0.4 to 0.7 m over a sequence; at hip height the feet left the frame for
+                // the last third of the stairs-down sheet), the camera backed off if the climb or drop needs it.
+                float g0 = GroundY(t.position), g1 = GroundY(t.position + 2f * way);
+                float low = Mathf.Min(g0, g1) - 0.08f, high = Mathf.Max(g0, g1) + FigureHeight;
+                focus.y = (low + high) * 0.5f;
+                distance = Mathf.Max(distance, ((high - low) * 0.5f + 0.12f) / Mathf.Tan(SequenceFov * 0.5f * Mathf.Deg2Rad));
+            }
             go.transform.position = focus + t.right * (left ? -distance : distance) + Vector3.up * 0.15f;
             go.transform.LookAt(focus);
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
@@ -244,6 +254,12 @@ namespace OpenCity.Player
                 "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"t\":{5:0.00},\"from\":[{6:0.000},{7:0.000},{8:0.000}],\"to\":[{9:0.000},{10:0.000},{11:0.000}],\"camera\":\"fixed, {13:0.0} m to the {12} at hip height{14}\"}}",
                 name, shotBase, frames, SequenceFps, segment, t0 - startTime, start.x, start.y, start.z, end.x, end.y, end.z, left ? "left" : "right", distance, focusAt.HasValue ? ", on the step edge" : ""));
         }
+
+        const float SequenceFov = 42f, FigureHeight = 1.85f;
+
+        /// <summary>The ground under <paramref name="p"/> (the player is on Ignore Raycast), or p.y when there is none.</summary>
+        static float GroundY(Vector3 p) =>
+            Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? hit.point.y : p.y;
 
         IEnumerator Wait(float seconds)
         {

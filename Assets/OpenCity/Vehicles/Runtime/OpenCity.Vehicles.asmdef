@@ -1,0 +1,23 @@
+{
+    "name": "OpenCity.Vehicles",
+    "rootNamespace": "OpenCity.Vehicles",
+    "references": [
+        "OpenCity.Runtime",
+        "OpenCity.Look",
+        "OpenCity.CityData",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

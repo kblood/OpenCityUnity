@@ -125,8 +125,29 @@ namespace OpenCity.EditorTools
             SetInt(player, "meshDeformation", 2);
             player.ApplyModifiedPropertiesWithoutUndo();
             StaticBatching(false);
+            RenderingLayers();
 
             // Fixed timestep stays at the 50 Hz default; U5 picks 100 Hz or sub-stepping by measurement (plan 3, Vehicles).
+        }
+
+        /// <summary>
+        /// Names the game's rendering layers (<see cref="RenderLayers.Names"/>) in the tag manager. URP masks decal and light
+        /// layers with the defined ones (RenderingLayerUtils.ToValidRenderingLayers), so a bit with no name paints nothing:
+        /// the street-paint decals drew no markings at all until these were named.
+        /// </summary>
+        static void RenderingLayers()
+        {
+            var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tags.FindProperty("m_RenderingLayers");
+            if (layers == null) { Log("rendering layers: no m_RenderingLayers in the tag manager"); return; }
+            for (int i = 0; i < RenderLayers.Names.Length; i++)
+            {
+                if (layers.arraySize <= i) layers.arraySize = i + 1;
+                var name = layers.GetArrayElementAtIndex(i);
+                if (string.IsNullOrEmpty(name.stringValue) || i > 0) name.stringValue = RenderLayers.Names[i];
+            }
+            tags.ApplyModifiedPropertiesWithoutUndo();
+            Log($"rendering layers: {string.Join(", ", RenderLayers.Names)}");
         }
 
         static void StaticBatching(bool on)
@@ -184,7 +205,8 @@ namespace OpenCity.EditorTools
                 SetBool(so, "m_Settings.Downsample", t.SsaoDownsample);
                 SetEnum(so, "m_Settings.Source", "DepthNormals");
             });
-            if (t.Decals != null) AddFeature(renderer, "DecalRendererFeature", "Decals", so => SetEnum(so, "m_Settings.technique", t.Decals));
+            // Decal layers: road markings paint only the street ground (RenderLayers.StreetPaint), not feet, trousers or tyres.
+            if (t.Decals != null) AddFeature(renderer, "DecalRendererFeature", "Decals", so => { SetEnum(so, "m_Settings.technique", t.Decals); SetBool(so, "m_Settings.decalLayers", true); });
 
             var a = new SerializedObject(asset);
             SetBool(a, "m_SupportsHDR", true);

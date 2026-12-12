@@ -520,6 +520,7 @@ namespace OpenCity.Smoke
                 j.Key("routeNotes"); j.Begin();
                 foreach (var note in route.Notes) j.Prop(note.Key, note.Value);
                 j.End();
+                if (route.Json != null) j.RawProp("route", route.Json);
             }
             j.Prop("durationS", Math.Round(Time.realtimeSinceStartup - startedAt, 1));
             j.End();

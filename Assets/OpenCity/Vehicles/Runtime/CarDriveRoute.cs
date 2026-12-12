@@ -416,6 +416,8 @@ namespace OpenCity.Vehicles
             {
                 yield return new WaitForEndOfFrame();
                 ctx.Shot(name);
+                // the capture and PNG encode run here, at the end of this frame: the next frame's dt carries them
+                car?.MarkFrame("shot:" + name);
             }
 
             /// <summary>The car's front three-quarter from a camera fixed to the car (the same framing before and after the hit).</summary>
@@ -483,6 +485,8 @@ namespace OpenCity.Vehicles
             string Stats(List<float> v) => v.Count == 0 ? "null" : string.Format(inv, "{{\"n\":{0},\"mean\":{1:0.0000},\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"p99\":{4:0.0000},\"max\":{5:0.0000}}}",
                 v.Count, v.Average(), Percentile(v, 0.5f), Percentile(v, 0.95f), Percentile(v, 0.99f), v.Max());
 
+            static string VehicleDamageZone(GameSystems.Vehicles.DamageZone zone) => GameSystems.Vehicles.VehicleDamage.ZoneName(zone);
+
             static string V2(Vector2 v) => string.Format(CultureInfo.InvariantCulture, "[{0:0.###},{1:0.###}]", v.x, v.y);
 
             string Json(FollowResult lapResult, double lapSeconds, double lapDistance, float lapContact, FollowResult wall, float wallContact, float beforeDisp)
@@ -515,6 +519,33 @@ namespace OpenCity.Vehicles
                     PhysicsBudgetMs, Stats(car.TickMs), Stats(car.SimulateMs), Stats(car.FrameMs), car.FrameTicks.Count == 0 ? 0 : car.FrameTicks.Average(), Stats(pairs),
                     frameP95, pairP95, pairP95 <= PhysicsBudgetMs ? "true" : "false", car.Rig.Physics.Rays,
                     Percentile(car.FrameMs, 0.99f), car.FrameMs.Count == 0 ? 0f : car.FrameMs.Max(), Stats(car.FrameDtMs));
+                // attribution (U5 polish): the longest frames with what they carried (a screenshot, a teleport, a GC), the frame
+                // statistics without the screenshot and teleport frames (harness work, not the game's), and the slowest PhysX steps
+                // with what was going on (a GC during the step, a dent crush on its worker, ticks since a teleport, the contact offset)
+                var clean = new List<float>();
+                for (int i = 0; i < car.FrameDtMs.Count; i++)
+                {
+                    string tag = i < car.FrameTags.Count ? car.FrameTags[i] : null;
+                    if (tag == null || !(tag.Contains("shot:") || tag.Contains("place"))) clean.Add(car.FrameDtMs[i]);
+                }
+                var worstFrames = Enumerable.Range(0, car.FrameDtMs.Count).OrderByDescending(i => car.FrameDtMs[i]).Take(6)
+                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2}}}", i, car.FrameDtMs[i],
+                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null"));
+                var worstTicks = car.TickTags.OrderByDescending(t => t.SimulateMs).Take(6)
+                    .Select(t => string.Format(inv, "{{\"tick\":{0},\"ms\":{1:0.000},\"gc\":{2},\"dentWorking\":{3},\"sincePlace\":{4},\"contactOffsetM\":{5:0.000},\"offsetChanged\":{6},\"touching\":{7},\"speedMps\":{8:0.00}}}",
+                        t.Tick, t.SimulateMs, t.Gc, t.DentWorking ? "true" : "false", t.SincePlace, t.ContactOffsetM, t.OffsetChanged ? "true" : "false", t.Touching, t.SpeedMps));
+                var quietTicks = car.TickTags.Where(t => t.Gc == 0).Select(t => t.SimulateMs).ToList();
+                sb.AppendFormat(inv, ",\"attribution\":{{\"frameDtCleanMs\":{0},\"framesExcluded\":{1},\"worstFrames\":[{2}],\"worstSimulate\":[{3}],\"simulateGcTicks\":{4},\"simulateNoGcMs\":{5},\"dentWorkingTicks\":{6}}}",
+                    Stats(clean), car.FrameDtMs.Count - clean.Count, string.Join(",", worstFrames), string.Join(",", worstTicks),
+                    car.TickTags.Count(t => t.Gc > 0), Stats(quietTicks), car.TickTags.Count(t => t.DentWorking));
+                // the crash bookkeeping, event by event (onsets, crumple steps, damage), as browser-lap.mjs records the browser's
+                var crash = car.CrashLog.Select(c => string.Format(inv,
+                    "{{\"tick\":{0},\"crash\":{1},\"onset\":{2},\"crumple\":{3},\"deltaV\":{4:0.000},\"speed\":{5:0.000},\"damage\":{6:0.0000},\"health\":{7:0.0000},\"zone\":\"{8}\",\"localPoint\":[{9:0.000},{10:0.000},{11:0.000}],\"localNormal\":[{12:0.000},{13:0.000},{14:0.000}]}}",
+                    c.Tick, c.Crash, c.Onset ? "true" : "false", c.Crumple ? "true" : "false", c.DeltaV, c.Speed, c.Damage, c.Health, VehicleDamageZone(c.Zone),
+                    c.LocalPoint.X, c.LocalPoint.Y, c.LocalPoint.Z, c.LocalNormal.X, c.LocalNormal.Y, c.LocalNormal.Z));
+                sb.AppendFormat(inv, ",\"crash\":{{\"crumples\":{0},\"zones\":[{1}],\"broken\":{{\"cracked\":{2},\"lamps\":{3},\"names\":[{4}]}},\"log\":[{5}]}}",
+                    car.CrashLog.Count(c => c.Crumple), string.Join(",", car.Rig.Damage.Zones.Select(z => z.ToString("0.0000", inv))),
+                    car.Dents.CrackedPanes, car.Dents.BrokenLamps, string.Join(",", car.Dents.BrokenNames.Select(n => "\"" + n + "\"")), string.Join(",", crash));
                 sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
                     car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
                 // the browser's damage rig (visuals.js stats.parts): node -> open, cracked or detached

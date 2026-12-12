@@ -13,7 +13,10 @@
 // --retries more times (default 2): the driver decides once an animation frame, so frame timing differs from run to run and a
 // re-run is often clean. Every attempt is kept in run.attempts; the run reported is the first clean one, else the last.
 // The wall crash: every vehicle:crumple and vehicle:damaged event of the car (tick, crash id, delta-v, health damage, zone, model
-// point and normal) is recorded in run.wall.crash, so the Unity crash bookkeeping can be compared hit by hit.
+// point and normal) is recorded in run.wall.crash, so the Unity crash bookkeeping can be compared hit by hit. The wall run clips a
+// street prop on its way in (a knockable prop, about 2.6 s before the wall): its reports are counted apart
+// (run.wall.crash.propHits, propDamage) and run.wall.crash.wallOnly.health is the health after the wall crash alone, since the
+// Unity city's props have no physics yet.
 // The lap time is in physics steps (1/120 s), as the Unity smoke counts ticks.
 // The dent: before the wall run and after it (the car set back on the run's start, as the Unity smoke does) a camera fixed to the
 // car (followCar) takes <car>-<tier>-dent-before/after.png with CarDriveRoute.FixedShot's framing, mirrored to the JS frame (x
@@ -268,8 +271,16 @@ async function driveCar(modelId, attempt) {
       const crash = await page.evaluate(id => { const s = window.__opencity.getState(); return { events: s.vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).slice(-3), health: s.vehicles.cars.find(c => c.id === id).health }; }, id);
       Object.assign(run.wall, crash);
       const log = await page.evaluate(() => window.__u5Crash ?? []);
+      // A street prop the run clips on its way (vehicles propImpact: crash 'prop-<n>', and a health report with no crash id in the
+      // same step) is not the wall: the Unity city's props have no physics yet, so the wall crash alone is what Unity is compared
+      // with. wallOnly sums the health damage of the numbered crashes; propHits counts the prop's reports.
+      const propSteps = new Set(log.filter(e => String(e.crash).startsWith('prop-')).map(e => e.step));
+      const isProp = e => String(e.crash).startsWith('prop-') || (e.crash === null && propSteps.has(e.step));
+      const wallDamage = log.filter(e => e.type === 'damaged' && !isProp(e)).reduce((sum, e) => sum + (e.damage ?? 0), 0);
       run.wall.crash = { crumples: log.filter(e => e.type === 'crumple').length, damaged: log.filter(e => e.type === 'damaged').length,
-        maxDeltaV: Math.max(0, ...log.map(e => e.deltaV ?? 0)), log };
+        maxDeltaV: Math.max(0, ...log.map(e => e.deltaV ?? 0)), propHits: log.filter(isProp).length,
+        propDamage: log.filter(e => e.type === 'damaged' && isProp(e)).reduce((sum, e) => sum + (e.damage ?? 0), 0),
+        wallOnly: { health: 1 - wallDamage, reports: log.filter(e => !isProp(e)).length }, log };
       // as the Unity smoke: stop, set the car back on the run's start, settle, then the fixed camera
       await page.keyboard.down('KeyS'); await page.keyboard.down('Space');
       await wait(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43, 10_000).catch(() => {});

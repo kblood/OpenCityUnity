@@ -182,6 +182,7 @@ namespace OpenCity.Traffic
             var runner = go.AddComponent<TrafficRunner>();
             runner.origin = origin;
             runner.observer = cam.transform;
+            runner.View = cam; // the browser's camera visibility for spawns and despawns (life.js createVisibility)
             runner.Density = Num(ctx, "density", 1);
             void Place(double[] eye, double[] target)
             {

@@ -12,6 +12,8 @@
 #   vertices x { f32 x, y, z (OpenCity frame: right-handed, y up, +z forward), f32 nx, ny, nz, u8 part } | u16 indices (triangles).
 # The Unity reader negates x and flips the winding.
 import bpy, bmesh, sys, os, struct, mathutils
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import occar   # the OCCAR1 repair: no triangles without area, no zero normals (a NaN pixel in URP)
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[0], args[1]
@@ -98,12 +100,10 @@ for model in MODELS:
                 index.append(remap[key])
                 minz = min(minz, z); maxz = max(maxz, z); minx = min(minx, x); maxx = max(maxx, x); maxy = max(maxy, y)
         ev.to_mesh_clear()
-        with open(path, 'wb') as f:
-            f.write(b'OCCAR1\0\0')
-            f.write(struct.pack('<II', len(verts), len(index)))
-            f.write(struct.pack('<ffff', maxz - minz, maxx - minx, maxy, minz))
-            for v in verts: f.write(struct.pack('<ffffffB', *v))
-            for i in index: f.write(struct.pack('<H', i))
+        # the decimated meshes keep collapsed triangles and corner normals of zero length; URP normalises the normal per pixel, so a
+        # triangle drawn with zero normals is NaN (a white bloom blob on LOW); occar.repair drops the one and rebuilds the other
+        verts, index = occar.repair(verts, index)
+        occar.write(path, (maxz - minz, maxx - minx, maxy, minz), verts, index)
         print(f'EXPORT {model} {os.path.basename(path)} parts {sorted(set(v[6] for v in verts))} verts {len(verts)} tris {len(index)//3} length {maxz-minz:.2f} width {maxx-minx:.2f} height {maxy:.2f} minz {minz:.2f} flip {flip} headn {head_n}')
 
     dump(os.path.join(out, model + '.near.bytes'), obj)

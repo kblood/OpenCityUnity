@@ -4,6 +4,7 @@ using System.Diagnostics;
 using GameSystems.Traffic;
 using OpenCity.City;
 using OpenCity.CityData;
+using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -20,15 +21,22 @@ namespace OpenCity.Traffic
     {
         public const double NearMeshMetres = 38, NearMeshHysteresis = 6;
         /// <summary>
-        /// Proxy colliders for the cars near a driven car sit on layer 2 (Ignore Raycast), the layer the player car's chassis uses today: the wheel
-        /// rays and the chase camera's sweep skip it, so a proxy is never mistaken for ground, and the chassis (also layer 2, or a vehicle layer
-        /// that collides with it) still meets it in the physics matrix. A lane that moves the player car to its own layer must keep
-        /// this layer in that layer's collision row.
+        /// Proxy colliders for the cars near a driven car sit on the player car's own layer, 8 "Vehicle" (<see cref="PhysicsLayers.Vehicle"/>):
+        /// the player car's wheel and impact rays, the chase camera's sweep and the head lamp pool all skip that layer, so a proxy is never
+        /// mistaken for ground, and the layer collides with itself in the physics matrix, so the chassis still meets the proxies.
         /// </summary>
-        public const int ProxyLayer = 2;
+        public const int ProxyLayer = PhysicsLayers.Vehicle;
         public const double ProxyMetres = 24;
         public const float CarLengthM = 4.5f, CarWidthM = 1.9f, CarHeightM = 1.45f;
         public Transform observer;
+        /// <summary>
+        /// The camera the player sees through. With one, a car "is visible" as the browser's createVisibility (src/game/city/life.js) has it:
+        /// within 8 m, or inside the camera's horizontal field of view plus 0.23 rad; the sim spawns cars only where the player does not
+        /// look. Without one, the disc of <see cref="VisibleRadius"/> m round the observer (the headless reference's rule,
+        /// tools/real-traffic-sim.mjs).
+        /// </summary>
+        public Camera View;
+        public const double VisibleRadius = 60;
         public FloatingOrigin origin;
         public double Density = 1;
         public double TimeScale = 1;
@@ -82,8 +90,36 @@ namespace OpenCity.Traffic
         {
             public TrafficRunner Owner;
             public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk" && Owner != null) Owner.Honks++; }
-            public double X, Z, Radius = 60;
-            public override bool? Visible(TrafficPose pose) => Math.Sqrt((pose.X - X) * (pose.X - X) + (pose.Z - Z) * (pose.Z - Z)) < Radius;
+            public double X, Z, Radius = VisibleRadius;
+            /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>
+            public bool HasView;
+            public double ViewX, ViewZ, ViewDirX, ViewDirZ, ViewCos;
+            public override bool? Visible(TrafficPose pose)
+            {
+                if (!HasView) return Math.Sqrt((pose.X - X) * (pose.X - X) + (pose.Z - Z) * (pose.Z - Z)) < Radius;
+                double dx = pose.X - ViewX, dz = pose.Z - ViewZ;
+                double length = Math.Sqrt(dx * dx + dz * dz);
+                if (length < 8) return true;
+                double facing = Math.Sqrt(ViewDirX * ViewDirX + ViewDirZ * ViewDirZ);
+                return dx * ViewDirX + dz * ViewDirZ >= ViewCos * length * facing;
+            }
+        }
+
+        /// <summary>The browser's createVisibility on <see cref="View"/>, in the JS frame (x mirrored).</summary>
+        void SyncView()
+        {
+            adapter.HasView = View != null;
+            if (View == null) return;
+            var t = View.transform;
+            double wx, wz;
+            if (origin != null) origin.ToWorld(t.position, out wx, out _, out wz); else { wx = t.position.x; wz = t.position.z; }
+            Vector3 f = t.forward;
+            adapter.ViewX = -wx;
+            adapter.ViewZ = wz;
+            adapter.ViewDirX = -f.x;
+            adapter.ViewDirZ = f.z;
+            double horizontal = 2 * Math.Atan(Math.Tan(View.fieldOfView * Mathf.Deg2Rad / 2) * View.aspect);
+            adapter.ViewCos = Math.Cos(horizontal / 2 + 0.23);
         }
         NearAdapter adapter;
 
@@ -147,6 +183,7 @@ namespace OpenCity.Traffic
             context.ObserverX = observerX;
             context.ObserverZ = observerZ;
             context.Density = Density;
+            SyncView();
             SyncPlayer();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
@@ -169,6 +206,7 @@ namespace OpenCity.Traffic
             context.ObserverX = observerX;
             context.ObserverZ = observerZ;
             context.Density = Density;
+            SyncView();
             double end = SimTime + seconds;
             while (SimTime < end) { SimTime += 0.05; scheduler.Tick(SimTime, context); }
         }

@@ -104,6 +104,38 @@ namespace OpenCity.Traffic.Tests
             }
         }
 
+        /// <summary>A drawn zero normal makes URP's normalize() a NaN, which LOW's bloom spread into a white blob (lane U6): every
+        /// drawn vertex has a finite unit normal and every triangle has an area (tools/traffic/occar.py repair).</summary>
+        [Test]
+        public void CarMeshNormalsAreFinite()
+        {
+            string dir = Path.Combine(Project.Root, "Assets", "OpenCity", "Traffic", "Resources", "OpenCityTraffic", "Cars");
+            foreach (string model in CarCatalog.Models)
+            {
+                foreach (string lod in new[] { "near", "far" })
+                {
+                    var m = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, $"{model}.{lod}.bytes")));
+                    int bad = 0, flat = 0;
+                    foreach (int v in m.Index.Distinct())
+                    {
+                        double x = m.Normal[v * 3], y = m.Normal[v * 3 + 1], z = m.Normal[v * 3 + 2];
+                        double len = Math.Sqrt(x * x + y * y + z * z);
+                        if (double.IsNaN(len) || double.IsInfinity(len) || len < 0.5) bad++;
+                    }
+                    for (int t = 0; t < m.Index.Length; t += 3)
+                    {
+                        int a = m.Index[t] * 3, b = m.Index[t + 1] * 3, c = m.Index[t + 2] * 3;
+                        double ux = m.Position[b] - m.Position[a], uy = m.Position[b + 1] - m.Position[a + 1], uz = m.Position[b + 2] - m.Position[a + 2];
+                        double vx = m.Position[c] - m.Position[a], vy = m.Position[c + 1] - m.Position[a + 1], vz = m.Position[c + 2] - m.Position[a + 2];
+                        double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+                        if (cx * cx + cy * cy + cz * cz < 1e-20) flat++;
+                    }
+                    Assert.That(bad, Is.Zero, $"{model}.{lod}: drawn vertices without a unit normal");
+                    Assert.That(flat, Is.Zero, $"{model}.{lod}: triangles without area");
+                }
+            }
+        }
+
         [Test]
         public void CatalogIsDeterministicAndCoversTheModels()
         {

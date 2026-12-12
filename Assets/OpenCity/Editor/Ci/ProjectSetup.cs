@@ -41,6 +41,9 @@ namespace OpenCity.EditorTools
             public string Decals;            // null, "ScreenSpace" or "DBuffer"
             public bool ProbeBlending, ProbeAtlas;
             public string Bloom;             // BloomFilterMode name
+            // The bloom prefilter's clamp. LOW: 256 (URP's default 65472 elsewhere). LOW and MINIMAL have no temporal AA; a pixel far
+            // over any lit surface's value (a NaN that slipped past Stop NaN, an overflow) must not spread over the screen (lane U6).
+            public float BloomClamp = 65472f;
             public string CrossFade;         // LODCrossFadeDitheringType name
             public float SmallMeshPercent;
             public float LodBias;
@@ -60,7 +63,7 @@ namespace OpenCity.EditorTools
                 Bloom = "Kawase", CrossFade = "BayerMatrix", SmallMeshPercent = 2.0f, LodBias = 0.6f, Aniso = 0, Msaa = "_4x" },
             new Tier { Name = "LOW", RenderScale = 0.67f, Upscaler = "FSR", ShadowDistance = 200, Cascades = 2, MainShadowRes = 2048, SoftShadow = "Medium",
                 AdditionalShadows = false, AdditionalShadowRes = 1024, Ssao = false, Decals = "ScreenSpace", ProbeBlending = false, ProbeAtlas = false,
-                Bloom = "Dual", CrossFade = "BayerMatrix", SmallMeshPercent = 1.0f, LodBias = 0.8f, Aniso = 1, Msaa = "_2x" },
+                Bloom = "Dual", BloomClamp = 256f, CrossFade = "BayerMatrix", SmallMeshPercent = 1.0f, LodBias = 0.8f, Aniso = 1, Msaa = "_2x" },
             new Tier { Name = "MEDIUM", RenderScale = 0.67f, Upscaler = "STP", ShadowDistance = 400, Cascades = 3, MainShadowRes = 2048, SoftShadow = "Medium",
                 AdditionalShadows = true, AdditionalShadowRes = 2048, Ssao = true, SsaoDownsample = true, Decals = "DBuffer", ProbeBlending = true, ProbeAtlas = false,
                 Bloom = "Gaussian", CrossFade = "BayerMatrix", SmallMeshPercent = 0.5f, LodBias = 1.0f, Aniso = 1 },
@@ -300,6 +303,7 @@ namespace OpenCity.EditorTools
             bloom.intensity.value = 0.6f;
             bloom.threshold.value = 1.0f;
             bloom.filter.Override((BloomFilterMode)Enum.Parse(typeof(BloomFilterMode), t.Bloom));
+            bloom.clamp.Override(t.BloomClamp);
             var color = profile.Add<ColorAdjustments>(true);
             color.postExposure.value = 0f;
             foreach (var component in profile.components)

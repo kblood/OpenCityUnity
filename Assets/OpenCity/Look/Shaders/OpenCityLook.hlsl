@@ -1034,11 +1034,6 @@ void OCFarLight_float(float4 Corner, float4 Centre, out float3 BaseColor, out fl
 static const float3 OC_CAR_PAINT[8] = { float3(57.0, 108.0, 107.0), float3(161.0, 73.0, 61.0), float3(45.0, 70.0, 100.0), float3(176.0, 139.0, 69.0),
     float3(210.0, 206.0, 192.0), float3(64.0, 86.0, 67.0), float3(81.0, 72.0, 88.0), float3(53.0, 58.0, 64.0) };
 
-// Glass and lamp lenses are near-mirror (the browser's reflection of the sun there is a few pixels). GGX at roughness 0.06 puts
-// a sun specular peak of tens of thousands on a few pixels, and the bloom pass (worst with Dual on LOW) spreads it into a white blob over
-// the junction by day. A roughness floor of 0.3 caps the peak (about 100x lower) and keeps a visible glint.
-static const float OC_CAR_GLINT_SMOOTHNESS = 0.7;
-
 void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out float Smoothness, out float3 Emission)
 {
     uint data = unity_RendererUserValue;
@@ -1056,12 +1051,12 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
         Smoothness = 0.8;
     }
     else if (part == 1) { BaseColor = float3(0.012, 0.013, 0.015); Smoothness = 0.35; }
-    else if (part == 2) { BaseColor = float3(0.018, 0.026, 0.034); Metallic = 0.1; Smoothness = OC_CAR_GLINT_SMOOTHNESS; }
-    else if (part == 3) { BaseColor = float3(0.5, 0.5, 0.48); Smoothness = OC_CAR_GLINT_SMOOTHNESS; Emission = float3(1.0, 0.9, 0.7) * 2.6 * night; }
+    else if (part == 2) { BaseColor = float3(0.018, 0.026, 0.034); Metallic = 0.1; Smoothness = 0.94; }
+    else if (part == 3) { BaseColor = float3(0.5, 0.5, 0.48); Smoothness = 0.9; Emission = float3(1.0, 0.9, 0.7) * 2.6 * night; }
     else if (part == 4)
     {
         BaseColor = float3(0.3, 0.015, 0.015);
-        Smoothness = OC_CAR_GLINT_SMOOTHNESS;
+        Smoothness = 0.85;
         Emission = float3(1.0, 0.04, 0.03) * (0.7 * night + (((data >> 7) & 1u) != 0u ? 3.0 : 0.0));
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }

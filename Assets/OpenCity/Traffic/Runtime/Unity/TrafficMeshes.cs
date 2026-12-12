@@ -45,6 +45,7 @@ namespace OpenCity.Traffic
             }
             var tri = new int[d.Index.Length];
             for (int i = 0; i + 2 < tri.Length; i += 3) { tri[i] = d.Index[i]; tri[i + 1] = d.Index[i + 2]; tri[i + 2] = d.Index[i + 1]; }
+            RepairNormals(pos, nor, tri);
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
             mesh.SetVertices(pos);
             mesh.SetNormals(nor);
@@ -53,6 +54,33 @@ namespace OpenCity.Traffic
             mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
             return mesh;
+        }
+
+        /// <summary>
+        /// A vertex normal of (near) zero length, or not finite, becomes the area-weighted normal of its triangles. The shader normalises the
+        /// interpolated normal per pixel, so a triangle whose corners carry zero normals draws NaN: on LOW (no temporal AA to hide it) a NaN
+        /// pixel went through the bloom as a white blob (the decimated Mote far mesh had 18 such triangles before export_cars.py repaired
+        /// them). Returns the number of normals replaced.
+        /// </summary>
+        public static int RepairNormals(Vector3[] pos, Vector3[] nor, int[] tri)
+        {
+            int bad = 0;
+            for (int i = 0; i < nor.Length; i++)
+            {
+                var n = nor[i];
+                if (!(n.sqrMagnitude > 1e-6f) || float.IsNaN(n.x) || float.IsNaN(n.y) || float.IsNaN(n.z)) { nor[i] = Vector3.zero; bad++; }
+            }
+            if (bad == 0) return 0;
+            var sum = new Vector3[nor.Length];
+            for (int i = 0; i + 2 < tri.Length; i += 3)
+            {
+                // Unity's winding (clockwise from the front): the face normal is the cross of the two edges in this order
+                var face = Vector3.Cross(pos[tri[i + 1]] - pos[tri[i]], pos[tri[i + 2]] - pos[tri[i]]);
+                for (int k = 0; k < 3; k++) if (nor[tri[i + k]] == Vector3.zero) sum[tri[i + k]] += face;
+            }
+            for (int i = 0; i < nor.Length; i++)
+                if (nor[i] == Vector3.zero) nor[i] = sum[i].sqrMagnitude > 1e-20f ? sum[i].normalized : Vector3.up;
+            return bad;
         }
 
         static Mesh board;

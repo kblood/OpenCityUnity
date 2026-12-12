@@ -86,8 +86,8 @@ namespace OpenCity.Traffic
         static Mesh board;
 
         /// <summary>
-        /// A signal face: a dark housing board and three lamps (red above amber above green, parts 5, 6, 7), looking along local +z. 0.3 x
-        /// 0.95 x 0.12 m, centred on the origin.
+        /// A signal face: a dark housing board and three lamps (red above amber above green, parts 5, 6, 7), looking along local +z, 0.3 x
+        /// 0.95 x 0.12 m centred on the origin, with a 0.3 m section under it for the protected-left arrow (part 9).
         /// </summary>
         public static Mesh SignalBoard()
         {
@@ -118,6 +118,13 @@ namespace OpenCity.Traffic
             Box(new Vector3(0f, 0.3f, 0.062f), new Vector3(0.2f, 0.2f, 0.02f), 5);
             Box(new Vector3(0f, 0f, 0.062f), new Vector3(0.2f, 0.2f, 0.02f), 6);
             Box(new Vector3(0f, -0.3f, 0.062f), new Vector3(0.2f, 0.2f, 0.02f), 7);
+            // the protected-left section under the green: a housing and an arrow (part 9) pointing to the viewer's left, local +x
+            // (the face looks along +z, so a driver facing it has +x on the left)
+            Box(new Vector3(0f, -0.625f, 0f), new Vector3(0.3f, 0.3f, 0.12f), 8);
+            Box(new Vector3(-0.02f, -0.625f, 0.062f), new Vector3(0.12f, 0.04f, 0.02f), 9);
+            Box(new Vector3(0.05f, -0.625f, 0.062f), new Vector3(0.03f, 0.13f, 0.02f), 9);
+            Box(new Vector3(0.075f, -0.625f, 0.062f), new Vector3(0.025f, 0.08f, 0.02f), 9);
+            Box(new Vector3(0.095f, -0.625f, 0.062f), new Vector3(0.02f, 0.03f, 0.02f), 9);
             board = new Mesh { name = "SignalBoard" };
             board.SetVertices(pos);
             board.SetNormals(nor);

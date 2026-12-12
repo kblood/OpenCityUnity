@@ -26,7 +26,9 @@ namespace OpenCity.Traffic
     ///                  browser frame to override), the sim fast-forwards --warm seconds, shots of the junction, its far band and
     ///                  the signals a few seconds later, then --measure frames of the runner's own CPU time (traffic.cpu*, fails over --cpu-max ms).
     ///                  --night F --hour H as the look route. --busy puts the junction and later shots behind the live car nearest the junction
-    ///                  (the tier's car cap can leave none in frame of the fixed camera; MINIMAL has 6 cars in a 60 m disc).
+    ///                  (the tier's car cap can leave none in frame of the fixed camera; MINIMAL has 6 cars in a 60 m disc). Then the sim runs on
+    ///                  (at most --left-wait s, 240; 0 skips) to the junction's protected left and shoots it from the turning approach
+    ///                  (left-turning: the arrow lit) and the held one (left-held: red); exit 7 if a face shows otherwise.
     /// </summary>
     public static class TrafficRoute
     {
@@ -239,8 +241,7 @@ namespace OpenCity.Traffic
             ctx.Note("traffic.drawn", runner.Drawn.ToString(CultureInfo.InvariantCulture));
             ctx.Note("traffic.drawnFar", runner.DrawnFar.ToString(CultureInfo.InvariantCulture));
             ctx.Note("traffic.cars", runner.Traffic.Count.ToString(CultureInfo.InvariantCulture));
-            runner.Signals.Shown(junction.Id, out var lx, out var lz);
-            ctx.Note("traffic.signalShot1", $"x={lx} z={lz}");
+            ctx.Note("traffic.signalShot1", runner.Signals.Describe(junction.Id));
 
             // the far band: from above the junction along the street, cars at distance in the far mesh
             var farEye = Nums(ctx, "far-cam") ?? new[] { junction.X, 16, junction.Z + 30 };
@@ -260,10 +261,59 @@ namespace OpenCity.Traffic
             yield return new WaitForEndOfFrame();
             shot = ctx.Shot($"{tier}-later");
             if (shot.Problem != null) { ctx.Fail(1, "shot later: " + shot.Problem); yield break; }
-            runner.Signals.Shown(junction.Id, out lx, out lz);
-            ctx.Note("traffic.signalShot2", $"x={lx} z={lz}");
+            ctx.Note("traffic.signalShot2", runner.Signals.Describe(junction.Id));
 
-            // the runner's own CPU time per frame at this tier
+            // the protected left: run the sim on until the junction's green group is a left ("axis:s", the stage of the cars travelling s
+            // along the axis), then look at it from the turning approach (its faces show the arrow) and from the opposite, held approach
+            // (its faces stay red). At most --left-wait s of game time; a tier with no left call in that time notes it and goes on.
+            if (Num(ctx, "left-wait", 240) > 0)
+            {
+                double leftWait = Num(ctx, "left-wait", 240), waited = 0;
+                string group = null;
+                while (waited < leftWait)
+                {
+                    var p = runner.Traffic.Phase(junction.Id);
+                    if (p.HasValue && p.Value.Interval == "green" && p.Value.Green != null && p.Value.Green.Contains(":")) { group = p.Value.Green; break; }
+                    runner.FastForward(0.25);
+                    waited += 0.25;
+                }
+                ctx.Note("traffic.leftWaitS", F(waited));
+                if (group == null) ctx.Note("traffic.leftGroup", "none");
+                else
+                {
+                    string axis = group.Substring(0, 1);
+                    int sign = group.EndsWith("-1", StringComparison.Ordinal) ? -1 : 1;
+                    ctx.Note("traffic.leftGroup", group);
+                    // the turning cars come from the -sign side of the junction, the held ones from the +sign side
+                    double[] Eye(int side) => axis == "x" ? new[] { junction.X + side * 26, 3.4, junction.Z + side * 4 } : new[] { junction.X - side * 4, 3.4, junction.Z + side * 26 };
+                    var centre = new[] { junction.X, 3.2, junction.Z };
+                    string[] names = { "left-turning", "left-held" };
+                    int[] sides = { -sign, sign };
+                    int turningIndex = Array.IndexOf(SignalHeads.ApproachAxis, axis) + (sign > 0 ? 0 : 1), heldIndex = turningIndex + (sign > 0 ? 1 : -1);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var eye = Eye(sides[k]);
+                        Place(eye, centre);
+                        for (int i = 0; i < 4; i++) { yield return null; Place(eye, centre); }
+                        yield return new WaitForEndOfFrame();
+                        var p = runner.Traffic.Phase(junction.Id);
+                        shot = ctx.Shot($"{tier}-{names[k]}");
+                        if (shot.Problem != null) { ctx.Fail(1, $"shot {names[k]}: " + shot.Problem); yield break; }
+                        runner.Signals.Shown(junction.Id, out var lamps);
+                        ctx.Note($"traffic.{names[k]}", runner.Signals.Describe(junction.Id) + $" (phase {p?.Green} {p?.Interval})");
+                        // the check: while the left is on, the turning approach shows the arrow (or its amber) and the held approach red
+                        if (p.HasValue && p.Value.Green == group)
+                        {
+                            var turning = lamps[turningIndex];
+                            if (turning != SignalLamp.Left && turning != SignalLamp.Amber) ctx.Fail(7, $"protected left {group}: the turning approach shows {turning}");
+                            if (lamps[heldIndex] != SignalLamp.Red) ctx.Fail(7, $"protected left {group}: the held approach shows {lamps[heldIndex]}");
+                        }
+                    }
+                }
+            }
+
+            // the runner's own CPU time per frame at this tier, from the junction camera
+            Place(camAt, lookAt);
             runner.FrameMs.Clear();
             runner.TickMs.Clear();
             int frames = (int)Num(ctx, "measure", 600);

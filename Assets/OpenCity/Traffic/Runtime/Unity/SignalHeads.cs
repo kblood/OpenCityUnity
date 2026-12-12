@@ -9,30 +9,39 @@ using UnityEngine.Rendering;
 namespace OpenCity.Traffic
 {
     /// <summary>
-    /// The lamps of every signalled junction: the faces <see cref="SignalHeadLayout"/> puts on the corner poles, each a board of three lamps
-    /// whose lit lamp is the junction's actuated phase (<see cref="SignalFaces"/>) written to the renderer's Shader User Value. A face
-    /// is updated only when its lamp changes, so a steady junction costs a lookup.
+    /// The lamps of every signalled junction: the faces <see cref="SignalHeadLayout"/> puts on the corner poles, each a board of three
+    /// lamps and a left-arrow lamp whose lit lamp is the junction's actuated phase as the face's own approach sees it
+    /// (<see cref="SignalHeadLayout.Lamp"/>), written to the renderer's Shader User Value. A protected left lights the arrow only on the
+    /// faces of the approach that turns; the opposite approach on the same axis shows red (life-view.js drawSignals: the left colour only
+    /// where the group is `${axis}:${dx + dz}`). The faces of one approach are updated together, and only when their lamp changes, so a
+    /// steady junction costs a lookup.
     /// </summary>
     public sealed class SignalHeads
     {
         public const double ActiveMetres = 300;
+        /// <summary>The four approaches of a junction: axis and direction of travel, in this order.</summary>
+        public static readonly string[] ApproachAxis = { "x", "x", "z", "z" };
+        public static readonly int[] ApproachSign = { 1, -1, 1, -1 };
+
+        static int ApproachIndex(string axis, int sign) => (axis == "x" ? 0 : 2) + (sign > 0 ? 0 : 1);
 
         sealed class Junction
         {
             public string Id;
             public double X, Z;
-            public MeshRenderer[] XFaces, ZFaces;
-            public SignalLamp LastX = (SignalLamp)(-1), LastZ = (SignalLamp)(-1);
+            public MeshRenderer[][] Faces = new MeshRenderer[4][];
+            public SignalHead[][] Heads = new SignalHead[4][];
+            public SignalLamp[] Last = { (SignalLamp)(-1), (SignalLamp)(-1), (SignalLamp)(-1), (SignalLamp)(-1) };
         }
 
         readonly List<Junction> junctions = new List<Junction>();
+        readonly Dictionary<string, Junction> byJunction = new Dictionary<string, Junction>();
         public int Faces { get; private set; }
         public int Junctions => junctions.Count;
         public int Changes { get; private set; }
 
         public void Build(LaneGraph graph, TrafficSystem traffic, Transform parent)
         {
-            var classes = new Dictionary<string, List<string>>();
             var byId = new Dictionary<string, LaneEdge>();
             foreach (var e in graph.Edges) byId[e.Id] = e;
             var mesh = TrafficMeshes.SignalBoard();
@@ -44,11 +53,12 @@ namespace OpenCity.Traffic
                 foreach (var id in j.Incoming) if (byId.TryGetValue(id, out var e) && e.Class != null && !cls.Contains(e.Class)) cls.Add(e.Class);
                 var heads = SignalHeadLayout.Heads(j, cls);
                 var junction = new Junction { Id = j.Id, X = j.X, Z = j.Z };
-                var xs = new List<MeshRenderer>();
-                var zs = new List<MeshRenderer>();
+                var faces = new List<MeshRenderer>[4];
+                var served = new List<SignalHead>[4];
+                for (int a = 0; a < 4; a++) { faces[a] = new List<MeshRenderer>(); served[a] = new List<SignalHead>(); }
                 foreach (var h in heads)
                 {
-                    var go = new GameObject("Signal " + j.Id + " " + h.Axis);
+                    var go = new GameObject("Signal " + j.Id + " " + h.Axis + (SignalHeadLayout.Approach(h) > 0 ? "+" : "-"));
                     go.transform.SetParent(parent, false);
                     // JS frame to Unity: x mirrored. Look direction along the axis, facing sign
                     var look = h.Axis == "x" ? new Vector3(-h.Facing, 0f, 0f) : new Vector3(0f, 0f, h.Facing);
@@ -60,12 +70,14 @@ namespace OpenCity.Traffic
                     r.lightProbeUsage = LightProbeUsage.Off;
                     r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     r.SetShaderUserValue(1u);
-                    (h.Axis == "x" ? xs : zs).Add(r);
+                    int a = ApproachIndex(h.Axis, SignalHeadLayout.Approach(h));
+                    faces[a].Add(r);
+                    served[a].Add(h);
                     Faces++;
                 }
-                junction.XFaces = xs.ToArray();
-                junction.ZFaces = zs.ToArray();
+                for (int a = 0; a < 4; a++) { junction.Faces[a] = faces[a].ToArray(); junction.Heads[a] = served[a].ToArray(); }
                 junctions.Add(junction);
+                byJunction[j.Id] = junction;
             }
         }
 
@@ -85,26 +97,56 @@ namespace OpenCity.Traffic
                 if (dx * dx + dz * dz > r2) continue;
                 var phase = traffic.Phase(j.Id);
                 if (phase == null) continue;
-                var lx = SignalFaces.For(phase.Value, "x");
-                var lz = SignalFaces.For(phase.Value, "z");
-                if (lx != j.LastX) { j.LastX = lx; Set(j.XFaces, lx); }
-                if (lz != j.LastZ) { j.LastZ = lz; Set(j.ZFaces, lz); }
+                Apply(j, phase.Value);
             }
         }
 
-        void Set(MeshRenderer[] faces, SignalLamp lamp)
+        /// <summary>Shows <paramref name="phase"/> on junction <paramref name="id"/>'s faces now; false for an unknown junction.</summary>
+        public bool Apply(string id, SignalState phase)
         {
-            uint value = CarCatalog.PackLamp(lamp);
-            foreach (var r in faces) r.SetShaderUserValue(value);
-            Changes++;
+            if (!byJunction.TryGetValue(id, out var j)) return false;
+            Apply(j, phase);
+            return true;
         }
 
-        /// <summary>What a junction's x and z faces show now (for the smoke checks); null for an unknown junction.</summary>
-        public bool Shown(string id, out SignalLamp x, out SignalLamp z)
+        void Apply(Junction j, SignalState phase)
         {
-            foreach (var j in junctions) if (j.Id == id) { x = j.LastX; z = j.LastZ; return true; }
-            x = z = SignalLamp.Red;
+            for (int a = 0; a < 4; a++)
+            {
+                var lamp = SignalFaces.For(phase, ApproachAxis[a], ApproachSign[a]);
+                if (lamp == j.Last[a]) continue;
+                j.Last[a] = lamp;
+                uint value = CarCatalog.PackLamp(lamp);
+                foreach (var r in j.Faces[a]) r.SetShaderUserValue(value);
+                Changes++;
+            }
+        }
+
+        /// <summary>What each of a junction's approaches shows now, in <see cref="ApproachAxis"/> order; false for an unknown junction.</summary>
+        public bool Shown(string id, out SignalLamp[] approaches)
+        {
+            if (byJunction.TryGetValue(id, out var j)) { approaches = (SignalLamp[])j.Last.Clone(); return true; }
+            approaches = new[] { SignalLamp.Red, SignalLamp.Red, SignalLamp.Red, SignalLamp.Red };
             return false;
+        }
+
+        /// <summary>The lamps for a note: "x+=Left x-=Red z+=Red z-=Red" (the sign is the approach's direction of travel).</summary>
+        public string Describe(string id)
+        {
+            Shown(id, out var lamps);
+            var parts = new string[4];
+            for (int a = 0; a < 4; a++) parts[a] = ApproachAxis[a] + (ApproachSign[a] > 0 ? "+" : "-") + "=" + lamps[a];
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>Every face of a junction with the lamp it shows now (for tests and the smoke checks).</summary>
+        public List<(SignalHead head, SignalLamp lamp, MeshRenderer renderer)> FacesOf(string id)
+        {
+            var list = new List<(SignalHead, SignalLamp, MeshRenderer)>();
+            if (!byJunction.TryGetValue(id, out var j)) return list;
+            for (int a = 0; a < 4; a++)
+                for (int i = 0; i < j.Faces[a].Length; i++) list.Add((j.Heads[a][i], j.Last[a], j.Faces[a][i]));
+            return list;
         }
     }
 }

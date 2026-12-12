@@ -149,6 +149,50 @@ namespace OpenCity.Traffic.Tests
             Assert.That(CarCatalog.PackLamp(SignalLamp.Green), Is.EqualTo(4u));
             Assert.That(CarCatalog.PackLamp(SignalLamp.Amber), Is.EqualTo(2u));
             Assert.That(CarCatalog.PackLamp(SignalLamp.Red), Is.EqualTo(1u));
+            Assert.That(CarCatalog.PackLamp(SignalLamp.Left), Is.EqualTo(8u));
+        }
+
+        [Test]
+        public void ProtectedLeftLightsOnlyTheFacesTheTurningLaneSees()
+        {
+            // every protected-left connector of the export: its group's sign is its entry lane's direction of travel, the faces that
+            // show the arrow look back against that travel; every other face of the junction, the opposite approach included, is red
+            var g = Project.Graph;
+            var byId = g.Edges.ToDictionary(e => e.Id);
+            var net = new TrafficGraph(g, new TrafficGraphOptions { ParallelSpacing = 0 });
+            int checkedLefts = 0, arrows = 0;
+            var seen = new HashSet<string>();
+            foreach (var key in net.ById.Keys)
+            {
+                var c = net.ById.Get(key);
+                if (!c.IsConnector || c.Group == null || !c.Group.Contains(":") || !seen.Add(c.Intersection + "|" + c.Group)) continue;
+                var j = g.Intersections.First(i => i.Id == c.Intersection);
+                if (j.Mode != "signal") continue;
+                var classes = new List<string>();
+                foreach (string id in j.Incoming) if (byId.TryGetValue(id, out var e) && e.Class != null && !classes.Contains(e.Class)) classes.Add(e.Class);
+                var entry = net.ById.Get(c.Incoming);
+                string axis = c.Group.Substring(0, 1);
+                int sign = c.Group.EndsWith("-1") ? -1 : 1;
+                double travel = axis == "x" ? entry.Raw.DirectionX : entry.Raw.DirectionZ;
+                Assert.That(Math.Sign(travel), Is.EqualTo(sign), $"{c.Id}: group {c.Group}, lane direction {entry.Raw.DirectionX},{entry.Raw.DirectionZ}");
+                var phase = new SignalState { Green = c.Group, Interval = "green" };
+                int lit = 0;
+                foreach (var h in SignalHeadLayout.Heads(j, classes))
+                {
+                    var lamp = SignalHeadLayout.Lamp(phase, h);
+                    bool turning = h.Axis == axis && SignalHeadLayout.Approach(h) == sign;
+                    Assert.That(lamp, Is.EqualTo(turning ? SignalLamp.Left : SignalLamp.Red), $"{j.Id} {c.Group}: face {h.Axis} facing {h.Facing}");
+                    if (!turning) continue;
+                    lit++;
+                    // it looks back against the turning lane's travel, towards the cars it serves
+                    Assert.That(h.Facing, Is.EqualTo(-sign));
+                }
+                Assert.That(lit, Is.EqualTo(4), $"{j.Id} {c.Group}: two corners, arm and pedestal");
+                arrows += lit;
+                checkedLefts++;
+            }
+            Assert.That(checkedLefts, Is.GreaterThan(0), "the export has protected lefts");
+            TestContext.WriteLine($"protected-left groups checked: {checkedLefts}, arrow faces {arrows}");
         }
 
         /// <summary>The acceptance bound is 2% of the JS count; the port is exact on .NET, so the bound only has to hold (and is reported when it is not zero).</summary>

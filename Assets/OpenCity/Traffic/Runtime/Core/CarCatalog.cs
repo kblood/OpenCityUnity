@@ -42,13 +42,13 @@ namespace OpenCity.Traffic
             return (int)(h >> 28);
         }
 
-        /// <summary>A signal face's user value: bit 0 red, 1 amber, 2 green lit.</summary>
+        /// <summary>A signal face's user value: bit 0 red, 1 amber, 2 green, 3 left arrow lit (the browser's left colour, #c6e949).</summary>
         public static uint PackLamp(GameSystems.Traffic.SignalLamp lamp)
         {
             switch (lamp)
             {
-                case GameSystems.Traffic.SignalLamp.Green:
-                case GameSystems.Traffic.SignalLamp.Left: return 4u;
+                case GameSystems.Traffic.SignalLamp.Green: return 4u;
+                case GameSystems.Traffic.SignalLamp.Left: return 8u;
                 case GameSystems.Traffic.SignalLamp.Amber: return 2u;
                 default: return 1u;
             }

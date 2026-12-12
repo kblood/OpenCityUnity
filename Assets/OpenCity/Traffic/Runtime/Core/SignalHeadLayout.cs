@@ -50,6 +50,16 @@ namespace OpenCity.Traffic
             z = junction.Z + sz * half;
         }
 
+        /// <summary>
+        /// The direction of travel (+1 or -1 along the face's axis) of the cars that see this face: a face looks out along its street
+        /// towards the oncoming traffic, so it serves the cars driving against its facing. TrafficGraph names a protected left
+        /// "axis:sign" by the entry lane's direction of travel, so this is the sign a face compares with (SignalFaces.For).
+        /// </summary>
+        public static int Approach(SignalHead head) => -head.Facing;
+
+        /// <summary>What <paramref name="head"/> shows in <paramref name="phase"/>: its own approach's lamp, so a protected left lights only the turning approach.</summary>
+        public static SignalLamp Lamp(SignalState phase, SignalHead head) => SignalFaces.For(phase, head.Axis, Approach(head));
+
         public static List<SignalHead> Heads(LaneIntersection junction, IList<string> classes)
         {
             var heads = new List<SignalHead>(16);

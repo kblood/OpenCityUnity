@@ -6,13 +6,13 @@
 // Traffic cars and signal faces (lane U6; OpenCity.Traffic), for SG_Car. Kept out of OpenCityLook.hlsl so a car change does not
 // recompile every look shader; it reads the look's globals (_OC_Light) from there.
 //   Part: vertex colour red = part id x 25 / 255 (0 paint, 1 trim and wheels, 2 glass, 3 head lamp, 4 tail lamp, 5 red / 6 amber / 7 green
-//         signal lamp, 8 signal housing)
+//         signal lamp, 8 signal housing, 9 signal left arrow)
 // One material for every car and every signal face, so the GPU Resident Drawer batches them whatever their paint. What differs per
 // renderer is the Renderer Shader User Value (Renderer.SetShaderUserValue, Unity 6.3), a uint:
 //   bits 0-2  paint, one of the browser catalogue's 8 (src/game/vehicles/catalog.js PAINT)       (cars)
 //   bits 3-6  shade, 0..15: the paint's lightness varies +-4% round its catalogue colour          (cars)
 //   bit 7     brake lamps lit                                                                    (cars)
-//   bits 0-2  red, amber, green lamp lit                                                         (signal faces)
+//   bits 0-3  red, amber, green lamp, left arrow lit                                             (signal faces)
 // Lamps: head and tail lamps glow after dark (_OC_Light.x), tail lamps harder when braking; a lit signal lamp glows day and night.
 static const float3 OC_CAR_PAINT[8] = { float3(57.0, 108.0, 107.0), float3(161.0, 73.0, 61.0), float3(45.0, 70.0, 100.0), float3(176.0, 139.0, 69.0),
     float3(210.0, 206.0, 192.0), float3(64.0, 86.0, 67.0), float3(81.0, 72.0, 88.0), float3(53.0, 58.0, 64.0) };
@@ -43,6 +43,15 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
         Emission = float3(1.0, 0.04, 0.03) * (0.7 * night + (((data >> 7) & 1u) != 0u ? 3.0 : 0.0));
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }
+    else if (part == 9)
+    {
+        // the protected-left arrow, bit 3, in the browser's left colour (life-view.js LAMP.left #c6e949, linear)
+        bool lit = ((data >> 3) & 1u) != 0u;
+        float3 hue = float3(0.565, 0.815, 0.067);
+        BaseColor = hue * (lit ? 0.1 : 0.03);
+        Smoothness = 0.9;
+        Emission = lit ? hue * 4.0 : float3(0.0, 0.0, 0.0);
+    }
     else
     {
         // signal lamps: 5 red, 6 amber, 7 green; bit (part - 5) says it is lit

@@ -23,10 +23,11 @@ namespace OpenCity.Traffic
     ///  1. The car stands --approach m (70) before the stop line of a straight-through lane of the signalled junction nearest the
     ///     spawn; the sim warms (--warm s, 60) with the car as its observer, so the cars round it are the ones the tier's budget puts there.
     ///  2. A pure-pursuit key driver (the one of car-drive: W under the speed target, S over it, A/D outside a heading deadband) drives
-    ///     to a staging point --stage m (30) before the line, keeping 8 m (centres) behind any traffic car ahead, and waits there
+    ///     to a staging point --stage m (6) before the line, keeping 8 m (centres) behind any traffic car ahead, and waits there
     ///     until the green of the lane's group (the connector's, as the sim reads it) ends, at most --redwait s (90). It then
-    ///     drives on, so it reaches the line on a red and must wait there; the actuated controller detects it ("player-car") and
-    ///     gives it the green, as it does for the browser's player car. It takes the connector and 40 m of the exit lane.
+    ///     stands at the line through the whole red and waits there (drive.redLengthS is the red the controller gave the group;
+    ///     staged 30 m back, the car crept to the line through most of a short red: MINIMAL waited 2.5 s). The actuated
+    ///     controller detects it ("player-car") and gives it the green, as it does for the browser's player car. It takes the connector and 40 m of the exit lane.
     ///  3. After the exit the car stops in its lane until a traffic car has stopped queued behind it (at most --hold s, 45).
     /// Shots: approach, waiting at the red line (chase camera), the same from ahead looking back at the queue (line-rear), in the
     /// junction, past it, and the hold from ahead looking back. Checks (exit 10): the junction is crossed, never on a red; at least
@@ -264,10 +265,11 @@ namespace OpenCity.Traffic
                 int impacts0 = car.Rig.Crashes.Impacts;
                 float t0 = Time.realtimeSinceStartup;
                 double gameStart = runner.SimTime;
-                double waitedS = 0, stagedAt = double.NaN, staging = Num("stage", 30), redWait = Num("redwait", 90);
+                double waitedS = 0, stagedAt = double.NaN, staging = Num("stage", 6), redWait = Num("redwait", 90);
                 int stage = 0;
                 string trigger = "-";
                 bool sawGreen = false;
+                double redFrom = double.NaN, redLength = double.NaN;
                 bool shotStop = false, shotRear = false, shotJunction = false, shotAfter = false, crossed = false, greenSeen = false, ranRed = false;
                 int segment = 0, queuedAtRed = 0;
                 double deadline = gameStart + Num("limit", 300);
@@ -307,6 +309,8 @@ namespace OpenCity.Traffic
                         }
                         else if (stage == 2) greenSeen = true;
                     }
+                    // the red the controller gave the lane's group: from the end of its green (after the clearance) to its next green
+                    if (stage == 2 && green && !double.IsNaN(redFrom) && double.IsNaN(redLength)) redLength = runner.SimTime - redFrom;
                     // the staging point and the wait there for the end of the lane's green
                     if (stage == 0)
                     {
@@ -317,7 +321,7 @@ namespace OpenCity.Traffic
                     {
                         target = 0;
                         if (green) sawGreen = true;
-                        if (sawGreen && !green) { stage = 2; trigger = "green-ended"; }
+                        if (sawGreen && !green) { stage = 2; trigger = "green-ended"; redFrom = runner.SimTime; }
                         else if (runner.SimTime - stagedAt > redWait) { stage = 2; trigger = "timeout"; }
                         if (stage == 2) ctx.Note("drive.stagedS", F(runner.SimTime - stagedAt));
                     }
@@ -441,6 +445,7 @@ namespace OpenCity.Traffic
                 ctx.Note("drive.greenSeen", greenSeen ? "true" : "false");
                 ctx.Note("drive.enteredOnRed", ranRed ? "true" : "false");
                 ctx.Note("drive.waitedAtRedS", F(waitedS));
+                ctx.Note("drive.redLengthS", double.IsNaN(redLength) ? "-" : F(redLength));
                 ctx.Note("drive.queuedBehindAtRed", queuedAtRed.ToString(inv));
                 ctx.Note("drive.maxSpeedMps", F(maxSpeed));
                 ctx.Note("drive.minCentreGapM", double.IsInfinity(minGap) ? "none" : F(minGap));

@@ -12,7 +12,8 @@
         "OpenCity.CrowdData",
         "GameSystems.Core",
         "GameSystems.Crowd",
-        "GameSystems.Traffic"
+        "GameSystems.Traffic",
+        "GameSystems.Vehicles"
     ],
     "includePlatforms": [
         "Editor"

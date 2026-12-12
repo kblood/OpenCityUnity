@@ -95,6 +95,12 @@ namespace OpenCity.Vehicles
         public struct TickTag
         {
             public float SimulateMs, SpeedMps, ContactOffsetM;
+            /// <summary>
+            /// CPU time of the step (<see cref="CpuClock"/>): the main thread's and the whole process's (PhysX's workers too). A
+            /// long step with little of either was held by the OS, not running. The contact reports' time after the step.
+            /// </summary>
+            public float ThreadMs, ProcessMs, ContactMs;
+            public int ContactPairs;
             public long Tick, SincePlace;
             /// <summary>Garbage collections that ran during this tick's Physics.Simulate (any thread can start one).</summary>
             public int Gc;
@@ -161,6 +167,8 @@ namespace OpenCity.Vehicles
             var tier = string.Equals(quality, "HIGH", System.StringComparison.OrdinalIgnoreCase) ? DynamicsTier.High : DynamicsTier.Medium;
             // every layer the default raycasts see, other cars included; the rig skips this car's own colliders
             car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers);
+            // the crash impulse estimate's friction: physics.js gives every body 0.65, Jolt's geometric mean keeps it
+            car.Rig.ContactFriction = Friction;
 
             var model = Instantiate(prefab);
             model.name = "Car model " + id;
@@ -238,9 +246,11 @@ namespace OpenCity.Vehicles
                 Rig.Step(Controls, Running, 1, Step);
                 bool working = Dents != null && Dents.Working;
                 int gc0 = System.GC.CollectionCount(0);
+                ulong thread0 = Measure ? CpuClock.Thread() : 0, process0 = Measure ? CpuClock.Process() : 0;
                 long t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 long t2 = Stopwatch.GetTimestamp();
+                ulong thread1 = Measure ? CpuClock.Thread() : 0, process1 = Measure ? CpuClock.Process() : 0;
                 int gc = System.GC.CollectionCount(0) - gc0;
                 Rig.AfterSimulate(Step);
                 long t3 = Stopwatch.GetTimestamp();
@@ -257,6 +267,8 @@ namespace OpenCity.Vehicles
                         SimulateMs = simulate, Tick = Rig.Ticks, SincePlace = Rig.Ticks - placedTick, Gc = gc,
                         DentWorking = working || (Dents != null && Dents.Working), OffsetChanged = Rig.ContactOffsetChanges != offsetChanges,
                         ContactOffsetM = Rig.ContactOffset, Touching = Rig.Touching, SpeedMps = Rig.Body.linearVelocity.magnitude,
+                        ThreadMs = CpuClock.Ms(thread1 - thread0), ProcessMs = CpuClock.Ms(process1 - process0),
+                        ContactMs = (float)Rig.LastContactMs, ContactPairs = Rig.LastContactPairs,
                     });
                 }
                 Crumple();

@@ -12,13 +12,20 @@ namespace OpenCity.Tiers
     /// projectors are 0.3 m deep, so without it a foot or a tyre within 15 cm of a stripe took the stripe's paint.</item>
     /// <item><see cref="Characters"/>: people (the player, later the crowd). Never in a street decal's mask.</item>
     /// </list>
-    /// Bits only, no names in ProjectSettings (the tag manager is the platform lane's): the masks are set from code.
+    /// Each bit is named in the tag manager (ProjectSettings/TagManager.asset, written by ProjectSetup): URP drops the bits
+    /// of a decal's or a light's mask that have no name, so an unnamed StreetPaint bit painted no markings at all.
     /// </summary>
     public static class RenderLayers
     {
         public const uint Default = 1u << 0;
         public const uint StreetPaint = 1u << 1;
         public const uint Characters = 1u << 2;
+
+        /// <summary>The tag manager's rendering layer names, by bit.</summary>
+        public static readonly string[] Names = { "Default", "StreetPaint", "Characters" };
+
+        /// <summary>True when every bit of <paramref name="layers"/> is a named rendering layer (URP ignores the others).</summary>
+        public static bool Defined(uint layers) => (RenderingLayerMask.GetDefinedRenderingLayersCombinedMaskValue() & layers) == layers;
 
         /// <summary>Puts every renderer under <paramref name="root"/> on <paramref name="layers"/> as well as what it has.</summary>
         public static void Add(GameObject root, uint layers)

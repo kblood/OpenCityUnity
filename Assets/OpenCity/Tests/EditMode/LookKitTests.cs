@@ -353,6 +353,12 @@ namespace OpenCity.Tests
         [Test]
         public void MarkingDecalsPaintOnlyTheStreetGround()
         {
+            // URP drops the bits of a decal's mask that have no name in the tag manager: unnamed, StreetPaint painted nothing.
+            foreach (var (bit, name) in new[] { (OpenCity.Tiers.RenderLayers.StreetPaint, "StreetPaint"), (OpenCity.Tiers.RenderLayers.Characters, "Characters") })
+            {
+                Assert.That(OpenCity.Tiers.RenderLayers.Defined(bit), Is.True, name + " is a named rendering layer");
+                Assert.That(RenderingLayerMask.RenderingLayerToName(Mathf.RoundToInt(Mathf.Log(bit, 2))), Is.EqualTo(name));
+            }
             var mats = KitMaterials.Load();
             var site = Stub.sites[0];
             var root = new GameObject("streets (test)");

@@ -8,7 +8,12 @@
 // all ended stuck behind a kerb car and its wall run hit a parked car, not the building). The yard is the box round the lap, the
 // wall run and 12 m beyond the wall, widened by --margin metres on every side (default 12; the fixture's own margin is 4 m, and with
 // that the Halden swung wide at two corners into kerb cars parked just outside the box, which contaminated its lap). A lap that
-// touches any other vehicle is a failed reference (run.problems), never a time to compare against.
+// touches any other vehicle is a failed reference (run.problems), never a time to compare against. A lap that scrapes static
+// geometry (any vehicle:impact on the lap: a kerb, a post, a wall) is flagged too (run.scrapes) and the car is driven again, up to
+// --retries more times (default 2): the driver decides once an animation frame, so frame timing differs from run to run and a
+// re-run is often clean. Every attempt is kept in run.attempts; the run reported is the first clean one, else the last.
+// The wall crash: every vehicle:crumple and vehicle:damaged event of the car (tick, crash id, delta-v, health damage, zone, model
+// point and normal) is recorded in run.wall.crash, so the Unity crash bookkeeping can be compared hit by hit.
 // The lap time is in physics steps (1/120 s), as the Unity smoke counts ticks.
 // The dent: before the wall run and after it (the car set back on the run's start, as the Unity smoke does) a camera fixed to the
 // car (followCar) takes <car>-<tier>-dent-before/after.png with CarDriveRoute.FixedShot's framing, mirrored to the JS frame (x
@@ -42,6 +47,7 @@ const options = parseArgs({ options: {
   out: { type: 'string', default: 'test-results/u5-browser-lap' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
   'existing-dist': { type: 'boolean' }, 'no-wall': { type: 'boolean' }, margin: { type: 'string', default: '12' },
   hour: { type: 'string', default: '12' }, 'lap-shots': { type: 'boolean' }, suffix: { type: 'string', default: '' },
+  retries: { type: 'string', default: '2' },
 } }).values;
 const lap = JSON.parse(readFileSync(resolve(root, options.lap), 'utf8'));
 const out = resolve(root, options.out);
@@ -128,11 +134,37 @@ try {
   if (!options['existing-dist']) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 600_000, defaultViewport: { width, height }, args: chromeArgs() });
+  const retries = Math.max(0, Number(options.retries));
   for (const modelId of options.cars.split(',')) {
+    const attempts = [];
+    let run;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      run = await driveCar(modelId, attempt);
+      attempts.push({ attempt, lapSeconds: run.lap?.seconds ?? null, scrapes: run.scrapes.length, problems: run.problems.length,
+        health: run.wall?.health ?? null, crumples: run.wall?.crash?.crumples ?? null });
+      if (!run.scrapes.length && !run.problems.length) break;
+      console.log(modelId, `attempt ${attempt + 1} not clean (${run.scrapes.length} scrape(s), ${run.problems.length} problem(s))${attempt < retries ? '; driving again' : ''}`);
+    }
+    run.attempts = attempts;
+    report.runs.push(run);
+    if (run.errors.length) failed = true;
+  }
+} catch (e) {
+  failed = true;
+  report.error = e.stack ?? String(e);
+  console.error(e);
+} finally {
+  await browser?.close();
+  await new Promise(r => server ? server.httpServer.close(r) : r());
+  await writeFile(resolve(out, `browser-lap${options.suffix}.json`), JSON.stringify(report, null, 2) + '\n');
+}
+process.exit(failed || report.runs.some(r => r.problems.length || r.scrapes.length) ? 1 : 0);
+
+// One car: the lap, then the wall run. Returns the run record.
+async function driveCar(modelId, attempt) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
-    const run = { car: modelId, errors: [], problems: [] };
-    report.runs.push(run);
+    const run = { car: modelId, attempt, errors: [], problems: [], scrapes: [] };
     page.on('pageerror', error => run.errors.push(error.stack ?? error.message));
     const url = new URL(server.resolvedUrls.local[0]);
     url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', quality: options.tier, hour: options.hour, daySeconds: '1e15', tips: 'off',
@@ -201,7 +233,10 @@ try {
     run.lap.odometerM = (await page.evaluate(id => window.__opencity.getState().vehicles.cars.find(c => c.id === id).core.distanceM, id)) - odo0;
     if (run.lap.timedOut) run.problems.push(`lap timed out on segment ${run.lap.segment}`);
     run.lap.impacts = await page.evaluate((id, n) => window.__opencity.getState().vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).slice(n), id, impacts0);
-    for (const hit of run.lap.impacts) if (hit.other?.vehicleId) run.problems.push(`lap hit vehicle ${hit.other.vehicleId} at ${hit.speed.toFixed(1)} m/s`);
+    for (const hit of run.lap.impacts) {
+      if (hit.other?.vehicleId) run.problems.push(`lap hit vehicle ${hit.other.vehicleId} at ${hit.speed.toFixed(1)} m/s`);
+      else run.scrapes.push(`lap scraped static geometry (${hit.surface ?? 'unknown'}) at (${hit.point?.[0]?.toFixed(1)}, ${hit.point?.[2]?.toFixed(1)}) at ${hit.speed.toFixed(1)} m/s`);
+    }
     await shot('lap-end');
     console.log(modelId, 'lap', run.lap.seconds?.toFixed(2), 's', run.lap.timedOut ? 'TIMED OUT' : '');
     if (!options['no-wall'] && lap.wall) {
@@ -212,6 +247,19 @@ try {
       const yaw = Math.atan2(wx - fx, wz - fz), len = Math.hypot(wx - fx, wz - fz);
       await place(fx, fz, yaw);
       await fixedShot('dent-before');
+      // every crumple and health-damage report of this car from here on, with the physics step it came in
+      await page.evaluate(id => {
+        const log = window.__u5Crash = [];
+        const keep = type => detail => {
+          if (detail?.id !== id) return;
+          const r = value => Array.isArray(value) ? value.map(v => Math.round(v * 1e4) / 1e4) : value;
+          log.push({ type, step: window.__opencity.getDriveState().steps, crash: detail.crash ?? null, deltaV: detail.deltaV ?? null,
+            damage: detail.damage ?? null, speed: detail.speed ?? null, zone: detail.zone ?? null, localPoint: r(detail.localPoint ?? null),
+            localNormal: r(detail.localNormal ?? null) });
+        };
+        window.__opencity.on('vehicle:crumple', keep('crumple'));
+        window.__opencity.on('vehicle:damaged', keep('damaged'));
+      }, id);
       const beyond = [wx + (wx - fx) / len * 12, wz + (wz - fz) / len * 12];
       run.wall = await followRoute(page, [beyond], lap.wall.targetMps, true);
       if (!run.wall.hit) run.problems.push('no wall impact');
@@ -219,6 +267,9 @@ try {
       await shot('wall-hit');
       const crash = await page.evaluate(id => { const s = window.__opencity.getState(); return { events: s.vehicles.events.filter(e => e.type === 'vehicle:impact' && e.id === id).slice(-3), health: s.vehicles.cars.find(c => c.id === id).health }; }, id);
       Object.assign(run.wall, crash);
+      const log = await page.evaluate(() => window.__u5Crash ?? []);
+      run.wall.crash = { crumples: log.filter(e => e.type === 'crumple').length, damaged: log.filter(e => e.type === 'damaged').length,
+        maxDeltaV: Math.max(0, ...log.map(e => e.deltaV ?? 0)), log };
       // as the Unity smoke: stop, set the car back on the run's start, settle, then the fixed camera
       await page.keyboard.down('KeyS'); await page.keyboard.down('Space');
       await wait(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43, 10_000).catch(() => {});
@@ -229,16 +280,6 @@ try {
       console.log(modelId, 'wall', JSON.stringify({ hit: run.wall.hit, approachMps: run.wall.approachMps, health: crash.health }));
     }
     run.fps = await page.evaluate(() => window.__opencity.getState().fps ?? null);
-    if (run.errors.length) failed = true;
     await context.close();
-  }
-} catch (e) {
-  failed = true;
-  report.error = e.stack ?? String(e);
-  console.error(e);
-} finally {
-  await browser?.close();
-  await new Promise(r => server ? server.httpServer.close(r) : r());
-  await writeFile(resolve(out, `browser-lap${options.suffix}.json`), JSON.stringify(report, null, 2) + '\n');
+    return run;
 }
-process.exit(failed || report.runs.some(r => r.problems.length) ? 1 : 0);

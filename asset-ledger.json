@@ -282,6 +282,7 @@
         "Assets/OpenCity/TwoWheel/Models/",
         "Assets/OpenCity/TwoWheel/Materials/",
         "Assets/OpenCity/TwoWheel/Textures/",
+        "Assets/OpenCity/TwoWheel/Resources/TwoWheelModels/",
         "tools/blender/two-wheel/examples/tallow_city.blend",
         "docs/evidence/two-wheel/assets/"
       ],

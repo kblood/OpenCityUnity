@@ -665,6 +665,19 @@ Stairs up gained a lean (8.5°, was 0.7°) and a slightly straighter stance (0.9
 
 ---
 
+### 6.6 U6 acceptance record: traffic in Unity (2026-12-12)
+
+Branch `lane/u6`, build `93a56f2` (IL2CPP, RTX 5090 farm). GameSystems `com.gamesystems.traffic/v0.2.0` (`TrafficRun`, `SignalFaces`; GS main `2cacd4b`). Evidence in `docs/evidence/u6/`.
+
+| # | Check | Result | Numbers |
+|---|---|---|---|
+| 1 | Junction entries and conflicts per seed within 2% of JS | **PASS** | 12 tier x seed runs (240 s) identical to JS: HIGH 154/8, 146/3, 145/5 (entries/conflicts); MEDIUM 122/6, 117/5, 112/4; LOW 52/0, 56/0, 49/2; MINIMAL 2/0, 0/0, 0/0. Red-light runs 0/0, stuck 0/0, recoveries equal |
+| 2 | 10-minute soak, 35 cars | **PASS** | seed 1704: entries 438/438, conflicts 29/29, red-light runs 0 (JS 0), stuck cars 0, max cars 35, near max 15, longest standstill 49 s (JS 49 s) |
+| 3 | CPU <= 1.5 ms | **PASS** | traffic tick mean/max ms: HIGH 0.039/0.715, MEDIUM 0.041/0.635, LOW 0.027/0.328, MINIMAL 0.011/0.138, HIGH 35 cars 0.045/0.871 |
+| 4 | Tier shots show the far band | **PASS with note** | HIGH/MEDIUM/LOW show far-mesh cars (HIGH 13 of 19 drawn far, 35-car run 19 of 23); signal heads lit and changing between shots. The MINIMAL cap (6) leaves 0 cars near the fixed junction camera, so its shot shows empty road and lit-state signals only |
+
+Honest notes: "stuck 0" is the stuck-monitor count; the sim does perform gridlock recoveries (HIGH seed 20261210: 3; soak: 3), identical to JS. Observer is the signalled junction nearest the spawn (the spawn itself gave degenerate MINIMAL runs). The soak is the headless `TrafficRun` on the player build, not 10 minutes of rendered frames. Far meshes drop some lamp parts. Open: no keyboard-driven traffic camera (fixed harness camera), MINIMAL shot lacks cars.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

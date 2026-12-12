@@ -657,11 +657,37 @@ Stairs up gained a lean (8.5°, was 0.7°) and a slightly straighter stance (0.9
 
 **Left (U7b's shared locomotion, or a U7a follow-up):**
 
-- **Ramp down 25°:** the rear knee still folds to about 0.65 of the leg (a knee of about 100°) at its toe-off, while the front foot is in the air. With 0.42 m steps the front foot lands about 20 cm lower. Shorter steps would need a gait slower than `walk_slow`, and below it the blend goes toward idle.
+- **Ramp down 25°:** the rear knee still folds to about 0.65 of the leg (a knee of about 100°) at its toe-off, while the front foot is in the air. With 0.42 m steps the front foot lands about 20 cm lower. Shorter steps would need a gait slower than `walk_slow`, and below it the blend goes toward idle. *Follow-up 4 (F4-1): the rear foot is flat-ish now; the fold is left.*
 - **Stairs-up double support depends on the phase at which the walk reaches the flight.** A trial run of this pass that reached it at another phase pinned both feet 3 frames per step. The stance leg's straightness did not change.
 - **MINIMAL and LOW toe on ramps** (no foot tilt or ball ray, by tier design), and **camera parity** (the browser's chase camera closes in on a standing player), carried over.
 - **The clip's right foot lands toe up** with the heel low. The uphill lift leaves the heel alone for that reason.
-- **Crossing paint shows on a low swing foot on HIGH.** The marking decal projectors are 0.3 m deep with no rendering-layer mask (a `LookKit` item, not the gait).
+- **Crossing paint shows on a low swing foot on HIGH.** The marking decal projectors are 0.3 m deep with no rendering-layer mask (a `LookKit` item, not the gait). *Closed in Follow-up 4 (F4-2).*
+
+**Follow-up 4 (2026-12-12): the rear foot down the ramp, street paint on feet, stairs-down framing, ramp-up double support.**
+
+- **Branch and build:** `lane/u7a-polish`. The player was built from `8d31750` with the city (unity-run `umxjqbyxb9b60`, `win64-96b42926e4.zip`). The lane's first player, `c942a46`, drew no road markings at all (F4-2), so every smoke was run again on `8d31750`.
+- **Smokes:** 8, run through gpu-run, headless, one at a time, all on the farm's RTX 5090. All exit 0.
+- **Evidence:** [`docs/evidence/u7a/polish/`](evidence/u7a/README.md#follow-up-4-the-rear-foot-down-the-ramp-street-paint-on-feet-stairs-down-framing-ramp-up-double-support-2026-12-12).
+- **§4.4 changes:**
+  - The LOW, MEDIUM and HIGH renderers turn decal layers on (`DecalRendererFeature` `decalLayers: 1`).
+  - `ProjectSettings/TagManager.asset` names rendering layers 1 and 2 `StreetPaint` and `Characters`. URP ignores decal-mask bits that have no name. `ProjectSetup` writes both.
+  - `Packages/manifest.json` is unchanged.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| F4-1 | Ramp down 25°: the rear foot stays flat-ish and planted (it stood on its toes, knee about 0.65) | **PASS for the foot; the knee fold is left** | The pinned rear heel is at most 12.3° over the flat sole (47.6° before; MINIMAL 12.1°, 22.6° before), and the ankle at most 2.9 cm over a flat foot's (5.0 before). Downhill locks settle the ball onto the ramp: the high right ball comes down, and the left ball, 3 cm in the ramp, rises over 3 frames instead of popping up. The most folded pinned leg is 0.648–0.673 (0.643; MINIMAL 0.651, 0.610 before): it folds because the front foot lands 20 cm lower. Contact drift 0.00 cm. `RampsAndStairs` checks the heel (≤ 17°) and the fold (≥ 0.64) on every quality |
+| F4-2 | Crossing paint on the swing foot and trouser hem (HIGH) | **PASS** | The marking projectors paint only `StreetPaint`, which only the street ground carries. The player is on `Characters`. Decal layers are on in LOW, MEDIUM and HIGH. The first player drew no markings (the bits had no names in the tag manager); the names fixed it, and the EditMode test checks for them. Crossing sequences on 4 tiers: stripes drawn, shoes and hems clean (`polish/sequences/city-high-crossing-feet.jpg`). LookKit is in OCU, so nothing went upstream |
+| F4-3 | Stairs-down camera crops the feet | **PASS** | Sequence frames cover the vertical travel (`PlayerRoute.Sequence`): the whole figure is in all 36 frames on 4 tiers |
+| F4-4 | Ramp-up double support, about 5–6 frames | **Checked, kept** | 3 frames with both feet pinned per step at 30 fps; the flat walk has 2–3. By eye it is about 5 (the landing foot within 1 cm before its pin, and the rear toe-off). An early release at the clip's toe-off let 7–8 of 14 pins go and moved planted feet 5.5 cm (over the limit), so it was taken out. The smokes let 0 of 13 go |
+| F4-5 | PlayMode and EditMode | **PASS** | PlayMode 64 of 64 (`umxjqc03kd6df`). EditMode 53 of 53 (`umxjpzw2cd2f4`) |
+| F4-6 | `player-walk` and `player-city` on 4 tiers | **PASS, 8 of 8 exit 0** | Stub: `jmxjqmabud952`, `jmxjqnmlnee8f`, `jmxjqoyoi9ff6`, `jmxjqqaug7c9c`. City: `jmxjqf9fk8067`, `jmxjqhnpe0d65`, `jmxjqkeki6e38`, `jmxjqlcrpfc7b`. Drift 0.00 cm (stub, 120–121 windows) and 0.01 cm (city, 64). Straightest stance leg on stairs: 0.976–0.977 down, 0.970–0.971 up |
+| F4-7 | 30 fps sequences on 4 tiers: ramp up and down, stairs up and down, crossing, kerb down | **PASS** | `polish/sequences/`, 24 sheets, read frame by frame in the evidence README |
+
+**Left (U7b's shared locomotion, or a U7a follow-up):**
+
+- **Ramp down 25°:** the rear knee folds to about 0.65 at its toe-off, from the 20 cm drop to the front foot. The front foot lands on its forefoot, with the heel up to 33–47° for about 5 frames.
+- **Ramp-up double support** is 3 pinned frames per step, about 5 by eye.
+- **MINIMAL and LOW tilt no feet on ramps** (by tier design), and **camera parity**. Both are carried over.
 
 ---
 

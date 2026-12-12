@@ -704,7 +704,7 @@ Evidence: [`docs/evidence/u5/`](evidence/u5/README.md).
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Scripted drive-loop smoke with real input for each car | **PASS, 7 of 7 exit 0** | The driver uses only Input System keyboard events (`QueueStateEvent`: W, S, A, D) toward the lap points, on all 4 tiers and at night. Shots of every run: `smoke/<run>-shots.jpg` |
-| 2 | Lap time within 5% of the browser on the same route | **PASS, worst −1.87%** | Mote +0.24%, Vireo +0.37%, Halden −1.87% on HIGH (the Halden is −0.95% against its MINIMAL browser lap). The Mote is +0.26 to +0.29% on MEDIUM, LOW and MINIMAL. Times in solver ticks ÷ 120 on both sides |
+| 2 | Lap time within 5% of the browser on the same route | **PASS, worst +0.37%** (corrected) | Mote +0.24%, Vireo +0.37%, Halden +0.32% on HIGH. The Halden was first recorded as −1.87% against a browser lap of 75.33 s, but that browser lap had hit two traffic cars. The clean browser lap is 73.68 s (§6.6.1). The Mote is +0.26 to +0.29% on MEDIUM, LOW and MINIMAL. Times in solver ticks ÷ 120 on both sides |
 | 3 | No pass-through: contact gap ≤ 2 cm | **PASS, 0.00 cm face, 0.01 cm contact** | Two measures. The deepest chassis-box corner past the wall's face plane, read every tick, is 0.00 cm on all 7 runs. The deepest PhysX `ContactPoint.separation` on the lap and the wall run is at most 0.01 cm. The first run failed at 2.17 cm and was fixed (below) |
 | 4 | A 30 mph wall hit dents the car by ≥ 3 cm max vertex displacement, in `results.json`, with before and after shots | **PASS, 61–81 cm** | Approach 13.44–13.46 m/s, impact 12.76–12.87 m/s (browser 12.79–12.83). `route.dent.maxDisplacementM` in each `results.json`: Mote 63.1, Vireo 75.4, Halden 67.3 cm on HIGH. Fixed-camera crops in `dent/<run>-before-after.jpg` |
 | 5 | Physics ≤ 2 ms per frame | **PASS, p95 0.36–0.62 ms, max 1.54 ms** | This is the cost of the two 120 Hz ticks in a 60 Hz frame: solver, `Physics.Simulate` and the crash bookkeeping. The PhysX step alone is p95 0.17–0.28 ms. The dent mesh write-back is outside this budget: 16–42 ms once per crumple step (left, below) |
@@ -743,6 +743,63 @@ Contacts inside the offset that carry no impulse are not crashes; the first one 
 - **Real car entry** is U5e.
 - **No parked cars or traffic in the Unity city yet** (U6).
 - **The city export (`6a3255b`) is older than the lap and browser reference (`b557d566`).** They agree on this route.
+
+#### 6.6.1 U5 follow-up record (lane `u5-followup`, 2026-12-12)
+
+Evidence: [`docs/evidence/u5/README.md`, Follow-up](evidence/u5/README.md#follow-up-lane-u5-followup-2026-12-12), records under `docs/evidence/u5/followup/`.
+
+- **Builds:**
+  - `55b7b8c` (`win64-55b7b8c278.zip`): all tiers, cars, night, `player-city` and the quiet 3080 Ti runs.
+  - `0bb5146`: 2x MSAA.
+  - `a8ce083` (`win64-a477a92e98.zip`): 4x MSAA on MINIMAL, headlight pools at twice the opacity.
+- **GameSystems `com.gamesystems.vehicles`:**
+  - 0.2.1 at `6000acd`: crash onset.
+  - 0.3.0 at `c5fd0c5`: async dents, dark lamps, paint.
+  - 0.4.0 at `4a984b4`: damage parts.
+  - 0.4.1 at `df83587`: chunked uploads.
+  - All are tagged `com.gamesystems.vehicles/v<ver>`. GameSystems `main` is at `e8c4b1e`, and `kits.lock.json` pins `df83587`.
+- **Main as merged (`e60ded3`):** EditMode 58 of 58 and PlayMode 64 of 64 passed. Its own release build timed out in the editor (the shader compiler lost its connection), so there was no smoke of `main` itself. The lane's builds contain it.
+- **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `483e4de2`, with the yard widened by 12 m. A lap that touches another vehicle is a failed reference.
+
+| # | Finding | Status | Numbers and evidence |
+|---|---|---|---|
+| 1 | Halden browser lap hit traffic cars | **FIXED** | Yard widened by `--margin` (12 m): 33 cars cleared on HIGH and 17 on MINIMAL, no vehicle impacts. Halden browser lap 73.68 s on HIGH (was 75.33 s) and 73.50 s on MINIMAL (was 74.63 s). The U5 Unity Halden lap (73.92 s) is +0.32%, and this pass's (73.91 s) is +0.30%. §6.6 item 2 is corrected |
+| 2 | Crash onset only emitted when the first tick crumples or damages | **FIXED** (vehicles 0.2.1) | `CrashTracker.EndTick` emits the onset regardless; `dotnet test` passes. Every run reports the impact, at 12.79–12.87 m/s |
+| 3 | Dent write-back stalls the main thread for 19–82 ms | **FIXED: worst dent frame 1.75 ms on the quiet 3080 Ti** | The crush runs on a worker thread. Uploads use `SetVertexBufferData` ranges of ≤ 8192 vertices within a 2 ms budget per frame, with staging made at prepare time. Quiet RTX 3080 Ti, HIGH, 1440p: the dent worst frame is 1.24 / 0.63 / 1.75 ms (Halden, Mote, Vireo); the 5090 gives 0.37–0.73 ms. The physics per 60 Hz frame is p95 0.83–0.93, p99 1.38–1.57 and **max 2.99–6.66 ms**: one `Physics.Simulate` step of 2.5–6.2 ms, not the dent (open). The whole-frame dt is p50 5.4–5.5, p95 7.9–8.2, p99 9.9–10.1 and max 300–324 ms; the maximum frame is not identified (the 8 shot captures are the likely cause) |
+| 4a | Dents look shredded | **FIXED** | Twin back faces in place of `Cull Off` (no lit inner faces). The browser's damage rig is ported (vehicles 0.4.0 `DamageParts`): the bonnet, bumpers, panes and lamps open, crack or fall off. The Halden HIGH parts match the browser's (bonnet and right head lamp off), except that the browser also cracks the windshield and sunroof. The Mote MINIMAL matches it (bonnet open). See `compare/dent-browser-unity-high.jpg` |
+| 4b | MINIMAL white dotted seams | **FIXED** | FSR has no AA, so MSAA goes on the FSR tiers: MINIMAL 4x, LOW 2x. 2x still left dashes at MINIMAL's half resolution. With 4x the seams are faint lines, mostly unbroken, like the browser's (`compare/seams-minimal.jpg`). The MINIMAL frame dt p95 on the 5090 is 1.25 ms with no MSAA and 1.28 ms with 4x; it was not measured on low-end hardware |
+| 4c | Tail lamps lit in daylight | **FIXED** | Lamp slots outside the lamp nodes are held dark (`darkLamps`: Mote 6, Vireo 2, Halden 0, whose lamps are all lamp nodes). They light at night |
+| 4d | Model paint instead of per-car paint | **FIXED** | The browser's spawn paint `#396c6b` goes on the body slots (6 on the Mote and Vireo, 9 on the Halden). It reads lighter under URP lighting (open) |
+| 4e | Head lamp beam barely visible at night | **FIXED** | The browser's ground wedge (beams.js) is ported to every tier through `SG_Pool`, at twice the browser's opacity. The mean grey of the road ahead in the idle chase shot (browser / Unity before / now) is 58.0 / 50.7 / 59.5 on HIGH and 63.6 / 55.6 / 64.5 on MINIMAL. The lap shots stay 6–23 levels darker, as does the street around them (`compare/night-browser-unity.jpg`) |
+| 5 | Player car on Ignore Raycast | **FIXED** | Layer 8 `Vehicle` (`PhysicsLayers.Vehicle`). Every run reports `body.layer` 8 |
+
+**Re-run of the U5 checks (build `55b7b8c`, RTX 5090, 8 `car-drive` runs plus `player-city`, all exit 0):**
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | Mote +0.26%, Vireo −0.01%, Halden +0.30% on HIGH. The Mote is +0.34% on MEDIUM and +0.23% on LOW. On MINIMAL it is −1.52%, against a browser lap that scraped static geometry (+0.37% against the HIGH lap). At night it is +0.38% on HIGH and +0.32% on MINIMAL |
+| No pass-through | Face 0.00 cm and contact ≤ 0.01 cm on every run |
+| Dent ≥ 3 cm | 55.2–80.8 cm on every `55b7b8c` run. **Halden MINIMAL varies:** 2.8 cm with 2 crumple steps on `f920fe4` (exit 10), and the U5 build `fba549a` gives 2.83 cm too. On `a8ce083` it was 32.3 cm with 3 steps (exit 0). That run is not in the U5 record (open) |
+| Physics ≤ 2 ms per frame | p95 0.41–0.68 and p99 0.49–0.80 ms. **The maximum is 1.25–2.28 ms, and 5.64 ms on the night MINIMAL run** (one `Physics.Simulate` spike, open) |
+| EditMode | 58 of 58 at `a8ce083` (`u5fedit09`) |
+| PlayMode | 64 of 64 (`u5fplay04` at `0fefec6`) |
+
+**§4.4 changes:**
+
+- The TagManager names layer 8 `Vehicle` (written by `ProjectSetup`).
+- The MINIMAL Pipeline Asset has `m_MSAA` 4 and the LOW one has 2; `ProjectSetup`'s tier table writes both.
+- `ProjectSettings` timestep and `Packages/manifest.json` are unchanged.
+
+**Left:**
+
+- Single-frame PhysX `Simulate` spikes above 2 ms.
+- The Halden MINIMAL dent stays below 3 cm when only 2 crumple steps fire (pre-existing; the run passes on some runs and fails on others).
+- Unity gets 2–3 crumple hits per wall run against the browser's 4, and health ends at 0.825–0.845 against the browser's 0.77–0.79.
+- Damage parts differ from the browser's: the Mote loses its windshield, where the browser drops the bumper; the Vireo's bonnet falls off, where it opens in the browser; and Unity cracks no panes.
+- The paint reads lighter in Unity.
+- The browser's Mote MINIMAL reference lap scraped static geometry.
+- `main` at `e60ded3` was not smoked on its own.
+- Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
 
 ---
 

@@ -687,6 +687,7 @@ Evidence: [`docs/evidence/u5/`](evidence/u5/README.md).
 | 8 | Engine audio (CC0) | **PASS** | `engine-loop.wav` comes from the browser's engine synthesis (`tools/vehicles/engine-audio.mjs`) and has a CC0 entry in the ledger. Gain and rate follow sound/city.js, logged in `route.audio` |
 | 9 | Drivable car in the imported city, keyboard or gamepad | **PASS** | `--smoke car-drive --interactive`: keyboard and gamepad (`DrivingInput`, the browser's `drivingControls`); F puts the car back on the road. U5e does the real entry |
 | 10 | Timestep chosen and documented | **DONE: 120 Hz, whole scene** | Below and in the evidence README |
+| 11 | EditMode tests | **PASS, 57 of 57** | unity-run `u5edit02` at `1365b9a`, which includes `VehicleTests` (car data and models for all 3 cars). The commits after it change the rig's contact handling and the smoke's messages, and the smokes above cover both. GameSystems' solver, tyres and dents match the JS goldens under `dotnet test` |
 
 **Timestep.** The whole PhysX scene steps at 120 Hz, the browser's `FIXED_STEP`, with one solver tick per PhysX step and no sub-stepping. While a player car is enabled, physics runs in `SimulationMode.Script` and `PlayerCar` owns the clock. Each tick runs in the browser's order:
 

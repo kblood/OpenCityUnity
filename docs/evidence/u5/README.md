@@ -506,3 +506,172 @@ body. Every run reports `body.layer` 8, `Vehicle`. Traffic (U6) and pedestrians 
 - **Main as merged had no smoke of its own:** the `e60ded3` build timed out. The lane builds contain it.
 - Still open from U5: skid audio, a tilt guard, real car entry (U5e), parked cars and traffic (U6), and the city export
   lag.
+
+## Polish: lane `u5-polish` (2026-12-12)
+
+This pass checks `main` after the U5 follow-up and U8 landed together untested, then works through the follow-up's open
+items. The records are under `polish/`. Each run keeps its `results.json` and `car-drive.json`. The player logs are left
+out because they name the user, and the full-size PNGs stay outside the repo.
+
+### Main as merged (`928f024`)
+
+The release build `win64-928f0244ef.zip` passed all three smokes on the RTX 5090. Nothing in the merge broke.
+
+| Smoke | Result | Record |
+|---|---|---|
+| `car-drive` Mote HIGH | exit 0. Lap 71.95 s, wall delta-v 12.0 m/s, health 0.835, `Physics.Simulate` max 0.70 ms | `polish/main-merged/car-drive-mote-high.*` |
+| `player-city` HIGH | exit 0. Frame p99 7.2 ms. The 157 ms maximum is a screenshot frame | `polish/main-merged/player-city-high.results.json` |
+| `mission-city` HIGH | exit 0. Corner Courier passed in 85.6 s, 9 HUD elements, no overlaps, frame max 10.4 ms | `polish/main-merged/mission-city-high.results.json`, `mission-and-city-high.jpg` |
+
+### Builds and runs
+
+All smokes are `car-drive` farm jobs at 2560x1440, headless and one at a time, on the RTX 5090 (DESKTOP-N09QOSU) unless
+noted. Each was
+run through `scripts/gpu-run.mjs` from this repo's worktree with `--lane=u5p`.
+
+| Build | Commit | GameSystems `vehicles` | Runs | Records |
+|---|---|---|---|---|
+| `win64-5158697c00.zip` | `5158697` | 0.5.0 | 4 tiers x 3 cars | `polish/p1/` |
+| `win64-1105499dbe.zip` | `1105499` | 0.5.1 | HIGH x 3 cars | `polish/p2-0.5.1/` |
+| `win64-76ddee9da4.zip` | `76ddee9` | 0.5.2 | 4 tiers x 3 cars | `polish/p3-0.5.2/` |
+| `win64-7f8c9bd3a0.zip` | `283c643` | 0.5.3 | HIGH x 3 cars | `polish/p4-0.5.3/` |
+| `win64-6f06a5c0df.zip` | `6f06a5c` | 0.5.5 | 4 tiers x 3 cars, a HIGH re-run, and the 3080 Ti HIGH runs | `polish/p7-0.5.5/` |
+
+The 0.5.4 build (`win64-9bf7cc4b3e.zip`) only added the contact-face log, and was used for one Mote HIGH diagnosis run.
+
+The browser references are `polish/browser/browser-lap-high.json` and `browser-lap-minimal.json`, driven by
+`tools/vehicles/browser-lap.mjs` against the browser OpenCity at `fa1938ff` on the RTX 5090.
+
+### 1. Where a wall crash lands (findings 2 and 6)
+
+The follow-up left these open: Unity got 2–3 crumple hits against the browser's 4, its health after the wall was
+0.825–0.845 against 0.77–0.79, and its damage parts were not the browser's. This pass found two causes.
+
+- **A street prop:**
+  - On the wall run, the browser car clips a street prop (a `prop-1` crumple and its damage report, 0.042–0.046 health at 0.44 m height on
+    the front right). That prop accounts for 2 of the browser's 4 dent hits.
+  - The same prop also drops the browser's front bumper, through the low dent it leaves.
+  - Unity's street props have no colliders, so the Unity car never touches it.
+  - `browser-lap.mjs` now splits the prop's reports out (`propHits`, `propDamage`, `wallOnly`). Health from the wall
+    alone is 0.817–0.833 in the browser and 0.824–0.845 in Unity.
+- **The contact point was 0.17–0.22 m too high:**
+  - Up to 0.5.3, Unity put the crash at y 1.15–1.18 m on the Mote, against the browser's 0.99 m, and at 1.03 m on the
+    Vireo, against 0.81 m. So the dent reached the windshield, which the Mote dropped on the 0.5.1–0.5.3 HIGH runs while
+    the browser kept it.
+  - The 0.5.4 contact log (`crash.contacts`) shows why. The city wall is one 11 m x 23 m quad of two triangles in a
+    merged tile `MeshCollider`. PhysX reports a point at the bottom and the top of the cabin box's edge, plus one
+    where the edge crosses the quad's diagonal (Mote: 0.902, 1.131 and 1.46 m).
+  - Jolt's mesh shape makes each triangle a sub-shape with its own manifold, and physics-jolt.js reports the fastest
+    one.
+- **The fix, step by step in GameSystems `vehicles`:**
+  - 0.5.1: the centroid of each chassis box's points within 0.02 m of its deepest (Jolt's speculative distance). Mote
+    1.149 m, no change.
+  - 0.5.2: the box's supporting corner, edge or face, clipped to the other collider's bounds. Mote 1.181 m: the whole
+    edge.
+  - 0.5.3: clipped to the bounds of the face the points lie on. No change, because both triangles have the quad's
+    bounds.
+  - 0.5.5: clipped to the triangle itself in its plane, with manifolds within 0.01 m/s of each other treated as a tie
+    (the first PhysX listed stands).
+
+| Car (HIGH) | Browser wall point y | Unity 0.5.0 | 0.5.5 | Browser parts | Unity 0.5.5 parts |
+|---|---|---|---|---|---|
+| Mote | 0.989 | 1.149 | **1.013** | bumper, bonnet and both head lamps off | bonnet and both head lamps off (windshield kept) |
+| Vireo | 0.810 | 1.028 | **0.931** | bonnet open, windshield cracked, bumper and both head lamps off | bonnet and both head lamps off |
+| Halden | 1.079 | 1.188 | **1.022** (1.069 on the re-run) | bonnet and right head lamp off, windshield and sunroof cracked | bonnet and right head lamp off |
+
+Every Unity crash point is now within 0.12 m of the browser's (0.02 m on the Mote). The Mote keeps its windshield on
+every 0.5.5 run. The missing front bumpers on the Mote and Vireo are the street prop's work. The Vireo's bonnet still comes
+off where the browser's opens. Unity crumples over three ticks (Mote HIGH: delta-v 5.6, then 10.9, then 12.0), while Jolt
+applies the wall impact in one crumple at 12.4. The three crushes add up at the bonnet. That is left open.
+
+Crumple hits: Unity 2–4 per wall run on 0.5.5. The browser has 3–4, of which 2 come from the prop.
+
+### 2. Dents (finding 1) and seams (finding 3)
+
+- `compare/dent-browser-unity-high.jpg` shows the three cars on HIGH: the browser on the left, Unity 0.5.5 on the right.
+  - With the crash at the right height, the crush sits on the wing and bumper corner, not on the bonnet and windshield.
+  - The bright light-blue shards on the 0.5.0 Mote were the windshield and upper wing crushed from too high. They are
+    gone.
+  - Some light inner faces still show on the Vireo's wing.
+  - The browser darkens crushed metal with its crash marks (crumple.js's `crumple` vertex attribute and the paint
+    haze). Unity does not port them, which needs a paint Shader Graph change (open).
+- `compare/seams-minimal.jpg`:
+  - Top: the browser MINIMAL idle frame and Unity's MINIMAL frame.
+  - Bottom: Unity's road and kerb edges at 1:1.
+  - MINIMAL now keeps the browser's pixel budget (`quality.js`: 0.8 pixels, 1.4 M budget pixels). At 1440p that is a
+    render scale of 0.616, against the asset's 0.5. The player log confirms it: `tier MINIMAL: render scale 0,616,
+    MSAA 4x`.
+  - No dashes show along the kerbs or lane edges in that frame.
+
+### 3. Physics spikes and frame maxima (findings 4 and 5)
+
+- **`Physics.Simulate` on the 5090:**
+  - 46 `car-drive` runs across every build in this pass: `Simulate` p99 0.20–0.58 ms. On 44 of them the max is 0.56–1.63 ms.
+  - Two steps went above 2 ms: 2.36 ms on the 0.5.3 Halden HIGH run, and 3.28 ms on the p7 Mote HIGH run.
+  - The p7 Mote HIGH step came at lap tick 2522. The p7 Mote HIGH run had 3.28 ms at lap tick 2522, with no contact,
+    no GC and no teleport. The same run's frames were twice as long as usual (clean max 22 ms), so the farm machine was
+    probably busy.
+  - The Mote HIGH re-run on the same build: max 1.02 ms, p99 0.35 ms.
+  - The follow-up's 2.5–6.7 ms steps came back only as those two.
+- **The whole-frame maxima of 160–190 ms are the screenshots:**
+  - Every frame that took a screenshot is tagged in `attribution.worstFrames` (`shot:<name>+gc`). The synchronous
+    capture, PNG encode, file write and the GC they trigger land in the next frame's dt.
+  - `physics.frameDtMs` now leaves out the 7 capture and teleport frames. `frameDtRawMs` keeps them all.
+  - Clean frame max on the p7 5090 runs: 6.5–14.3 ms, except two runs:
+    - Mote HIGH: 22 ms (the busy run above).
+    - Halden LOW: 121.6 ms (below).
+- **Halden LOW:** one frame of 113–122 ms in every build (p1, p3, p7), mid-way through the wall approach. It carries no
+  screenshot, teleport or GC tag, and the other cars on LOW do not have it. A first-use shader or PSO compile is the
+  likely cause, but it is not proven (open).
+- **RTX 3080 Ti (DESKTOP-4CE4B1R, Ryzen 7 5700G), HIGH, 1440p, build `6f06a5c`:**
+  - The machine was not quiet. A game and several browsers were running, and the GPU was at 36–69% load from other
+    work.
+  - The records are `p7-0.5.5/3080ti-<car>-high.*`.
+
+| Car | Lap | Health | Hits | Dent | `Simulate` p99 / max | Physics per 60 Hz frame, p99 / max | Worst dent frame | Clean frame max |
+|---|---|---|---|---|---|---|---|---|
+| Mote | 71.97 s | 0.835 | 2 | 64.2 cm | **0.77** / 10.47 ms | 1.44 / 10.90 ms | 2.24 ms | 23.1 ms |
+| Vireo | 72.82 s | 0.824 | 2 | 79.9 cm | **1.11** / 5.10 ms | 1.82 / 5.65 ms | 1.13 ms | 27.1 ms |
+| Halden | 73.88 s | 0.829 | 2 | 27.8 cm | **1.11** / 7.20 ms | 1.97 / 7.68 ms | 6.45 ms | 44.9 ms |
+
+`Simulate` p99 is at or below 2 ms on all three runs. The maxima of 5–10 ms are single mid-lap steps with no contact,
+no GC, no teleport and no dent work. The clean frame maxima of 23–45 ms show how busy the machine was. A run on a
+truly quiet 3080 Ti is still to do.
+
+### 4. Browser reference laps (finding 7)
+
+`browser-lap.mjs` now records each static-geometry scrape (`run.scrapes`) and re-runs a lap that scraped. On MINIMAL the
+Mote and the Vireo scraped on their first attempts and were re-run clean (attempt 1). Every reference in `polish/browser/`
+has `scrapes: []`.
+
+| Tier | Mote | Vireo | Halden |
+|---|---|---|---|
+| HIGH | 71.76 s | 72.47 s | 73.65 s |
+| MINIMAL | 71.85 s (re-run) | 73.09 s (re-run) | 74.03 s |
+
+The Unity 0.5.5 laps are within 0.6% of these:
+
+| Tier | Mote | Vireo | Halden |
+|---|---|---|---|
+| HIGH | 71.91 s (+0.21%) | 72.79 s (+0.44%) | 73.88 s (+0.31%) |
+| MINIMAL | 72.03 s (+0.25%) | 72.93 s (−0.22%) | 73.63 s (−0.54%) |
+
+### 5. Tools (finding 8)
+
+Build jobs in `tools/unity-run.mjs` now default to a 180-minute editor timeout (`f2b8fb6`). The builds in this pass ran on
+the warm slot s1 and took 2–4 minutes each.
+
+### Left after the polish
+
+- **Street props have no physics in Unity.** The browser clips one on the wall run, which costs 0.043 health, adds 2 dent
+  hits and drops the Mote's and Vireo's front bumpers.
+- **The Vireo's bonnet comes off** where the browser's opens, and Unity cracks no windshield on the Vireo or Halden.
+  Unity crumples in three steps where Jolt applies the impact in one.
+- **Crash marks are not ported:** crumple.js's `crumple` attribute and the paint haze. Without them, crushed metal stays
+  bright, and some light inner faces still show on the Vireo's wing.
+- **One 113–122 ms frame on Halden LOW** in every build, unexplained.
+- **Single `Simulate` steps above 2 ms:** 2.36 and 3.28 ms on 2 of 46 runs on the 5090 (the Mote re-run stays at
+  1.02 ms), and 5–10 ms maxima on the loaded 3080 Ti, where p99 stays 0.77–1.11 ms. The quiet-3080 Ti run is
+  still to do.
+- The paint reads lighter in Unity, and the items carried over from U5 are still open: skid audio, tilt guard, U5e,
+  U6 and the export lag.

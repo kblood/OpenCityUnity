@@ -801,6 +801,53 @@ Evidence: [`docs/evidence/u5/README.md`, Follow-up](evidence/u5/README.md#follow
 - `main` at `e60ded3` was not smoked on its own.
 - Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
 
+#### 6.6.2 U5 polish record (lane `u5-polish`, 2026-12-12)
+
+Evidence: [`docs/evidence/u5/README.md`, Polish](evidence/u5/README.md#polish-lane-u5-polish-2026-12-12), records under `docs/evidence/u5/polish/`.
+
+- **Main as merged (`928f024`, the U5 follow-up and U8 together):** the IL2CPP release build passed `car-drive` Mote HIGH, `player-city` and `mission-city` HIGH on the RTX 5090. Nothing in the merge broke.
+- **Builds:** `5158697` (vehicles 0.5.0), `1105499` (0.5.1), `76ddee9` (0.5.2), `283c643` (0.5.3), `3847a37` (0.5.4, diagnosis only) and `6f06a5c` (0.5.5). The last one gives the p7 records: 4 tiers x 3 cars plus a HIGH re-run on the 5090, and HIGH x 3 on the RTX 3080 Ti.
+- **GameSystems `com.gamesystems.vehicles`:**
+  - 0.5.1 at `1a74695`: the crash point is the centroid of PhysX's points per chassis box.
+  - 0.5.2 at `06b6519`: the box feature, clipped to the other collider.
+  - 0.5.3 at `02e2f47`: the face is found by its triangle's bounds.
+  - 0.5.4 at `87ec8c5`: the contact face goes into the log.
+  - 0.5.5 at `04f5847`: the box feature is clipped to the mesh triangle (Sutherland–Hodgman), and near-equal manifolds count as a tie.
+  - 0.5.0 (`d5bdcea`) and all of the above are tagged `com.gamesystems.vehicles/v<ver>` on GameSystems `lane/u5p-vehicles`. `kits.lock.json` pins `04f5847`.
+- **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `fa1938ff`. It flags laps that scrape static geometry and drives them again, and it splits the street prop's reports out of the wall crash.
+
+| # | Finding | Status | Numbers and evidence |
+|---|---|---|---|
+| 1 | Dents show jagged shards and speckle | **PARTLY FIXED** | With the crash point lowered (item 2), the Mote's crush sits on the wing and bumper corner. The bright windshield and wing shards are gone. Light inner faces still show on the Vireo's wing. The browser's crash-mark darkening (the `crumple` attribute and the paint haze) is not ported (`compare/dent-browser-unity-high.jpg`) |
+| 2 | Damage parts differ from the browser's | **PARTLY FIXED** | Crash point y (browser / Unity 0.5.0 / 0.5.5): Mote 0.989 / 1.149 / 1.013, Vireo 0.810 / 1.028 / 0.931, Halden 1.079 / 1.188 / 1.022–1.069. The Mote keeps its windshield on every 0.5.5 run. The Halden HIGH parts match (bonnet and right head lamp off). The missing front bumpers come from a street prop that Unity does not collide with. **Open:** the Vireo's bonnet comes off instead of opening, and Unity cracks no windshield or sunroof |
+| 3 | Faint seam dashes on MINIMAL | **FIXED** | MINIMAL keeps the browser's pixel budget: render scale 0.616 at 1440p, with 4x MSAA. No dashes show at 1:1 in the p7 idle shot (`compare/seams-minimal.jpg`) |
+| 4 | `Physics.Simulate` spikes of 2.5–6.7 ms | **5090: met on 44 of 46 runs. 3080 Ti: p99 met, on a loaded machine** | 5090, 46 runs: p99 0.20–0.58 ms. The max is 0.56–1.63 ms, except single steps of 2.36 ms (0.5.3 Halden HIGH) and 3.28 ms (p7 Mote HIGH, on a run with doubled frame times; its re-run gives 1.02 ms). RTX 3080 Ti, HIGH: p99 0.77 / 1.11 / 1.11 ms, but max 10.47 / 5.10 / 7.20 ms (Mote, Vireo, Halden). That machine was running a game and browsers, with the GPU at 36–69% load, and its clean frame max was 23–45 ms. The spikes are mid-lap steps with no contact, no GC and no dent work |
+| 5 | Unexplained whole-frame max of 160–400 ms | **EXPLAINED** | Every such frame is a screenshot capture, tagged `shot:<name>+gc` in `attribution.worstFrames`. `physics.frameDtMs` now leaves out the 7 capture and teleport frames, and `frameDtRawMs` keeps them all. On the 5090 the clean frame max is 6.5–14.3 ms. **Open:** one untagged 113–122 ms frame on Halden LOW, in every build |
+| 6 | Fewer crumple hits, and health above the browser's | **ALIGNED** | The browser's car clips a street prop on the wall run: 2 of its 4 hits and 0.042–0.046 health. Health from the wall alone (browser / Unity 0.5.5): 0.817–0.833 / 0.824–0.845. Unity gets 2–4 hits, the browser 3–4. **Open:** street-prop colliders |
+| 7 | Browser reference laps scrape geometry | **FIXED** | `run.scrapes` flags them and the lap is driven again. The Mote and Vireo MINIMAL laps were re-run clean. Every reference in `polish/browser/` has no scrapes |
+| 8 | `unity-run` build timeout too short | **FIXED** | Build jobs default to a 180-minute editor timeout (`f2b8fb6`) |
+
+**Re-run of the U5 checks (build `6f06a5c`, 5090, 4 tiers x 3 cars, all exit 0):**
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | HIGH: Mote +0.21%, Vireo +0.44%, Halden +0.31%. MINIMAL: Mote +0.25%, Vireo −0.22%, Halden −0.54% |
+| Dent ≥ 3 cm | 9.1–79.9 cm on every run. Halden MINIMAL is 9.1 cm; it was 2.6 cm on `5158697` |
+| Physics ≤ 2 ms per step | `Simulate` max 0.76–1.63 ms on 11 of 12 runs, and 3.28 ms on Mote HIGH (re-run 1.02 ms) |
+| EditMode | EDITMODE_RESULT |
+| PlayMode | PLAYMODE_RESULT |
+
+**§4.4 changes:** none. The timestep, `Packages/manifest.json`, layers and the pipeline assets are unchanged. `kits.lock.json` moves to GameSystems `04f5847`.
+
+**Left:**
+
+- Street props have no colliders in Unity. In the browser the prop costs 0.04 health and 2 dent hits, and it drops the Mote's and Vireo's front bumpers.
+- The Vireo's bonnet comes off where the browser's opens. Unity cracks no windshield or sunroof. Unity's crumple runs over three ticks, where Jolt's runs in one.
+- The crash-mark darkening (crumple.js's `crumple` attribute and the paint haze) needs a change to the paint Shader Graph.
+- One untagged 113–122 ms frame on Halden LOW.
+- Single `Simulate` steps of 2.4–3.3 ms on 2 of 46 runs on the 5090. A quiet 3080 Ti run is still to do (the loaded run gives p99 0.77–1.11 ms and max 5.1–10.5 ms).
+- The paint reads lighter in Unity.
+- Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
 ---
 
 ### 6.7 U8 acceptance record: mission and HUD, Corner Courier end to end (2026-12-12)

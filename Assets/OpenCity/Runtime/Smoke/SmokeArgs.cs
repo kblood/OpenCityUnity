@@ -16,7 +16,8 @@ namespace OpenCity.Smoke
     ///                    pacing ask for it, and gpu-run then starts the player shown
     ///   --capture-fps N  Time.captureFramerate: every frame advances game time by 1/N s, whatever the real frame took
     ///   --frame-p95-budget MS  fail (exit 11) when the measured frames' p95 is over MS; 0 turns the check off. The
-    ///                    player-crowd route checks 16.6 ms (the §3.1 budget on every tier) unless told otherwise
+    ///                    player-crowd route checks 16.6 ms (the §3.1 budget on every tier) unless told otherwise, over its
+    ///                    whole route and each of its views (Player.PlayerRoute.Gate), not the first --frames frames
     /// The player's own -screen-width/-screen-height (before "--") are read too: they size the off-screen screen.
     /// Not "--headless": the Unity player reads -headless/--headless anywhere on its command line (after "--" too) as
     /// batch mode on the Null graphics device, so nothing would render.

@@ -269,6 +269,13 @@ namespace OpenCity.Player
 
         IEnumerator Shot(string name)
         {
+            BeginInstrument();
+            try { yield return ShotFrames(name); }
+            finally { EndInstrument(); }
+        }
+
+        IEnumerator ShotFrames(string name)
+        {
             yield return new WaitForEndOfFrame();
             // Reading the frame back and the PNG encode take a few hundred ms. Without this the next frame would advance the
             // game by all of it: the player 0.65 m on at a walk with a foot still pinned, which the IK can only reach by
@@ -410,7 +417,7 @@ namespace OpenCity.Player
             maxZ = Mathf.Max(maxZ, p.z);
             maxY = Mathf.Max(maxY, p.y);
             if (City) TrackCity(p);
-            if (CrowdRoute) TrackCrowd();
+            if (CrowdRoute) { TrackCrowd(); TrackGate(); }
             sawTurnInPlace |= motor.TurningInPlace;
             var anim = motor.Animator;
             float fl = anim != null ? anim.GetFloat("FootL") : 0f, fr = anim != null ? anim.GetFloat("FootR") : 0f;

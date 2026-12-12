@@ -236,6 +236,14 @@ namespace OpenCity.Crowd
         {
             string name = string.IsNullOrEmpty(tier) ? QualityTiers.Current : tier;
             Tier = CrowdTier.For(name);
+            int nearOverride = (int)Number("--crowd-near", 0f);
+            if (nearOverride > 0 && nearOverride < Tier.Near)
+            {
+                // Fewer near rigs, the rest handed to the mid band earlier (the same walkers in all): an A/B of the rigs' cost.
+                var t = Tier;
+                Tier = new CrowdTier { Name = t.Name, Near = nearOverride, Mid = t.Mid + t.Near - nearOverride, Far = t.Far, SimRadius = t.SimRadius,
+                                       DrawRadius = t.DrawRadius, Hz = t.Hz, Refill = t.Refill };
+            }
             Observer(out double ox, out _, out double oz);
             Sim = City.CreateSim(Tier, ox, oz, seed);
             int slots = Sim.Actors.Count;
@@ -275,6 +283,10 @@ namespace OpenCity.Crowd
             CrowdBody.BlendAnchor = Switch("--crowd-anchor-blend", true);
             CrowdBody.StartOnAnchor = Text("--crowd-start", "anchor") != "plain";
             CrowdBody.ReplayWalk = Switch("--crowd-replay-walk", true);
+            CrowdBody.AnchorNow = Switch("--crowd-anchor-now", true);
+            CrowdBody.PullPins = Switch("--crowd-pull-pins", true);
+            CrowdBody.SnapPose = Switch("--crowd-snap-pose", true);
+            CrowdBody.CullCompletely = Switch("--crowd-cull-complete", false);
             Spacing = Switch("--crowd-spacing", true);
             SteerReach = Spacing ? Mathf.Clamp(Number("--crowd-steer", 0.4f), 0f, 1f) : 0;
             spacing.SteerReach = SteerReach;
@@ -305,7 +317,8 @@ namespace OpenCity.Crowd
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
                 $", mid shadows {(midShadows ? "on" : "off")}, near gait {(FollowGait ? "by the feet" : "glide")}" +
-                (FollowGait ? $" (stride warped down to {CrowdBody.MinStrideWarp:0.00} when slow, starts {(CrowdBody.StartOnAnchor ? "on the standing foot" : "plain")})" : "") +
+                (FollowGait ? $" (stride warped down to {CrowdBody.MinStrideWarp:0.00} when slow, starts {(CrowdBody.StartOnAnchor ? "on the standing foot" : "plain")}, anchor {(CrowdBody.AnchorNow ? "in the IK pass" : "next step")}, pulls {(CrowdBody.PullPins ? "kept on the pins" : "taken back")}, snap pose {(CrowdBody.SnapPose ? "on" : "off")})" : "") +
+                (CrowdBody.CullCompletely ? ", near rigs off screen stop their Animator" : "") +
                 $", drawn spacing {(Spacing ? $"on (steer {SteerReach:0.00} m)" : "off")}" +
                 $", rig probes {(Rigs.LightProbes ? "on" : "off")}, skinned motion vectors {(Rigs.SkinnedMotionVectors ? "on" : "off")}" +
                 $", figures placed by {(FigureJobs ? "Burst jobs" : "the main thread")}, rig skeletons {(Rigs.OptimizeSkeletons ? "optimized (leg bones exposed)" : "as GameObjects")}; " +
@@ -936,7 +949,14 @@ namespace OpenCity.Crowd
                     rig.SteerOffset = new Vector3((float)-ox, 0f, (float)oz);
                 }
                 rig.Push(new Vector3((float)-spacing.DX[i], 0f, (float)spacing.DZ[i]));
-                if (FootIK.TraceWindowsOverM > 0f && rig.PushedNow > 0.01f) rig.Note("by" + PushCause(i, player, px, pz));
+                if ((record || FootIK.TraceWindowsOverM > 0f) && rig.PushedNow > 0.0005f)
+                {
+                    // What pushed it, for the pre-IK slide's causes (and the window traces from 1 mm).
+                    string cause = PushCause(i, player, px, pz);
+                    rig.TagPush(cause);
+                    if (FootIK.TraceWindowsOverM > 0f && rig.PushedNow > 0.001f)
+                        rig.Note("by" + cause + (rig.PushedNow * 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                }
                 if (record && rig.PushedNow > 0) PushCm.Add(rig.PushedNow * 100);
                 rig.Place(dt);
                 if (record && rig.StoppedNow) GaitStops++;

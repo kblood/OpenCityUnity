@@ -197,6 +197,66 @@ namespace OpenCity.Player
         /// <summary>A window's foot stayed pinned while walking with the clip's contact curve under 0.5 (the clip lifted it).</summary>
         public const int TagHeldLifted = 1 << 16;
         /// <summary>
+        /// Lane U7b follow-up 3: what moved the pose this frame, as an index into <see cref="CauseNames"/> the crowd motor sets
+        /// (-1: nobody files it). Each contact window adds up its pose's frame-to-frame slide per cause
+        /// (<see cref="DriftLog.Stance.Cause"/>), so a window over the limit says what slid it.
+        /// </summary>
+        public int WindowCause = -1;
+        public static readonly string[] CauseNames =
+            { "snap", "start", "stop", "pushRoad", "pushSolid", "pushBody", "pulled", "refused", "noAnchor", "standTurn", "walkTurn", "stand", "walk", "other" };
+
+        /// <summary>
+        /// Lane U7b follow-up 3 (crowd walkers): the root's anchor is taken in the IK pass of the frame itself, not the next
+        /// frame's step. The pinned feet's pose (<see cref="AnchorFeet"/>, each pin plus the push its walker took since it was
+        /// planted, <see cref="SetPinPush"/>) is put back on the pins by moving the body before the IK solves the legs, and the
+        /// walker's root takes the same move at its next step (<see cref="NowShift"/>). The anchor one frame late let a pose jump
+        /// (a start's or a stop's clip change, the blend parameter's step at a stop) slide the planted foot for that frame:
+        /// the pre-IK slide's start, stop and blend tails.
+        /// </summary>
+        public bool AnchorNow;
+        /// <summary>A move this far (m) or more is refused (the pin lets go and steps), as the walker's own anchor.</summary>
+        public float AnchorNowMax = 0.25f;
+        /// <summary>The body's move in the IK pass of frame <see cref="NowShiftFrame"/> (horizontal, world).</summary>
+        public Vector3 NowShift { get; private set; }
+        public int NowShiftFrame { get; private set; } = -1;
+        /// <summary>The move of frame <see cref="NowShiftFrame"/> was refused (over <see cref="AnchorNowMax"/>).</summary>
+        public bool NowRefused { get; private set; }
+        readonly Vector3[] pinPush = new Vector3[2];
+        readonly int[] pinPushLock = { -1, -1 };
+        readonly AnchorFoot[] nowFeet = new AnchorFoot[2];
+
+        /// <summary>Each foot's push since it was pinned (left, right) and the pin it belongs to (<see cref="Foot.LockId"/>).</summary>
+        public void SetPinPush(Vector3[] push, int[] lockIds)
+        {
+            for (int i = 0; i < 2; i++) { pinPush[i] = push[i]; pinPushLock[i] = lockIds[i]; }
+        }
+
+        /// <summary>The same-frame anchor (<see cref="AnchorNow"/>): the body and both feet's poses moved by the pins' drift.</summary>
+        void AnchorPoseNow()
+        {
+            int n = AnchorFeet(nowFeet);
+            if (n == 0) return;
+            Vector3 c = Vector3.zero;
+            float sum = 0f;
+            for (int k = 0; k < n; k++)
+            {
+                var a = nowFeet[k];
+                Vector3 at = a.Pin + (a.LockId == pinPushLock[a.Foot] ? pinPush[a.Foot] : Vector3.zero);
+                c += (at - a.Raw) * a.Weight;
+                sum += a.Weight;
+            }
+            c /= sum;
+            c.y = 0f;
+            NowShiftFrame = Time.frameCount;
+            NowRefused = c.magnitude >= AnchorNowMax;
+            if (NowRefused) { NowShift = Vector3.zero; return; }
+            NowShift = c;
+            bodyPos += c;
+            anim.bodyPosition = bodyPos;
+            left.AnimPos += c;
+            right.AnimPos += c;
+        }
+        /// <summary>
         /// <see cref="Anchor"/> stands only on a foot the clip has planted while walking (crowd walkers, whose root moves by
         /// it): a pin the clip has lifted out of (a standing pin as the walk starts) would carry the root back with the swing.
         /// </summary>
@@ -345,6 +405,11 @@ namespace OpenCity.Player
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
             public int ContactFrames, ContactTags;
+            /// <summary>The window's pose slide frame by frame, summed per <see cref="CauseNames"/> (m), and last frame's pose.</summary>
+            public readonly float[] ContactCause = new float[CauseNames.Length];
+            public Vector3 ContactPrevRaw, TraceLastRaw;
+            public float TraceLastYaw;
+            public int TraceRows;
             /// <summary>The open window's frames, when <see cref="TraceWindowsOverM"/> is on.</summary>
             public System.Text.StringBuilder ContactTrace;
             /// <summary>The rig's frames before the window opened (<see cref="TraceWindowsOverM"/>).</summary>
@@ -529,6 +594,7 @@ namespace OpenCity.Player
             left.AnimPos = anim.GetIKPosition(left.Goal); left.AnimRot = anim.GetIKRotation(left.Goal);
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
             if (Calibrated) { WarpStride(left); WarpStride(right); }
+            if (AnchorNow && Calibrated && ik && lockFeet && !fresh) AnchorPoseNow();
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
                 foreach (var f in feet) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
@@ -1914,6 +1980,9 @@ namespace OpenCity.Player
                     f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
                     f.ContactFrames = 0;
                     f.ContactTags = 0;
+                    System.Array.Clear(f.ContactCause, 0, f.ContactCause.Length);
+                    f.ContactPrevRaw = raw;
+                    f.TraceRows = 0;
                     if (TraceWindowsOverM > 0f)
                     {
                         (f.ContactTrace ??= new System.Text.StringBuilder(4096)).Clear();
@@ -1929,8 +1998,19 @@ namespace OpenCity.Player
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
                     f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength);
                     f.ContactFrames++;
-                    if (TraceWindowsOverM > 0f && f.ContactTrace != null && f.ContactFrames <= 240)
+                    float slid = Horizontal(raw - f.ContactPrevRaw);
+                    f.ContactPrevRaw = raw;
+                    if (slid > 0f) f.ContactCause[WindowCause >= 0 && WindowCause < CauseNames.Length ? WindowCause : CauseNames.Length - 1] += slid;
+                    // The trace keeps a window's first 30 frames, then a frame whenever the pose moved 3 mm or the root turned 2
+                    // degrees since the last kept one, or the motor noted something (a slow slide over a long stand shows).
+                    float yawNow = root.eulerAngles.y;
+                    bool keep = f.ContactFrames <= 30 || !string.IsNullOrEmpty(traceNoteNow) || Horizontal(raw - f.TraceLastRaw) >= 0.003f ||
+                                Mathf.Abs(Mathf.DeltaAngle(f.TraceLastYaw, yawNow)) >= 2f;
+                    if (TraceWindowsOverM > 0f && f.ContactTrace != null && keep && f.TraceRows < 320)
                     {
+                        f.TraceRows++;
+                        f.TraceLastRaw = raw;
+                        f.TraceLastYaw = yawNow;
                         var rp = root.position;
                         f.ContactTrace.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             "{0},{1:0.0000},{2:0.000},{3:0.000},{4:0.0},{5:0.000},{6:0.000},{7:0.000},{8:0.000},{9:0.00},{10},{11:0.00},{12:0.000},{13:0.00},{14:0.00},{15},{16},{17}{18:0.00},{19};",
@@ -2014,7 +2094,8 @@ namespace OpenCity.Player
         {
             if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
-            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags);
+            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags,
+                (float[])f.ContactCause.Clone());
             if (TraceWindowsOverM > 0f && f.ContactMaxRaw >= TraceWindowsOverM && f.ContactTrace != null)
                 lock (WindowTraces)
                 {
@@ -2022,8 +2103,11 @@ namespace OpenCity.Player
                     if (WindowTraces.Count < MaxWindowTraces && n < MaxTracesPerTags)
                     {
                         tracesPerTags[f.ContactTags] = n + 1;
-                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5}: pre {6} | {7}",
-                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactPre, f.ContactTrace));
+                        var cause = new System.Text.StringBuilder();
+                        for (int c = 0; c < CauseNames.Length; c++)
+                            if (f.ContactCause[c] >= 0.001f) cause.Append(cause.Length > 0 ? " " : "").Append(CauseNames[c]).Append('=').Append((f.ContactCause[c] * 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5} cause [{8}]: pre {6} | {7}",
+                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactPre, f.ContactTrace, cause));
                     }
                 }
         }
@@ -2086,15 +2170,16 @@ namespace OpenCity.Player
     {
         /// <summary>One stance: worst final and animation-only drift (m), frames, and the straightest the leg got (hip to ankle
         /// over the leg length; 1 is a straight leg).</summary>
-        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; public int Tags; }
+        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; public int Tags; public float[] Cause; }
 
         public readonly List<Stance> Stances = new List<Stance>();
 
         /// <param name="tags">What happened in the window (<see cref="FootIK.WindowTags"/>), 0 when nobody tags it.</param>
-        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false, int tags = 0)
+        /// <param name="cause">The pose's slide summed per <see cref="FootIK.CauseNames"/> (m), or null.</param>
+        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false, int tags = 0, float[] cause = null)
         {
             if (frames < 2) return; // a one-frame touch is not a stance
-            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo, Tags = tags });
+            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo, Tags = tags, Cause = cause });
         }
 
         public struct Summary { public int Count; public float P50, P95, Max; }

@@ -161,6 +161,7 @@ namespace OpenCity.Smoke
 
             StartCounters();
             city?.BeginMeasure();
+            if (player != null) player.FrameP95BudgetMs = FrameP95Budget();
             player?.BeginMeasure();
             Log($"measuring {args.Frames} frames at {ViewWidth}x{ViewHeight} on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), tier {QualityTiers.Current}");
             lastTimingStamp = 0;
@@ -228,8 +229,10 @@ namespace OpenCity.Smoke
                 if (code == 0 && player.Code != 0) { code = player.Code; problem = player.Problem; }
             }
             // The frame budget (§3.1: frame p95 <= 16.6 ms on every tier): a route that passes its own checks still fails on it.
+            // A route that gates its own frames (player-crowd: the whole route and each view, Player.PlayerRoute.Gate) has done
+            // so in Finish; the others are gated here on the measured frames.
             float budget = FrameP95Budget();
-            if (code == 0 && budget > 0f && delta.Count > 0)
+            if (code == 0 && budget > 0f && delta.Count > 0 && !(player != null && player.GatesFrames))
             {
                 double p95 = FrameStats.Summarize(delta).P95;
                 if (p95 > budget) { code = FrameBudgetCode; problem = FormattableString.Invariant($"frame p95 {p95:0.00} ms over the {budget:0.0} ms budget (tier {QualityTiers.Current})"); }

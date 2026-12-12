@@ -85,6 +85,54 @@ namespace OpenCity.Player
         LoopTimer.Totals crowdLoopMark;
         readonly Dictionary<string, Dictionary<string, double>> crowdLoops = new Dictionary<string, Dictionary<string, double>>();
 
+        // ---- the frame gate over the whole route and each view (U7b follow-up 3) ---------------------------------------------
+        /// <summary>The frame budget the harness gates on (ms, p95; 0 off), set before <see cref="BeginMeasure"/>.</summary>
+        public float FrameP95BudgetMs { get; set; }
+        /// <summary>The route gated its own frames (<see cref="Gate"/>): the harness's first-frames gate stands down.</summary>
+        public bool GatesFrames => CrowdRoute && gate != null;
+        public const int FrameBudgetCode = 11;
+        /// <summary>How long the route stands at each stop, filmed by the chase camera, before the sequences: the stop view.</summary>
+        public const float StopHoldSeconds = 3f;
+        FrameGate gate;
+        string view = "start";
+        int instrumentDepth, instrumentTail = -1;
+        readonly FrameTiming[] gateTiming = new FrameTiming[1];
+        ulong gateTimingStamp;
+        public FrameGate Gate => gate;
+
+        /// <summary>From this frame on, the route's frames are view <paramref name="name"/>'s.</summary>
+        void View(string name) => view = name;
+
+        /// <summary>The smoke's own work starts (a shot, a sequence): its frames, and the one after, are not the game's.</summary>
+        void BeginInstrument() => instrumentDepth++;
+        void EndInstrument()
+        {
+            instrumentDepth = Math.Max(0, instrumentDepth - 1);
+            instrumentTail = Time.frameCount + 1;
+        }
+
+        /// <summary>Per frame on the crowd route: the frame into the gate (its view and the whole route), or counted apart.</summary>
+        void TrackGate()
+        {
+            if (gate == null) gate = new FrameGate(FrameP95BudgetMs);
+            FrameTimingManager.CaptureFrameTimings();
+            double main = double.NaN, wait = double.NaN, render = double.NaN, gpuMs = double.NaN;
+            if (FrameTimingManager.GetLatestTimings(1, gateTiming) > 0 && gateTiming[0].frameStartTimestamp != gateTimingStamp)
+            {
+                var f = gateTiming[0];
+                gateTimingStamp = f.frameStartTimestamp;
+                if (f.cpuMainThreadFrameTime > 0 && f.cpuMainThreadFrameTime - f.cpuMainThreadPresentWaitTime > 0.01)
+                {
+                    main = f.cpuMainThreadFrameTime - f.cpuMainThreadPresentWaitTime;
+                    wait = f.cpuMainThreadPresentWaitTime;
+                    if (f.cpuRenderThreadFrameTime > 0) render = f.cpuRenderThreadFrameTime;
+                    if (f.gpuFrameTime > 0) gpuMs = f.gpuFrameTime;
+                }
+            }
+            if (instrumentDepth > 0 || Time.frameCount <= instrumentTail) { gate.Exclude(); return; }
+            gate.Add(view, Time.unscaledDeltaTime * 1000.0, main, wait, render, gpuMs);
+        }
+
         void PrepareCrowd()
         {
             var go = new GameObject("Crowd");
@@ -108,6 +156,7 @@ namespace OpenCity.Player
         {
             // The drawn crowd is the last tick's: after a teleport it still shows the old street until the crowd has ticked and
             // ranked its people round the new spot (CrowdSim reseeds on the jump; its rank runs at the tier's rate).
+            View(where + "-fill");
             int ticks = crowd.Ticks;
             float ranked = Time.time + (crowd.Tier != null ? 2.5f / (float)crowd.Tier.Hz : 0.5f);
             while ((crowd.Ticks < ticks + 3 || Time.time < ranked) && Time.time < ranked + seconds) yield return null;
@@ -121,6 +170,7 @@ namespace OpenCity.Player
             crowd.MeasureFeet = false;
             crowd.DrawnAudit = false; // the drawn audit is a smoke's, as the drift logs are: not in the crowd's cost
             yield return null; // the rigs take the switch as the director binds them
+            View(where);
             BeginCrowdWindow(where);
             float until = Time.time + CrowdWindowSeconds;
             while (Time.time < until)
@@ -136,6 +186,7 @@ namespace OpenCity.Player
             EndCrowdWindow();
             crowd.DrawnAudit = true;
             // The same view without the crowd.
+            View(where + "-crowd-off");
             crowd.Pause(true);
             yield return Wait(0.5f);
             BeginCrowdWindow(where + "-off");
@@ -143,6 +194,7 @@ namespace OpenCity.Player
             EndCrowdWindow();
             crowd.Pause(false);
             crowd.MeasureFeet = driftLogs;
+            View(where + "-refill");
             float back = Time.time + 10f;
             while (Time.time < back && !CrowdFull) yield return null;
             var t = crowd.Tier;
@@ -200,48 +252,61 @@ namespace OpenCity.Player
             FootIK.TraceWindowsOverM = TraceWindowsOver();
             Segment("downtown");
             yield return UntilCrowd(40f, "downtown");
+            View("downtown-look");
             yield return Shot("crowd-downtown");
             yield return MouseLook(420f, 0.8f);
             yield return Shot("crowd-downtown-side");
             yield return MouseLook(-420f, 0.8f);
 
             Segment("downtown-walk");
+            View("downtown-walk");
             Keys(Key.W);
             yield return Wait(2.0f);
             yield return Shot("crowd-downtown-walk");
             yield return WalkThroughCrowd(() => JsZ() <= CityCrossing, 15f, "reach the crossing");
+            View("downtown-crossing");
             yield return Shot("crowd-crossing");
             yield return WalkThroughCrowd(() => JsZ() <= CityKerbSouth - 4.0, 12f, "cross the street");
             Release();
+            View("downtown-stop");
             yield return UntilStopped(s => stopSeconds = s);
             yield return Shot("crowd-downtown-stop");
             yield return TakeCensus("downtown-stop");
+            yield return Wait(StopHoldSeconds);
+            View("downtown-film");
             yield return CrowdSequence("downtown-near-walker");
             yield return CrowdSequence("downtown-coat-walker", CrowdSequenceFrames, CoatCast);
 
             feet.FlushStances();
             Segment("plaza");
+            instrumentTail = Time.frameCount + 1; // the teleport's own frame and the next
             motor.Teleport(Engine(PlazaX, PlazaY + 0.02, PlazaZ), CityPlacement.YawDegrees(0));
             feet.ResetFeet();
             follow.Snap();
             Physics.SyncTransforms();
             yield return UntilCrowd(40f, "plaza");
+            View("plaza-look");
             yield return Shot("crowd-plaza");
             yield return MouseLook(420f, 0.8f);
             yield return Shot("crowd-plaza-side");
             yield return MouseLook(-420f, 0.8f);
             Segment("plaza-walk");
+            View("plaza-walk");
             Keys(Key.W);
             yield return Wait(2.5f);
             yield return Shot("crowd-plaza-walk");
             Release();
+            View("plaza-stop");
             yield return UntilStopped(s => plazaStopSeconds = s);
             yield return Shot("crowd-plaza-stop");
             yield return TakeCensus("plaza-stop");
+            yield return Wait(StopHoldSeconds);
+            View("plaza-film");
             yield return CrowdSequence("plaza-near-walker");
             yield return CrowdSequence("plaza-coat-walker", CrowdSequenceFrames, CoatCast);
 
             Segment("end");
+            View("end");
             yield return Wait(0.5f);
             feet.FlushStances();
             foreach (var rig in crowd.Rigs?.All ?? new List<CrowdBody>()) if (rig.Feet != null) rig.Feet.FlushStances();
@@ -316,6 +381,13 @@ namespace OpenCity.Player
         }
 
         IEnumerator CrowdSequence(string name, int frames = CrowdSequenceFrames, int cast = -1)
+        {
+            BeginInstrument();
+            try { yield return FilmSequence(name, frames, cast); }
+            finally { EndInstrument(); }
+        }
+
+        IEnumerator FilmSequence(string name, int frames, int cast)
         {
             // Walking near walkers, watched for 0.4 s: the nearest one that kept its heading (not at a corner or turning onto a
             // crossing), so it crosses the side camera's view instead of walking at it.
@@ -510,6 +582,11 @@ namespace OpenCity.Player
                 crowd.Rigs?.MergeReport().Replace("\"", "'") ?? ""));
             AppendBodies(sb, stances);
             sb.Append('}');
+            if (gate != null)
+            {
+                sb.Append(",\"frameGate\":").Append(gate.Json());
+                if (!gate.Passes(out string slow)) Fail(FrameBudgetCode, slow + $" (tier {t.Name})");
+            }
             if (crowd.AuditRoad > 0) Fail(FailCode, $"{crowd.AuditRoad} walker checks on a carriageway outside a crossing: {failures.FirstOrDefault()}");
             if (crowd.AuditSolid > 0) Fail(FailCode, $"{crowd.AuditSolid} walker checks inside a solid: {failures.FirstOrDefault()}");
             if (stances.Count == 0) Fail(FailCode, "no near walker's contact window was measured");
@@ -577,6 +654,19 @@ namespace OpenCity.Player
             sb.Append(",\"preIkWorst\":[").Append(string.Join(",", stances.OrderByDescending(st => st.RawM).Take(12).Select(st =>
                 string.Format(inv, "{{\"cm\":{0:0.0},\"frames\":{1},\"foot\":\"{2}\",\"letGo\":{3},\"tags\":\"{4}\"}}", st.RawM * 100, st.Frames, st.Foot,
                     st.LetGo ? "true" : "false", TagList(st.Tags))))).Append(']');
+            // What slid the pose (FootIK.CauseNames, each window's frame-to-frame slide summed per cause): over all windows and
+            // over the windows past the limit, with how many of those each cause led.
+            sb.Append(",\"preIkCauses\":{");
+            var over = stances.Where(st => st.RawM >= CrowdPreIkLimit && st.Cause != null).ToList();
+            for (int c = 0; c < FootIK.CauseNames.Length; c++)
+            {
+                int ci = c;
+                double all = stances.Where(st => st.Cause != null).Sum(st => (double)st.Cause[ci]) * 100;
+                double inOver = over.Sum(st => (double)st.Cause[ci]) * 100;
+                int led = over.Count(st => Array.IndexOf(st.Cause, st.Cause.Max()) == ci);
+                sb.Append(c == 0 ? "" : ",").Append(string.Format(inv, "\"{0}\":{{\"cm\":{1:0.0},\"overCm\":{2:0.0},\"overLed\":{3}}}", FootIK.CauseNames[c], all, inOver, led));
+            }
+            sb.Append(string.Format(inv, ",\"overWindows\":{0}}}", over.Count));
             lock (FootIK.WindowTraces)
                 if (FootIK.WindowTraces.Count > 0)
                     sb.Append(",\"preIkTraces\":{\"columns\":\"frame,t,rootX,rootZ,yaw,rawX,rawZ,pinX,pinZ,contact,state,idleBlend,phase,speed,rate,tags,anim,otherFoot,note\",\"pre\":\"frame,t,anim,rootX,rootZ,yaw,L state+contact rawX rawZ pinX pinZ lockId,R ...,tags,rate,note\",\"windows\":[")

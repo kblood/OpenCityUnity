@@ -68,10 +68,33 @@ namespace OpenCity.Crowd
 
         // What happened to the walker this frame (FootIK.WindowTags): the pre-IK slide's windows filed by cause.
         public const int TagStanding = 1, TagWalking = 2, TagStarted = 4, TagStopping = 8, TagPulled = 16, TagAnchorRefused = 32,
-            TagPushed = 64, TagStandTurn = 128, TagNoAnchor = 256, TagWarped = 512, TagBlend = 1024, TagSnapped = 2048, TagReplayed = 4096;
+            TagPushed = 64, TagStandTurn = 128, TagNoAnchor = 256, TagWarped = 512, TagBlend = 1024, TagSnapped = 2048, TagReplayed = 4096,
+            TagPushRoad = 8192, TagPushSolid = 16384, TagPushBody = 32768;
         public static readonly string[] TagNames =
             { "standing", "walking", "started", "stopping", "pulled", "anchorRefused", "pushed", "standTurn", "noAnchor", "warped", "blend", "snapped",
-              "replayed" };
+              "replayed", "pushRoad", "pushSolid", "pushBody" };
+        /// <summary>
+        /// The root's anchor is taken in the IK pass of the frame itself (FootIK.AnchorNow): the body moves back onto the pins
+        /// before the legs are solved and the root takes the same move at the next step. Off (--crowd-anchor-now=off): the
+        /// next step's anchor, one frame late, as before follow-up 3.
+        /// </summary>
+        public static bool AnchorNow = true;
+        /// <summary>
+        /// A root pulled toward its simulation (GaitFollower.MaxError) keeps the pull, as a push: the anchor stands on the
+        /// pins plus the pull, so the next step does not take it back only for the follower to pull again (--crowd-pull-pins=off).
+        /// </summary>
+        public static bool PullPins = true;
+        /// <summary>
+        /// A rig that takes a new person or comes into the near band starts its Animator in the state its root is in (the walk
+        /// at a mid-stance, or the idle) at once, with no blend left over from the last person or band: the blend slid the
+        /// feet just planted from the pose (--crowd-snap-pose=off).
+        /// </summary>
+        public static bool SnapPose = true;
+        /// <summary>Off screen a rig's Animator stops altogether (its state machine too), not only its pose (an A/B of the near
+        /// rigs' cost, --crowd-cull-complete).</summary>
+        public static bool CullCompletely;
+        bool snapPose;
+        float yawRate;
         /// <summary>
         /// A near rig whose Animator stands (its Idle state) while the root walks plays the walk at once, as a start does
         /// (<see cref="Steer"/>), rather than fading into it from the clip's start through the controller's Idle to Locomotion
@@ -407,6 +430,7 @@ namespace OpenCity.Crowd
                 anchorFoot = anchorLock = -1;
                 footPushed[0] = footPushed[1] = Vector3.zero;
                 footLock[0] = footLock[1] = -1;
+                snapPose = SnapPose;
             }
             else if (BlendAnchor && Feet != null && Feet.isActiveAndEnabled && !Culled && Feet.IkFrame == Time.frameCount - 1 &&
                      Feet.AnchorFeet(anchorFeet) is int count && count > 0)
@@ -425,6 +449,12 @@ namespace OpenCity.Crowd
                 }
                 c /= sum; pivot /= sum;
                 c.y = 0f;
+                if (AnchorNow && Feet.NowShiftFrame == Time.frameCount - 1)
+                {
+                    // The body already moved back onto the pins in the last IK pass (FootIK.AnchorNow): the root follows it.
+                    c = Feet.NowShift;
+                    if (Feet.NowRefused) tags |= TagAnchorRefused;
+                }
                 float m = c.magnitude;
                 if (m < MaxAnchorShift) { Gait.Shift(c.x, c.z); AnchorShift = m; }
                 else tags |= TagAnchorRefused;
@@ -460,6 +490,18 @@ namespace OpenCity.Crowd
             bool wasWalking = Gait.Walking;
             double x0 = Gait.X, z0 = Gait.Z;
             Gait.Step(target.x + SteerOffset.x, target.z + SteerOffset.z, velocity.x, velocity.z, faceYaw, dt, LocoPhase(out bool animIdle), both);
+            if (PullPins && Gait.Pulled > 1e-4 && Gait.Error > 1e-4)
+            {
+                // The follower pulled the root toward the simulation (MaxError): the pins keep the pull as they keep a push.
+                float ex = target.x + SteerOffset.x - (float)Gait.X, ez = target.z + SteerOffset.z - (float)Gait.Z, el = Mathf.Sqrt(ex * ex + ez * ez);
+                if (el > 1e-4f)
+                {
+                    var pull = new Vector3(ex / el, 0f, ez / el) * (float)Gait.Pulled;
+                    pushed += pull;
+                    footPushed[0] += pull; footPushed[1] += pull;
+                }
+            }
+            yawRate = dt > 1e-5f ? (float)GaitFollower.Delta(yaw0, Gait.Yaw) / dt : 0f;
             StoppedNow = wasWalking && !Gait.Walking;
             if (StoppedNow) Note("stop");
             if (Gait.Started && Animator.isActiveAndEnabled)
@@ -481,6 +523,28 @@ namespace OpenCity.Crowd
                 if (StartOnAnchor && Feet != null && Feet.isActiveAndEnabled) Feet.BeginWalk();
                 tags |= TagReplayed;
                 Note("replay" + stance);
+            }
+            if (snapPose)
+            {
+                // A new person or the near band's first step: the Animator starts in the root's state at once (the walk at a
+                // mid-stance, the idle), with no blend left from before; the feet start over from that pose.
+                snapPose = false;
+                if (Animator.isActiveAndEnabled && !Gait.Started)
+                {
+                    var st = Animator.GetCurrentAnimatorStateInfo(0);
+                    bool blending = Animator.IsInTransition(0);
+                    if (Gait.Walking && (blending || st.shortNameHash != LocomotionId))
+                    {
+                        Animator.Play(LocomotionId, 0, (float)GaitFollower.MidStance[0]);
+                        Note("snapWalk");
+                    }
+                    else if (!Gait.Walking && (blending || st.shortNameHash != IdleId))
+                    {
+                        Animator.Play(IdleId, 0, 0f);
+                        Note("snapIdle");
+                    }
+                    if (Feet != null && Feet.isActiveAndEnabled) Feet.ResetFeet();
+                }
             }
             if (!Gait.Walking) tags |= TagStanding;
             else tags |= TagWalking;
@@ -511,6 +575,34 @@ namespace OpenCity.Crowd
         {
             if (FootIK.TraceWindowsOverM <= 0f || Feet == null) return;
             Feet.TraceNote = Feet.TraceNote == null ? what : Feet.TraceNote + "|" + what;
+        }
+
+        /// <summary>The measure (the director, when it records): what pushed this walker this frame (DrawnSpacing causes: R the
+        /// carriageway, S a solid, P W F a body), filed in the window tags.</summary>
+        public void TagPush(string cause)
+        {
+            if (string.IsNullOrEmpty(cause)) return;
+            foreach (char ch in cause)
+                tags |= ch == 'R' ? TagPushRoad : ch == 'S' ? TagPushSolid : ch == 'P' || ch == 'W' || ch == 'F' ? TagPushBody : 0;
+        }
+
+        /// <summary>What moved the pose this frame for the pre-IK slide's causes (FootIK.CauseNames), from the frame's tags.</summary>
+        static int CauseOf(int t, float yawRate)
+        {
+            if ((t & (TagSnapped | TagReplayed)) != 0) return 0;
+            if ((t & TagStarted) != 0) return 1;
+            if ((t & TagStopping) != 0) return 2;
+            if ((t & TagPushRoad) != 0) return 3;
+            if ((t & TagPushSolid) != 0) return 4;
+            if ((t & TagPushBody) != 0) return 5;
+            if ((t & TagPulled) != 0) return 6;
+            if ((t & TagAnchorRefused) != 0) return 7;
+            if ((t & TagNoAnchor) != 0) return 8;
+            if ((t & TagStandTurn) != 0) return 9;
+            if ((t & TagWalking) != 0 && Mathf.Abs(yawRate) > 90f) return 10;
+            if ((t & TagStanding) != 0) return 11;
+            if ((t & TagWalking) != 0) return 12;
+            return 13;
         }
 
         /// <summary>The walk clip's phase (0..1), NaN when the Animator is not in the locomotion state; <paramref name="idle"/>:
@@ -553,7 +645,14 @@ namespace OpenCity.Crowd
             lastPosition = position;
             AnimSpeed = (float)Gait.Param;
             LocoRate = (float)Gait.Rate;
-            if (Feet != null) Feet.WindowTags = tags;
+            if (Feet != null)
+            {
+                Feet.WindowTags = tags;
+                Feet.WindowCause = CauseOf(tags, yawRate);
+                Feet.AnchorNow = AnchorNow && BlendAnchor;
+                Feet.AnchorNowMax = MaxAnchorShift;
+                Feet.SetPinPush(footPushed, footLock);
+            }
             Cull();
             if (!Pose(dt)) return;
             Animator.SetFloat(SpeedId, AnimSpeed);
@@ -594,7 +693,7 @@ namespace OpenCity.Crowd
         void Cull()
         {
             bool always = Time.frameCount <= animateUntilFrame || KeepAnimated || (Band == NearBand && !NearCull);
-            var mode = always ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
+            var mode = always ? AnimatorCullingMode.AlwaysAnimate : CullCompletely ? AnimatorCullingMode.CullCompletely : AnimatorCullingMode.CullUpdateTransforms;
             if (Animator.cullingMode != mode) Animator.cullingMode = mode;
             if (Band != NearBand || Feet == null) return;
             bool culled = !always && !Seen();

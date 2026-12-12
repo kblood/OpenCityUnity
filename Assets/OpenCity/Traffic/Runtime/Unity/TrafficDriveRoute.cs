@@ -279,8 +279,8 @@ namespace OpenCity.Traffic
                     double target = Limit;
                     if (onLane && toLine > -0.5 && toLine < 32)
                     {
-                        bool go = green && (!clearing || toLine < 10);
-                        if (!go)
+                        bool proceed = green && (!clearing || toLine < 10);
+                        if (!proceed)
                         {
                             target = Math.Max(0, (toLine - 5.5) * 0.45);
                             if (toLine < 5.5) target = 0;

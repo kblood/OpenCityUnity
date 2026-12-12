@@ -239,7 +239,10 @@ namespace OpenCity.Crowd
         {
             string name = string.IsNullOrEmpty(tier) ? QualityTiers.Current : tier;
             Tier = CrowdTier.For(name);
-            int nearOverride = (int)Number("--crowd-near", 0f);
+            // HIGH draws its nearest 40 as near rigs (the tier's 60 before U7b follow-up 3): the 3080 Ti's HIGH crowd views
+            // were over 16.6 ms p95 with 60 Animators, and the 20 handed to the mid band are 15 m and more away (--crowd-near=60
+            // for the tier's count).
+            int nearOverride = (int)Number("--crowd-near", Tier.Name == "HIGH" ? 40f : 0f);
             if (nearOverride > 0 && nearOverride < Tier.Near)
             {
                 // Fewer near rigs, the rest handed to the mid band earlier (the same walkers in all): an A/B of the rigs' cost.
@@ -289,7 +292,9 @@ namespace OpenCity.Crowd
             CrowdBody.AnchorNow = Switch("--crowd-anchor-now", true);
             CrowdBody.PullPins = Switch("--crowd-pull-pins", true);
             CrowdBody.SnapPose = Switch("--crowd-snap-pose", true);
-            CrowdBody.CullCompletely = Switch("--crowd-cull-complete", false);
+            // HIGH and MEDIUM: a near rig off screen stops its Animator (CullCompletely; its feet start over from the animation when
+            // it is seen again), not only its transform writes (U7b follow-up 3, the 3080 Ti HIGH plaza; off: --crowd-cull-complete=off).
+            CrowdBody.CullCompletely = Switch("--crowd-cull-complete", Tier.Name == "HIGH" || Tier.Name == "MEDIUM");
             FilmEvents = Switch("--crowd-film-events", true);
             Spacing = Switch("--crowd-spacing", true);
             SteerReach = Spacing ? Mathf.Clamp(Number("--crowd-steer", 0.4f), 0f, 1f) : 0;

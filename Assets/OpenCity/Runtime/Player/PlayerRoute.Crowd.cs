@@ -485,13 +485,17 @@ namespace OpenCity.Player
                     if (pick.StoppedNow) sawStop = true;
                     turned = Mathf.Max(turned, Mathf.Abs(Mathf.DeltaAngle(yaw0, pick.transform.eulerAngles.y)));
                 }, () => string.Format(CultureInfo.InvariantCulture, ",\"event\":\"{0}\",\"started\":{1},\"stopped\":{2},\"turnedDeg\":{3:0}",
-                    kind, sawStart ? "true" : "false", sawStop ? "true" : "false", turned)); }
+                    kind, sawStart ? "true" : "false", sawStop ? "true" : "false", turned), pan: true); }
                 finally { EndInstrument(); }
             }
         }
 
-        IEnumerator Film(CrowdBody walker, string name, int frames, Vector3 velocity, Action perFrame, Func<string> extra = null)
+        /// <param name="pan">The events' films: the camera stays where it is placed (4.5 m out) and turns with the walker, so a
+        /// start, a stop or a turn whose pace the route cannot foresee stays in the frame; the pavement still holds still under
+        /// a planted foot.</param>
+        IEnumerator Film(CrowdBody walker, string name, int frames, Vector3 velocity, Action perFrame, Func<string> extra = null, bool pan = false)
         {
+            float reach = pan ? 4.5f : 3.4f;
             var rt = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "CrowdSequenceView", antiAliasing = 1 };
             rt.Create();
             var go = new GameObject("CrowdSequenceCamera");
@@ -511,12 +515,12 @@ namespace OpenCity.Player
             // The side (right or left of the walk) with a clear line to the walker and the fewest other walkers (or the player)
             // in between, at the start, middle and end of the filmed walk.
             Vector3 across = Vector3.Cross(Vector3.up, velocity.sqrMagnitude > 1e-4f ? velocity.normalized : walker.transform.forward);
-            Vector3 eye = focus + across * 3.4f;
+            Vector3 eye = focus + across * reach;
             int fewest = int.MaxValue;
             var targets = new[] { focus - way, focus, focus + way };
             foreach (float sideSign in new[] { 1f, -1f })
             {
-                Vector3 at = focus + across * (3.4f * sideSign) + Vector3.up * 0.15f;
+                Vector3 at = focus + across * (reach * sideSign) + Vector3.up * 0.15f;
                 int crowded = 0;
                 foreach (var target in targets)
                 {
@@ -553,6 +557,7 @@ namespace OpenCity.Player
                 for (int i = 0; i < frames; i++)
                 {
                     yield return new WaitForEndOfFrame();
+                    if (pan) go.transform.LookAt(t.position + Vector3.up * 0.85f);
                     var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                     if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(side, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(side, request);
                     else side.Render();
@@ -580,8 +585,9 @@ namespace OpenCity.Player
             crowdSequenceCount++;
             var end = t.position;
             sequences.Add(string.Format(CultureInfo.InvariantCulture,
-                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"fixed, 3.4 m to the side of the walk at hip height\"{14}}}",
-                name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z, extra?.Invoke() ?? ""));
+                "{{\"name\":\"{0}\",\"files\":\"{1}-seq-{0}-NN.png\",\"frames\":{2},\"fps\":{3},\"segment\":\"{4}\",\"walker\":\"slot {5} gen {6}\",\"framesSameWalker\":{7},\"from\":[{8:0.000},{9:0.000},{10:0.000}],\"to\":[{11:0.000},{12:0.000},{13:0.000}],\"camera\":\"{15}\"{14}}}",
+                name, shotBase, frames, SequenceFps, segment, slot, generation, kept, start.x, start.y, start.z, end.x, end.y, end.z, extra?.Invoke() ?? "",
+                pan ? "fixed place 4.5 m to the side at hip height, turning with the walker" : "fixed, 3.4 m to the side of the walk at hip height"));
         }
 
         struct CrowdCost { public string Where; public double Frame, Main, Render, Gpu, MainP50; }

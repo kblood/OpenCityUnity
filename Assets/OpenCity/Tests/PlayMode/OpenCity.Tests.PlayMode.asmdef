@@ -10,7 +10,8 @@
         "OpenCity.Missions",
         "GameSystems.Missions",
         "GameSystems.Core",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "OpenCity.TwoWheel"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

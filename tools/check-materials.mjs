@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 /** URP's Lit shader (Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader). */
 export const URP_LIT = '933532a4fcc9baf4fa0491de14d08ed7';
+/** URP's Unlit shader (mission markers: flat emissive rings). */
+export const URP_UNLIT = '650dd9526735d5b46b79224bc6e94025';
 /** Built-in Skybox/Procedural, by reference: {fileID: 106, guid: 0000000000000000f000000000000000, type: 0}. */
 export const BUILTIN_SKYBOX = /m_Shader:\s*\{fileID:\s*106,\s*guid:\s*0{16}f0{15},\s*type:\s*0\}/;
 export const SKY_EXCEPTIONS = ['Assets/OpenCity/Art/Bootstrap/Sky.mat', 'Assets/OpenCity/Look/Settings/Sky.mat'];
@@ -49,7 +51,7 @@ export function checkMaterials(files, lock = null) {
     const ref = SHADER_REF.exec(text);
     if (!ref) { problems.push(`${path}: no shader reference`); continue; }
     const guid = ref[2];
-    if (guid === URP_LIT) continue;
+    if (guid === URP_LIT || guid === URP_UNLIT) continue;
     const kit = KIT_GRAPHS[guid];
     if (kit) {
       const pinned = lock?.packages?.[kit.package]?.files ?? {};

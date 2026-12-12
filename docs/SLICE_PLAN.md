@@ -746,6 +746,18 @@ Contacts inside the offset that carry no impulse are not crashes; the first one 
 
 ---
 
+### 6.7 U8 acceptance record: mission and HUD, Corner Courier end to end (2026-12-12)
+
+Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release build from `lane/u8` at `b116dc3` (origin/main `e60ded3` merged in); GameSystems `com.gamesystems.missions/v0.1.0` (pinned in `kits.lock.json`).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Corner Courier completes end to end with real input, exit 0 | **PASS on 4 tiers** | `mission-city` on HIGH, MEDIUM, LOW and MINIMAL (jobs `jmxk0h7mk4cb8`, `jmxk0lbfx9610`, `jmxk0nyl9fc72`, `jmxk0xkhs525b`, RTX 5090): passed, payout $115, 85.6 s of 160 s, exit 0 |
+| 2 | No two UI Toolkit rects intersect at 1080p and 1440p (PlayMode) | **PASS** | `HudLayoutTests` 6 of 6, also at 720p, 2560x1080 and 4K; the smoke's staged all-HUD state has 9 elements and 0 overlaps on every tier |
+| 3 | Shots against the browser | **PASS** | `sheets/compare-<tier>.jpg`, browser job `jmxk0led556c5` |
+| 4 | EditMode and compile | **PASS** | 68 of 68 |
+| 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

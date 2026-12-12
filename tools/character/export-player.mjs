@@ -4,7 +4,10 @@
 //
 //   node <OpenCity>/scripts/gpu-run.mjs --local -- node tools/character/export-player.mjs \
 //     --cc=<CharacterCreator checkout> --opencity=<OpenCity checkout> [--modules=<dir with three and puppeteer-core>]
-//     [--out=.cache/character] [--keep-site]
+//     [--out=.cache/character] [--keep-site] [--casts[=tools/character/crowd-casts.json]]
+//
+// With --casts it exports the crowd's cast rigs instead (lane U7b; tools/character/crowd-casts.mjs writes the file from
+// OpenCity's PEDESTRIAN_CAST): OUT/Cast<n>-cc.glb, Cast<n>-cc.export.json and two viewer shots per cast, same options.
 //
 // Chrome renders WebGL, so this runs through OpenCity's gpu-run (it sets OPENCITY_SMOKE_GPU=1); never start it bare.
 // Steps:
@@ -38,11 +41,12 @@ const root = resolve(here, '..', '..');
 const say = m => console.error(`[export-player] ${m}`);
 
 function args(argv) {
-  const a = { out: '.cache/character', cc: process.env.CHARACTER_CREATOR_DIR, opencity: process.env.OPENCITY_DIR, modules: null, keepSite: false };
+  const a = { out: '.cache/character', cc: process.env.CHARACTER_CREATOR_DIR, opencity: process.env.OPENCITY_DIR, modules: null, keepSite: false, casts: null };
   for (const w of argv) {
     const m = /^--([\w-]+)(?:=(.*))?$/.exec(w);
     if (!m) throw new Error(`unknown argument ${w}`);
     if (m[1] === 'keep-site') a.keepSite = true;
+    else if (m[1] === 'casts') a.casts = m[2] ?? join(here, 'crowd-casts.json');
     else if (['out', 'cc', 'opencity', 'modules'].includes(m[1])) a[m[1]] = m[2];
     else throw new Error(`unknown option --${m[1]}`);
   }
@@ -110,12 +114,60 @@ function stage(cc, modules, site) {
   writeFileSync(index, html.split(cdn).join('/three/'));
 }
 
+/** One character: a fresh viewer page, the settings, two viewer shots, the GLB and its record. */
+async function exportOne(browser, url, out, job) {
+  const page = await browser.newPage();
+  try {
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    say(`${job.name}: open ${url}`);
+    await page.goto(url, { waitUntil: 'load', timeout: 120_000 });
+    await page.waitForFunction('window.__ready === true', { timeout: 180_000 });
+    await page.evaluate(s => window.__loadSettings(s), job.settings);
+    await page.waitForFunction('window.__ready === true', { timeout: 120_000 });
+    await new Promise(ok => setTimeout(ok, 1500));
+    const values = await page.evaluate(() => window.__exportSettings());
+    const shot = view => (job.name === 'player' ? `viewer-${view}.png` : `${job.name}-viewer-${view}.png`);
+    for (const view of ['front', 'side']) {
+      await page.evaluate(v => window.__view(v), view);
+      await new Promise(ok => setTimeout(ok, 600));
+      await page.screenshot({ path: join(out, shot(view)) });
+    }
+    const b64 = await page.evaluate(async options => {
+      const buf = new Uint8Array(await window.__export(options));
+      let s = '';
+      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      return btoa(s);
+    }, EXPORT);
+    const glb = Buffer.from(b64, 'base64');
+    const file = `${job.name}-cc.glb`;
+    writeFileSync(join(out, file), glb);
+    const sha256 = createHash('sha256').update(glb).digest('hex');
+    const record = { schema: 'opencity-unity.player-export.v1', characterCreator: CC_COMMIT, three: THREE_VERSION, export: EXPORT,
+      preset: job.source, settings: values, glb: { file, bytes: glb.length, sha256 }, pageErrors: errors };
+    writeFileSync(join(out, `${job.name}-cc.export.json`), `${JSON.stringify(record, null, 2)}\n`);
+    say(`wrote ${join(out, file)} (${(glb.length / 1048576).toFixed(2)} MB, sha256 ${sha256.slice(0, 12)}), ${errors.length} page errors`);
+    if (errors.length) say(errors.slice(0, 5).join('\n'));
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const a = args(process.argv.slice(2));
   if (process.env.OPENCITY_SMOKE_GPU !== '1') throw new Error('renders WebGL: run it through OpenCity scripts/gpu-run.mjs (sets OPENCITY_SMOKE_GPU=1)');
-  const preset = JSON.parse(readFileSync(join(here, 'player-preset.json'), 'utf8'));
-  const problems = checkPreset(readFileSync(join(a.opencity, preset.opencity.file), 'utf8'), preset.settings);
-  if (problems.length) throw new Error(`player-preset.json differs from OpenCity ${preset.opencity.file}: ${problems.join('; ')}`);
+  const jobs = [];
+  if (a.casts) {
+    const file = JSON.parse(readFileSync(resolve(a.casts), 'utf8'));
+    if (file.schema !== 'opencity-unity.crowd-casts.v1') throw new Error(`${a.casts}: not a crowd-casts file`);
+    for (const c of file.casts) jobs.push({ name: c.name, settings: c.settings, source: { ...file.opencity, index: c.index, cast: c.cast } });
+  } else {
+    const preset = JSON.parse(readFileSync(join(here, 'player-preset.json'), 'utf8'));
+    const problems = checkPreset(readFileSync(join(a.opencity, preset.opencity.file), 'utf8'), preset.settings);
+    if (problems.length) throw new Error(`player-preset.json differs from OpenCity ${preset.opencity.file}: ${problems.join('; ')}`);
+    jobs.push({ name: 'player', settings: preset.settings, source: preset.opencity });
+  }
   const out = resolve(root, a.out);
   const site = join(out, 'site');
   mkdirSync(out, { recursive: true });
@@ -129,36 +181,7 @@ async function main() {
   const browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 300_000,
     defaultViewport: { width: 1024, height: 1024, deviceScaleFactor: 1 }, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   try {
-    const page = await browser.newPage();
-    const errors = [];
-    page.on('pageerror', e => errors.push(String(e)));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    say(`open ${url}`);
-    await page.goto(url, { waitUntil: 'load', timeout: 120_000 });
-    await page.waitForFunction('window.__ready === true', { timeout: 180_000 });
-    await page.evaluate(s => window.__loadSettings(s), preset.settings);
-    await page.waitForFunction('window.__ready === true', { timeout: 120_000 });
-    await new Promise(ok => setTimeout(ok, 1500));
-    const values = await page.evaluate(() => window.__exportSettings());
-    for (const view of ['front', 'side']) {
-      await page.evaluate(v => window.__view(v), view);
-      await new Promise(ok => setTimeout(ok, 600));
-      await page.screenshot({ path: join(out, `viewer-${view}.png`) });
-    }
-    const b64 = await page.evaluate(async options => {
-      const buf = new Uint8Array(await window.__export(options));
-      let s = '';
-      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-      return btoa(s);
-    }, EXPORT);
-    const glb = Buffer.from(b64, 'base64');
-    writeFileSync(join(out, 'player-cc.glb'), glb);
-    const sha256 = createHash('sha256').update(glb).digest('hex');
-    const record = { schema: 'opencity-unity.player-export.v1', characterCreator: CC_COMMIT, three: THREE_VERSION, export: EXPORT,
-      preset: preset.opencity, settings: values, glb: { file: 'player-cc.glb', bytes: glb.length, sha256 }, pageErrors: errors };
-    writeFileSync(join(out, 'player-cc.export.json'), `${JSON.stringify(record, null, 2)}\n`);
-    say(`wrote ${join(out, 'player-cc.glb')} (${(glb.length / 1048576).toFixed(2)} MB, sha256 ${sha256.slice(0, 12)}), ${errors.length} page errors`);
-    if (errors.length) say(errors.slice(0, 5).join('\n'));
+    for (const job of jobs) await exportOne(browser, url, out, job);
   } finally {
     await browser.close();
     server.close();

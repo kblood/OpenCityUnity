@@ -1,0 +1,6 @@
+2026-12-12T10:31:23.060Z gpu 22% P8, procs [], cpu 18%
+2026-12-12T10:31:43.994Z gpu 15% P8, procs [], cpu 14%
+2026-12-12T10:32:04.895Z gpu 0% P8, procs [], cpu 24%
+QUIET after 48 s
+quiet rc 0
+UnityCrashHandler64.exe      50684 Console                    1      6.620 K

@@ -86,7 +86,7 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 | Ground | Mesh tiles for city streets, kerbs and plazas. Unity Terrain only for non-urban sections (after the slice) | Mesh tiles get GRD, decals and exact road geometry. GRD does not draw Terrain |
 | Vehicles | A custom raycast/spherecast vehicle on a PhysX Rigidbody, using the ported GameSystems solver and tyres (Pacejka-lite), continuous-speculative collision. Unity has one global fixed timestep, so "100 to 120 Hz for the player car" means: either the whole PhysX scene at 100 Hz (budgeted in §3.1), or PhysX at 50/60 Hz with the tyre/suspension solver sub-stepped 2x inside the player car's FixedUpdate. U5 picks by measurement. **U5 measured and chose the whole scene at 120 Hz in `SimulationMode.Script` (§6.6)**. Traffic uses the same three simulation LOD bands as the browser game (full, cheap, kinematic or path-follow) | WheelCollider is too weak for player cars. There is no official Jolt integration in 6.3 |
 | Deformation | The GameSystems dent maths ported to C#, applied with a Burst job or compute shader and written back through the Mesh API | Keeps parity with the A3 tuning, which still needs re-validation on PhysX |
-| Crowds | Near: Mecanim with GPU skinning, and Animation Rigging only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays | The CPU (Animator plus AI) is the limit, not the GPU |
+| Crowds | Near: Mecanim with GPU skinning, and Animation Rigging only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays. **As built (U7b, accepted by the coordinator 2026-12-11):** mid and far are instanced baked pose meshes per cast (mid from a finer Mesh LOD level with more walk frames), not a lower-rate Animator or VAT, placed by Burst jobs; kept while they look right | The CPU (Animator plus AI) is the limit, not the GPU |
 | DOTS | Not for gameplay. Burst jobs plus plain arrays for far traffic and far crowds | Mixing ECS with GameObjects adds friction for agents |
 | Upscaling | URP asset Upscaling Filter: **Spatial-Temporal Post-Processing (STP)** on MEDIUM/HIGH (forces TAA), **FidelityFX Super Resolution 1.0** on LOW/MINIMAL. DLSS and FSR2/3 are not URP 6.3 asset options; a vendor plugin is a later option, not slice work | Verified in the 6.3 URP asset reference: the filters are Automatic, Bilinear, Nearest-Neighbor, FSR 1.0 and STP 1.0 |
 | Rain | VFX Graph rain (camera-local volume) with a particle-system fallback on MINIMAL, wet-surface layer in the Shader Graph building/road materials (darker albedo, lower roughness, puddle mask), splash decals, rain fog density in the weather Volume | Matches the browser's rain set |
@@ -704,7 +704,7 @@ Evidence: [`docs/evidence/u5/`](evidence/u5/README.md).
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Scripted drive-loop smoke with real input for each car | **PASS, 7 of 7 exit 0** | The driver uses only Input System keyboard events (`QueueStateEvent`: W, S, A, D) toward the lap points, on all 4 tiers and at night. Shots of every run: `smoke/<run>-shots.jpg` |
-| 2 | Lap time within 5% of the browser on the same route | **PASS, worst −1.87%** | Mote +0.24%, Vireo +0.37%, Halden −1.87% on HIGH (the Halden is −0.95% against its MINIMAL browser lap). The Mote is +0.26 to +0.29% on MEDIUM, LOW and MINIMAL. Times in solver ticks ÷ 120 on both sides |
+| 2 | Lap time within 5% of the browser on the same route | **PASS, worst +0.37%** (corrected) | Mote +0.24%, Vireo +0.37%, Halden +0.32% on HIGH. The Halden was first recorded as −1.87% against a browser lap of 75.33 s, but that browser lap had hit two traffic cars. The clean browser lap is 73.68 s (§6.6.1). The Mote is +0.26 to +0.29% on MEDIUM, LOW and MINIMAL. Times in solver ticks ÷ 120 on both sides |
 | 3 | No pass-through: contact gap ≤ 2 cm | **PASS, 0.00 cm face, 0.01 cm contact** | Two measures. The deepest chassis-box corner past the wall's face plane, read every tick, is 0.00 cm on all 7 runs. The deepest PhysX `ContactPoint.separation` on the lap and the wall run is at most 0.01 cm. The first run failed at 2.17 cm and was fixed (below) |
 | 4 | A 30 mph wall hit dents the car by ≥ 3 cm max vertex displacement, in `results.json`, with before and after shots | **PASS, 61–81 cm** | Approach 13.44–13.46 m/s, impact 12.76–12.87 m/s (browser 12.79–12.83). `route.dent.maxDisplacementM` in each `results.json`: Mote 63.1, Vireo 75.4, Halden 67.3 cm on HIGH. Fixed-camera crops in `dent/<run>-before-after.jpg` |
 | 5 | Physics ≤ 2 ms per frame | **PASS, p95 0.36–0.62 ms, max 1.54 ms** | This is the cost of the two 120 Hz ticks in a 60 Hz frame: solver, `Physics.Simulate` and the crash bookkeeping. The PhysX step alone is p95 0.17–0.28 ms. The dent mesh write-back is outside this budget: 16–42 ms once per crumple step (left, below) |
@@ -744,7 +744,317 @@ Contacts inside the offset that carry no impulse are not crashes; the first one 
 - **No parked cars or traffic in the Unity city yet** (U6).
 - **The city export (`6a3255b`) is older than the lap and browser reference (`b557d566`).** They agree on this route.
 
+#### 6.6.1 U5 follow-up record (lane `u5-followup`, 2026-12-12)
+
+Evidence: [`docs/evidence/u5/README.md`, Follow-up](evidence/u5/README.md#follow-up-lane-u5-followup-2026-12-12), records under `docs/evidence/u5/followup/`.
+
+- **Builds:**
+  - `55b7b8c` (`win64-55b7b8c278.zip`): all tiers, cars, night, `player-city` and the quiet 3080 Ti runs.
+  - `0bb5146`: 2x MSAA.
+  - `a8ce083` (`win64-a477a92e98.zip`): 4x MSAA on MINIMAL, headlight pools at twice the opacity.
+- **GameSystems `com.gamesystems.vehicles`:**
+  - 0.2.1 at `6000acd`: crash onset.
+  - 0.3.0 at `c5fd0c5`: async dents, dark lamps, paint.
+  - 0.4.0 at `4a984b4`: damage parts.
+  - 0.4.1 at `df83587`: chunked uploads.
+  - All are tagged `com.gamesystems.vehicles/v<ver>`. GameSystems `main` is at `e8c4b1e`, and `kits.lock.json` pins `df83587`.
+- **Main as merged (`e60ded3`):** EditMode 58 of 58 and PlayMode 64 of 64 passed. Its own release build timed out in the editor (the shader compiler lost its connection), so there was no smoke of `main` itself. The lane's builds contain it.
+- **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `483e4de2`, with the yard widened by 12 m. A lap that touches another vehicle is a failed reference.
+
+| # | Finding | Status | Numbers and evidence |
+|---|---|---|---|
+| 1 | Halden browser lap hit traffic cars | **FIXED** | Yard widened by `--margin` (12 m): 33 cars cleared on HIGH and 17 on MINIMAL, no vehicle impacts. Halden browser lap 73.68 s on HIGH (was 75.33 s) and 73.50 s on MINIMAL (was 74.63 s). The U5 Unity Halden lap (73.92 s) is +0.32%, and this pass's (73.91 s) is +0.30%. §6.6 item 2 is corrected |
+| 2 | Crash onset only emitted when the first tick crumples or damages | **FIXED** (vehicles 0.2.1) | `CrashTracker.EndTick` emits the onset regardless; `dotnet test` passes. Every run reports the impact, at 12.79–12.87 m/s |
+| 3 | Dent write-back stalls the main thread for 19–82 ms | **FIXED: worst dent frame 1.75 ms on the quiet 3080 Ti** | The crush runs on a worker thread. Uploads use `SetVertexBufferData` ranges of ≤ 8192 vertices within a 2 ms budget per frame, with staging made at prepare time. Quiet RTX 3080 Ti, HIGH, 1440p: the dent worst frame is 1.24 / 0.63 / 1.75 ms (Halden, Mote, Vireo); the 5090 gives 0.37–0.73 ms. The physics per 60 Hz frame is p95 0.83–0.93, p99 1.38–1.57 and **max 2.99–6.66 ms**: one `Physics.Simulate` step of 2.5–6.2 ms, not the dent (open). The whole-frame dt is p50 5.4–5.5, p95 7.9–8.2, p99 9.9–10.1 and max 300–324 ms; the maximum frame is not identified (the 8 shot captures are the likely cause) |
+| 4a | Dents look shredded | **FIXED** | Twin back faces in place of `Cull Off` (no lit inner faces). The browser's damage rig is ported (vehicles 0.4.0 `DamageParts`): the bonnet, bumpers, panes and lamps open, crack or fall off. The Halden HIGH parts match the browser's (bonnet and right head lamp off), except that the browser also cracks the windshield and sunroof. The Mote MINIMAL matches it (bonnet open). See `compare/dent-browser-unity-high.jpg` |
+| 4b | MINIMAL white dotted seams | **FIXED** | FSR has no AA, so MSAA goes on the FSR tiers: MINIMAL 4x, LOW 2x. 2x still left dashes at MINIMAL's half resolution. With 4x the seams are faint lines, mostly unbroken, like the browser's (`compare/seams-minimal.jpg`). The MINIMAL frame dt p95 on the 5090 is 1.25 ms with no MSAA and 1.28 ms with 4x; it was not measured on low-end hardware |
+| 4c | Tail lamps lit in daylight | **FIXED** | Lamp slots outside the lamp nodes are held dark (`darkLamps`: Mote 6, Vireo 2, Halden 0, whose lamps are all lamp nodes). They light at night |
+| 4d | Model paint instead of per-car paint | **FIXED** | The browser's spawn paint `#396c6b` goes on the body slots (6 on the Mote and Vireo, 9 on the Halden). It reads lighter under URP lighting (open) |
+| 4e | Head lamp beam barely visible at night | **FIXED** | The browser's ground wedge (beams.js) is ported to every tier through `SG_Pool`, at twice the browser's opacity. The mean grey of the road ahead in the idle chase shot (browser / Unity before / now) is 58.0 / 50.7 / 59.5 on HIGH and 63.6 / 55.6 / 64.5 on MINIMAL. The lap shots stay 6–23 levels darker, as does the street around them (`compare/night-browser-unity.jpg`) |
+| 5 | Player car on Ignore Raycast | **FIXED** | Layer 8 `Vehicle` (`PhysicsLayers.Vehicle`). Every run reports `body.layer` 8 |
+
+**Re-run of the U5 checks (build `55b7b8c`, RTX 5090, 8 `car-drive` runs plus `player-city`, all exit 0):**
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | Mote +0.26%, Vireo −0.01%, Halden +0.30% on HIGH. The Mote is +0.34% on MEDIUM and +0.23% on LOW. On MINIMAL it is −1.52%, against a browser lap that scraped static geometry (+0.37% against the HIGH lap). At night it is +0.38% on HIGH and +0.32% on MINIMAL |
+| No pass-through | Face 0.00 cm and contact ≤ 0.01 cm on every run |
+| Dent ≥ 3 cm | 55.2–80.8 cm on every `55b7b8c` run. **Halden MINIMAL varies:** 2.8 cm with 2 crumple steps on `f920fe4` (exit 10), and the U5 build `fba549a` gives 2.83 cm too. On `a8ce083` it was 32.3 cm with 3 steps (exit 0). That run is not in the U5 record (open) |
+| Physics ≤ 2 ms per frame | p95 0.41–0.68 and p99 0.49–0.80 ms. **The maximum is 1.25–2.28 ms, and 5.64 ms on the night MINIMAL run** (one `Physics.Simulate` spike, open) |
+| EditMode | 58 of 58 at `a8ce083` (`u5fedit09`) |
+| PlayMode | 64 of 64 (`u5fplay04` at `0fefec6`) |
+
+**§4.4 changes:**
+
+- The TagManager names layer 8 `Vehicle` (written by `ProjectSetup`).
+- The MINIMAL Pipeline Asset has `m_MSAA` 4 and the LOW one has 2; `ProjectSetup`'s tier table writes both.
+- `ProjectSettings` timestep and `Packages/manifest.json` are unchanged.
+
+**Left:**
+
+- Single-frame PhysX `Simulate` spikes above 2 ms.
+- The Halden MINIMAL dent stays below 3 cm when only 2 crumple steps fire (pre-existing; the run passes on some runs and fails on others).
+- Unity gets 2–3 crumple hits per wall run against the browser's 4, and health ends at 0.825–0.845 against the browser's 0.77–0.79.
+- Damage parts differ from the browser's: the Mote loses its windshield, where the browser drops the bumper; the Vireo's bonnet falls off, where it opens in the browser; and Unity cracks no panes.
+- The paint reads lighter in Unity.
+- The browser's Mote MINIMAL reference lap scraped static geometry.
+- `main` at `e60ded3` was not smoked on its own.
+- Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
+
+### 6.8 U7b acceptance record: the crowd, near, mid and far on the sidewalk graph (2026-12-11)
+
+Evidence: [`docs/evidence/u7b/`](evidence/u7b/README.md). The player is IL2CPP, built from `lane/u7b-crowd` at `bccc5f5` (origin/main merged in at `a23ad7b`) with `Ci.BuildWindows` (unity-run `umxij105raedc`). Smokes ran through gpu-run at 2560x1440, one at a time. The four tiers, the HIGH repeats and the A/B runs ran on the RTX 5090 box (Ryzen 9 9950X3D). The RTX 3080 Ti box (Ryzen 7 5700G), which §3.1's budgets are written for, ran HIGH only. Other lanes shared it, so its numbers are not a quiet bench. The lane stays unmerged until items 2 and 9 pass on that box. The engine-free core is GameSystems `com.gamesystems.crowd` 0.2.0, with the kits pinned at `5cfde58`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Visible walkers per tier hit the §3.1 counts | **PASS** | Settled windows at both anchors: HIGH 1858 of 1860 (min 1855), MEDIUM 1038–1039 of 1040, LOW 420–424 of 425, MINIMAL 275 of 275 on the 5090. The shared 3080 Ti box at HIGH: 1857 to 1858 of 1860 (min 1850). The route fails below a 95% mean or a 90% minimum. Ten-minute soak (`soak.txt`): means at least 97.8% of the cap at the plaza and downtown, minimums at least 92.4% |
+| 2 | Crowd CPU ≤ 3 ms on HIGH (main thread, crowd on minus crowd paused and hidden) | **Not met.** PASS on the 5090; 5.1 to 5.3 ms on the shared 3080 Ti box | 5090, three runs, median: downtown 2.67 ms (2.63 to 2.72), plaza 2.41 ms (2.23 to 2.53). The windows run without the drift logs, as shipped. The 3080 Ti box, with no editor slot held but shared with other lanes: downtown 5.29, plaza 4.69 ms (`l13a-high`). The crowd's own scripts are 2.45 ms of that; the rest is the near rigs' Animators and skinning. Not a quiet bench, but a quiet one will very likely still be over 3 ms (Left) |
+| 3 | Zero walkers in roads outside crossings over 10 minutes | **PASS** | Soak: ten simulated minutes per tier at 60 fps (plaza, downtown, midrise and the drives between): 0 in a carriageway outside a crossing, 0 in a solid and 0 off their walk strip, over 8.2 million walker checks. Smokes: 0 of 147,710,745 checks (every walker, every frame) |
+| 4 | Browser pedestrians ported to engine-free C#, goldens against the JS | **PASS** | `com.gamesystems.crowd` 0.2.0. `Runtime/Core` has no UnityEngine reference. 21 tests pass at `5cfde58`. Unit goldens against the JS modules' own output (`Goldens/generate.mjs`): the walk graph, sidewalk motion, steering, spawn picks, itineraries and escape paths, and districts. Whole-crowd scenarios at 60 fps on a scripted observer route, every slot compared at each snapshot. The seeded looks, and behaviour tests |
+| 5 | Near walkers are full rigs with U7a foot IK; mid cheaper; far instanced | **PASS, with two departures from §3** | Near: the eight CharacterCreator casts on the player's Animator controller and `FootIK` (the tier's quality for the nearest, Minimal beyond), ten skinned meshes merged into two. Mid: instanced figures baked per cast from a finer Mesh LOD level, not a lower-rate Animator: rigs in the mid band cost 1.3–1.7 ms more on HIGH (`runs/b7-*`). Far: instanced baked pose meshes, not a VAT shader. Both bands draw one tint buffer a frame |
+| 6 | Characters from the CharacterCreator pipeline, licences in the ledger | **PASS** | The browser's eight `PEDESTRIAN_CAST` rigs from CharacterCreator `dc664c07` (MIT) with MakeHuman CC0 assets, two CC0 ledger entries; `tools/check-asset-ledger.mjs` passes (217 assets) |
+| 7 | Real-input chase-cam smokes on all 4 tiers through the plaza and downtown | **PASS** | `player-crowd` with Input System keys and mouse: downtown, a look round, a walk over the zebra and a stop, then the Wren Corner Market plaza and the same again. Exit 0 on all 4 tiers (5090), all shots read |
+| 8 | Browser \| Unity sheets at the same anchors and hours | **PASS** | `sbs/sbs-<tier>.jpg`, nine poses a tier at noon. The browser draws at most 40 walkers, Unity the §3.1 bands. No parked cars in Unity yet (U6) |
+| 9 | Frame-time budget per tier | **PASS on the 5090; HIGH not met on the shared 3080 Ti box** | 5090, whole runs, frame p50 / p95 and GPU p50: HIGH 4.35 / 6.13 and 1.62 ms, MEDIUM 3.70 / 4.98 and 0.87, LOW 2.50 / 3.41 and 0.45, MINIMAL 1.78 / 2.54 and 0.23; main p95 at most 5.42, render p95 at most 2.21 ms. The shared 3080 Ti box at HIGH (`l13a-high`): frame p50 / p95 17.74 / 37.69, main p50 11.66, render p50 6.33, GPU p50 3.94 ms. The GPU is inside 9 ms; frame p95 and the main thread are over. The lower tiers were not run there |
+| 10 | No walkers through walls, props or shelters | **PASS** (walker centres) | 0 walkers inside a solid's box (trees, lamps, poles, hydrants, bins, benches, the shelter, kiosk and bollards) in the soak and the smokes; the walk graph keeps them off building walls. The check is the centre point, so a shoulder can still graze a trunk (left) |
+| 11 | No feet sliding on near walkers | **PASS, worst 0.01 cm** | Every near walker's contact window (U7a's measure): 62,013 windows over all 19 runs, 0 over 5 cm. The same windows on the pose before IK move up to 62 cm. Sequences at 30 fps on every tier show planted heels and a clean toe-off |
+
+**The CPU work.** With rigs in both bands and GPU skinning on, HIGH started at 7.6 ms (downtown) on the 5090. These changes brought it to 2.67 ms:
+
+- Players skin on the GPU, batched. §4.4 change, `8bb6835`: Unity 6 rewrites `gpuSkinning` from `meshDeformation`, so every player skinned on the CPU. That ran HIGH at about 1 fps.
+- The mid band is instanced figures, not rigs.
+- One tint buffer a frame.
+- Foot IK without per-loop arrays, and its drift logs only in a smoke.
+- Each rig's ten skinned meshes merged into two: 4.07–4.58 down to 3.04–3.33 ms.
+- Near rigs that no camera drew skip their pose and their IK.
+
+**§4.4 changes:** `ProjectSettings.asset` `gpuSkinning: 1`, `meshDeformation: 2` (GPU, batched), set by `ProjectSetup`. `Packages/manifest.json` and the tier Pipeline Assets are unchanged.
+
+**Shared with U7a:**
+
+- `FootIK` reads its body through `ILocomotionBody`, which `PlayerMotor` and `CrowdBody` implement. `StairStepTo` is included.
+- It keeps one `feet` array.
+- It has a `measure` flag. On by default; off keeps the drift logs out of the late update.
+- It counts its main-thread ticks for the crowd's pace log.
+
+The player's behaviour is unchanged. PlayMode passes 56 of 56 (`editor/playmode.txt`). EditMode passes 44 of 44 (`editor/editmode.txt`).
+
+**Left** (follow-up 1 below takes these on):
+
+- **Crowd CPU on the 3080 Ti box (item 2 not met there).** A quiet HIGH bench on that box (nothing else running, GPU clocks checked), then the lower tiers there. As measured on the shared box the crowd adds 5.1 to 5.3 ms downtown. Its own scripts are 2.45 ms of that (director 2.16, the IK pass 0.29); the rest is the 60 near rigs' Animators, skinning and culling. On that box the 5700G ran the crowd's scripts 2.4 times as slowly as the 9950X3D, so a quiet run will very likely still be over 3 ms. Next: the director's figure loop as a Burst job; one instanced draw per cast with a pose index; mid and far batches culled per cell rather than one bounds round the draw radius; a development-player profile of the Animator and skinning sync.
+- **HIGH frame time on the 3080 Ti box:** frame p95 37.7 ms and main p50 11.7 ms as measured on the shared box (budget 16.6 and 10); GPU p50 3.94 ms is inside 9 ms. Re-measure quietly with the item above.
+- Walkers keep the browser's 0.7 m separation, so shoulders brush in a crowd.
+- The solid audit checks the walker's centre point, so a shoulder can graze a trunk or a pole.
+- Cast 7's trenchcoat hem flares at full stride.
+- Two departures from §3: the mid band is instanced figures, not a lower-rate Animator, and the far band is baked pose meshes, not VAT (item 5); the coordinator accepted both on 2026-12-11 (§3).
+- No parked cars yet (U6); the browser sheets show them.
+- Off-screen near rigs skip the IK, so they are not drift-measured; they re-plant when a camera draws them again.
+
+#### U7b follow-up 1 (2026-12-11): crowd cost, bodies kept apart, the near gait, the coat
+
+Evidence: [`docs/evidence/u7b/followup1/`](evidence/u7b/README.md#follow-up-1-2026-12-11). Build 13 is the IL2CPP player from `lane/u7b-crowd` at `358dc34` (unity-run `umxjgblv39938`, `win64-358dc346db.zip`) on GameSystems `com.gamesystems.crowd` 0.3.10, with the kits pinned at `6e679fa`. Smokes ran one at a time through gpu-run at 2560x1440. The RTX 5090 box (released to this lane) ran the four tiers three times: `n13`, `n13off` (steer off) and `n13b`. The RTX 3080 Ti box ran the four tiers once (`t13`) through `gpu-run --local` on the private desktop. Mint has no numbers: it is a Linux runner, and the player is a Windows IL2CPP build.
+
+**Conditions on the 3080 Ti box.** Each tier started only after unity-run showed no editor slot held, and `nvidia-smi` was sampled every 2 s (`runs/gpu-t13-<tier>.csv`). The owner was working on the box, and the GPU did not hold P0/P2 during the runs:
+
+| Tier | P0 | P3 | P5 | P8 |
+|---|---|---|---|---|
+| HIGH | 8 | 23 | 4 | 3 |
+| MEDIUM | 2 | 21 | 10 | 4 |
+| LOW | 2 | 2 | 23 | 10 |
+| MINIMAL | 2 | 0 | 12 | 21 |
+
+MINIMAL's median frame there was 13.4 ms, against 1.56 ms on the 5090. The crowd's cost windows dropped more frames for invalid timings than they kept. These numbers show the box as it was during the runs. They are not a quiet bench.
+
+| # | Item | 5090 (n13; n13b and n13off where noted) | 3080 Ti (t13) |
+|---|---|---|---|
+| 1 | Visible walkers per tier | **PASS.** Settled means at downtown and the plaza: HIGH 1857–1858 of 1860 (min 1853), MEDIUM 1038–1039 of 1040 (min 1034), LOW 421–424 of 425 (min 418), MINIMAL 274–275 of 275 (min 272) | **PASS.** HIGH 1857–1858 (min 1854), MEDIUM 1038 (min 1034), LOW 422–423 (min 420), MINIMAL 273–275 (min 271) |
+| 2 | Crowd CPU ≤ 3 ms on HIGH | **PASS.** Downtown 2.76, 2.51 and 2.66 ms; plaza 2.48, 2.18 and 2.55 ms (n13, n13b, n13off) | **Not met.** The crowd's own scripts average 3.40 ms over the HIGH run: the loop 0.99, figure draws 0.25, near foot IK 1.95, the IK pass 0.21 ms. The same scripts take 1.67 ms on the 5090. The on-minus-off windows read 1.96 and 2.55 ms, but they keep only 118 and 91 valid frames, so they prove nothing |
+| 3 | Zero walkers in roads outside crossings | **PASS.** 0 of 31,190,942 checks. Soak (`soak.txt`, ten simulated minutes per tier): 0 of 8,200,536 in a road, a solid or off the strip | **PASS.** 0 of 7,539,852 |
+| 4 | Engine-free port, goldens against the JS | **PASS.** `com.gamesystems.crowd` 0.3.10: 31 of 31 tests pass at `6e679fa`. `Runtime/Core` still has no UnityEngine reference | Same code |
+| 5 | Near full rigs with foot IK; mid cheaper; far instanced | **PASS.** The coordinator accepted the mid band as baked figures and the far band as baked meshes (§3) | Same |
+| 6 | CharacterCreator casts, licences in the ledger | **PASS**, unchanged | Same |
+| 7 | Real-input smokes on 4 tiers | **Not met on MINIMAL.** The HIGH, MEDIUM and LOW routes complete. MINIMAL fails in all three runs: "the player did not reach the crossing within 15 s" (below) | **PASS.** All four routes complete. HIGH exits 10 on the simulation overlap below, after the route |
+| 8 | Browser \| Unity sheets | **PASS.** `followup1/sbs/sbs-<tier>.jpg`, from n13 | Taken on the 5090 |
+| 9 | Frame-time budget per tier (whole run, frame p50 / p95) | **PASS.** HIGH 4.17 / 6.01, MEDIUM 3.70 / 5.10, LOW 2.48 / 3.30, MINIMAL 1.56 / 2.16 ms | **Not met.** HIGH 5.96 / 27.66, MEDIUM 12.96 / 49.40, LOW 15.25 / 42.50, MINIMAL 13.45 / 35.22 ms. At the anchors, GPU p50 is 2.7–6.8 ms (inside 9 ms) and main p50 is 2.3–7.6 ms |
+| 10 | No walkers through walls, props or shelters | **PASS.** The capsule audits (simulation after every tick, drawn every frame) count 0 solid overlaps. Least clearance is 0.26 m in the harness and 0.25 m in the soak | **PASS.** 0 |
+| 11 | No feet sliding on near walkers | **PASS.** 4,720 contact windows, 0 over 5 cm, worst 0.53 cm | **PASS.** 5,091 windows, 0 over 5 cm, worst 0.36 cm |
+
+The follow-up's own checks. Each one fails the smoke route.
+
+| Check | 5090 | 3080 Ti |
+|---|---|---|
+| Capsule overlaps between walkers and with the player (simulation after every tick, drawn every frame) | 0 overlaps and 0 brushes under 0.5 m in all 12 runs. The drawn player gap is at least 0.60 m | Drawn: 0. Simulation, on HIGH only: one pair 0.43 m apart for 0.4 s (13 frames) |
+| Near walkers round the stopped player | 0 or 1 within 1.5 m at both stops | 0 |
+| Pre-IK slide p95 (limit 5 cm), HIGH / MEDIUM / LOW / MINIMAL | n13: 5.26 / 3.20 / 5.10 / 5.85. n13b: 5.43 / 3.33 / 4.44 / 6.31. n13off: 5.92 / 3.24 / 4.44 / 6.21 | 5.02 / 3.33 / 4.09 / 3.24 |
+| Pelvis drop p95 (limit 5 cm), hip height | 1.75–3.0 cm. Hips at a median 105–106% of leg length; under 90% in 0.07–0.14% of frames | 1.75–2.75 cm. 105–105.5%; under 90% in 0.14–0.36% of frames |
+
+**Crowd CPU.**
+
+- A parallel Burst job places, phases and view-culls every mid and far figure. A Burst counting sort then groups the figures by cast and pose, with bounds per bucket, and the draws come straight from the job's arrays (`1d56bc7`). Culling is per figure, not per cell.
+- Near rigs that no camera drew skip their pose and foot IK: 31.8 of 60 on HIGH.
+- Result: HIGH passes on the 5090. On the 3080 Ti box the crowd's own scripts are 3.4 ms, and the near rigs' foot IK is 1.95 ms of that.
+- Not done: one instanced draw per cast with a pose index (the figure draws are only 0.15–0.25 ms), and a development-player profile of the Animator and skinning sync.
+
+**Bodies kept apart.**
+
+- **Audits.** The capsule audits check every walker against its neighbours and the player: the simulation after every tick, and the drawn bodies every frame.
+- **Steer (`com.gamesystems.crowd` 0.3.9).** `DrawnSpacing.Steer` and `Carry` give near walkers a soft steer round each other and round the player when they come within 0.4 m of the spacing (`--crowd-steer`; 0 turns it off). The steer feeds the gait follower's target: gain 16, held 0.8 s, at most 0.4 m, halved where it would aim off the walk strip. The hard push is now only for what the steer leaves.
+  - In the GameSystems test, a head-on pair is pushed 0.063 m instead of 0.296 m and passes 0.51 m apart.
+- **Standing walkers (0.3.10).** A standing walker takes no steer, and the walker passing it takes all of it. Before this change the steer made standing walkers shuffle: LOW's pre-IK p95 rose to 6.48 cm in build 12.
+- **A/B on the 5090.** The steer is kept on: it helps a little on HIGH and makes no difference on the other tiers (pre-IK row above).
+- **Soak.** Simulated walkers on MEDIUM brushed 5 times (closest 0.48 m) with 0 overlaps. The other tiers had none.
+
+**The near gait (item 3 of the brief).**
+
+- **Root cause.** The drawn root followed the simulation's smoothed position while the clip's stride did not match it, so planted feet slid until the IK hid it (up to 62 cm in the first record).
+- **The fix.**
+  - The root is now a gait follower. It moves back by its planted foot's drift and turns about that foot.
+  - Walks start on the anchor foot, and the stride is speed-warped.
+  - Glides are smoothed (`SmoothGlide`, 0.3.8), with a 2 s grace at crossings. A shoved walker steps aside.
+- **Result.** In pure walking windows p95 is now 3.0–4.0 cm and the median 0.4 cm.
+- **What is left.** The tail over 5 cm is in transition windows (HIGH, both boxes):
+  - starts: p95 22–25 cm
+  - stops: 19–22 cm
+  - pushes: 23–26 cm
+  - standing shuffles and stand turns: 10–15 cm
+  - Animator blends: 7–9 cm
+- **Against the target.** The target is met on MEDIUM and LOW on both boxes and on MINIMAL on the 3080 Ti. It is missed on HIGH by 0.02 cm on the 3080 Ti and by 0.3–0.4 cm on the 5090, and on MINIMAL by 0.9–1.3 cm on the 5090.
+- After IK, no planted foot moves more than 0.53 cm (item 11).
+
+**Sequences.** The new 45-frame, 30 fps sequences on four tiers (`followup1/sequences/<tier>-<downtown|plaza>-near-walker.jpg`) read as natural walking: heel strike, a planted stance, toe-off, arm swing, and neighbours walking clear of each other.
+
+**Cast 7's trenchcoat.** The cloth proxy was fixed; the skin weights were not changed. `CrowdCloth` eases the hem toward a skirt's weights from the thighs, and the back panel follows a trailing calf (`BackStrength` 0.15). The coat sequences (`<tier>-<anchor>-coat-walker.jpg`) show no flare at full stride and no calf through the back panel.
+
+**The two walkers by the downtown-stop signal pole.** Both are crossers on the crossing (`j:303.198:252.679`): the stop-shot census gives mode `cross`, edge `crossing`, at 1.35–1.75 m/s. The road audit counts 0 walkers outside crossings, and the build 11 HIGH stop shot shows nobody standing on the asphalt. No fault.
+
+**The MINIMAL route on the 5090.** All three build-13 runs fail the route. A walker near (-296, 261) on the downtown approach holds the player for about 4 s, so the player reaches the crossing after the 15 s limit. Build 12 held it for 1 s and passed. With the steer off it fails the same way, so the steer is not the cause. The 3080 Ti MINIMAL run passed.
+
+**Tests.**
+
+- GameSystems `com.gamesystems.crowd`: 31 of 31.
+- `OpenCity.Crowd.Tests`: 13 of 13 (the harness mirrors the steer, `Still` and the crossing grace).
+- CityData: 8 of 8. Smoke: 8 of 8.
+- PlayMode: 64 of 64 (`umxjgmprh29d3`). EditMode: 49 of 49 (`umxjgomva2ddd`).
+
+**Not merged.** The lane stays off main until these pass:
+
+- items 2 and 9 on the 3080 Ti box
+- item 7 on MINIMAL
+- the pre-IK slide on HIGH (both boxes) and MINIMAL (5090)
+- the 3080 Ti HIGH simulation overlap
+
+**Left (follow-up 2):**
+
+- **A quiet 3080 Ti bench.** The owner off the box and the GPU held at P0/P2 through each run, then a development-player profile of the Animator and skinning sync. Foot IK is the largest crowd script there (1.95 ms on HIGH): fewer full-quality IK rigs, or half-rate IK past the nearest few.
+- **The pre-IK tail in starts, stops, pushes and stand turns.** Carry the anchor foot through the Animator's transitions, and treat a push as a step.
+- **The MINIMAL stall.** The walker at (-296, 261) should yield to the player, or the player's sidestep should clear it sooner.
+- **The simulation overlap on HIGH (3080 Ti).** At a crossing mouth, at 38.7 s, the wanderer `pedestrian-920` and the crosser `pedestrian-1750` were 0.43 m apart for 0.4 s. GameSystems `Bodies` let the crosser into the wanderer's capsule. The drawn bodies stayed apart.
+- **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
+
+#### U7b follow-up 2 (2026-12-12): the frame gate, a quiet 3080 Ti bench, walkers yield, an upright gait
+
+Evidence: [`docs/evidence/u7b/followup2/`](evidence/u7b/README.md#follow-up-2-2026-12-12). origin/main is merged into the lane at `81b7c73` (no rebase). Build 18 is the IL2CPP player from the tree of `29f0c11` (unity-run snapshot `2cad8c1179`, job `umxjn4bxh54f6`) on GameSystems `com.gamesystems.crowd` 0.3.11 (tag `com.gamesystems.crowd/v0.3.11`, kits pinned at `5d455cf`). The development player for the marker profile is build 15 (`win64dev-c424ab9d8c.zip`). Smokes ran one at a time through gpu-run at 2560x1440: the 5090 runner over the farm, the 3080 Ti box with `--local` on the private desktop.
+
+**A quiet 3080 Ti bench.** Each local run waited until unity-run held no editor slot, the GPU was idle at P8 or P5 with no other player, Chrome, Blender or Unity process, and CPU load was under 35%. HIGH started after 26 min, MEDIUM after 35 s, LOW after 24 min. MINIMAL's first wait ran out after 40 min while another lane held an editor slot; it ran at 03:41 after 35 s. `q13` is the quiet baseline on build 13; `t13` was the loaded follow-up 1 run.
+
+| # | Brief item | Result |
+|---|---|---|
+| 1 | Merge origin/main | **Done.** `81b7c73`, a merge commit |
+| 2 | The frame gate | **Done.** `--frame-p95-budget MS` (player-crowd defaults to 16.6 ms on every tier): a route whose measured frames' p95 is over it is not ok and exits 11. EditMode `SmokeArgsTests` cover the parse |
+| 3 | Perf on the 3080 Ti | **Frame p95 inside 16.6 ms on all four tiers, quietly** (below). Follow-up 1's "foot IK 1.95 ms" was mostly the smoke's own drift measure (`footIkMeasure`, 1.82 ms on HIGH now), which a shipped build does not run. The IK itself is 0.17 ms on HIGH: full-quality IK only for the nearest 16 / 12 / 10 / 8 near rigs (HIGH / MEDIUM / LOW / MINIMAL; was all 63 on HIGH), Minimal (one ray a foot) beyond. The development profile (below) puts the Animator's main-thread markers at 1.82 ms a frame on HIGH on the 3080 Ti (1.26 on the 5090) and skinning at 0.72 ms (0.33) |
+| 4 | Pre-IK slide p95 < 5 cm on HIGH and MINIMAL | **Met.** HIGH 4.13 / 4.43 (5090 n18 / n18b) and 4.02 (3080 Ti t18); MINIMAL 4.26 / 4.23 (5090) and 1.85 (3080 Ti). **LOW is now noisy round the limit:** 6.05 / 4.62 (5090) and 6.26 (3080 Ti), so its route exits 10 in two of three runs (Left) |
+| 5 | The MINIMAL stall | **Fixed.** GameSystems 0.3.11: a walker the player walks at steps aside, square to the player's approach, at any tick rate (`Bodies.YieldToPlayer`, `StepAside`), and the shove leads the approach. MINIMAL routes complete on both boxes, 0 stalls, about 49 s on the 5090. The new GameSystems test walks the player through a busy sidewalk at a low tick rate without being held |
+| 6 | Gait | **Upright.** `FootIK` lifts the hips until each leg, planted or swinging, is at most 0.995 of its length to the ankle goal (at most 8 cm). The SmoothDamp target had been held at or below 0 on the flat, so the lift never applied. Stance knee median 39.5° → 27°, hips 105.5–106% → 108.5–109.5% of leg length, pelvis drop p95 still 1.5–2.75 cm. The 30 fps sequences show an upright walk on every tier: a straight stance leg at mid-stance, a modest stride on HIGH downtown |
+| 7 | Simulation overlaps | **0 on both boxes in every run.** GameSystems 0.3.11 adds an untangle pass after each tick that parts any pair closer than two radii, and `Legal` re-queries after a solid push-out. Soak: 0 walker overlaps and 0 brushes on every tier |
+
+| Measure (3080 Ti unless noted) | HIGH | MEDIUM | LOW | MINIMAL |
+|---|---|---|---|---|
+| Frame p95, whole run (ms): follow-up 1 `t13` (loaded box) → quiet `q13` (build 13) → quiet `t18` (build 18) | 27.66 → 13.40 → **16.54** | 49.40 → 12.15 → **13.86** | 42.50 → 11.08 → **9.33** | 35.22 → 6.50 → **6.62** |
+| Frame p95 at the downtown / plaza anchors (ms), `t18` | 19.59 / 26.05 | 16.06 / 14.63 | 9.64 / 8.47 | 6.78 / 6.07 |
+| Crowd cost, on minus off, downtown / plaza (ms): `q13` → `t18` | 1.64 / 1.46 → 2.26 / 2.73 | 0.66 / 0.32 → 1.52 / 0.56 | 0.80 / 0.80 → 0.05 / 0.87 | -0.25 / 0.68 → -0.01 / 0.63 |
+| Crowd scripts as shipped (ms), `t18`: loop, figure draws, foot IK, IK pass, drawn spacing | 2.05 | 1.38 | 0.79 | 0.52 |
+| Foot IK and drift measure (ms): follow-up 1 `t13` → `q13` → `t18` IK + measure | 1.95 → 1.78 → 0.17 + 1.82 | → 1.19 → 0.11 + 1.21 | → 0.87 → 0.07 + 0.88 | → 0.55 → 0.04 + 0.61 |
+| Pre-IK slide p95 (cm), `q13` → `t18` | 4.63 → 4.02 | 3.05 → 2.91 | 4.63 → 6.26 | 3.56 → 1.85 |
+| Pre-IK slide p95 (cm), 5090 `n18` / `n18b` | 4.13 / 4.43 | 2.31 / – | 6.05 / 4.62 | 4.26 / 4.23 |
+| Overlaps, simulation / drawn, `t18` and all 5090 runs | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Feet after IK: windows over 5 cm, `t18` | 0 of 2017 | 0 of 1373 | 0 of 850 | 0 of 627 |
+| Route, `t18` / `n18` | exit 0 / exit 0 | exit 0 / exit 0 | exit 10 (pre-IK) / exit 10 | exit 0 / exit 0 |
+
+The crowd cost windows on HIGH keep 309 and 78 valid frames (downtown, plaza), so the plaza figure is loose. The 5090's frame p95 is 5.72 / 4.92 / 3.50 / 2.19 ms (n18).
+
+**The anchor.** `CrowdBody` now follows both pinned feet of a double support, weighted by each foot's contact and moved over to the foot pinned first as the idle blend rises (`FootIK.AnchorFeet`, `--crowd-anchor-blend`, on by default). A pin keeps its pushes until its foot lifts. On the 5090, HIGH with the blend off is 5.17 cm (`n18off`).
+
+**Development profile** (build 15 development player, HIGH, downtown, crowd on minus off, ms a frame summed over threads). 3080 Ti (`runs/d15t-high.results.json`): the main-thread Animator markers (`Animators.Update` 0.86, `DirectorUpdateAnimationEnd` 0.66, `DirectorUpdateAnimationBegin` 0.30) 1.82, `Animator.ProcessGraph` 0.87, `Director.PrepareFrameJob` 0.80, `EvaluateRetargeter` 0.34, `EvaluateIK` 0.27, `EvaluateTwistBone` 0.23; skinning (`MeshSkinning.*`) 0.72; the crowd cost in that player 3.22 / 3.10 ms. 5090 (`runs/d15-high.results.json`): `Animator.ProcessGraph` 2.23, `Director.PrepareFrameJob` 1.30, `EvaluateClip` 1.11, `Animators.Update` 0.58, `AnimatorControllerPlayable.PrepareFrame` 0.52, `EvaluateIK` 0.43, `DirectorUpdateAnimationEnd` 0.41, `EvaluateRetargeter` 0.30, `DirectorUpdateAnimationBegin` 0.27, `EvaluateTwistBone` 0.22; skinning (`MeshSkinning.*`) about 0.33. The Animator's humanoid IK pass, retargeter and twist bones are about 1 ms of it.
+
+**Tests.** GameSystems `com.gamesystems.crowd` 32 of 32 at `5d455cf`. `OpenCity.Crowd.Tests` 13 of 13 (Release). EditMode 53 of 53 (`umxjkdnh08194`). PlayMode 64 of 64 at `a40db7a` (`umxjl7okd666c`).
+
+**Not merged.** Left:
+
+- **LOW pre-IK slide.** The tail in starts (p95 19–24 cm), stops, standing turns and pushes (21–29 cm) sets LOW's p95 at 4.6–6.3 cm run to run; plain walking windows are 1.5–1.7 cm. The blend raised `snapped` windows on LOW (p95 2.4 → 6–10 cm). Next: treat a push as a step, and carry the anchor through the Animator's start and stop transitions.
+- **HIGH on the 3080 Ti** passes the whole-run gate by 0.06 ms; the plaza anchor's frame p95 is 26 ms. The near rigs' Animator (1.82 ms of main-thread markers on the 3080 Ti) is the next cost: fewer near rigs at the plaza, or a lower Animator rate past the nearest few.
+- **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
+
+#### U7b follow-up 3 (2026-12-12): LOW slide under 5 cm, a per-view frame gate, fewer near rigs on HIGH
+
+Evidence: [`docs/evidence/u7b/followup3/`](evidence/u7b/README.md#follow-up-3-2026-12-12).
+
+- **Players.** The final player is build 4, IL2CPP, from the tree of `ece8b19` (`win64-ece8b194c5.zip`, unity-run job `umxk7jxr01d39`). Builds 1 (`3eb7f65`) and 3 (`692ff3a`) carry the A/B and the repeat LOW runs.
+- **GameSystems.** `com.gamesystems.crowd` 0.3.12 (`aa19f73`): `Gait.PullX/PullZ`, the pull toward the simulation as a vector. Then 0.3.13 (`c456763`, tag `com.gamesystems.crowd/v0.3.13`): `DrawnSpacing.PushCarry`.
+- **Kits.** Pinned at `a2d879e` (branch `lane/u7b-crowd-f3-kit`). It is crowd 0.3.13 on the GameSystems commit OCU main uses, so vehicles stay at 0.2.0.
+- **How the smokes ran.** One at a time through gpu-run.
+- **The 3080 Ti was not quiet.** Its runs passed the quiet check (GPU idle by utilisation, no Unity, OpenCity, Chrome or Blender process, CPU under 35%). But MTGA and a bot launcher for it ran through every build-4 run, and the GPU showed 11–24% use at P8 between runs.
+
+| # | Brief item | Result |
+|---|---|---|
+| 1 | LOW pre-IK slide under 5 cm p95, 3 of 3 runs; no regression on HIGH or MINIMAL | **Met.** LOW p95, 5090: 1.79 / 1.50 / 2.52 cm (build 3), 1.50 (build 4), 2.55 without the event films. LOW p95, 3080 Ti: 1.37. Was 4.5–6.3. HIGH 2.46 (5090) and 2.60 / 1.88 (3080 Ti), was 4.0–4.4. MEDIUM 0.98 / 1.11. MINIMAL 1.15 / 1.51, was 1.85–4.26. Feet after IK: 0 windows over 5 cm. The changes are listed below the table |
+| 2 | The frame gate over the whole route and every crowd view | **Done.** `FrameGate` puts every measured frame of player-crowd into its view: fill, anchor, crowd-off, look, walk, crossing, stop, events, end. Shots, films and the plaza teleport are counted apart. The route and every view with 20 or more frames must be at p95 ≤ 16.6 ms, or the route exits 11. `results.player.frameGate` has each view's frame, main work, present wait, render thread and GPU. EditMode `FrameGateTests` cover it. **5090: every view passes on all four tiers** (route p95 6.56 / 6.52 / 4.83 / 2.74 ms) |
+| 3 | 3080 Ti HIGH crowd views at 16.6 ms or less | **Partly.** The anchors went from 19.59 / 26.05 ms (`t18`) to 15.46 / 16.05 (`t4b`) and 17.46 / 15.77 (`t4`). The plaza look, walk, stop and events views are still 21–28 ms p95, and the box was not quiet (see above). MEDIUM, LOW and MINIMAL on the 3080 Ti also fail some views (16.5–27.7 ms) while their main-thread work is 5–15 ms. Detail below the table |
+
+**Item 1, the LOW changes.**
+
+- **Same-frame anchor.** `FootIK.AnchorNow` puts the body back on the pins inside the IK pass.
+- **Pulls on the pins.** A pull toward the simulation stays on the pins as a push (`--crowd-pull-pins`; the 0.3.12 vector).
+- **Snapped poses.** A new person, or a walker entering the near band, starts its Animator in the root's state (`--crowd-snap-pose`).
+- **Push carry.** A hard push is carried into the steer offset, so the walker walks it instead of being pushed again (0.3.13, `--crowd-push-carry`).
+
+On build 1 with the first three off (`f3aoff-low`), LOW was 4.33 cm, with the slide in starts (141 cm summed), walking turns (114) and stands (94).
+
+**Item 3, the levers.** HIGH now draws 40 near rigs instead of the tier's 60; the other 20 go to the mid band (`--crowd-near=60` restores them). HIGH and MEDIUM near rigs off screen now cull their Animator completely (`--crowd-cull-complete=off` restores the old mode). On the 5090, the HIGH crowd cost (downtown / plaza) went from 2.34 / 2.61 ms to 1.92 / 2.44 ms.
+
+**Item 3, why the plaza views still fail.**
+
+- **The smoke's own measure.** The near rigs' drift measure accounts for most of the main thread in those views. On HIGH, main-work p95 is 17–26 ms with it and 7.4–9.5 ms without (`t4nm-high`). A shipped build does not run it.
+- **The rest is not main-thread work.** With the measure off, frame p95 is still 20–25 ms in three plaza views. Up to half of those frames have invalid timings (the present wait is the whole frame).
+- **A later attempt.** Reading each leg's stretch once a frame did not lower the measure's average (1.97 ms against 1.82).
+
+**Event films.** On downtown, the route waits up to 8 s for a near walker within 9 m that is about to start, stop or turn, and films it for 60 frames at 30 fps. Build 4's camera stays in one place and turns with the walker. The JSON records whether the event came. In five LOW runs, downtown filmed a start in all five (the start came in all five films). It filmed a turning walker in all five, which turned 20–176° in the 60 frames. It filmed a stop in two of the five (both came). The plaza found no candidates.
+
+**Tests.**
+
+- EditMode: 66 of 66 at `ece8b19` (`umxkbcjs80c62`). PlayMode: 64 of 64 at `ece8b19` (`umxkc8bssd090`).
+- GameSystems crowd 0.3.13: 33 of 34. `BodiesKeepWalkersApart`'s "mean crowd tick < 3 ms" fails at 3.0–3.2 ms on the loaded box, as a timing flake.
+
+**Not merged.** Left:
+
+- **3080 Ti.** HIGH's plaza walk views, and the views over 16.6 ms on the other tiers. They need a quiet box to tell contention from cost, and a cheaper drift measure (or one gated apart) for the walk views.
+- **Walkers sensing the vehicle layer.** Not landed here; it is only on `origin/lane/u5-followup` `df44b85`.
+- **The GameSystems timing test.** It flakes under load (above).
+- **The plaza event films.** They found no candidates.
+- **Carried over.** One instanced draw per cast with a pose index. No parked cars (U6). Off-screen near rigs are not drift-measured.
+
 ---
+
+### 6.7 U8 acceptance record: mission and HUD, Corner Courier end to end (2026-12-12)
+
+Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release build from `lane/u8` at `b116dc3` (origin/main `e60ded3` merged in); GameSystems `com.gamesystems.missions/v0.1.0` (pinned in `kits.lock.json`).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Corner Courier completes end to end with real input, exit 0 | **PASS on 4 tiers** | `mission-city` on HIGH, MEDIUM, LOW and MINIMAL (jobs `jmxk0h7mk4cb8`, `jmxk0lbfx9610`, `jmxk0nyl9fc72`, `jmxk0xkhs525b`, RTX 5090): passed, payout $115, 85.6 s of 160 s, exit 0 |
+| 2 | No two UI Toolkit rects intersect at 1080p and 1440p (PlayMode) | **PASS** | `HudLayoutTests` 6 of 6, also at 720p, 2560x1080 and 4K; the smoke's staged all-HUD state has 9 elements and 0 overlaps on every tier |
+| 3 | Shots against the browser | **PASS** | `sheets/compare-<tier>.jpg`, browser job `jmxk0led556c5` |
+| 4 | EditMode and compile | **PASS** | 68 of 68 |
+| 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

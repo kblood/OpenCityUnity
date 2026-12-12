@@ -535,13 +535,19 @@ namespace OpenCity.Vehicles
                 var worstFrames = Enumerable.Range(0, car.FrameDtMs.Count).OrderByDescending(i => car.FrameDtMs[i]).Take(6)
                     .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2}}}", i, car.FrameDtMs[i],
                         i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null"));
+                // the longest frames the statistics keep (no screenshot, no teleport), to name what is left
+                var worstClean = Enumerable.Range(0, car.FrameDtMs.Count)
+                    .Where(i => { string g = i < car.FrameTags.Count ? car.FrameTags[i] : null; return g == null || !(g.Contains("shot:") || g.Contains("place")); })
+                    .OrderByDescending(i => car.FrameDtMs[i]).Take(4)
+                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2}}}", i, car.FrameDtMs[i],
+                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null"));
                 var worstTicks = car.TickTags.OrderByDescending(t => t.SimulateMs).Take(6)
                     .Select(t => string.Format(inv, "{{\"tick\":{0},\"ms\":{1:0.000},\"gc\":{2},\"dentWorking\":{3},\"sincePlace\":{4},\"contactOffsetM\":{5:0.000},\"offsetChanged\":{6},\"touching\":{7},\"speedMps\":{8:0.00}}}",
                         t.Tick, t.SimulateMs, t.Gc, t.DentWorking ? "true" : "false", t.SincePlace, t.ContactOffsetM, t.OffsetChanged ? "true" : "false", t.Touching, t.SpeedMps));
                 var quietTicks = car.TickTags.Where(t => t.Gc == 0).Select(t => t.SimulateMs).ToList();
-                sb.AppendFormat(inv, ",\"attribution\":{{\"frameDtCleanMs\":{0},\"framesExcluded\":{1},\"worstFrames\":[{2}],\"worstSimulate\":[{3}],\"simulateGcTicks\":{4},\"simulateNoGcMs\":{5},\"dentWorkingTicks\":{6}}}",
+                sb.AppendFormat(inv, ",\"attribution\":{{\"frameDtCleanMs\":{0},\"framesExcluded\":{1},\"worstFrames\":[{2}],\"worstSimulate\":[{3}],\"simulateGcTicks\":{4},\"simulateNoGcMs\":{5},\"dentWorkingTicks\":{6},\"worstCleanFrames\":[{7}]}}",
                     Stats(clean), car.FrameDtMs.Count - clean.Count, string.Join(",", worstFrames), string.Join(",", worstTicks),
-                    car.TickTags.Count(t => t.Gc > 0), Stats(quietTicks), car.TickTags.Count(t => t.DentWorking));
+                    car.TickTags.Count(t => t.Gc > 0), Stats(quietTicks), car.TickTags.Count(t => t.DentWorking), string.Join(",", worstClean));
                 // the crash bookkeeping, event by event (onsets, crumple steps, damage), as browser-lap.mjs records the browser's
                 var crash = car.CrashLog.Select(c => string.Format(inv,
                     "{{\"tick\":{0},\"crash\":{1},\"onset\":{2},\"crumple\":{3},\"deltaV\":{4:0.000},\"speed\":{5:0.000},\"damage\":{6:0.0000},\"health\":{7:0.0000},\"zone\":\"{8}\",\"localPoint\":[{9:0.000},{10:0.000},{11:0.000}],\"localNormal\":[{12:0.000},{13:0.000},{14:0.000}]}}",
@@ -552,8 +558,10 @@ namespace OpenCity.Vehicles
                 long logStart = car.Rig.ContactLog.Count > 0 ? car.Rig.ContactLog[0].Tick : long.MaxValue;
                 long firstCrash = car.CrashLog.Where(c => c.Tick >= logStart).Select(c => c.Tick).DefaultIfEmpty(-1).First();
                 var points = car.Rig.ContactLog.Where(p => firstCrash >= 0 && p.Tick >= firstCrash && p.Tick < firstCrash + 4).Select(p => string.Format(inv,
-                    "{{\"tick\":{0},\"box\":{1},\"point\":[{2:0.000},{3:0.000},{4:0.000}],\"separation\":{5:0.0000},\"kept\":{6},\"chosen\":{7}}}",
-                    p.Tick, p.Box, p.Point.X, p.Point.Y, p.Point.Z, p.Separation, p.Kept ? "true" : "false", p.Chosen ? "true" : "false"));
+                    "{{\"tick\":{0},\"box\":{1},\"point\":[{2:0.000},{3:0.000},{4:0.000}],\"separation\":{5:0.0000},\"kept\":{6},\"chosen\":{7},\"triangle\":{8},\"faceY\":[{9:0.000},{10:0.000}],\"faceX\":[{11:0.000},{12:0.000}]}}",
+                    p.Tick, p.Box, p.Point.X, p.Point.Y, p.Point.Z, p.Separation, p.Kept ? "true" : "false", p.Chosen ? "true" : "false",
+                    p.Triangle, Math.Min(p.FaceMin.Y, p.FaceMax.Y), Math.Max(p.FaceMin.Y, p.FaceMax.Y),
+                    Math.Min(p.FaceMin.X, p.FaceMax.X), Math.Max(p.FaceMin.X, p.FaceMax.X)));
                 sb.AppendFormat(inv, ",\"crash\":{{\"crumples\":{0},\"zones\":[{1}],\"broken\":{{\"cracked\":{2},\"lamps\":{3},\"names\":[{4}]}},\"log\":[{5}],\"contacts\":[{6}]}}",
                     car.CrashLog.Count(c => c.Crumple), string.Join(",", car.Rig.Damage.Zones.Select(z => z.ToString("0.0000", inv))),
                     car.Dents.CrackedPanes, car.Dents.BrokenLamps, string.Join(",", car.Dents.BrokenNames.Select(n => "\"" + n + "\"")), string.Join(",", crash),

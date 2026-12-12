@@ -352,7 +352,7 @@ namespace OpenCity.TwoWheel
         // Solving
 
         /// <summary>Poses the body (all in world space; the root transform is left where it is).</summary>
-        public void Apply(in PoseTargets t)
+        public void Apply(in PoseTargets t, float hingeTurnDeg = float.PositiveInfinity)
         {
             BasePose(t.GripL, t.GripR);
 
@@ -376,10 +376,10 @@ namespace OpenCity.TwoWheel
             Shrug(ShoulderR, ArmR, t.HandR);
 
             // Arms and legs.
-            Arm(ArmL, t.HandL, HandOffsetL, GripInHandL);
-            Arm(ArmR, t.HandR, HandOffsetR, GripInHandR);
-            Leg(LegL, t.FootL, FootOffsetL, SoleBallL, t.FootContactBack);
-            Leg(LegR, t.FootR, FootOffsetR, SoleBallR, t.FootContactBack);
+            Arm(ArmL, t.HandL, HandOffsetL, GripInHandL, hingeTurnDeg);
+            Arm(ArmR, t.HandR, HandOffsetR, GripInHandR, hingeTurnDeg);
+            Leg(LegL, t.FootL, FootOffsetL, SoleBallL, t.FootContactBack, hingeTurnDeg);
+            Leg(LegR, t.FootR, FootOffsetR, SoleBallR, t.FootContactBack, hingeTurnDeg);
 
             // Head: the look, the neck taking a share; never more than 75 degrees off the chest's own facing.
             Quaternion chestFacing = UpperChest.rotation * Quaternion.Inverse(ChestOffset);
@@ -465,7 +465,7 @@ namespace OpenCity.TwoWheel
             clavicle.rotation = Quaternion.AngleAxis(use, axis) * clavicle.rotation;
         }
 
-        void Arm(Limb arm, in Effector eff, Quaternion handOffset, Vector3 gripInHand)
+        void Arm(Limb arm, in Effector eff, Quaternion handOffset, Vector3 gripInHand, float hingeTurnDeg)
         {
             if (eff.Weight <= 0f) return;
             Quaternion baseHand = arm.C.rotation;
@@ -477,7 +477,7 @@ namespace OpenCity.TwoWheel
                 wrist = Vector3.Lerp(baseWrist, wrist, eff.Weight);
                 handRot = Quaternion.Slerp(baseHand, handRot, eff.Weight);
             }
-            TwoBone(arm, wrist, eff.Pole);
+            TwoBone(arm, wrist, eff.Pole, hingeTurnDeg);
             // Half the hand's twist about the forearm goes to the forearm (no twist bones), the rest stays at the wrist.
             Vector3 axis = (arm.C.position - arm.B.position).normalized;
             Quaternion rel = handRot * Quaternion.Inverse(arm.C.rotation);
@@ -486,7 +486,7 @@ namespace OpenCity.TwoWheel
             arm.C.rotation = handRot;
         }
 
-        void Leg(Limb leg, in Effector eff, Quaternion footOffset, Vector3 soleBall, float contactBack)
+        void Leg(Limb leg, in Effector eff, Quaternion footOffset, Vector3 soleBall, float contactBack, float hingeTurnDeg)
         {
             if (eff.Weight <= 0f) return;
             Vector3 contact = soleBall + Vector3.back * contactBack;
@@ -497,13 +497,13 @@ namespace OpenCity.TwoWheel
                 ankle = Vector3.Lerp(leg.C.position, ankle, eff.Weight);
                 footRot = Quaternion.Slerp(leg.C.rotation, footRot, eff.Weight);
             }
-            TwoBone(leg, ankle, eff.Pole);
+            TwoBone(leg, ankle, eff.Pole, hingeTurnDeg);
             leg.C.rotation = footRot;
         }
 
         /// <summary>Analytic two-bone IK: the end on the target (or as near as the limb reaches, never straight past 0.9995 of
         /// its length), the middle joint towards the pole, each bone turned by its own axis and the shared hinge axis.</summary>
-        static void TwoBone(Limb l, Vector3 target, Vector3 pole)
+        static void TwoBone(Limb l, Vector3 target, Vector3 pole, float hingeTurnDeg)
         {
             Vector3 a = l.A.position;
             Vector3 d = target - a;
@@ -512,10 +512,19 @@ namespace OpenCity.TwoWheel
             float max = (la + lb) * 0.9995f, min = Mathf.Abs(la - lb) + 0.01f;
             Vector3 dn = dist > 1e-5f ? d / dist : (l.C.position - a).normalized;
             dist = Mathf.Clamp(dist, min, max);
+            Vector3 previousSide = Vector3.ProjectOnPlane(l.lastSide, dn);
             Vector3 side = Vector3.ProjectOnPlane(pole, dn);
-            if (side.sqrMagnitude < 1e-8f) side = Vector3.ProjectOnPlane(l.lastSide, dn);
+            if (side.sqrMagnitude < 1e-8f) side = previousSide;
             if (side.sqrMagnitude < 1e-8f) side = Vector3.ProjectOnPlane(Vector3.forward, dn);
+            if (side.sqrMagnitude < 1e-8f) side = Vector3.ProjectOnPlane(Vector3.right, dn);
             side.Normalize();
+            if (hingeTurnDeg < 180f && previousSide.sqrMagnitude > 1e-8f)
+            {
+                // A pole crossing the limb axis can reverse the bend plane in one frame during a tumble blend.
+                previousSide.Normalize();
+                float turn = Vector3.SignedAngle(previousSide, side, dn);
+                side = Quaternion.AngleAxis(Mathf.Clamp(turn, -hingeTurnDeg, hingeTurnDeg), dn) * previousSide;
+            }
             l.lastSide = side;
             float cosA = Mathf.Clamp((la * la + dist * dist - lb * lb) / (2f * la * dist), -1f, 1f);
             float sinA = Mathf.Sqrt(1f - cosA * cosA);

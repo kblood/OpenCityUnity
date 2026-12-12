@@ -711,7 +711,7 @@ namespace OpenCity.TwoWheel
                     var tumble = Tumble();
                     var from = ToWorld(crashFromLocal, bodyPos, bodyRot);
                     var t = PoseTargets.Lerp(from, ToWorld(tumble, bodyPos, bodyRot), w);
-                    ApplyClamped(t);
+                    ApplyClamped(t, dt);
                     bool grounded = OnGround();
                     if (grounded && bodyVel.magnitude < 0.45f) settleTimer += dt; else settleTimer = 0f;
                     if (settleTimer > 0.25f || PhaseTime > 4f) StartLying();
@@ -723,7 +723,7 @@ namespace OpenCity.TwoWheel
                     float w = Ease(Mathf.Clamp01(PhaseTime / 0.45f));
                     var lie = LyingPose();
                     var t = PoseTargets.Lerp(ToWorld(lieFromLocal, crashFromBodyPos, crashFromBodyRot), lie, w);
-                    ApplyClamped(t);
+                    ApplyClamped(t, dt);
                     if (PhaseTime >= 0.45f + LieSeconds) SetPhase(Phase.GettingUp);
                     break;
                 }
@@ -731,7 +731,7 @@ namespace OpenCity.TwoWheel
                 {
                     float u = Mathf.Clamp01(PhaseTime / GetUpSeconds);
                     var t = GetUpPose(u);
-                    ApplyClamped(t);
+                    ApplyClamped(t, dt);
                     if (u >= 1f)
                     {
                         Vector3 f = Flat(-lieHead).normalized;
@@ -998,9 +998,9 @@ namespace OpenCity.TwoWheel
         }
 
         /// <summary>Applies a crash-phase pose, then keeps every limb out of the ground and walls (lifts or pushes the whole body).</summary>
-        void ApplyClamped(in PoseTargets t)
+        void ApplyClamped(in PoseTargets t, float dt)
         {
-            Skeleton.Apply(t);
+            Skeleton.Apply(t, 720f * dt);
             last = t;
             haveLast = true;
             Vector3 push = Vector3.zero;

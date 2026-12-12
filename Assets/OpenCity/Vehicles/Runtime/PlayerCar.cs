@@ -59,6 +59,10 @@ namespace OpenCity.Vehicles
         public Transform Model { get; private set; }
         public CarkitVisual Visual { get; private set; }
         public DentBinding Dents { get; private set; }
+        /// <summary>The bonnet, bumpers, doors, panes and lamps that open, crack or fall off (the browser's damage rig).</summary>
+        public DamagePartsBinding Parts { get; private set; }
+        int partsHits = -1;
+        double partsZones = -1;
         public string Quality { get; private set; }
 
         public bool AcceptInput = true;
@@ -125,6 +129,7 @@ namespace OpenCity.Vehicles
             car.Model = model.transform;
             car.Visual = new CarkitVisual(car.Model);
             car.SetPaint(paint);
+            car.Parts = new DamagePartsBinding(car.Model, CarDamageRigs.For(id));
             car.Dents = new DentBinding(car.Model, CrumpleTier.ForQuality(quality.ToUpperInvariant()));
             car.Dents.Prepare(); // the per-car mesh copies now, not in the frame of the first crash
             car.Place(root, rotation);
@@ -210,6 +215,7 @@ namespace OpenCity.Vehicles
                 dentMs = Ms(Stopwatch.GetTimestamp() - d0);
                 DentMs += dentMs;
                 if (dentMs > DentWorstFrameMs) DentWorstFrameMs = dentMs;
+                SyncParts();
             }
             if (Measure) FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
             if (Measure && (ticks > 0 || dentMs > 0.05f))
@@ -224,6 +230,21 @@ namespace OpenCity.Vehicles
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
             Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
             UpdateAudio();
+        }
+
+        /// <summary>
+        /// The damage parts follow the zone damage and the crush (visuals.js sync), once the dents queued so far have landed:
+        /// the crush is read on the main thread while no worker writes it.
+        /// </summary>
+        void SyncParts()
+        {
+            if (Parts == null || Parts.Count == 0 || Dents.Busy) return;
+            double zones = 0;
+            foreach (double z in Rig.Damage.Zones) zones += z;
+            if (Dents.Hits == partsHits && zones == partsZones) return;
+            partsHits = Dents.Hits;
+            partsZones = zones;
+            Parts.Sync(Rig.Damage.Zones, Dents.Crumple.CrushAt);
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);

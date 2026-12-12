@@ -49,6 +49,9 @@ namespace OpenCity.Tests
                 Assert.Greater(model.transform.InverseTransformPoint(fl.position).x, 0.3f);
                 Assert.Greater(model.transform.InverseTransformPoint(fl.position).z, 0.5f, "front wheels ahead (+z)");
                 foreach (var f in model.GetComponentsInChildren<MeshFilter>()) Assert.IsTrue(f.sharedMesh.isReadable, f.name);
+                // the browser's damage rig names nodes this GLB carries: bumpers, doors, bonnet, rear opening, panes, lamps
+                var parts = new DamagePartsBinding(model.transform, CarDamageRigs.For(id));
+                Assert.GreaterOrEqual(parts.Count, 10, "damage rig nodes");
                 var dents = new DentBinding(model.transform, CrumpleTier.High);
                 Assert.Greater(dents.DeformableVertices, 1000);
                 Vector3 front = model.transform.TransformPoint(0f, 0.6f, data.DimensionsM.z * 0.5f);
@@ -56,6 +59,9 @@ namespace OpenCity.Tests
                 var hit = dents.Hit(new DentHit { LocalPoint = point, LocalNormal = normal, DeltaV = 6, Damage = 0.2, Crash = 1 });
                 Assert.IsTrue(hit.HasValue, "a frontal hit dents the car");
                 Assert.Greater(dents.MaxDisplacementM, 0.03);
+                parts.Sync(new double[4], dents.Crumple.CrushAt);
+                Assert.Greater(parts.Opened + parts.Detached + parts.Cracked, 0, "a frontal crush opens or tears off a part");
+                parts.Reset();
                 dents.Reset();
             }
             finally { Object.DestroyImmediate(model); }

@@ -517,6 +517,11 @@ namespace OpenCity.Vehicles
                     Percentile(car.FrameMs, 0.99f), car.FrameMs.Count == 0 ? 0f : car.FrameMs.Max(), Stats(car.FrameDtMs));
                 sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
                     car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
+                // the browser's damage rig (visuals.js stats.parts): node -> open, cracked or detached
+                var modes = car.Parts?.Modes() ?? new Dictionary<string, string>();
+                sb.AppendFormat(inv, ",\"damageParts\":{{\"rigParts\":{0},\"open\":{1},\"cracked\":{2},\"detached\":{3},\"modes\":{{{4}}}}}",
+                    car.Parts?.Count ?? 0, car.Parts?.Opened ?? 0, car.Parts?.Cracked ?? 0, car.Parts?.Detached ?? 0,
+                    string.Join(",", modes.OrderBy(m => m.Key).Select(m => $"\"{m.Key}\":\"{m.Value}\"")));
                 sb.AppendFormat(inv, ",\"audio\":{{\"gain\":{0:0.000},\"pitch\":{1:0.000},\"clip\":\"CarAudio/engine-loop\"}}", car.EngineGain, car.EnginePitch);
                 sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1},\"poolsOn\":{2}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false", look?.Lights?.PoolsOn ?? 0);
                 sb.AppendFormat(inv, ",\"input\":{{\"via\":\"InputSystem.QueueStateEvent\",\"keyboard\":{0}}}", keyboard != null ? "true" : "false");

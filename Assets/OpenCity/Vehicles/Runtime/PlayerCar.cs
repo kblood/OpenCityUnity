@@ -212,10 +212,10 @@ namespace OpenCity.Vehicles
             {
                 long d0 = Stopwatch.GetTimestamp();
                 Dents.Pump(DentBudgetMs);
+                SyncParts(); // timed with the uploads: a part that opens or falls off is part of the dent's frame cost
                 dentMs = Ms(Stopwatch.GetTimestamp() - d0);
                 DentMs += dentMs;
                 if (dentMs > DentWorstFrameMs) DentWorstFrameMs = dentMs;
-                SyncParts();
             }
             if (Measure) FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
             if (Measure && (ticks > 0 || dentMs > 0.05f))

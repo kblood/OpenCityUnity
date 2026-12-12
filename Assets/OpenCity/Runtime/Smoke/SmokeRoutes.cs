@@ -32,6 +32,8 @@ namespace OpenCity.Smoke
         public readonly List<KeyValuePair<string, string>> Notes = new List<KeyValuePair<string, string>>();
         public int FailCode;
         public string Problem;
+        /// <summary>The route's own numbers as a raw JSON value (an object); the harness writes it to results.json as "route".</summary>
+        public string Json;
 
         public SmokeRouteContext(string outDir, IList<string> commandLine, Func<string, ShotResult> shot)
         {

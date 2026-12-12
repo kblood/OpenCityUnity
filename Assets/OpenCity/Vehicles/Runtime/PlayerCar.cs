@@ -1,0 +1,252 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using GameSystems.Vehicles;
+using GameSystems.Vehicles.Unity;
+using OpenCity.Look;
+using OpenCity.Tiers;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+namespace OpenCity.Vehicles
+{
+    /// <summary>
+    /// The player's car (lane U5): a GameSystems <see cref="VehicleRig"/> (PhysX body driven by the ported chassis solver) plus
+    /// its carkit model, dents, lamps, beam and engine sound.
+    ///
+    /// Timestep (SLICE_PLAN §3 Vehicles): the whole PhysX scene steps at 120 Hz, the browser's FIXED_STEP (1/120) and the
+    /// solver's own step, so every tick is one solver tick and one PhysX step, as in the browser's Jolt loop (no sub-stepping, no
+    /// second clock). While a car is driven, physics runs in <see cref="SimulationMode.Script"/>: this component owns the clock and
+    /// each tick calls the solver (forces for the coming step), Physics.Simulate(1/120), then the crash bookkeeping, so the
+    /// order matches the browser's (solver, step, read back) and the cost of the PhysX step is measured on its own. Catch-up is
+    /// capped at 0.25 s a frame (the browser's cap). The model is interpolated between the last two ticks. Measured on the
+    /// downtown lap (docs/evidence/u5): see the record in SLICE_PLAN §6 for the per-frame cost.
+    /// </summary>
+    [DefaultExecutionOrder(-200)]
+    public sealed class PlayerCar : MonoBehaviour, CityLight.IBeamSource
+    {
+        public const double Step = VehicleDynamics.Step;
+        public const float MaxCatchUpSeconds = 0.25f;
+        /// <summary>The chassis layer: Ignore Raycast, so the wheel rays and the chase camera's sweep never meet the car itself.</summary>
+        public const int Layer = 2;
+        /// <summary>The browser's PhysX/Jolt surface (physics.js): friction 0.65, no restitution.</summary>
+        public const float Friction = 0.65f;
+
+        static PhysxVehiclePhysics physics;
+        // Physics runs in Script mode while any player car is enabled; the mode from before the first comes back after the last.
+        static int clockOwners;
+        static SimulationMode savedMode;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            physics = null;
+            clockOwners = 0;
+        }
+
+        public CarCatalog.CarData Data { get; private set; }
+        public VehicleRig Rig { get; private set; }
+        public Transform Model { get; private set; }
+        public CarkitVisual Visual { get; private set; }
+        public DentBinding Dents { get; private set; }
+        public string Quality { get; private set; }
+
+        public bool AcceptInput = true;
+        public bool Running = true;
+        public bool Lights;
+        public DrivingIntent Intent { get; private set; }
+        public VehicleControls Controls { get; private set; }
+
+        readonly DrivingInput input = new DrivingInput();
+        double accumulator;
+        AudioSource engine;
+        int previousGear;
+        float shiftUntil;
+
+        // ---- measurements (the drive smoke reads them) ----
+        /// <summary>Per tick: solver + PhysX step + crash bookkeeping (ms).</summary>
+        public readonly List<float> TickMs = new List<float>();
+        /// <summary>Per tick: Physics.Simulate alone (ms).</summary>
+        public readonly List<float> SimulateMs = new List<float>();
+        /// <summary>Per rendered frame that ran at least one tick: the frame's whole physics time (ms) and its tick count.</summary>
+        public readonly List<float> FrameMs = new List<float>();
+        public readonly List<int> FrameTicks = new List<int>();
+        public bool Measure;
+        public int DentHits { get; private set; }
+        public float DentMs { get; private set; }
+        public DentResult? LastDent { get; private set; }
+        /// <summary>The last crumple onset: speed into the surface (m/s) and the crash's delta-v.</summary>
+        public double LastImpactSpeed { get; private set; }
+        public double LastImpactDeltaV { get; private set; }
+
+        /// <summary>A car <paramref name="id"/> with its model root at <paramref name="root"/>, ready to drive.</summary>
+        public static PlayerCar Spawn(string id, Vector3 root, Quaternion rotation, string quality = null)
+        {
+            quality ??= QualityTiers.Current;
+            var data = CarCatalog.Load(id);
+            var prefab = CarCatalog.Model(id);
+            if (prefab == null) throw new System.ArgumentException($"no Resources/CarModels/{id} model in the build (tools/fetch-vehicles.mjs, GlbImporter)");
+            physics ??= new PhysxVehiclePhysics();
+            var go = new GameObject("Car " + id);
+            var car = go.AddComponent<PlayerCar>();
+            car.Data = data;
+            car.Quality = quality;
+            car.Rig = go.AddComponent<VehicleRig>();
+            var material = new PhysicsMaterial("car body")
+            {
+                dynamicFriction = Friction, staticFriction = Friction, bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Average, bounceCombine = PhysicsMaterialCombine.Minimum,
+            };
+            // The browser's player car: the high dynamics tier on HIGH, medium below (scripts/driving-smoke.mjs checks it).
+            var tier = string.Equals(quality, "HIGH", System.StringComparison.OrdinalIgnoreCase) ? DynamicsTier.High : DynamicsTier.Medium;
+            car.Rig.Build(data.Tuning, physics, tier, material, Layer);
+
+            var model = Instantiate(prefab);
+            model.name = "Car model " + id;
+            foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+            car.Model = model.transform;
+            car.Visual = new CarkitVisual(car.Model);
+            car.Dents = new DentBinding(car.Model, CrumpleTier.ForQuality(quality.ToUpperInvariant()));
+            car.Place(root, rotation);
+            car.SetupAudio();
+            return car;
+        }
+
+        /// <summary>Puts the car (model root) at <paramref name="root"/>, at rest.</summary>
+        public void Place(Vector3 root, Quaternion rotation)
+        {
+            Rig.Place(root, rotation);
+            accumulator = 0;
+            Model.SetPositionAndRotation(root, rotation);
+        }
+
+        /// <summary>The floating origin moved everything by <paramref name="delta"/>.</summary>
+        public void Shift(Vector3 delta) => Rig.Shift(delta);
+
+        void OnEnable()
+        {
+            if (clockOwners++ == 0)
+            {
+                savedMode = Physics.simulationMode;
+                Physics.simulationMode = SimulationMode.Script;
+            }
+            CityLight.BeamSources.Add(this);
+        }
+
+        void OnDisable()
+        {
+            if (--clockOwners == 0) Physics.simulationMode = savedMode;
+            CityLight.BeamSources.Remove(this);
+        }
+
+        void OnDestroy()
+        {
+            if (Model != null) Destroy(Model.gameObject);
+        }
+
+        void Update()
+        {
+            if (Rig == null) return;
+            float dt = Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
+            Intent = AcceptInput ? input.Read(Time.unscaledDeltaTime) : default;
+            if (Intent.ToggleLights) Lights = !Lights;
+            accumulator += dt;
+            double frameMs = 0;
+            int ticks = 0;
+            while (accumulator >= Step)
+            {
+                Controls = DrivingControls.From(Intent, Rig.SignedSpeed);
+                long t0 = Stopwatch.GetTimestamp();
+                Rig.Step(Controls, Running, 1, Step);
+                long t1 = Stopwatch.GetTimestamp();
+                Physics.Simulate((float)Step);
+                long t2 = Stopwatch.GetTimestamp();
+                Rig.AfterSimulate(Step);
+                long t3 = Stopwatch.GetTimestamp();
+                float tick = Ms(t3 - t0);
+                frameMs += tick;
+                ticks++;
+                if (Measure)
+                {
+                    TickMs.Add(tick);
+                    SimulateMs.Add(Ms(t2 - t1));
+                }
+                Crumple();
+                accumulator -= Step;
+            }
+            if (Measure && ticks > 0)
+            {
+                FrameMs.Add((float)frameMs);
+                FrameTicks.Add(ticks);
+            }
+
+            Rig.ModelPose((float)(accumulator / Step), out Vector3 position, out Quaternion rotation);
+            Model.SetPositionAndRotation(position, rotation);
+            Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
+            Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
+            UpdateAudio();
+        }
+
+        static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
+
+        /// <summary>The crumples of the last tick dent the model (crumple.js hit: model-frame point, outward normal, delta-v).</summary>
+        void Crumple()
+        {
+            foreach (CrumpleEvent e in Rig.Crumples)
+            {
+                if (e.Onset)
+                {
+                    LastImpactSpeed = e.Speed;
+                    LastImpactDeltaV = e.DeltaV;
+                }
+                if (!e.Crumple || Dents == null) continue;
+                Vector3 world = JsMirror.ToUnity(e.Point);
+                Vec3 local = Rig.LocalModelPoint(world);
+                Vec3 normal = JsMirror.ToJs(Quaternion.Inverse(Rig.Body.rotation) * JsMirror.ToUnity(e.Normal));
+                long t0 = Stopwatch.GetTimestamp();
+                DentResult? result = Dents.Hit(new DentHit { LocalPoint = local, LocalNormal = normal, DeltaV = e.DeltaV, Damage = e.Damage, Crash = e.Crash });
+                DentMs += Ms(Stopwatch.GetTimestamp() - t0);
+                LastImpactDeltaV = e.DeltaV;
+                if (result.HasValue) { LastDent = result; DentHits++; }
+            }
+        }
+
+        // ---- IBeamSource: the head lamps borrow a pooled spot light (CityLight.UpdateBeams) ----
+        public bool BeamLit => Lights && Running && isActiveAndEnabled;
+        public Vector3 BeamPoint => Model.TransformPoint(0f, 0.72f, Data.DimensionsM.z * 0.5f);
+        public Vector3 BeamForward => Model.forward;
+
+        // ---- engine sound (OpenCity src/game/sound/city.js own-engine loop) ----
+        void SetupAudio()
+        {
+            var clip = Resources.Load<AudioClip>("CarAudio/engine-loop");
+            if (clip == null) { Debug.LogWarning("PlayerCar: no Resources/CarAudio/engine-loop clip"); return; }
+            engine = Model.gameObject.AddComponent<AudioSource>();
+            engine.clip = clip;
+            engine.loop = true;
+            engine.spatialBlend = 0f;
+            engine.playOnAwake = false;
+            engine.volume = 0f;
+            engine.Play();
+        }
+
+        /// <summary>The clip's fundamental is 4x the browser buffer's (tools/vehicles/engine-audio.mjs): Unity's pitch tops out at 3.</summary>
+        public const float ClipRateScale = 4f;
+
+        public float EngineGain { get; private set; }
+        public float EnginePitch { get; private set; }
+
+        void UpdateAudio()
+        {
+            var c = Rig.Chassis;
+            if (c.Gear != previousGear && c.Gear > 0 && previousGear > 0) shiftUntil = Time.time + 0.12f;
+            previousGear = c.Gear;
+            bool on = Running && c.Rpm > 0;
+            float load = Mathf.Clamp01((float)(System.Math.Abs(c.DriveN) / 10000.0));
+            EngineGain = on ? (0.23f + load * 0.27f) * (Time.time < shiftUntil ? 0.44f : 1f) * (float)Data.EngineGain : 0f;
+            EnginePitch = Mathf.Clamp((float)(c.Rpm / 820.0), 0.8f, 7f) / ClipRateScale;
+            if (engine == null) return;
+            engine.volume = EngineGain;
+            engine.pitch = EnginePitch;
+        }
+    }
+}

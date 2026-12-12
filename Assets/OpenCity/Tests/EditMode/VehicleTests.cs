@@ -1,0 +1,76 @@
+using System.Linq;
+using GameSystems.Vehicles;
+using GameSystems.Vehicles.Unity;
+using NUnit.Framework;
+using OpenCity.Vehicles;
+using UnityEngine;
+
+namespace OpenCity.Tests
+{
+    /// <summary>Lane U5: the drive controls, the slice cars' data and imported models (GlbImporter), the dent binding on them.</summary>
+    public class VehicleTests
+    {
+        static DrivingIntent Held(bool w = false, bool s = false, bool r = false) => new DrivingIntent { Forward = w, Brake = s, Reverse = r };
+
+        [Test]
+        public void ControlsFollowTheBrowsersDrivingControls()
+        {
+            var drive = DrivingControls.From(Held(w: true), 3);
+            Assert.AreEqual((1.0, 0.0, 1), (drive.Throttle, drive.Brake, drive.Gear));
+            var braking = DrivingControls.From(Held(s: true), 5);
+            Assert.AreEqual((0.0, 1.0, 1), (braking.Throttle, braking.Brake, braking.Gear), "S brakes while rolling forward");
+            var reverse = DrivingControls.From(Held(s: true), 0.5);
+            Assert.AreEqual((0.6, 0.0, -1), (reverse.Throttle, reverse.Brake, reverse.Gear), "S reverses below 1 m/s");
+            var alias = DrivingControls.From(Held(r: true), 0);
+            Assert.AreEqual(-1, alias.Gear, "R is S");
+            var change = DrivingControls.From(Held(w: true), -2);
+            Assert.AreEqual((0.0, 1.0, 1), (change.Throttle, change.Brake, change.Gear), "W brakes while rolling backwards");
+            var both = DrivingControls.From(Held(w: true, s: true), 4);
+            Assert.AreEqual((0.0, 1.0), (both.Throttle, both.Brake), "S and W together brake");
+        }
+
+        [Test]
+        public void SliceCarsHaveDataAndModels([ValueSource(nameof(Cars))] string id)
+        {
+            var data = CarCatalog.Load(id);
+            Assert.AreEqual(id, data.Id);
+            Assert.Greater(data.Tuning.MassKg, 500);
+            Assert.Greater(data.DimensionsM.z, 3f);
+            var prefab = CarCatalog.Model(id);
+            Assert.IsNotNull(prefab, $"Resources/CarModels/{id} (run tools/fetch-vehicles.mjs)");
+            var model = Object.Instantiate(prefab);
+            try
+            {
+                var visual = new CarkitVisual(model.transform);
+                Assert.IsTrue(visual.HasWheels, "Steer_/Wheel_ nodes");
+                Assert.Greater(visual.LampCount, 4, "lamp materials");
+                // glTF is right-handed: the importer mirrors x, so the browser's front-left wheel (JS x < 0) is at Unity x > 0
+                var fl = model.GetComponentsInChildren<Transform>().First(t => t.name == "Steer_FL");
+                Assert.Greater(model.transform.InverseTransformPoint(fl.position).x, 0.3f);
+                Assert.Greater(model.transform.InverseTransformPoint(fl.position).z, 0.5f, "front wheels ahead (+z)");
+                foreach (var f in model.GetComponentsInChildren<MeshFilter>()) Assert.IsTrue(f.sharedMesh.isReadable, f.name);
+                var dents = new DentBinding(model.transform, CrumpleTier.High);
+                Assert.Greater(dents.DeformableVertices, 1000);
+                Vector3 front = model.transform.TransformPoint(0f, 0.6f, data.DimensionsM.z * 0.5f);
+                var (point, normal) = dents.ToModel(front, model.transform.forward);
+                var hit = dents.Hit(new DentHit { LocalPoint = point, LocalNormal = normal, DeltaV = 6, Damage = 0.2, Crash = 1 });
+                Assert.IsTrue(hit.HasValue, "a frontal hit dents the car");
+                Assert.Greater(dents.MaxDisplacementM, 0.03);
+                dents.Reset();
+            }
+            finally { Object.DestroyImmediate(model); }
+        }
+
+        static string[] Cars() => CarCatalog.Slice;
+
+        [Test]
+        public void LapIsTheBrowsersDowntownLap()
+        {
+            var text = Resources.Load<TextAsset>("CarLaps/downtown");
+            Assert.IsNotNull(text);
+            var root = (System.Collections.Generic.Dictionary<string, object>)OpenCity.CityData.MiniJson.Parse(text.text);
+            Assert.AreEqual("opencity-unity.car-lap.v1", root["schema"]);
+            Assert.Greater((double)root["metres"], 100);
+        }
+    }
+}

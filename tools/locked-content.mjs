@@ -3,6 +3,7 @@
 //
 //   kits.lock.json       GameSystems Unity kits (embedded packages under Packages/<name>/), fetched by tools/fetch-kits.mjs
 //   opencity.lock.json   the OpenCity city export (Assets/OpenCity/Imported/CityExport~/), fetched by tools/fetch-opencity.mjs
+//   vehicles.lock.json   the slice car models (Assets/OpenCity/Imported/Vehicles/Resources/CarModels/), fetched by tools/fetch-vehicles.mjs
 //
 // `lockedFiles(root)` lists every pinned file as { path, sha256, lock }, paths relative to the project root with forward slashes.
 import { createHash } from 'node:crypto';
@@ -10,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync 
 import { dirname, join, relative, sep } from 'node:path';
 
 export const CITY_EXPORT_DIR = 'Assets/OpenCity/Imported/CityExport~';
+export const VEHICLES_DIR = 'Assets/OpenCity/Imported/Vehicles/Resources/CarModels';
 export const sha256File = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -27,6 +29,11 @@ export function lockedFiles(root) {
     const lock = readJson(city);
     for (const [rel, sha] of Object.entries(lock.export?.files ?? {})) out.push({ path: `${CITY_EXPORT_DIR}/${rel}`, sha256: sha, lock: 'opencity.lock.json' });
   }
+  const vehicles = join(root, 'vehicles.lock.json');
+  if (existsSync(vehicles)) {
+    const lock = readJson(vehicles);
+    for (const [rel, sha] of Object.entries(lock.files ?? {})) out.push({ path: `${VEHICLES_DIR}/${rel}`, sha256: sha, lock: 'vehicles.lock.json' });
+  }
   return out;
 }
 
@@ -36,6 +43,7 @@ export function lockedDirs(root) {
   const kits = join(root, 'kits.lock.json');
   if (existsSync(kits)) for (const name of Object.keys(readJson(kits).packages ?? {})) dirs.push(`Packages/${name}`);
   if (existsSync(join(root, 'opencity.lock.json'))) dirs.push(CITY_EXPORT_DIR);
+  if (existsSync(join(root, 'vehicles.lock.json'))) dirs.push(VEHICLES_DIR);
   return dirs;
 }
 
@@ -50,6 +58,8 @@ export function pruneLocked(root, files = lockedFiles(root)) {
       if (e.isDirectory()) walk(abs);
       else {
         const rel = relative(root, abs).split(sep).join('/');
+        // Unity's own .meta beside a locked asset (the car models are imported in place) is kept with it.
+        if (rel.endsWith('.meta') && want.has(rel.slice(0, -5))) continue;
         if (!want.has(rel)) { rmSync(abs, { force: true }); removed.push(rel); }
       }
     }
@@ -82,7 +92,7 @@ export function syncLocked(from, dest) {
     const target = join(dest, f.path);
     if (existsSync(target) && sha256File(target) === f.sha256) { kept++; continue; }
     const problem = laneBad.find(b => b.path === f.path);
-    if (problem) throw new Error(`locked file ${f.path} is ${problem.problem} in the lane checkout (${f.lock}); run node tools/${f.lock === 'kits.lock.json' ? 'fetch-kits' : 'fetch-opencity'}.mjs there first`);
+    if (problem) throw new Error(`locked file ${f.path} is ${problem.problem} in the lane checkout (${f.lock}); run node tools/${f.lock === 'kits.lock.json' ? 'fetch-kits' : f.lock === 'vehicles.lock.json' ? 'fetch-vehicles' : 'fetch-opencity'}.mjs there first`);
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(join(from, f.path), target);
     copied++;

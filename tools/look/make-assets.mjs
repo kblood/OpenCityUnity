@@ -214,7 +214,7 @@ function shaderGraph(name, spec) {
 
   // The Custom Function node: inputs first (slot ids 0..), then outputs.
   const fn = nodeBase('CustomFunctionNode', 'fn', `${spec.fn} (Custom Function)`, -700, -200, 1,
-    { m_SourceType: 0, m_FunctionName: spec.fn, m_FunctionSource: guidOf(`${LOOK}/Shaders/OpenCityLook.hlsl`), m_FunctionBody: '' });
+    { m_SourceType: 0, m_FunctionName: spec.fn, m_FunctionSource: guidOf(`${LOOK}/Shaders/${spec.source ?? 'OpenCityLook.hlsl'}`), m_FunctionBody: '' });
   fn.synonyms = ['code', 'HLSL'];
   const dims = { uv0: 4, uv1: 4, uv2: 4, uv3: 4, color: 4, pos: 3, normal: 3, tangent: 3, view: 3 };
   spec.inputs.forEach(([param, source], i) => {
@@ -350,6 +350,11 @@ export const GRAPHS = {
   SG_Sign: { fn: 'OCSign', inputs: [['Face', 'uv0'], ['Rect', 'uv1'], ['Glow', 'uv2'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  // Mid and far crowd figures (lane U7b, OpenCity.Crowd.CrowdFar): flat part colours per instance and part from the
+  // _OC_CrowdTints buffer (every figure's tints, written once a frame; the draw's first figure in _OC_CrowdBase), in its own
+  // include (OpenCityCrowd.hlsl), so a change to it recompiles no look shader.
+  SG_CrowdFigure: { fn: 'OCCrowdFigure', source: 'OpenCityCrowd.hlsl', inputs: [['Face', 'uv0']], outputs: [['BaseColor', 3], ['Smoothness', 1]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_RoadMarking: { fn: 'OCMarking', decal: true, inputs: [['PosWS', 'pos'], ['Tint', 'prop:_Tint']],
     outputs: [['BaseColor', 3], ['Alpha', 1]], blocks: ['BaseColor', 'Alpha'] },
   // The cloud layer (a dome round the camera): emission only, plain alpha blending (no preserved specular, which would add
@@ -419,6 +424,7 @@ const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
   Sign: ['SG_Sign'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
+  CrowdFigure: ['SG_CrowdFigure'],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],
   // First of the transparent queue: after the opaque city and the skybox, before any glass or pool (the dome sits on the
@@ -443,7 +449,7 @@ for (const [name, spec] of Object.entries(GRAPHS)) {
   emit(`${LOOK}/Shaders/${name}.shadergraph`, shaderGraph(name, spec));
   emit(`${LOOK}/Shaders/${name}.shadergraph.meta`, shaderGraphMeta(`${LOOK}/Shaders/${name}.shadergraph`));
 }
-emit(`${LOOK}/Shaders/OpenCityLook.hlsl.meta`, simpleMeta(`${LOOK}/Shaders/OpenCityLook.hlsl`, 'ShaderIncludeImporter'));
+for (const include of ['OpenCityLook.hlsl', 'OpenCityCrowd.hlsl']) emit(`${LOOK}/Shaders/${include}.meta`, simpleMeta(`${LOOK}/Shaders/${include}`, 'ShaderIncludeImporter'));
 for (const [name, [graph, options]] of Object.entries(MATERIALS)) {
   emit(`${RES}/Materials/${name}.mat`, material(name, graph, options));
   emit(`${RES}/Materials/${name}.mat.meta`, `fileFormatVersion: 2

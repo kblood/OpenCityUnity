@@ -9,7 +9,7 @@
 // normal scale, alpha mode and cutoff, roughness, metallic and double-sidedness. Editor/Characters/PlayerImport.cs builds
 // URP Lit materials from it. Node only.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGlb } from './bake-clips.mjs';
@@ -47,13 +47,53 @@ export function extract(glb) {
   return { files, materials };
 }
 
+/**
+ * The crowd casts (lane U7b): every <cache>/Cast<n>-cc.glb into <out>/Textures (one folder for all casts: a texture with the
+ * same name and bytes is written once, the same name with other bytes gets its hash in the name) and <out>/Cast<n>-materials.json.
+ */
+function casts(cache, outDir) {
+  const out = resolve(root, outDir), texDir = join(out, 'Textures');
+  mkdirSync(texDir, { recursive: true });
+  const written = new Map(); // file name -> sha256
+  const glbs = readdirSync(resolve(root, cache)).filter(f => /^Cast\d+-cc\.glb$/.test(f)).sort();
+  if (!glbs.length) throw new Error(`no Cast<n>-cc.glb in ${cache}`);
+  for (const file of glbs) {
+    const name = file.replace(/-cc\.glb$/, '');
+    const glb = readFileSync(join(resolve(root, cache), file));
+    const { files, materials } = extract(glb);
+    const rename = {};
+    for (const [tex, data] of Object.entries(files)) {
+      const sha = createHash('sha256').update(data).digest('hex');
+      let target = tex;
+      if (written.has(target) && written.get(target) !== sha) target = tex.replace(/(\.\w+)$/, `-${sha.slice(0, 8)}$1`);
+      if (!written.has(target)) { writeFileSync(join(texDir, target), data); written.set(target, sha); }
+      rename[tex] = target;
+    }
+    for (const m of materials) {
+      if (m.baseColorTexture) m.baseColorTexture = rename[m.baseColorTexture];
+      if (m.normalTexture) m.normalTexture = rename[m.normalTexture];
+    }
+    const record = {
+      schema: 'opencity-unity.player-materials.v1',
+      note: `Written by tools/character/extract-textures.mjs --casts from the CharacterCreator export of ${name}. baseColorFactor is linear (glTF); textures are in Textures/.`,
+      playerGlbSha256: createHash('sha256').update(glb).digest('hex'),
+      materials,
+    };
+    writeFileSync(join(out, `${name}-materials.json`), `${JSON.stringify(record, null, 2)}\n`);
+    console.error(`[extract-textures] ${name}: ${Object.keys(files).length} textures, ${materials.length} materials`);
+  }
+  console.error(`[extract-textures] ${glbs.length} casts, ${written.size} texture files -> ${texDir}`);
+}
+
 function main() {
-  const a = { glb: '.cache/character/player-cc.glb', out: 'Assets/OpenCity/Characters/Player' };
+  const a = { glb: '.cache/character/player-cc.glb', out: 'Assets/OpenCity/Characters/Player', casts: null };
   for (const w of process.argv.slice(2)) {
-    const m = /^--(glb|out)=(.*)$/.exec(w);
+    const m = /^--(glb|out|casts)=(.*)$/.exec(w);
     if (!m) throw new Error(`unknown argument ${w}`);
     a[m[1]] = m[2];
   }
+  // --casts=<cache dir>: the crowd casts into --out (default Assets/OpenCity/Characters/Crowd).
+  if (a.casts) return casts(a.casts, process.argv.some(w => w.startsWith('--out=')) ? a.out : 'Assets/OpenCity/Characters/Crowd');
   const glb = readFileSync(resolve(root, a.glb));
   const { files, materials } = extract(glb);
   const out = resolve(root, a.out), texDir = join(out, 'Textures');

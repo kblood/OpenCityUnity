@@ -48,6 +48,8 @@ namespace OpenCity.Player
         public float stepTrigger = 0.11f, stepYawTrigger = 35f, stepDuration = 0.28f, stepHeight = 0.07f;
         [Tooltip("A pin the pose has left releaseDistance behind is lifted to the pose in a step this long (s), never slid.")]
         public float catchUpDuration = 0.16f;
+        [Tooltip("A step starts at most this far (m, level) from where the pose wants the ball: a pin left metres away (a crowd walker's root snapped back to its simulation, a long frame) is not reached for with a straight leg (U7b: the 'kick').")]
+        public float stepFromMax = 0.6f;
         public float pelvisSmoothTime = 0.07f, pelvisMaxDrop = 0.4f, swingYRate = 25f;
         [Tooltip("A foot in the air off the flights is kept within this fraction of the leg from its hip: up a ramp the rear foot lifting off below the clip's flat ground otherwise pulled the leg past straight.")]
         public float swingReach = 0.99f;
@@ -55,6 +57,10 @@ namespace OpenCity.Player
         public float reachFraction = 0.97f;
         [Tooltip("How much lower than the ground correction the hips may go to keep a pinned foot in reach before it lets go (m).")]
         public float reachMaxDrop = 0.08f;
+        [Tooltip("Walking, the hips rise (at most uprightMaxLift) until each leg is this fraction of its length from hip to ankle; 0 turns it off. A crowd walker's shortened slow stride (PlayerMotor.StrideScale) bent the knees through the whole cycle (U7b follow-up 2: the crouch).")]
+        public float uprightReach = 0f;
+        [Tooltip("Most the upright lift raises the hips (m).")]
+        public float uprightMaxLift = 0.08f;
 
         [Header("Stairs")]
         [Tooltip("Plan each step onto a tread on a flight (needs PlayerMotor's stair sensing).")]
@@ -130,6 +136,8 @@ namespace OpenCity.Player
         public float stairLookDown = 0.45f, stairLookUp = 0.25f, stairLookAhead = 1.6f;
         [Tooltip("Measure how deep heel and toe go below the ground under them (2 rays per foot per frame; smoke routes).")]
         public bool measureClearance;
+        [Tooltip("Keep the drift logs (stances, contact windows, let-go leads) in the late update. Off for a crowd rig outside a smoke: reading the posed bones each frame was most of a near rig's foot IK time.")]
+        public bool measure = true;
 
         /// <summary>Steps are being planned onto treads (a flight under or just ahead).</summary>
         public bool StairMode { get; private set; }
@@ -153,6 +161,26 @@ namespace OpenCity.Player
         /// </summary>
         public readonly DriftLog ContactDrift = new DriftLog();
         /// <summary>
+        /// Debug (the crowd smoke): contact windows whose pose before IK slid at least this far (m) are written to
+        /// <see cref="WindowTraces"/> frame by frame (0: off): the time, the root, the clip's ball, the pin, the contact curve,
+        /// the foot's state, the idle blend, the clip phase, the Animator's Speed and LocoRate and the window's tags so far.
+        /// </summary>
+        public static float TraceWindowsOverM;
+        public static readonly List<string> WindowTraces = new List<string>();
+        public const int MaxWindowTraces = 64;
+        /// <summary>At most this many traced windows per set of tags, so the first walkers' windows do not fill the list.</summary>
+        public const int MaxTracesPerTags = 4;
+        static readonly Dictionary<int, int> tracesPerTags = new Dictionary<int, int>();
+        /// <summary>
+        /// Debug (with <see cref="TraceWindowsOverM"/>): what the walker's motor did this frame (a reset, a band change, a cull, a
+        /// start), written into the next IK frame's trace rows and cleared there.
+        /// </summary>
+        public string TraceNote;
+        // The last frames of this rig (both feet, the Animator's state), put before a traced window: what led up to it.
+        readonly string[] traceRing = new string[24];
+        int traceRingAt;
+        string traceNoteNow, traceAnim;
+        /// <summary>
         /// For each contact window whose pin let go: how long before the clip's own lift (its contact curve falling under 0.5)
         /// the pin let go (s), filed by the segment the window started in. Just before the lift is an early toe-off that the
         /// swing takes over; a long lead is a re-step inside the stance. Capped at <see cref="LetGoLeadCap"/> (standing).
@@ -160,6 +188,90 @@ namespace OpenCity.Player
         public readonly List<KeyValuePair<string, float>> LetGoLead = new List<KeyValuePair<string, float>>();
         public const float LetGoLeadCap = 1.5f;
         public int Releases { get; private set; }
+        /// <summary>
+        /// Lane U7b crowd: what happened to the walker this frame, as bits its motor sets (CrowdBody.Tag*), ORed into each open
+        /// contact window with FootIK's own (<see cref="TagHeldLifted"/>), so <see cref="ContactDrift"/>'s pre-IK slide can be filed
+        /// by cause (<see cref="DriftLog.Stance.Tags"/>).
+        /// </summary>
+        public int WindowTags;
+        /// <summary>A window's foot stayed pinned while walking with the clip's contact curve under 0.5 (the clip lifted it).</summary>
+        public const int TagHeldLifted = 1 << 16;
+        /// <summary>
+        /// Lane U7b follow-up 3: what moved the pose this frame, as an index into <see cref="CauseNames"/> the crowd motor sets
+        /// (-1: nobody files it). Each contact window adds up its pose's frame-to-frame slide per cause
+        /// (<see cref="DriftLog.Stance.Cause"/>), so a window over the limit says what slid it.
+        /// </summary>
+        public int WindowCause = -1;
+        public static readonly string[] CauseNames =
+            { "snap", "start", "stop", "pushRoad", "pushSolid", "pushBody", "pulled", "refused", "noAnchor", "standTurn", "walkTurn", "stand", "walk", "other" };
+
+        /// <summary>
+        /// Lane U7b follow-up 3 (crowd walkers): the root's anchor is taken in the IK pass of the frame itself, not the next
+        /// frame's step. The pinned feet's pose (<see cref="AnchorFeet"/>, each pin plus the push its walker took since it was
+        /// planted, <see cref="SetPinPush"/>) is put back on the pins by moving the body before the IK solves the legs, and the
+        /// walker's root takes the same move at its next step (<see cref="NowShift"/>). The anchor one frame late let a pose jump
+        /// (a start's or a stop's clip change, the blend parameter's step at a stop) slide the planted foot for that frame:
+        /// the pre-IK slide's start, stop and blend tails.
+        /// </summary>
+        public bool AnchorNow;
+        /// <summary>A move this far (m) or more is refused (the pin lets go and steps), as the walker's own anchor.</summary>
+        public float AnchorNowMax = 0.25f;
+        /// <summary>The body's move in the IK pass of frame <see cref="NowShiftFrame"/> (horizontal, world).</summary>
+        public Vector3 NowShift { get; private set; }
+        public int NowShiftFrame { get; private set; } = -1;
+        /// <summary>The move of frame <see cref="NowShiftFrame"/> was refused (over <see cref="AnchorNowMax"/>).</summary>
+        public bool NowRefused { get; private set; }
+        readonly Vector3[] pinPush = new Vector3[2];
+        readonly int[] pinPushLock = { -1, -1 };
+        readonly AnchorFoot[] nowFeet = new AnchorFoot[2];
+
+        /// <summary>Each foot's push since it was pinned (left, right) and the pin it belongs to (<see cref="Foot.LockId"/>).</summary>
+        public void SetPinPush(Vector3[] push, int[] lockIds)
+        {
+            for (int i = 0; i < 2; i++) { pinPush[i] = push[i]; pinPushLock[i] = lockIds[i]; }
+        }
+
+        /// <summary>The same-frame anchor (<see cref="AnchorNow"/>): the body and both feet's poses moved by the pins' drift.</summary>
+        void AnchorPoseNow()
+        {
+            int n = AnchorFeet(nowFeet);
+            if (n == 0) return;
+            Vector3 c = Vector3.zero;
+            float sum = 0f;
+            for (int k = 0; k < n; k++)
+            {
+                var a = nowFeet[k];
+                Vector3 at = a.Pin + (a.LockId == pinPushLock[a.Foot] ? pinPush[a.Foot] : Vector3.zero);
+                c += (at - a.Raw) * a.Weight;
+                sum += a.Weight;
+            }
+            c /= sum;
+            c.y = 0f;
+            NowShiftFrame = Time.frameCount;
+            NowRefused = c.magnitude >= AnchorNowMax;
+            if (NowRefused) { NowShift = Vector3.zero; return; }
+            NowShift = c;
+            bodyPos += c;
+            anim.bodyPosition = bodyPos;
+            left.AnimPos += c;
+            right.AnimPos += c;
+        }
+        /// <summary>
+        /// <see cref="Anchor"/> stands only on a foot the clip has planted while walking (crowd walkers, whose root moves by
+        /// it): a pin the clip has lifted out of (a standing pin as the walk starts) would carry the root back with the swing.
+        /// </summary>
+        public bool AnchorOnPlanted;
+        bool walkStart;
+        /// <summary>ResetFeet ran: the next IK pass starts the feet from the pose (their last output may be metres away).</summary>
+        bool fresh;
+        /// <summary>Steps that would have started farther than stepFromMax from the pose (started that far instead).</summary>
+        public int FarSteps { get; private set; }
+        /// <summary>
+        /// The walker starts walking this frame at a mid-stance (CrowdBody: the walk clip played from there, no blend out of the
+        /// idle pose): from this frame the feet are walking ones (no idle blend), and a standing pin the clip now has in the air
+        /// lets go into its swing instead of holding until the pose leaves it <see cref="releaseDistance"/> behind.
+        /// </summary>
+        public void BeginWalk() => walkStart = true;
         /// <summary>Debug: when set, frames with a straight stance leg are described here.</summary>
         public List<string> ReachTrace;
         /// <summary>Debug: when set, every frame near a flight is described here (CSV, see StairTraceHeader).</summary>
@@ -210,9 +322,10 @@ namespace OpenCity.Player
         static readonly int LocomotionState = Animator.StringToHash("Locomotion");
 
         Animator anim;
-        PlayerMotor motor;
+        ILocomotionBody motor;
         Transform root;
         Foot left, right;
+        Foot[] feet; // { left, right }, not a new array per loop (60 crowd rigs a frame)
         int calibrated;
         float pelvisVel, idleBlend;
         // The root's height and the ground's under it last frame (for RootStep).
@@ -280,6 +393,7 @@ namespace OpenCity.Player
             // drift
             public bool InStance;
             public int LockId, StanceLockId; // a new pin is a new stance, even when it comes within one frame (a 1-frame step)
+            public int LockFrame; // the frame the foot was pinned
             public Vector3 StartFinal, StartRaw;
             public float MaxFinal, MaxRaw, MaxStretch;
             public int Frames;
@@ -290,13 +404,22 @@ namespace OpenCity.Player
             public int ContactLockId;
             public Vector3 ContactStartFinal, ContactStartRaw;
             public float ContactMaxFinal, ContactMaxRaw, ContactMaxStretch;
-            public int ContactFrames;
+            public int ContactFrames, ContactTags;
+            /// <summary>The window's pose slide frame by frame, summed per <see cref="CauseNames"/> (m), and last frame's pose.</summary>
+            public readonly float[] ContactCause = new float[CauseNames.Length];
+            public Vector3 ContactPrevRaw, TraceLastRaw;
+            public float TraceLastYaw;
+            public int TraceRows;
+            /// <summary>The open window's frames, when <see cref="TraceWindowsOverM"/> is on.</summary>
+            public System.Text.StringBuilder ContactTrace;
+            /// <summary>The rig's frames before the window opened (<see cref="TraceWindowsOverM"/>).</summary>
+            public string ContactPre;
         }
 
         void Awake()
         {
             anim = GetComponent<Animator>();
-            motor = GetComponentInParent<PlayerMotor>();
+            motor = GetComponentInParent<ILocomotionBody>();
             root = motor != null ? motor.transform : transform;
             left = new Foot
             {
@@ -310,12 +433,30 @@ namespace OpenCity.Player
                 UpperLeg = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg), LowerLeg = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg),
                 FootBone = anim.GetBoneTransform(HumanBodyBones.RightFoot),
             };
+            feet = new[] { left, right };
+        }
+
+        /// <summary>The leg bones the feet read (hip, knee, ankle, ball), left then right: what a rig with an optimized skeleton
+        /// (AnimatorUtility.OptimizeTransformHierarchy) has to expose.</summary>
+        public static readonly HumanBodyBones[] LegBones =
+        {
+            HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
+            HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes,
+        };
+
+        /// <summary>The rig's skeleton was optimized with <see cref="LegBones"/> exposed: the feet read the exposed transforms.</summary>
+        public void RebindBones(System.Func<HumanBodyBones, Transform> bone)
+        {
+            left.UpperLeg = bone(HumanBodyBones.LeftUpperLeg); left.LowerLeg = bone(HumanBodyBones.LeftLowerLeg);
+            left.FootBone = bone(HumanBodyBones.LeftFoot); left.Toes = bone(HumanBodyBones.LeftToes);
+            right.UpperLeg = bone(HumanBodyBones.RightUpperLeg); right.LowerLeg = bone(HumanBodyBones.RightLowerLeg);
+            right.FootBone = bone(HumanBodyBones.RightFoot); right.Toes = bone(HumanBodyBones.RightToes);
         }
 
         /// <summary>Forgets pins and steps (after a teleport).</summary>
         public void ResetFeet()
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.Planted = f.Locked = f.Stepping = f.InStance = f.InContact = f.SwingYSet = f.Swinging = f.Settle = false;
                 f.ReleaseWeight = f.HeelRise = f.FlatRise = f.Lift = f.HeelCut = f.ReleaseHeel = f.HeelOverGround = f.AnkleOverGround = 0f;
@@ -325,13 +466,14 @@ namespace OpenCity.Player
             hipWorldFrame = -1;
             StairMode = false;
             rootTracked = false;
+            fresh = true;
             motor?.Stairs.Clear();
         }
 
         /// <summary>The floating origin moved the world by <paramref name="delta"/>: pins, steps and drift starts move with it.</summary>
         public void Shift(Vector3 delta)
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.LockBall += delta; f.StepFrom += delta; f.PlanFrom += delta; f.PlanTo += delta;
                 f.StartFinal += delta; f.StartRaw += delta; f.ContactStartFinal += delta; f.ContactStartRaw += delta;
@@ -356,17 +498,106 @@ namespace OpenCity.Player
             }
         }
 
+        /// <summary>Main-thread time of every FootIK so far (Stopwatch ticks), for the crowd's pace log: <see cref="MainTicks"/>
+        /// in all, <see cref="IkTicks"/> of it in the IK pass (the rest is the late update: the drift measures).</summary>
+        public static long MainTicks, IkTicks;
+        /// <summary>The part of <see cref="MainTicks"/> spent in the drift measures (<see cref="measure"/>: a smoke's logs, off
+        /// in a game): the late update from the measure on.</summary>
+        public static long MeasureTicks;
+
         void OnAnimatorIK(int layer)
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            AnimatorIK(layer);
+            long t = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            MainTicks += t;
+            IkTicks += t;
+        }
+
+        /// <summary>The legs' mean length (hip to ankle, m) once calibrated, else 0: the hips' height above the ground in leg
+        /// lengths (<see cref="HipsAboveGround"/> over it) says whether a walker stands tall or crouches.</summary>
+        public float LegSpan => Calibrated && left != null && right != null ? (left.LegLength + right.LegLength) * 0.5f : 0f;
+
+        /// <summary>The frame of the last IK pass (the one <see cref="Anchor"/> reads).</summary>
+        public int IkFrame { get; private set; } = -1;
+
+        /// <summary>
+        /// The foot the body stands on after the last IK pass (lane U7b: a crowd walker's root moves by it, so its feet carry it):
+        /// of the pinned feet (not stepping) the one pinned first, as a foot rolling off its ball still holds the body until it
+        /// lets go. <paramref name="pin"/>: where the IK holds its ball; <paramref name="raw"/>: where the animation alone put the
+        /// ball (the pose before IK); <paramref name="foot"/> 0 left, 1 right; <paramref name="lockId"/> changes with every new pin.
+        /// False when no foot is pinned (or before calibration).
+        /// </summary>
+        public bool Anchor(out Vector3 pin, out Vector3 raw, out int foot, out int lockId)
+        {
+            Foot best = null;
+            if (Calibrated && feet != null)
+                foreach (var f in feet)
+                    if (f.Locked && !f.Stepping && !f.Swinging && (!AnchorOnPlanted || idleBlend > 0.5f || f.Contact > 0.5f) &&
+                        (best == null || f.LockFrame < best.LockFrame)) best = f;
+            if (best == null) { pin = raw = default; foot = lockId = -1; return false; }
+            pin = best.LockBall;
+            raw = best.AnimPos + best.AnimRot * best.BallLocal;
+            foot = best == left ? 0 : 1;
+            lockId = best.LockId;
+            return true;
+        }
+
+        /// <summary>A pinned foot the body stands on (<see cref="AnchorFeet"/>).</summary>
+        public struct AnchorFoot
+        {
+            public Vector3 Pin, Raw;
+            public int Foot, LockId;
+            public float Weight;
+        }
+
+        /// <summary>
+        /// The feet the body stands on after the last IK pass, into <paramref name="into"/> (length 2), the one pinned first
+        /// first when it counts; how many. Walking, both pinned feet of a double support count, each weighted by how far its
+        /// contact curve is past half (0 at 0.5, 1 at 1): the foot rolling off hands the body to the one landing over the
+        /// double support. With <see cref="Anchor"/>'s single foot (the one pinned first until it let go) the landing foot's
+        /// pose drifted off its pin until then, up to 7 cm at a brisk walk (U7b follow-up 2, the pre-IK slide's
+        /// 'walking|blend' tail), and the root jumped back by as much when the anchor changed feet. Standing, the foot pinned
+        /// first carries it all, as Anchor; between the two the weights follow the idle blend, so a stop or a start never
+        /// switches the anchor in one frame. A foot of weight 0 is left out.
+        /// </summary>
+        public int AnchorFeet(AnchorFoot[] into)
+        {
+            if (!Calibrated || feet == null) return 0;
+            Foot first = null;
+            foreach (var f in feet)
+                if (f.Locked && !f.Stepping && !f.Swinging && (first == null || f.LockFrame < first.LockFrame)) first = f;
+            if (first == null) return 0;
+            float stand = AnchorOnPlanted ? Mathf.Clamp01((idleBlend - 0.25f) * 2f) : 1f;
+            int n = 0;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var f in feet)
+                {
+                    if ((pass == 0) != (f == first) || !f.Locked || f.Stepping || f.Swinging) continue;
+                    float w = Mathf.Lerp(Mathf.Clamp01((f.Contact - 0.5f) * 2f), f == first ? 1f : 0f, stand);
+                    if (w <= 1e-3f) continue;
+                    into[n++] = new AnchorFoot
+                    {
+                        Pin = f.LockBall, Raw = f.AnimPos + f.AnimRot * f.BallLocal, Foot = f == left ? 0 : 1, LockId = f.LockId, Weight = w,
+                    };
+                }
+            return n;
+        }
+
+
+        void AnimatorIK(int layer)
+        {
+            IkFrame = Time.frameCount;
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             bodyPos = anim.bodyPosition;
             bodyRot = anim.bodyRotation;
             left.AnimPos = anim.GetIKPosition(left.Goal); left.AnimRot = anim.GetIKRotation(left.Goal);
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
             if (Calibrated) { WarpStride(left); WarpStride(right); }
+            if (AnchorNow && Calibrated && ik && lockFeet && !fresh) AnchorPoseNow();
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
-                foreach (var f in new[] { left, right }) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
+                foreach (var f in feet) { anim.SetIKPositionWeight(f.Goal, 0f); anim.SetIKRotationWeight(f.Goal, 0f); }
                 anim.SetLookAtWeight(0f);
                 return;
             }
@@ -377,16 +608,27 @@ namespace OpenCity.Player
             float rootY = root.position.y;
             float rootStep = RootStep(rootY, grounded);
 
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.Contact = anim.GetFloat(f.ContactId);
                 Ground(f, rootY);
+                // After a reset the feet start from the pose: a foot loose while standing steps from its last output, which
+                // for a rig culled or snapped meanwhile is where it was metres ago.
+                if (fresh) { f.OutPos = f.SwingPrev = f.TargetPos; f.OutRot = f.TargetRot; f.SwingYSet = false; }
+            }
+            fresh = false;
+            if (walkStart)
+            {
+                walkStart = false;
+                idleBlend = 0f;
+                foreach (var f in feet)
+                    if (f.Locked && !f.Stepping && f.Contact <= 0.5f) { Release(f, f.OutPos); f.Planted = false; }
             }
 
             bool wasStairs = StairMode;
             StairMode = stairSteps && lockFeet && grounded && motor != null && motor.Stairs.HasFlight && motor.StairWeight > (StairMode ? 0.35f : 0.5f);
             if (StairMode && !wasStairs)
-                foreach (var f in new[] { left, right }) if (f.Locked) { f.LockFlat = FlatOf(f, f.OutRot); f.HeelRise = HeelRiseOf(f, f.OutRot, f.LockFlat); }
+                foreach (var f in feet) if (f.Locked) { f.LockFlat = FlatOf(f, f.OutRot); f.HeelRise = HeelRiseOf(f, f.OutRot, f.LockFlat); }
             float travel = StairTravel();
             // On a flight the hips follow the feet (down: StairDownPelvis, up: StairUpHips), smoothed in the world.
             float wasFollow = Mathf.Max(descend, ascend);
@@ -406,7 +648,7 @@ namespace OpenCity.Player
             {
                 if (StairMode)
                 {
-                    foreach (var f in new[] { left, right })
+                    foreach (var f in feet)
                     {
                         // Turned round on the flight: a step still on its way to a tread the other way is planned again from
                         // where it is, toward the way the body now goes, so it does not land behind the body out of reach.
@@ -419,18 +661,18 @@ namespace OpenCity.Player
                         if (f.Swinging) AdvanceSwing(f, phase, dt); else StairPin(f, phase);
                     }
                     if (idleBlend > 0.5f) StairStepIfNeeded();
-                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                    foreach (var f in feet) Advance(f, dt);
                 }
                 else
                 {
-                    foreach (var f in new[] { left, right }) { if (f.Swinging) AdvanceSwing(f, phase, dt); else Pin(f, dt); }
+                    foreach (var f in feet) { if (f.Swinging) AdvanceSwing(f, phase, dt); else Pin(f, dt); }
                     if (idleBlend > 0.5f) StepIfNeeded();
-                    foreach (var f in new[] { left, right }) Advance(f, dt);
+                    foreach (var f in feet) Advance(f, dt);
                 }
             }
             else
             {
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     if (f.Locked || f.Stepping || f.Swinging) Release(f, f.OutPos);
                     f.Planted = f.Locked = f.Stepping = f.Swinging = false;
@@ -444,7 +686,7 @@ namespace OpenCity.Player
                 StairPelvisAndFeet(rootY, dt);
                 return;
             }
-            foreach (var f in new[] { left, right }) { if (f.Swinging) StairOutput(f); else Output(f, dt, grounded); }
+            foreach (var f in feet) { if (f.Swinging) StairOutput(f); else Output(f, dt, grounded); }
 
             // Pelvis: drop by the lowest ground correction under the animated planted feet (smoothed, weighted by the contact
             // curve), so a stance leg reaches the downhill side or a lower step; a swinging foot just stays higher. A pinned foot
@@ -452,10 +694,10 @@ namespace OpenCity.Player
             // stair where the stride spans several treads); the others get the drop they need at once, so a straight leg never
             // pulls a planted foot along.
             float drop = grounded ? Mathf.Max(Mathf.Min(PlantedCorrection(left), PlantedCorrection(right)), -pelvisMaxDrop) : 0f;
-            foreach (var f in new[] { left, right }) { HeelUp(f, drop, dt, grounded); UphillClear(f, grounded); }
+            foreach (var f in feet) { HeelUp(f, drop, dt, grounded); UphillClear(f, grounded); }
             float reach = 0f;
             if (grounded)
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     if (f.Stepping || f.Swinging || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
                     float need = ReachDrop(f);
@@ -482,9 +724,15 @@ namespace OpenCity.Player
             PelvisOffset = Mathf.Clamp(PelvisOffset - rootStep, -pelvisMaxDrop, pelvisMaxDrop);
             // Down a slope the knees stay soft and the hips do not climb between footfalls (DownhillHips).
             float down = grounded ? Downhill() : 0f;
-            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, Mathf.Min(Mathf.Min(drop, reach), -downhillCrouch * down), ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
+            float goal = Mathf.Min(drop, reach), cap = reach;
+            float rise = grounded && down <= 0f ? UprightRise() : 0f;
+            if (rise > 0f) { goal = rise; cap = rise; }
+            UprightLift = rise;
+            // Downhill the hips stay at least downhillCrouch low; on the flat the goal stands (the upright lift is above 0: before,
+            // the minimum with -downhillCrouch * 0 held every goal at or below the clip's hip height, and the lift never applied).
+            PelvisOffset = Mathf.SmoothDamp(PelvisOffset, down > 0f ? Mathf.Min(goal, -downhillCrouch * down) : goal, ref pelvisVel, pelvisSmoothTime, Mathf.Infinity, dt);
             DownhillHips(down, dt);
-            PelvisOffset = Mathf.Min(PelvisOffset, reach);
+            PelvisOffset = Mathf.Min(PelvisOffset, cap);
             lastReach = reach; lastDrop = drop;
             HipsAboveGround = bodyPos.y + PelvisOffset - rootY;
             ApplyGoals(grounded ? 1f : 0f);
@@ -499,7 +747,7 @@ namespace OpenCity.Player
             hipWorldFrame = Time.frameCount;
             anim.SetLookAtWeight(look, 0.1f, 0.9f, 0f, 0.6f);
             if (look > 0f) anim.SetLookAtPosition(lookAt);
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 f.HeelOverGround = HeelOver(f, f.OutRot, f.Locked ? f.PinN : f.GroundN);
                 f.AnkleOverGround = f.Locked ? AnkleOver(f, f.OutRot) : 0f;
@@ -519,7 +767,7 @@ namespace OpenCity.Player
         /// </summary>
         void KeepInReach()
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.Locked || f.StepFrame == Time.frameCount) continue; // pinned (or still on its pin this frame)
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * PelvisOffset, d = f.OutPos - hip;
@@ -544,7 +792,7 @@ namespace OpenCity.Player
         }
 
         /// <summary>Seconds per locomotion cycle at the motor's blend speed and playback rate.</summary>
-        float CycleSeconds() => motor.gaits.Duration(motor.AnimSpeed) / Mathf.Max(0.2f, motor.LocoRate);
+        float CycleSeconds() => motor.Gaits.Duration(motor.AnimSpeed) / Mathf.Max(0.2f, motor.LocoRate);
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
@@ -869,7 +1117,7 @@ namespace OpenCity.Player
             Foot worst = null;
             float worstE = 1f;
             Vector3 worstTarget = default;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked) continue;
                 Vector3 target = Foothold(f, TargetBall(f), Flat(f.TargetRot * f.BallLocal), 0, out _);
@@ -937,7 +1185,7 @@ namespace OpenCity.Player
             bool up = ascend > descend;
             // Going up, where the hips go this frame (before the cap for the planted legs): the heels rise to keep up with them.
             float upHips = up ? StairUpHips(target, rootY, dt) : 0f;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked || f.Stepping) continue;
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal + Vector3.up * target;
@@ -954,7 +1202,7 @@ namespace OpenCity.Player
                 else if (up) need = Mathf.Lerp(need, HeelRiseFor(f, f.LockBall, f.LockFlat, bodyPos + bodyRot * f.HipLocal + Vector3.up * upHips, stairUpReach), ascend);
                 f.HeelRise = Mathf.MoveTowards(f.HeelRise, need, rate * dt);
             }
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.Swinging) StairOutput(f);
                 else if (f.Locked && !f.Stepping)
@@ -977,7 +1225,7 @@ namespace OpenCity.Player
                 return;
             }
             float reach = float.PositiveInfinity;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked || f.Stepping) continue;
                 Vector3 hip = bodyPos + bodyRot * f.HipLocal;
@@ -1009,7 +1257,7 @@ namespace OpenCity.Player
         {
             Foot lead = null;
             Vector3 way = Flat(motor.WalkVelocity);
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (!f.Locked || f.Stepping) continue;
                 if (lead == null || f.LockBall.y > lead.LockBall.y + 0.03f
@@ -1036,7 +1284,7 @@ namespace OpenCity.Player
         void StairUpPelvis(float hips, float line)
         {
             float cap = float.PositiveInfinity;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
                 if (f.Locked && !f.Stepping) cap = Mathf.Min(cap, OffsetFor(f, f.OutPos, Mathf.Lerp(stairReach, stairUpReach, ascend)));
             cap = Mathf.Max(cap, -pelvisMaxDrop);
             PelvisOffset = Mathf.Min(hips, cap);
@@ -1060,7 +1308,7 @@ namespace OpenCity.Player
         void StairDownPelvis(float line, float rootY, float lineTarget, float dt)
         {
             float des = float.PositiveInfinity, cap = float.PositiveInfinity, top = float.NegativeInfinity, floor = float.PositiveInfinity;
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.Locked && !f.Stepping)
                 {
@@ -1222,6 +1470,52 @@ namespace OpenCity.Player
             lastRootY = rootY; lastGroundY = groundY;
             rootTracked = true;
             return step;
+        }
+
+        /// <summary>
+        /// Walking, the knee bend (degrees, 0 straight) of the straighter of the legs on the ground in the posed bones (the
+        /// last frame's output): a crouched walk keeps even its stance knee bent. -1 with no foot on the ground or before
+        /// calibration.
+        /// </summary>
+        public float StanceKneeFlex()
+        {
+            if (!Calibrated || feet == null) return -1f;
+            float best = -1f;
+            foreach (var f in feet)
+            {
+                if (f.Stepping || f.Swinging || !(f.Locked || f.Contact > 0.5f) || f.UpperLeg == null || f.LowerLeg == null || f.FootBone == null) continue;
+                float flex = Vector3.Angle(f.LowerLeg.position - f.UpperLeg.position, f.FootBone.position - f.LowerLeg.position);
+                best = best < 0f ? flex : Mathf.Min(best, flex);
+            }
+            return best;
+        }
+
+        /// <summary>The upright lift this frame (m, last set by the IK pass; 0 when off, standing or not needed).</summary>
+        public float UprightLift { get; private set; }
+
+        /// <summary>
+        /// Walking on the flat with uprightReach on: how far the hips may rise (0 to uprightMaxLift) so every leg is at most
+        /// uprightReach of its length from hip to ankle goal, faded out toward standing. The clip's knees are kept where they
+        /// are when its legs are already that straight (0). The crowd's slow walk (the clip's, with the stride shortened by
+        /// WarpStride at the clip's hip height) kept the stance knee bent about 40 degrees through the whole cycle: a crouch.
+        /// The lift is largest at mid-stance and eases off toward each heel strike, as a person's hips bob.
+        /// </summary>
+        float UprightRise()
+        {
+            if (uprightReach <= 0f || StairMode || idleBlend >= 1f) return 0f;
+            float rise = uprightMaxLift;
+            bool any = false;
+            foreach (var f in feet)
+            {
+                // Every foot, planted or in the air: a swinging foot's goal comes down ahead of the hips as it lands, so the lift
+                // eases off before the heel strikes instead of dropping when the foot is planted (the hips fell in one frame).
+                if (f.UpperLeg == null) continue;
+                any = true;
+                Vector3 hip = bodyPos + bodyRot * f.HipLocal;
+                float r = f.LegLength * uprightReach, h = Horizontal(f.OutPos - hip), v = hip.y - f.OutPos.y;
+                rise = Mathf.Min(rise, h >= r ? 0f : Mathf.Sqrt(r * r - h * h) - v);
+            }
+            return any ? Mathf.Max(0f, rise) * (1f - idleBlend) : 0f;
         }
 
         /// <summary>How far the pelvis must drop (negative) so this foot's goal is within reachFraction of the leg length.</summary>
@@ -1426,6 +1720,7 @@ namespace OpenCity.Player
             f.HeelLimit = downhillHeelRise;
             f.ReleaseHeel = 0f;
             f.LockId++;
+            f.LockFrame = Time.frameCount;
             f.LockBall = TargetBall(f);
             f.LockRot = f.TargetRot;
             f.ReleaseWeight = 0f;
@@ -1448,6 +1743,14 @@ namespace OpenCity.Player
 
         void StartStep(Foot f, Vector3 fromBall, Quaternion fromRot, float duration)
         {
+            Vector3 off = fromBall - TargetBall(f);
+            off.y = 0f;
+            float far = off.magnitude;
+            if (far > stepFromMax)
+            {
+                fromBall -= off * (1f - stepFromMax / far);
+                FarSteps++;
+            }
             f.Stepping = true;
             f.StepFrame = -1;
             f.StepT = 0f;
@@ -1557,13 +1860,20 @@ namespace OpenCity.Player
 
         void LateUpdate()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            Late();
+            MainTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        void Late()
+        {
             if (left.Toes == null || right.Toes == null) return;
             if (!Calibrated)
             {
                 // The ball of the foot in the IK goal frame and the hip joint in the body frame, from frames with the IK off (the
                 // goal is the animated foot); the leg length from the bones.
                 if (left.UpperLeg == null || right.UpperLeg == null) return;
-                foreach (var f in new[] { left, right })
+                foreach (var f in feet)
                 {
                     f.BallSum += Quaternion.Inverse(f.AnimRot) * (f.Toes.position - f.AnimPos);
                     f.HipSum += Quaternion.Inverse(bodyRot) * (f.UpperLeg.position - bodyPos);
@@ -1585,7 +1895,7 @@ namespace OpenCity.Player
                 }
                 calibrated++;
                 if (Calibrated)
-                    foreach (var f in new[] { left, right })
+                    foreach (var f in feet)
                     {
                         f.BallLocal = f.BallSum / CalibrationFrames;
                         f.HipLocal = f.HipSum / CalibrationFrames;
@@ -1596,14 +1906,28 @@ namespace OpenCity.Player
                     }
                 return;
             }
+            if (!measure) return;
+            long m0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { Measure(); }
+            finally { MeasureTicks += System.Diagnostics.Stopwatch.GetTimestamp() - m0; }
+        }
+
+        /// <summary>The drift measures of this frame's output (<see cref="measure"/> on).</summary>
+        void Measure()
+        {
             bool grounded = motor == null || motor.Grounded;
             TraceStairs();
             TracePose();
-            foreach (var f in new[] { left, right })
+            if (TraceWindowsOverM > 0f) TraceFrame();
+            foreach (var f in feet)
             {
                 bool stance = ik && lockFeet && grounded && f.Locked && !f.Stepping;
                 Vector3 fin = f.Toes.position;
                 Vector3 raw = f.AnimPos + f.AnimRot * f.BallLocal;
+                // The leg's stretch reads two bone positions (a hierarchy walk each): read once a frame for both windows (U7b
+                // follow-up 3: the smoke's measure was 1.8 ms a frame on HIGH on the 3080 Ti).
+                float stretchNow = -1f;
+                float Stretch() => stretchNow >= 0f ? stretchNow : stretchNow = Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
                 if (stance && f.InStance && f.LockId != f.StanceLockId)
                 {
                     // Re-pinned since the last frame (a step that started and ended in one long frame): close that stance.
@@ -1623,7 +1947,7 @@ namespace OpenCity.Player
                 {
                     f.MaxFinal = Mathf.Max(f.MaxFinal, Horizontal(fin - f.StartFinal));
                     f.MaxRaw = Mathf.Max(f.MaxRaw, Horizontal(raw - f.StartRaw));
-                    float stretch = Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength;
+                    float stretch = Stretch();
                     f.MaxStretch = Mathf.Max(f.MaxStretch, stretch);
                     if (ReachTrace != null && (stretch > 1f || Horizontal(fin - f.StartFinal) > 0.02f) && ReachTrace.Count < 200)
                     {
@@ -1659,15 +1983,46 @@ namespace OpenCity.Player
                     f.ContactStartRaw = raw;
                     f.ContactMaxFinal = f.ContactMaxRaw = f.ContactMaxStretch = 0f;
                     f.ContactFrames = 0;
+                    f.ContactTags = 0;
+                    System.Array.Clear(f.ContactCause, 0, f.ContactCause.Length);
+                    f.ContactPrevRaw = raw;
+                    f.TraceRows = 0;
+                    if (TraceWindowsOverM > 0f)
+                    {
+                        (f.ContactTrace ??= new System.Text.StringBuilder(4096)).Clear();
+                        f.ContactPre = TraceRing();
+                    }
                 }
                 if (contact)
                 {
+                    f.ContactTags |= WindowTags | (f.Locked && f.Contact <= 0.5f && idleBlend <= 0.5f ? TagHeldLifted : 0);
                     if (!f.ContactLetGo && !f.Locked) f.ContactLetGoTime = Time.time;
                     f.ContactLetGo |= !f.Locked;
                     f.ContactMaxFinal = Mathf.Max(f.ContactMaxFinal, Horizontal(fin - f.ContactStartFinal));
                     f.ContactMaxRaw = Mathf.Max(f.ContactMaxRaw, Horizontal(raw - f.ContactStartRaw));
-                    f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Vector3.Distance(f.UpperLeg.position, f.FootBone.position) / f.LegLength);
+                    f.ContactMaxStretch = Mathf.Max(f.ContactMaxStretch, Stretch());
                     f.ContactFrames++;
+                    float slid = Horizontal(raw - f.ContactPrevRaw);
+                    f.ContactPrevRaw = raw;
+                    if (slid > 0f) f.ContactCause[WindowCause >= 0 && WindowCause < CauseNames.Length ? WindowCause : CauseNames.Length - 1] += slid;
+                    // The trace keeps a window's first 30 frames, then a frame whenever the pose moved 3 mm or the root turned 2
+                    // degrees since the last kept one, or the motor noted something (a slow slide over a long stand shows).
+                    float yawNow = root.eulerAngles.y;
+                    bool keep = f.ContactFrames <= 30 || !string.IsNullOrEmpty(traceNoteNow) || Horizontal(raw - f.TraceLastRaw) >= 0.003f ||
+                                Mathf.Abs(Mathf.DeltaAngle(f.TraceLastYaw, yawNow)) >= 2f;
+                    if (TraceWindowsOverM > 0f && f.ContactTrace != null && keep && f.TraceRows < 320)
+                    {
+                        f.TraceRows++;
+                        f.TraceLastRaw = raw;
+                        f.TraceLastYaw = yawNow;
+                        var rp = root.position;
+                        f.ContactTrace.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            "{0},{1:0.0000},{2:0.000},{3:0.000},{4:0.0},{5:0.000},{6:0.000},{7:0.000},{8:0.000},{9:0.00},{10},{11:0.00},{12:0.000},{13:0.00},{14:0.00},{15},{16},{17}{18:0.00},{19};",
+                            Time.frameCount, Time.time, rp.x, rp.z, root.eulerAngles.y, raw.x, raw.z, f.LockBall.x, f.LockBall.z, f.Contact,
+                            StateChar(f), idleBlend, phaseNow,
+                            motor != null ? motor.AnimSpeed : 0f, motor != null ? motor.LocoRate : 0f, WindowTags, traceAnim, StateChar(Other(f)), Other(f).Contact,
+                            traceNoteNow));
+                    }
                 }
                 else if (f.InContact) CloseContact(f);
             }
@@ -1743,7 +2098,60 @@ namespace OpenCity.Player
         {
             if (f.ContactLetGo && f.LetGoTime < 0f) { f.LetGoTime = f.ContactLetGoTime; f.LetGoSegment = f.ContactSegment; }
             f.InContact = false;
-            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo);
+            ContactDrift.Add(f.ContactSegment, f.Name, f.ContactMaxFinal, f.ContactMaxRaw, f.ContactFrames, f.ContactMaxStretch, f.ContactLetGo, f.ContactTags,
+                (float[])f.ContactCause.Clone());
+            if (TraceWindowsOverM > 0f && f.ContactMaxRaw >= TraceWindowsOverM && f.ContactTrace != null)
+                lock (WindowTraces)
+                {
+                    tracesPerTags.TryGetValue(f.ContactTags, out int n);
+                    if (WindowTraces.Count < MaxWindowTraces && n < MaxTracesPerTags)
+                    {
+                        tracesPerTags[f.ContactTags] = n + 1;
+                        var cause = new System.Text.StringBuilder();
+                        for (int c = 0; c < CauseNames.Length; c++)
+                            if (f.ContactCause[c] >= 0.001f) cause.Append(cause.Length > 0 ? " " : "").Append(CauseNames[c]).Append('=').Append((f.ContactCause[c] * 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                        WindowTraces.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2:0.000} m {3} frames tags {4} letGo {5} cause [{8}]: pre {6} | {7}",
+                            name, f.Name, f.ContactMaxRaw, f.ContactFrames, f.ContactTags, f.ContactLetGo, f.ContactPre, f.ContactTrace, cause));
+                    }
+                }
+        }
+
+        static string StateChar(Foot f) => f.Swinging ? "S" : f.Stepping ? "T" : f.Locked ? "L" : "F";
+
+        static readonly int IdleState = Animator.StringToHash("Idle");
+
+        static string StateLetter(int hash) => hash == LocomotionState ? "L" : hash == IdleState ? "I" : hash == 0 ? "0" : "?";
+
+        /// <summary>This IK frame for the window traces: the Animator's state (I idle, L locomotion; "I>L0.25" a transition 25%
+        /// through), and a row of both feet and the motor's note into the ring of recent frames.</summary>
+        void TraceFrame()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var cur = anim.GetCurrentAnimatorStateInfo(0);
+            traceAnim = StateLetter(cur.shortNameHash) + (cur.shortNameHash == LocomotionState ? Mathf.Repeat(cur.normalizedTime, 1f).ToString("0.000", inv) : "");
+            if (anim.IsInTransition(0))
+            {
+                var next = anim.GetNextAnimatorStateInfo(0);
+                traceAnim += ">" + StateLetter(next.shortNameHash) + anim.GetAnimatorTransitionInfo(0).normalizedTime.ToString("0.00", inv);
+            }
+            traceNoteNow = TraceNote ?? "";
+            TraceNote = null;
+            var rp = root.position;
+            Vector3 lr = left.AnimPos + left.AnimRot * left.BallLocal, rr = right.AnimPos + right.AnimRot * right.BallLocal;
+            traceRing[traceRingAt++ % traceRing.Length] = string.Format(inv,
+                "{0},{1:0.0000},{2},{3:0.000},{4:0.000},{5:0.0},L {6}{7:0.00} {8:0.000} {9:0.000} {10:0.000} {11:0.000} {12},R {13}{14:0.00} {15:0.000} {16:0.000} {17:0.000} {18:0.000} {19},{20},{21:0.00},{22}",
+                Time.frameCount, Time.time, traceAnim, rp.x, rp.z, root.eulerAngles.y,
+                StateChar(left), left.Contact, lr.x, lr.z, left.LockBall.x, left.LockBall.z, left.LockId,
+                StateChar(right), right.Contact, rr.x, rr.z, right.LockBall.x, right.LockBall.z, right.LockId,
+                WindowTags, motor != null ? motor.LocoRate : 0f, traceNoteNow);
+        }
+
+        string TraceRing()
+        {
+            var sb = new System.Text.StringBuilder(4096);
+            int n = Mathf.Min(traceRingAt, traceRing.Length);
+            for (int i = traceRingAt - n; i < traceRingAt; i++) sb.Append(traceRing[i % traceRing.Length]).Append(';');
+            return sb.ToString();
         }
 
         /// <summary>Closes open stances into the log (call before reading <see cref="Drift"/> at the end of a segment). With
@@ -1751,7 +2159,7 @@ namespace OpenCity.Player
         /// in), so a route's segment marks never cut a window short.</summary>
         public void FlushStances(bool contactWindows = true)
         {
-            foreach (var f in new[] { left, right })
+            foreach (var f in feet)
             {
                 if (f.InStance) { f.InStance = false; Drift.Add(Segment, f.Name, f.MaxFinal, f.MaxRaw, f.Frames, f.MaxStretch); }
                 if (contactWindows && f.InContact) CloseContact(f);
@@ -1766,14 +2174,16 @@ namespace OpenCity.Player
     {
         /// <summary>One stance: worst final and animation-only drift (m), frames, and the straightest the leg got (hip to ankle
         /// over the leg length; 1 is a straight leg).</summary>
-        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; }
+        public struct Stance { public string Segment, Foot; public float FinalM, RawM, Stretch; public int Frames; public bool LetGo; public int Tags; public float[] Cause; }
 
         public readonly List<Stance> Stances = new List<Stance>();
 
-        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false)
+        /// <param name="tags">What happened in the window (<see cref="FootIK.WindowTags"/>), 0 when nobody tags it.</param>
+        /// <param name="cause">The pose's slide summed per <see cref="FootIK.CauseNames"/> (m), or null.</param>
+        public void Add(string segment, string foot, float finalM, float rawM, int frames, float stretch = 0f, bool letGo = false, int tags = 0, float[] cause = null)
         {
             if (frames < 2) return; // a one-frame touch is not a stance
-            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo });
+            Stances.Add(new Stance { Segment = segment ?? "", Foot = foot, FinalM = finalM, RawM = rawM, Frames = frames, Stretch = stretch, LetGo = letGo, Tags = tags, Cause = cause });
         }
 
         public struct Summary { public int Count; public float P50, P95, Max; }

@@ -22,7 +22,7 @@ test('the lock has every car of the catalogue at both levels, inside its triangl
   for (const dir of [CARS, REFERENCE]) for (const name of readdirSync(join(ROOT, dir)).filter(n => /\.(bytes|bin)$/.test(n))) assert.ok(files.includes(`${dir}/${name}`), `${name} is not locked`);
   for (const car of catalogue) for (const level of ['near', 'far']) {
     const b = readFileSync(join(ROOT, CARS, `${car}.${level}.bytes`)), tris = b.readUInt32LE(12) / 3;
-    assert.ok(level === 'near' ? tris > 6000 && tris <= 9100 : tris > 1200 && tris <= 2060, `${car}.${level} has ${tris} triangles`);
+    assert.ok(level === 'near' ? tris > 6000 && tris <= 12060 : tris > 1200 && tris <= 2060, `${car}.${level} has ${tris} triangles`);
   }
 });
 

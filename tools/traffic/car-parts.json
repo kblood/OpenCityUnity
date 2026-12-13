@@ -1,9 +1,9 @@
 {
- "comment": "How tools/traffic/export-cars.mjs turns a GameSystems vehicle (export/vehicles/<model>.glb, the full LOD0) into the traffic meshes. Part ids are TrafficMeshes/OpenCityCar.hlsl: 0 paint, 1 trim and tyres, 2 glass, 3 head lamp, 4 tail lamp, 10 bright metal. Rules are tried in order; front/rear is the sign of z (the car faces +z).",
+ "comment": "How tools/traffic/export-cars.mjs turns a GameSystems vehicle (export/vehicles/<model>.glb, the full LOD0) into the traffic meshes. Part ids are TrafficMeshes/OpenCityCar.hlsl: 0 paint, 1 trim and tyres, 2 glass, 3 head lamp, 4 tail lamp, 10 bright metal. Rules are tried in order; front/rear is the sign of z (the car faces +z). move puts right a point that stands wrong in the full model itself.",
  "levels": [
   {
    "name": "near",
-   "triangles": 9000,
+   "triangles": 12000,
    "wheels": {
     "segments": 24,
     "bands": 4,
@@ -19,8 +19,8 @@
     "bands": 3
    },
    "coverage": {
-    "maxLostPct": 1.5,
-    "maxPieceCm2": 200
+    "maxLostPct": 1,
+    "maxPieceCm2": 100
    }
   }
  ],
@@ -84,6 +84,32 @@
    ]
   },
   "mote_hatch": {
+   "comment": "move: one point of the rear bumper's lower edge stands 4.4 cm too high in the full model, a notch with a spike of the valance in it",
+   "move": [
+    {
+     "material": [
+      "Paint",
+      "Plastic_Textured"
+     ],
+     "within": [
+      [
+       -0.001,
+       0.455,
+       -1.975
+      ],
+      [
+       0.001,
+       0.47,
+       -1.935
+      ]
+     ],
+     "by": [
+      0,
+      -0.044,
+      -0.006
+     ]
+    }
+   ],
    "parts": [
     {
      "part": 0,

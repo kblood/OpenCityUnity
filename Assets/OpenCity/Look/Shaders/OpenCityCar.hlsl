@@ -16,10 +16,11 @@
 // Lamps: head and tail lamps glow after dark (_OC_Light.x), tail lamps harder when braking; a lit signal lamp glows day and night.
 // The emissions are solved backwards through the player's tone mapping (URP ACES, +0.8 EV by day and +0.5 at night, the same on every
 // tier): ACES turns a bright saturated light pale, so 4 x red showed as #ffc39d and 4 x green as #e9fbee. A little light in the channel
-// the hue lacks is all it takes, hence the zeros. Shown: red #f34438, amber #f6af32, green #4fcb75, left #c6e949, braking #fb371e.
-// A lit lamp keeps a dark base: sunlight on a bright one adds white to it. The smoke route traffic-look reads them back from the
+// the hue lacks is all it takes, and the haze of a street's length adds some, hence the zeros. Shown by day at 4 m: red #f54035,
+// amber #eba13d, green #48c573, left #bfd657, braking #f43934. Every lamp keeps a dark base: sunlight on a bright one adds white to a
+// lit lamp, and makes an unlit tail lamp look lit. The smoke route traffic-look reads them back from the
 // screen on every tier, by day and at night (CarLookRoute).
-static const float3 OC_LAMP[4] = { float3(1.0, 0.025, 0.03), float3(1.2, 0.30, 0.0), float3(0.0, 0.5, 0.11), float3(0.40, 0.72, 0.0) }; // red, amber, green, left
+static const float3 OC_LAMP[4] = { float3(1.0, 0.005, 0.005), float3(0.92, 0.22, 0.0), float3(0.0, 0.45, 0.09), float3(0.36, 0.65, 0.0) }; // red, amber, green, left
 static const float3 OC_LAMP_TAIL = float3(0.367, 0.018, 0.008), OC_LAMP_BRAKE = float3(0.95, 0.0, 0.01);
 static const float3 OC_CAR_PAINT[8] = { float3(57.0, 108.0, 107.0), float3(161.0, 73.0, 61.0), float3(45.0, 70.0, 100.0), float3(176.0, 139.0, 69.0),
     float3(210.0, 206.0, 192.0), float3(64.0, 86.0, 67.0), float3(81.0, 72.0, 88.0), float3(53.0, 58.0, 64.0) };
@@ -46,7 +47,7 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     else if (part == 4)
     {
         bool braking = ((data >> 7) & 1u) != 0u;
-        BaseColor = float3(0.3, 0.015, 0.015) * (braking ? 0.3 : 1.0);
+        BaseColor = float3(0.12, 0.005, 0.005) * (braking ? 0.3 : 1.0);
         Smoothness = 0.85;
         Emission = OC_LAMP_TAIL * night + (braking ? OC_LAMP_BRAKE : float3(0.0, 0.0, 0.0));
     }

@@ -1,9 +1,9 @@
 {
  "comment": "Written by tools/traffic/export-cars.mjs: the traffic car meshes and what they were built from.",
  "repo": "https://github.com/kblood/GameSystems.git",
- "commit": "5200f922696f7091a51da22b2b5d14e3c4b5820a",
- "kit": "0.6.0",
- "parts": "fa8a47edd6c10eb9759ea863f8bc51cfef2dc3e599fd4fdab8df9fc926090cca",
+ "commit": "9c246ca69a023ff0258a99272aae61d1f971df37",
+ "kit": "0.6.1",
+ "parts": "3a344fb4d5b7eca9cc7d79c8fbc145fefae38c4b965904370218b949bf22a2d0",
  "cars": {
   "halden_suv": {
    "source": "export/vehicles/halden_suv.glb",
@@ -11,20 +11,22 @@
    "triangles": 155722,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/halden_suv.near.bytes": {
-     "sha256": "ec2b0a96c78616d84f671f4c09a987d37ae0266cdd724df3d7d239827d6c5c19",
-     "bytes": 319445,
-     "triangles": 8998,
-     "vertices": 10617,
-     "lostPct": 0.25,
-     "largestCm2": 20
+     "sha256": "5b204db6987f12364c2b193948369766ab03634ad944a2236952108abfb2a702",
+     "bytes": 429295,
+     "triangles": 11973,
+     "vertices": 14297,
+     "lostPct": 0.21,
+     "largestCm2": 36,
+     "throughCm2": 0
     },
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/halden_suv.far.bytes": {
-     "sha256": "dfaec21676b23637b84fd181947ea1314520575011b57d36f7e5b25a727e8344",
-     "bytes": 66176,
-     "triangles": 1999,
-     "vertices": 2166,
-     "lostPct": 0.26,
-     "largestCm2": 124
+     "sha256": "f8e295afa50d823f3a03684777997da05d32393f8a8610ea2bd7ffca45d428c3",
+     "bytes": 65257,
+     "triangles": 2000,
+     "vertices": 2129,
+     "lostPct": 0.03,
+     "largestCm2": 12,
+     "throughCm2": 0
     },
     "tools/traffic/reference/halden_suv.coverage.bin": {
      "sha256": "b568132de10bd87c8f10630ed3e088dafb2e1fc282f46b734bd895c9d3c486f9",
@@ -38,24 +40,26 @@
    "triangles": 138790,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.near.bytes": {
-     "sha256": "351f265d4066eafe64564b0610625d069fd63f7a0d35fc737e14f1f0c92198e9",
-     "bytes": 288839,
-     "triangles": 8997,
-     "vertices": 9393,
-     "lostPct": 0.3,
-     "largestCm2": 16
+     "sha256": "3a370e49db9e1a5397f332480813dcb7ebddd331bb7e76832fe4d093727e0783",
+     "bytes": 396526,
+     "triangles": 11999,
+     "vertices": 12980,
+     "lostPct": 0.29,
+     "largestCm2": 12,
+     "throughCm2": 4
     },
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.far.bytes": {
-     "sha256": "db3b661f462376cffa7bb44590b55be02c46687cd14c11ae55378b1a103038cc",
-     "bytes": 63907,
-     "triangles": 2000,
-     "vertices": 2075,
-     "lostPct": 0.09,
-     "largestCm2": 24
+     "sha256": "2e6a4919dea661940e1d3473c5ee027040fad992e020228bbeca6994f81fdd2e",
+     "bytes": 65776,
+     "triangles": 1999,
+     "vertices": 2150,
+     "lostPct": 0.08,
+     "largestCm2": 12,
+     "throughCm2": 8
     },
     "tools/traffic/reference/mote_hatch.coverage.bin": {
-     "sha256": "9a4c519c7dbe297e80d6d88e002ba9eb8a3cf38b615aff80f17fc18e3d9a85e3",
-     "bytes": 52134
+     "sha256": "79c9042a53bb7f39839046e7666a48cbda46bcf9058e3ce3b544e775e07d14ce",
+     "bytes": 52128
     }
    }
   },
@@ -65,20 +69,22 @@
    "triangles": 135781,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/vireo_coupe.near.bytes": {
-     "sha256": "e7878c64ec30dd44450fd36ba1741c9785d6262717c0aa76ac2584062bdb8cbc",
-     "bytes": 283207,
-     "triangles": 9000,
-     "vertices": 9167,
-     "lostPct": 0.41,
-     "largestCm2": 36
+     "sha256": "6eaa7dbeaa40a3c084e1709cef2193aafb9e942636f8c982d43767dc694e808c",
+     "bytes": 361795,
+     "triangles": 11998,
+     "vertices": 11591,
+     "lostPct": 0.29,
+     "largestCm2": 32,
+     "throughCm2": 0
     },
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/vireo_coupe.far.bytes": {
-     "sha256": "74bc0ad9c547e099bc91a96efaa944bcb4f17550a9d6a49fa294182834cf4d41",
-     "bytes": 73626,
-     "triangles": 1999,
-     "vertices": 2464,
-     "lostPct": 0.47,
-     "largestCm2": 44
+     "sha256": "9d185e1ed63e1ceed680a04e5e62b22d5daa1e8b7f99093a27dbf1fe09f7ddd4",
+     "bytes": 72757,
+     "triangles": 2000,
+     "vertices": 2429,
+     "lostPct": 0.35,
+     "largestCm2": 36,
+     "throughCm2": 8
     },
     "tools/traffic/reference/vireo_coupe.coverage.bin": {
      "sha256": "9307ffbc823580a10b1724e0bf4397944767551768e0c42c4bb2cc04fe2e8b3f",

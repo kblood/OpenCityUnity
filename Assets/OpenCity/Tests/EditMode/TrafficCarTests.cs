@@ -20,7 +20,7 @@ namespace OpenCity.Tests
         static CarCoverage Full(string model) => CarCoverage.Read(Path.Combine(Directory.GetParent(Application.dataPath).FullName, "tools", "traffic", "reference", model + ".coverage.bin"));
 
         /// <summary>The mesh back in the files' frame: x negated again, and Unity's clockwise front turned counter-clockwise.</summary>
-        static (double LostPct, double LargestCm2) Worst(Mesh mesh, string model, bool flip = true)
+        static (double LostPct, double LargestCm2, double ThroughCm2) Worst(Mesh mesh, string model, bool flip = true)
         {
             var position = mesh.vertices.SelectMany(v => new[] { -v.x, v.y, v.z }).ToArray();
             var index = mesh.triangles;
@@ -34,9 +34,10 @@ namespace OpenCity.Tests
         {
             var mesh = Built(model, lod);
             var worst = Worst(mesh, model);
-            TestContext.WriteLine($"{model}.{lod}: {mesh.triangles.Length / 3} triangles, {mesh.vertexCount} vertices, {worst.LostPct:0.00} % lost, largest piece {worst.LargestCm2:0} cm2");
-            Assert.That(worst.LostPct, Is.LessThan(lod == "near" ? 1.0 : 1.5));
-            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 200.0));
+            TestContext.WriteLine($"{model}.{lod}: {mesh.triangles.Length / 3} triangles, {mesh.vertexCount} vertices, {worst.LostPct:0.00} % lost, largest piece {worst.LargestCm2:0} cm2, see-through {worst.ThroughCm2:0} cm2");
+            Assert.That(worst.LostPct, Is.LessThan(1.0));
+            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 100.0));
+            Assert.That(worst.ThroughCm2, Is.LessThan(120.0));
             foreach (var n in mesh.normals) Assert.That(n.magnitude, Is.EqualTo(1f).Within(0.02f));
             UnityEngine.Object.DestroyImmediate(mesh);
         }

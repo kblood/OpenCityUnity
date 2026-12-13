@@ -10,7 +10,8 @@ namespace OpenCity.Tests
     /// full model shows in nine orthographic views, as a depth and a part id per 2 cm pixel. Judge() draws a mesh into the same views with
     /// its back faces culled, as Unity draws it, and counts the pixels where the full model is solid but the mesh shows nothing, something
     /// more than 8 cm behind, or another part inside a uniform area. A missing door, a door that only exists as its inner face and a door
-    /// painted as trim all show up; an outline that moved by a pixel or two does not. Port of compareCoverage in GameSystems
+    /// painted as trim all show up; an outline that moved by a pixel or two does not. A slit along such an outline is narrower than that, so the
+    /// pixels where the mesh shows nothing at all well inside the model's silhouette are also counted on their own (ThroughCm2). Port of compareCoverage in GameSystems
     /// tools/lod/lib/coverage.mjs, where the limits and the file format come from. No engine types, so the dotnet tests compile it too.
     /// </summary>
     public sealed class CarCoverage
@@ -21,7 +22,9 @@ namespace OpenCity.Tests
             public int Judged, Lost;
             /// <summary>Lost pixels in per cent of the judged ones, and the largest connected lost piece.</summary>
             public double LostPct, LargestCm2;
-            public override string ToString() => $"{View}: {LostPct:0.00} % lost, largest piece {LargestCm2:0} cm2";
+            /// <summary>How much of the background the view shows through the car.</summary>
+            public double ThroughCm2;
+            public override string ToString() => $"{View}: {LostPct:0.00} % lost, largest piece {LargestCm2:0} cm2, see-through {ThroughCm2:0} cm2";
         }
 
         sealed class View
@@ -77,17 +80,17 @@ namespace OpenCity.Tests
             return results;
         }
 
-        /// <summary>The worst view's share and the largest piece of any view.</summary>
-        public static (double LostPct, double LargestCm2) Worst(List<Result> results)
+        /// <summary>The worst view's share, the largest piece and the most see-through of any view.</summary>
+        public static (double LostPct, double LargestCm2, double ThroughCm2) Worst(List<Result> results)
         {
-            double pct = 0, piece = 0;
-            foreach (var r in results) { pct = Math.Max(pct, r.LostPct); piece = Math.Max(piece, r.LargestCm2); }
-            return (pct, piece);
+            double pct = 0, piece = 0, through = 0;
+            foreach (var r in results) { pct = Math.Max(pct, r.LostPct); piece = Math.Max(piece, r.LargestCm2); through = Math.Max(through, r.ThroughCm2); }
+            return (pct, piece, through);
         }
 
         static Result Judge(View v, float[] position, int[] index, byte[] part)
         {
-            int w = v.Width, h = v.Height, judged = 0, count = 0;
+            int w = v.Width, h = v.Height, judged = 0, count = 0, through = 0;
             var depth = new float[w * h];
             var shown = new int[w * h];
             Draw(v, position, index, depth, shown);
@@ -96,15 +99,26 @@ namespace OpenCity.Tests
                 for (int x = EdgePx; x < w - EdgePx; x++)
                 {
                     int i = y * w + x;
-                    if (v.Part[i] == Nothing || !Flat(v, i, out bool uniform)) continue;
-                    judged++;
+                    if (v.Part[i] == Nothing) continue;
                     int t = shown[i];
+                    if (t < 0 && Within(v, i)) through++;
+                    if (!Flat(v, i, out bool uniform)) continue;
+                    judged++;
                     if (t >= 0 && depth[i] >= v.Depth[i] - DepthM && !(uniform && part[index[t * 3]] != v.Part[i])) continue;
                     lost[i] = true;
                     count++;
                 }
             double cm2 = v.MetresPerPixel * v.MetresPerPixel * 1e4;
-            return new Result { View = v.Name, Judged = judged, Lost = count, LostPct = judged == 0 ? 0 : 100.0 * count / judged, LargestCm2 = LargestPiece(lost, w, h) * cm2 };
+            return new Result { View = v.Name, Judged = judged, Lost = count, LostPct = judged == 0 ? 0 : 100.0 * count / judged, LargestCm2 = LargestPiece(lost, w, h) * cm2, ThroughCm2 = through * cm2 };
+        }
+
+        /// <summary>False within two pixels of the background.</summary>
+        static bool Within(View v, int i)
+        {
+            for (int dy = -EdgePx; dy <= EdgePx; dy++)
+                for (int dx = -EdgePx; dx <= EdgePx; dx++)
+                    if (v.Part[i + dy * v.Width + dx] == Nothing) return false;
+            return true;
         }
 
         /// <summary>False within two pixels of the model's outline or of a step in its depth; uniform when those pixels are all one part.</summary>

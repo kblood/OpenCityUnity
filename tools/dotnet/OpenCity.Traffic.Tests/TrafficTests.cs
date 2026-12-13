@@ -95,7 +95,7 @@ namespace OpenCity.Traffic.Tests
                 var near = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".near.bytes")));
                 var far = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".far.bytes")));
                 TestContext.Progress.WriteLine($"{model}: near {near.Triangles} tris {near.Vertices} verts, far {far.Triangles} tris; {near.Length:0.00} x {near.Width:0.00} x {near.Height:0.00}");
-                Assert.That(near.Triangles, Is.InRange(6000, 9100)); // the budgets of tools/traffic/car-parts.json
+                Assert.That(near.Triangles, Is.InRange(6000, 12060)); // the budgets of tools/traffic/car-parts.json
                 Assert.That(far.Triangles, Is.InRange(1200, 2060));
                 Assert.That(near.Length, Is.InRange(3.5, 5.5));
                 Assert.That(near.Width, Is.InRange(1.5, 2.4));
@@ -129,20 +129,30 @@ namespace OpenCity.Traffic.Tests
             foreach (var r in results) TestContext.Progress.WriteLine($"{model}.{lod} {r}");
             var worst = CarCoverage.Worst(results);
             // the limits of tools/traffic/car-parts.json: the far mesh has 2,000 triangles, so a shut line or a lamp's edge may move by more
-            Assert.That(worst.LostPct, Is.LessThan(lod == "near" ? 1.0 : 1.5));
-            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 200.0));
+            Assert.That(worst.LostPct, Is.LessThan(1.0));
+            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 100.0));
+            Assert.That(worst.ThroughCm2, Is.LessThan(120.0));
         }
 
         /// <summary>The check sees the damage the old meshes had: a door that is gone, a door that only exists as its inner face, a hole of
-        /// 20 cm in the tailgate, and a door in the wrong material.</summary>
+        /// 20 cm in the tailgate, a door in the wrong material, and a 4 cm slit right through the car.</summary>
         [Test]
-        public void TheCoverageCheckSeesALostPanel([Values("near", "far")] string lod, [Values("gone", "inside out", "hole", "wrong part")] string damage)
+        public void TheCoverageCheckSeesALostPanel([Values("near", "far")] string lod, [Values("gone", "inside out", "hole", "wrong part", "slit")] string damage)
         {
             var m = CarMeshData.Parse(File.ReadAllBytes(CarFile("halden_suv." + lod)));
             float At(int corner, int axis) => m.Position[m.Index[corner] * 3 + axis];
             var index = new List<int>();
             var part = (byte[])m.Part.Clone();
-            for (int t = 0; t < m.Index.Length; t += 3)
+            var position = m.Position;
+            if (damage == "slit")
+            {
+                // every triangle twice: what is below a cut at 1 m, and what is more than 4 cm above it; the cut lies along the left view, 4 degrees down
+                position = m.Position.Concat(m.Position).ToArray();
+                part = m.Part.Concat(m.Part).ToArray();
+                for (int v = 0; v < m.Vertices; v++) { int y = v * 3 + 1; float cut = 1f + position[y - 1] * 0.0699f; position[y] = Math.Min(position[y], cut); y += m.Position.Length; position[y] = Math.Max(position[y], cut + 0.04f); }
+                index.AddRange(m.Index.Select(i => (int)i)); index.AddRange(m.Index.Select(i => i + m.Vertices));
+            }
+            else for (int t = 0; t < m.Index.Length; t += 3)
             {
                 double x = (At(t, 0) + At(t + 1, 0) + At(t + 2, 0)) / 3, y = (At(t, 1) + At(t + 1, 1) + At(t + 2, 1)) / 3, z = (At(t, 2) + At(t + 1, 2) + At(t + 2, 2)) / 3;
                 bool hit = damage == "hole" ? z < m.MinZ + 0.45 && Math.Abs(x) < 0.45 && Math.Abs(y - 0.95) < 0.2 : x > 0.6 && y > 0.45 && y < 1.05 && z > -0.95 && z < 0.1;
@@ -150,12 +160,13 @@ namespace OpenCity.Traffic.Tests
                 else if (!hit || damage == "wrong part") index.AddRange(new int[] { m.Index[t], m.Index[t + 1], m.Index[t + 2] });
                 if (hit && damage == "wrong part") for (int k = 0; k < 3; k++) part[m.Index[t + k]] = 1;
             }
-            var results = Full("halden_suv").Judge(m.Position, index.ToArray(), part);
+            var results = Full("halden_suv").Judge(position, index.ToArray(), part);
             var worst = CarCoverage.Worst(results);
             var view = results.OrderByDescending(r => r.LargestCm2).First();
             TestContext.Progress.WriteLine($"{lod}, {damage}: {view}");
-            Assert.That(worst.LargestCm2, Is.GreaterThan(200), "the limit of the far mesh");
-            Assert.That(view.View, damage == "hole" ? Does.StartWith("rear") : Does.Contain("left"));
+            Assert.That(worst.LargestCm2, Is.GreaterThan(100), "the limit of the far mesh");
+            if (damage == "slit") Assert.That(worst.ThroughCm2, Is.GreaterThan(120));
+            else Assert.That(view.View, damage == "hole" ? Does.StartWith("rear") : Does.Contain("left"));
         }
 
         /// <summary>A drawn zero normal makes URP's normalize() a NaN, which LOW's bloom spread into a white blob (lane U6): every

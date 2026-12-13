@@ -76,9 +76,9 @@ async function build(gs, only) {
     const put = (path, bytes, facts) => { mkdirSync(join(ROOT, path, '..'), { recursive: true }); writeFileSync(join(ROOT, path), bytes); entry.files[path] = { sha256: sha256(bytes), bytes: bytes.length, ...facts }; };
     for (const l of levels) {
       const c = l.coverage;
-      console.log(`${car}.${l.name}: ${l.triangles} triangles, ${l.vertices} vertices; ${l.ok ? 'ok' : 'LOST'}: ${c.lostPct} % of the worst view, largest piece ${c.largestCm2} cm2`);
+      console.log(`${car}.${l.name}: ${l.triangles} triangles, ${l.vertices} vertices; ${l.ok ? 'ok' : 'LOST'}: ${c.lostPct} % of the worst view, largest piece ${c.largestCm2} cm2, see-through ${c.throughCm2} cm2`);
       if (!l.ok) { failed = true; continue; }
-      put(`${CARS}/${car}.${l.name}.bytes`, occar(l), { triangles: l.triangles, vertices: l.vertices, lostPct: c.lostPct, largestCm2: c.largestCm2 });
+      put(`${CARS}/${car}.${l.name}.bytes`, occar(l), { triangles: l.triangles, vertices: l.vertices, lostPct: c.lostPct, largestCm2: c.largestCm2, throughCm2: c.throughCm2 });
     }
     put(`${REFERENCE}/${car}.coverage.bin`, packReference(reference));
   }

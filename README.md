@@ -41,6 +41,8 @@ tools/
   city-golden.mjs     the anchor round-trip golden (tools/golden/city-anchors.json) from the pinned export
   minimap-compare.mjs the top-down overlay check against OpenCity's minimap raster (U1)
   hooks/pre-commit
+  traffic/            export-cars.mjs: the traffic car meshes from the full GameSystems models (cars.lock.json;
+                      --check verifies)
   tests/              node --test tools/tests/*.test.mjs
 docs/SLICE_PLAN.md    the vertical-slice plan
 ```

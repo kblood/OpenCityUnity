@@ -1,0 +1,206 @@
+{
+ "comment": "How tools/traffic/export-cars.mjs turns a GameSystems vehicle (export/vehicles/<model>.glb, the full LOD0) into the traffic meshes. Part ids are TrafficMeshes/OpenCityCar.hlsl: 0 paint, 1 trim and tyres, 2 glass, 3 head lamp, 4 tail lamp, 10 bright metal. Rules are tried in order; front/rear is the sign of z (the car faces +z).",
+ "levels": [
+  {
+   "name": "near",
+   "triangles": 9000,
+   "wheels": {
+    "segments": 24,
+    "bands": 4,
+    "rimTriangles": 280
+   }
+  },
+  {
+   "name": "far",
+   "method": "wrap",
+   "triangles": 2000,
+   "wheels": {
+    "segments": 14,
+    "bands": 3
+   },
+   "coverage": {
+    "maxLostPct": 1.5,
+    "maxPieceCm2": 200
+   }
+  }
+ ],
+ "cars": {
+  "halden_suv": {
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "material": [
+      "Lens_Clear",
+      "Lamp_LED_Head"
+     ],
+     "front": true
+    },
+    {
+     "part": 3,
+     "node": [
+      "Lamp_Indicator_F*"
+     ]
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lens_Red",
+      "Lamp_LED_Tail",
+      "Lamp_LED_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": [
+      "Lamp_Indicator_R*"
+     ]
+    },
+    {
+     "part": 10,
+     "material": [
+      "Lens_Clear",
+      "Lamp_LED_Reverse"
+     ],
+     "rear": true
+    },
+    {
+     "part": 10,
+     "node": "Wheel_*",
+     "material": [
+      "Wheel_Alloy",
+      "Metal_SatinAlloy",
+      "Metal_Chrome"
+     ]
+    }
+   ]
+  },
+  "mote_hatch": {
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "node": "Body_Mesh",
+     "material": "Glass",
+     "front": true
+    },
+    {
+     "part": 3,
+     "node": [
+      "Lamp_Head_*",
+      "Lamp_Indicator_F*"
+     ],
+     "material": "Lamp_*"
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lamp_Tail",
+      "Lamp_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": "Lamp_Indicator_R*",
+     "material": "Lamp_*"
+    },
+    {
+     "part": 10,
+     "node": [
+      "Lamp_Reverse_*",
+      "Body_Mesh",
+      "Hatch_Mesh"
+     ],
+     "material": [
+      "Lamp_Reverse",
+      "Plate"
+     ]
+    },
+    {
+     "part": 10,
+     "node": "Wheel_*",
+     "material": "Wheel_Alloy"
+    }
+   ]
+  },
+  "vireo_coupe": {
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_Head"
+     ],
+     "front": true
+    },
+    {
+     "part": 3,
+     "node": "Lamp_Indicator_F*"
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lamp_Lens_Red",
+      "Lamp_LED_Tail",
+      "Lamp_LED_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": "Lamp_Indicator_R*"
+    },
+    {
+     "part": 10,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_Reverse"
+     ],
+     "rear": true
+    },
+    {
+     "part": 10,
+     "node": "Wheel_*",
+     "material": [
+      "Metal_WheelAlloy",
+      "Metal_Bright"
+     ]
+    }
+   ]
+  }
+ },
+ "wheels": {
+  "node": [
+   "Wheel_*",
+   "Steer_*"
+  ],
+  "tyre": [
+   "Tire_*"
+  ],
+  "rimPart": 10
+ }
+}

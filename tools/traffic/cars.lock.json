@@ -1,0 +1,90 @@
+{
+ "comment": "Written by tools/traffic/export-cars.mjs: the traffic car meshes and what they were built from.",
+ "repo": "https://github.com/kblood/GameSystems.git",
+ "commit": "5200f922696f7091a51da22b2b5d14e3c4b5820a",
+ "kit": "0.6.0",
+ "parts": "fa8a47edd6c10eb9759ea863f8bc51cfef2dc3e599fd4fdab8df9fc926090cca",
+ "cars": {
+  "halden_suv": {
+   "source": "export/vehicles/halden_suv.glb",
+   "sha256": "76c4c851dad09f334c824af0ad1cb8c102acf1bc315088c4b2c2d9bf88499073",
+   "triangles": 155722,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/halden_suv.near.bytes": {
+     "sha256": "ec2b0a96c78616d84f671f4c09a987d37ae0266cdd724df3d7d239827d6c5c19",
+     "bytes": 319445,
+     "triangles": 8998,
+     "vertices": 10617,
+     "lostPct": 0.25,
+     "largestCm2": 20
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/halden_suv.far.bytes": {
+     "sha256": "dfaec21676b23637b84fd181947ea1314520575011b57d36f7e5b25a727e8344",
+     "bytes": 66176,
+     "triangles": 1999,
+     "vertices": 2166,
+     "lostPct": 0.26,
+     "largestCm2": 124
+    },
+    "tools/traffic/reference/halden_suv.coverage.bin": {
+     "sha256": "b568132de10bd87c8f10630ed3e088dafb2e1fc282f46b734bd895c9d3c486f9",
+     "bytes": 62194
+    }
+   }
+  },
+  "mote_hatch": {
+   "source": "export/vehicles/mote_hatch.glb",
+   "sha256": "46b8ba32101cae2fba3d7b5386b76cac42fab71fb3eb5fcb32fb01b7a66ca13f",
+   "triangles": 138790,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.near.bytes": {
+     "sha256": "351f265d4066eafe64564b0610625d069fd63f7a0d35fc737e14f1f0c92198e9",
+     "bytes": 288839,
+     "triangles": 8997,
+     "vertices": 9393,
+     "lostPct": 0.3,
+     "largestCm2": 16
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.far.bytes": {
+     "sha256": "db3b661f462376cffa7bb44590b55be02c46687cd14c11ae55378b1a103038cc",
+     "bytes": 63907,
+     "triangles": 2000,
+     "vertices": 2075,
+     "lostPct": 0.09,
+     "largestCm2": 24
+    },
+    "tools/traffic/reference/mote_hatch.coverage.bin": {
+     "sha256": "9a4c519c7dbe297e80d6d88e002ba9eb8a3cf38b615aff80f17fc18e3d9a85e3",
+     "bytes": 52134
+    }
+   }
+  },
+  "vireo_coupe": {
+   "source": "export/vehicles/vireo_coupe.glb",
+   "sha256": "ca68a0f7379bc451635f07203de4f1957a313776643a05131aa85463537c64b3",
+   "triangles": 135781,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/vireo_coupe.near.bytes": {
+     "sha256": "e7878c64ec30dd44450fd36ba1741c9785d6262717c0aa76ac2584062bdb8cbc",
+     "bytes": 283207,
+     "triangles": 9000,
+     "vertices": 9167,
+     "lostPct": 0.41,
+     "largestCm2": 36
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/vireo_coupe.far.bytes": {
+     "sha256": "74bc0ad9c547e099bc91a96efaa944bcb4f17550a9d6a49fa294182834cf4d41",
+     "bytes": 73626,
+     "triangles": 1999,
+     "vertices": 2464,
+     "lostPct": 0.47,
+     "largestCm2": 44
+    },
+    "tools/traffic/reference/vireo_coupe.coverage.bin": {
+     "sha256": "9307ffbc823580a10b1724e0bf4397944767551768e0c42c4bb2cc04fe2e8b3f",
+     "bytes": 57120
+    }
+   }
+  }
+ }
+}

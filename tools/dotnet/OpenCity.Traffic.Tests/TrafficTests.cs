@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using GameSystems.Traffic;
 using NUnit.Framework;
+using OpenCity.Tests;
 using OpenCity.Traffic;
 
 namespace OpenCity.Traffic.Tests
@@ -94,18 +95,71 @@ namespace OpenCity.Traffic.Tests
                 var near = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".near.bytes")));
                 var far = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".far.bytes")));
                 TestContext.Progress.WriteLine($"{model}: near {near.Triangles} tris {near.Vertices} verts, far {far.Triangles} tris; {near.Length:0.00} x {near.Width:0.00} x {near.Height:0.00}");
-                Assert.That(near.Triangles, Is.GreaterThan(3000));
-                Assert.That(far.Triangles, Is.InRange(300, 1700));
+                Assert.That(near.Triangles, Is.InRange(6000, 9100)); // the budgets of tools/traffic/car-parts.json
+                Assert.That(far.Triangles, Is.InRange(1200, 2060));
                 Assert.That(near.Length, Is.InRange(3.5, 5.5));
                 Assert.That(near.Width, Is.InRange(1.5, 2.4));
-                Assert.That(near.Part.Distinct().OrderBy(p => p), Is.EquivalentTo(new byte[] { 0, 1, 2, 3, 4 }));
-                Assert.That(far.Part.Contains((byte)0) && far.Part.Contains((byte)2), Is.True, "the far mesh keeps paint and glass");
-                Assert.That(near.Index.All(i => i < near.Vertices));
+                // paint, trim, glass, head lamps, tail lamps, bright metal: a car without red tail lamps (the old Vireo) fails here
+                foreach (var mesh in new[] { near, far })
+                {
+                    Assert.That(mesh.Part.Distinct().OrderBy(p => p), Is.EquivalentTo(new byte[] { 0, 1, 2, 3, 4, 10 }));
+                    Assert.That(mesh.Index.All(i => i < mesh.Vertices));
+                }
+                for (int v = 0; v < near.Vertices; v++)
+                    if (near.Part[v] == 3) Assert.That(near.Position[v * 3 + 2], Is.GreaterThan(0), "a head lamp at the rear");
+                    else if (near.Part[v] == 4) Assert.That(near.Position[v * 3 + 2], Is.LessThan(0), "a tail lamp at the front");
             }
         }
 
+        static string CarFile(string name) => Path.Combine(Project.Root, "Assets", "OpenCity", "Traffic", "Resources", "OpenCityTraffic", "Cars", name + ".bytes");
+        static CarCoverage Full(string model) => CarCoverage.Read(Path.Combine(Project.Root, "tools", "traffic", "reference", model + ".coverage.bin"));
+        static int[] Indices(CarMeshData m) => m.Index.Select(i => (int)i).ToArray();
+
+        /// <summary>No panel is missing from any traffic car at any level: what the mesh shows with its back faces culled, from the four
+        /// sides, above and the four raised quarters, is what the full GameSystems model shows there (CarCoverage).</summary>
+        [Test]
+        public void NoCarLostAPanel([Values("mote_hatch", "vireo_coupe", "halden_suv")] string model, [Values("near", "far")] string lod)
+        {
+            Assert.That(CarCatalog.Models, Does.Contain(model));
+            Assert.That(CarCatalog.Models.Length, Is.EqualTo(3), "a new traffic car needs its own case here");
+            var m = CarMeshData.Parse(File.ReadAllBytes(CarFile(model + "." + lod)));
+            var full = Full(model);
+            Assert.That(full.Views, Is.EqualTo(9));
+            var results = full.Judge(m.Position, Indices(m), m.Part);
+            foreach (var r in results) TestContext.Progress.WriteLine($"{model}.{lod} {r}");
+            var worst = CarCoverage.Worst(results);
+            // the limits of tools/traffic/car-parts.json: the far mesh has 2,000 triangles, so a shut line or a lamp's edge may move by more
+            Assert.That(worst.LostPct, Is.LessThan(lod == "near" ? 1.0 : 1.5));
+            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 200.0));
+        }
+
+        /// <summary>The check sees the damage the old meshes had: a door that is gone, a door that only exists as its inner face, a hole of
+        /// 20 cm in the tailgate, and a door in the wrong material.</summary>
+        [Test]
+        public void TheCoverageCheckSeesALostPanel([Values("near", "far")] string lod, [Values("gone", "inside out", "hole", "wrong part")] string damage)
+        {
+            var m = CarMeshData.Parse(File.ReadAllBytes(CarFile("halden_suv." + lod)));
+            float At(int corner, int axis) => m.Position[m.Index[corner] * 3 + axis];
+            var index = new List<int>();
+            var part = (byte[])m.Part.Clone();
+            for (int t = 0; t < m.Index.Length; t += 3)
+            {
+                double x = (At(t, 0) + At(t + 1, 0) + At(t + 2, 0)) / 3, y = (At(t, 1) + At(t + 1, 1) + At(t + 2, 1)) / 3, z = (At(t, 2) + At(t + 1, 2) + At(t + 2, 2)) / 3;
+                bool hit = damage == "hole" ? z < m.MinZ + 0.45 && Math.Abs(x) < 0.45 && Math.Abs(y - 0.95) < 0.2 : x > 0.6 && y > 0.45 && y < 1.05 && z > -0.95 && z < 0.1;
+                if (hit && damage == "inside out") index.AddRange(new int[] { m.Index[t], m.Index[t + 2], m.Index[t + 1] });
+                else if (!hit || damage == "wrong part") index.AddRange(new int[] { m.Index[t], m.Index[t + 1], m.Index[t + 2] });
+                if (hit && damage == "wrong part") for (int k = 0; k < 3; k++) part[m.Index[t + k]] = 1;
+            }
+            var results = Full("halden_suv").Judge(m.Position, index.ToArray(), part);
+            var worst = CarCoverage.Worst(results);
+            var view = results.OrderByDescending(r => r.LargestCm2).First();
+            TestContext.Progress.WriteLine($"{lod}, {damage}: {view}");
+            Assert.That(worst.LargestCm2, Is.GreaterThan(200), "the limit of the far mesh");
+            Assert.That(view.View, damage == "hole" ? Does.StartWith("rear") : Does.Contain("left"));
+        }
+
         /// <summary>A drawn zero normal makes URP's normalize() a NaN, which LOW's bloom spread into a white blob (lane U6): every
-        /// drawn vertex has a finite unit normal and every triangle has an area (tools/traffic/occar.py repair).</summary>
+        /// drawn vertex has a finite unit normal and every triangle has an area.</summary>
         [Test]
         public void CarMeshNormalsAreFinite()
         {

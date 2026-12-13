@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "0e99395cb25b7c3acbf05e8f2d334fa30215eef4",
+  "commit": "2211005d6a43d610ccdbded351386f44a2a6a278",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.6.1",
-      "tag": "com.gamesystems.vehicles/v0.6.1",
+      "version": "0.6.2",
+      "tag": "com.gamesystems.vehicles/v0.6.2",
       "files": {
         "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
@@ -121,9 +121,9 @@
         "Runtime/Unity/JsMirror.cs.meta": "68295a3a1004ac23b0f6df6cbdecd3eb423e071375b083be60ce084f893ba4ef",
         "Runtime/Unity/PhysxVehiclePhysics.cs": "e12e463858a4682fa17a8da82e85de7a6ac61b84992a27cb644c89af18598357",
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
-        "Runtime/Unity/VehicleRig.cs": "3352bee9cc96441fd1007ba9eb29dc51b118a7bf4b376206e8d70423ab9763bc",
+        "Runtime/Unity/VehicleRig.cs": "f662b5d7fa447553b95807cf22c78db742f55b8cd5fae24777a79922d66115e1",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "74c1f50be11dc592bf1339316f218c7a7287151f7fad34defc2d8774f4ca764b",
+        "package.json": "79b3169f244fe3db47aefeeaee8cb185434ab76cc6cd0eae398cd29aca833464",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     },

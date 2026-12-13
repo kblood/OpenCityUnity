@@ -5,9 +5,9 @@ namespace OpenCity.TwoWheel.Ride
     /// <summary>
     /// The ride camera: the car's chase camera (CarChaseCamera, the browser's drive rig) made lower and closer for a bike and
     /// scaled by the bike's length (Tallow 1.8 m: 0.9x, Basalt 2.1 m: 1x). The boom hangs off a pivot at the rider's head
-    /// (seat height + 0.55 m), 3.3 m long at rest and 4.7 m at 22 m/s (the chase speed eases in at 1 - e^(-5 dt)), pitched
-    /// 0.17 rad; the field of view 58 degrees widening by 12 with speed; the look target 1.3 m ahead of the pivot plus 0.12 s of
-    /// travel. The camera's yaw follows the bike's heading with a lag (1 - e^(-4.5 dt)) and rolls with 20 % of the bike's lean.
+    /// (seat height + 0.55 m), 4.2 m long at rest and 5.4 m at 22 m/s (the chase speed eases in at 1 - e^(-5 dt)), pitched
+    /// 0.17 rad; the field of view 58 degrees widening by 12 with speed; the look target 1.3 m ahead of the pivot (plus 0.12 s of
+    /// travel) and 0.35 m below it, which keeps the rear tyre in the frame. The camera's yaw follows the bike's heading with a lag (1 - e^(-4.5 dt)) and rolls with 20 % of the bike's lean.
     /// Mouse or right stick orbits and the camera recentres after 3 s stopped or 1.5 s at speed, as the car's; C or the right
     /// stick press looks back. The boom is a sphere cast (0.2 m) from the pivot against everything but the vehicles and the
     /// player's layer, stopping 2.5 cm short (eased back out, snapped in); it never comes closer than 0.6 m to the pivot, which
@@ -18,7 +18,7 @@ namespace OpenCity.TwoWheel.Ride
     {
         public PlayerBike bike;
         public float baseFov = 58f;
-        public const float RollShare = 0.2f, BoomRest = 3.3f, BoomFast = 1.4f, FastMps = 22f, YawRate = 4.5f, CastRadius = 0.2f, MinBoom = 0.6f;
+        public const float RollShare = 0.2f, BoomRest = 4.2f, BoomFast = 1.2f, AimDrop = 0.35f, FastMps = 22f, YawRate = 4.5f, CastRadius = 0.2f, MinBoom = 0.6f;
         const float Sensitivity = 0.0025f, NeutralPitch = 0.17f, MinPitch = -0.12f, MaxPitch = 0.65f;
         const float StoppedDelay = 3f, FastDelay = 1.5f, FastSpeed = 12f, StoppedRate = 4f, FastRate = 7f, Epsilon = 0.002f;
 
@@ -85,7 +85,7 @@ namespace OpenCity.TwoWheel.Ride
 
             chaseSpeed = Mathf.Lerp(chaseSpeed, Mathf.Min(1f, Mathf.Abs(speed) / FastMps), 1f - Mathf.Exp(-5f * dt));
             cam.fieldOfView = baseFov + 12f * chaseSpeed;
-            float scale = Mathf.Clamp(bike.Data.DimensionsM.z / 2.1f, 0.8f, 1.1f);
+            float scale = Mathf.Clamp(bike.Data.DimensionsM.z / 2.1f, 0.9f, 1.1f);
             float boom = (BoomRest + BoomFast * chaseSpeed) * scale;
 
             // heading of the upright body (the model also rolls and pitches)
@@ -114,7 +114,7 @@ namespace OpenCity.TwoWheel.Ride
             else distance = Mathf.Lerp(distance, safe, 1f - Mathf.Exp(-13f * dt));
             reset = false;
             float ahead = 1.3f + 0.12f * Mathf.Max(0f, speed);
-            Vector3 target = new Vector3(pivot.x + x * ahead, pivot.y + 0.05f, pivot.z + z * ahead);
+            Vector3 target = new Vector3(pivot.x + x * ahead, pivot.y - AimDrop, pivot.z + z * ahead);
             transform.position = pivot + dir * distance;
             Vector3 look = target - transform.position;
             Vector3 up = Quaternion.AngleAxis(roll, look.normalized) * Vector3.up;

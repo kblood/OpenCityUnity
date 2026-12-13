@@ -20,9 +20,10 @@ namespace OpenCity.TwoWheel.Ride
     /// plus its model, lamps, beam, sound and the rider hand-over seam (<see cref="IBikeRiderSeam"/>).
     ///
     /// Body: the Rigidbody's origin is the model's ground origin (midway between the tyre contacts). Its colliders are boxes,
-    /// upright in the body frame: one per wheel (tyre width, from 0.12 m over the ground to the top of the tyre, the axle +/- the
+    /// upright in the body frame: one per wheel (tyre width, from 0.2 m over the ground to the top of the tyre, the axle +/- the
     /// wheel radius long), the frame (the Body part's bounds), the handlebar and, while ridden, the rider's volume (seat to head,
-    /// shoulder wide). The ray springs of the core carry the bike; the boxes meet walls, kerbs and other bodies. The rig strips
+    /// shoulder wide). The ray springs of the core carry the bike; the wheels roll up a kerb (the core's tread rays),
+    /// the boxes meet walls and other bodies. The rig strips
     /// roll every tick, so the body stays upright and the lean is the model's (TwoWheelRig.ModelPose). Body and model are on
     /// <see cref="PhysicsLayers.Vehicle"/>.
     ///
@@ -55,8 +56,11 @@ namespace OpenCity.TwoWheel.Ride
         public const float DismountBelowMps = 1.5f;
         /// <summary>F gets on within this distance (m) of the spec's rider entry point.</summary>
         public const float MountReachM = 1.6f;
-        /// <summary>Box bottoms over the ground at ride height (m): above full fork compression, below a kerb's top.</summary>
-        public const float BoxClearanceM = 0.12f;
+        /// <summary>Box bottoms over the ground at ride height (m): clear of a 16 cm kerb, which the wheels roll up.</summary>
+        public const float BoxClearanceM = 0.2f;
+        /// <summary>An impact is recognised a few ticks after the first touch: the speed the bike arrived with is the highest of
+        /// this many ticks before (0.1 s).</summary>
+        const int ArrivalTicks = 12;
         /// <summary>The bike between its stand and upright, and from its side back onto its stand.</summary>
         public const float StandSeconds = 0.4f, LiftSeconds = 0.9f;
         /// <summary>A car faster than this (m/s) is not put to sleep; the mount is refused.</summary>
@@ -162,6 +166,7 @@ namespace OpenCity.TwoWheel.Ride
         Vector3 lastPosition;
         float lastContactOffset = -1f;
         int carCheckFrame;
+        readonly Vector3[] arrival = new Vector3[ArrivalTicks];
         Pose liftFrom;
         float liftStarted;
         readonly ContactPoint[] contacts = new ContactPoint[32];
@@ -540,6 +545,7 @@ namespace OpenCity.TwoWheel.Ride
             previousBody = currentBody = new Pose(position, yaw);
             previousOut = currentOut = Rig.Output;
             lastPosition = position;
+            for (int i = 0; i < ArrivalTicks; i++) arrival[i] = yaw * Vector3.forward * (float)signedSpeed;
             Physics.SyncTransforms();
             PoseRidden(1f);
         }
@@ -680,6 +686,7 @@ namespace OpenCity.TwoWheel.Ride
                 Rig.Controls = Controls;
                 Rig.Tick(Step);
                 ScaleContactOffset();
+                arrival[Ticks % ArrivalTicks] = Body.linearVelocity;
                 t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 t2 = Stopwatch.GetTimestamp();
@@ -737,8 +744,11 @@ namespace OpenCity.TwoWheel.Ride
             EverCrashed = true;
             CrashTime = Time.time;
             CrashCause = Rig.Output.CrashCause;
-            CrashSpeedMps = (float)Math.Max(previousOut.SpeedMps, Rig.Output.SpeedMps);
             Vector3 velocity = Body.linearVelocity;
+            // into a wall: the rider flies on with what the bike arrived with, not with what the wall has left of it
+            if (CrashCause == TwoWheelCrashCause.Impact)
+                foreach (Vector3 v in arrival) if (v.sqrMagnitude > velocity.sqrMagnitude) velocity = v;
+            CrashSpeedMps = new Vector2(velocity.x, velocity.z).magnitude;
             float lean = (float)Rig.Output.LeanRad, rate = (float)Rig.Output.LeanRateRadS;
             // the body takes the model's lean as its own roll; from here PhysX alone moves it
             Quaternion rolled = Body.rotation * Quaternion.AngleAxis(lean * Mathf.Rad2Deg, Vector3.forward);

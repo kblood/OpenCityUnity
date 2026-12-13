@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using OpenCity.City;
 using UnityEngine;
 
 namespace OpenCity.TwoWheel.Ride
@@ -32,10 +33,26 @@ namespace OpenCity.TwoWheel.Ride
         Vector3 lastHips, lastVelocity;
         int history;
 
+        FloatingOrigin origin;
+
         public void Forget() => history = 0;
+
+        void OnDisable()
+        {
+            if (origin != null) origin.Shifted -= OnShift;
+            origin = null;
+        }
+
+        // the floating origin moves the whole world between two frames: that is no pop
+        void OnShift(Vector3 delta) => lastHips += delta;
 
         void LateUpdate()
         {
+            if (origin == null && FloatingOrigin.Active != null)
+            {
+                origin = FloatingOrigin.Active;
+                origin.Shifted += OnShift;
+            }
             if (!measure || bike == null) return;
             var rider = entry != null ? entry.Rider : (bike.Seam as BikeRiderAdapter)?.Rider;
             if (Bad(bike.Model.position) || Bad(bike.transform.position) || !float.IsFinite(bike.Model.rotation.w) || Bad(bike.Body.linearVelocity)) BadNumbers++;

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
+using OpenCity.City;
 using OpenCity.Player;
 using OpenCity.TwoWheel.Ride;
 using UnityEngine;
@@ -229,10 +230,12 @@ namespace OpenCity.Tests
             bike.Measure = true;
             yield return Seconds(0.3f);
             Keys(Key.W);
-            for (int i = 0; i < 60 * 12 && !bike.Crashed; i++) yield return null;
+            float arrived = 0f;
+            for (int i = 0; i < 60 * 12 && !bike.Crashed; i++) { arrived = Mathf.Max(arrived, (float)bike.Output.SpeedMps); yield return null; }
             Assert.IsTrue(bike.Crashed, FormattableString.Invariant($"no crash: {bike.Output.SignedSpeedMps:0.00} m/s at {bike.transform.position}, throttle {bike.Intent.Throttle}, {bike.DistanceM:0.0} m ridden, wall at {wall.transform.position}, {bike.ContactsSeen} contacts ({bike.WorstContactWith})"));
             Keys();
-            Line($"{id}: {bike.CrashCause} at {bike.CrashSpeedMps:0.0} m/s");
+            Line($"{id}: {bike.CrashCause} at {bike.CrashSpeedMps:0.0} m/s, rode up to {arrived:0.0} m/s");
+            Assert.AreEqual(arrived, bike.CrashSpeedMps, 0.5f, "the crash speed is what the wall left, not what the bike arrived with");
             yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f, $"get up ({entry.State})");
             Assert.IsTrue(bike.Fallen && motor.enabled);
             Assert.Less(motor.transform.position.z, wall.transform.position.z, "through the wall");
@@ -241,12 +244,100 @@ namespace OpenCity.Tests
             Assert.IsTrue(motor.Grounded);
             // back to it (the walk with keys is the smoke routes'); F lifts it and gets on
             motor.Teleport(bike.transform.position + new Vector3(-1.5f, 0.05f, -0.5f), 0f);
-            probe.Forget();
             yield return Seconds(0.4f);
+            probe.Forget(); // the test's teleport and the drop after it are no pops
             yield return Tap(Key.F);
             yield return Until(() => entry.State == BikeEntry.Phase.Riding, 12f, $"get on again ({entry.State}, {entry.Problem})");
             yield return Seconds(1f);
             CheckRider();
+        }
+
+        /// <summary>A 16 cm kerb up and down again, as onto and off a sidewalk: the wheels roll over it, no box touches it.</summary>
+        [UnityTest]
+        public IEnumerator RidesUpAndDownAKerb([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(2.5f, 7f)] float speed)
+        {
+            bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+            probe.bike = bike;
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "Sidewalk";
+            wall.transform.localScale = new Vector3(12f, 0.16f, 12f);
+            wall.transform.position = At + new Vector3(0f, 0.08f, 36f);
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            bike.Measure = true;
+            yield return Seconds(0.3f);
+            float top = 0f, highest = 0f, slowest = float.PositiveInfinity, arrived = 0f, rise = 0f, last = 0f;
+            for (int i = 0; i < 60 * 40 && !bike.Crashed && bike.transform.position.z < At.z + 50f; i++)
+            {
+                float now = (float)bike.Output.SignedSpeedMps, z = bike.transform.position.z - At.z;
+                Pad(0f, now < speed ? 1f : 0f);
+                if (z <= 28f) arrived = now;
+                if (z > 29f && z < 43f) { slowest = Mathf.Min(slowest, now); top = Mathf.Max(top, now); highest = Mathf.Max(highest, bike.transform.position.y); }
+                rise = Mathf.Max(rise, Mathf.Abs(bike.transform.position.y - last));
+                last = bike.transform.position.y;
+                yield return null;
+            }
+            Line($"{id} at {arrived:0.0} m/s: {slowest:0.0}..{top:0.0} m/s on the kerbs, origin up to {highest * 100:0.0} cm, at most {rise * 100:0.0} cm a frame, contact {bike.WorstContactM * 100:0.0} cm ({bike.WorstContactWith}), tyre in {bike.WorstTyreM * 100:0.0} cm");
+            Assert.IsFalse(bike.Crashed, bike.CrashCause.ToString());
+            Assert.Greater(bike.transform.position.z, At.z + 49f, "stuck at the kerb");
+            Assert.Greater(slowest, arrived * 0.8f, "the kerb stops the bike");
+            Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
+            Assert.Less(highest, 0.45f, "the kerb is a ramp");
+            Pad(0f, 0f);
+            CheckRider();
+        }
+
+        /// <summary>The floating origin moves the world under a riding bike: no pop, no push, and the ride goes on.</summary>
+        [UnityTest]
+        public IEnumerator TheOriginShiftsUnderARide()
+        {
+            var origin = new GameObject("Origin").AddComponent<FloatingOrigin>();
+            try
+            {
+                bike = PlayerBike.Spawn(BikeCatalog.Motorcycle, At, Quaternion.identity);
+                probe.bike = bike;
+                Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+                Keys(Key.W);
+                yield return Seconds(3f);
+                double speed = bike.Output.SpeedMps;
+                Vector3 before = bike.transform.position;
+                Assert.IsTrue(origin.Check(new Vector3(0f, 0f, 600f)));
+                Assert.AreEqual(before.z - 768f, bike.transform.position.z, 0.01f);
+                yield return null;
+                Assert.AreEqual(speed, bike.Output.SpeedMps, 0.5);
+                yield return Seconds(1f);
+                Assert.IsFalse(bike.Crashed);
+                Keys();
+                CheckRider();
+            }
+            finally { Object.Destroy(origin.gameObject); }
+        }
+
+        /// <summary>Getting on, the camera swings round: the player stays in the picture all the way.</summary>
+        [UnityTest]
+        public IEnumerator TheCameraKeepsThePlayerInViewGettingOn()
+        {
+            bike = PlayerBike.Spawn(BikeCatalog.Motorcycle, At, Quaternion.identity);
+            probe.bike = bike;
+            motor.cameraYaw = 170f; // looking back along the bike
+            yield return Seconds(0.5f);
+            yield return Tap(Key.F);
+            yield return Until(() => entry.State == BikeEntry.Phase.Mounting, 12f, $"reach the bike ({entry.State}, {entry.Problem})");
+            var cam = cameraObject.GetComponent<Camera>();
+            Vector3 last = cam.transform.position;
+            float widest = 0f, step = 0f, nearest = float.PositiveInfinity;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                Vector3 to = player.transform.position + Vector3.up * 1.1f - cam.transform.position;
+                widest = Mathf.Max(widest, Vector3.Angle(cam.transform.forward, to));
+                nearest = Mathf.Min(nearest, to.magnitude);
+                step = Mathf.Max(step, (cam.transform.position - last).magnitude);
+                last = cam.transform.position;
+            }
+            Line($"player at most {widest:0} deg off the view axis, {nearest:0.0} m at the nearest, camera at most {step * 100:0} cm a frame");
+            Assert.Less(widest, 27f, "out of the picture");
+            Assert.Greater(nearest, 1.2f);
+            Assert.Less(step, 0.4f);
         }
 
         [UnityTest]

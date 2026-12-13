@@ -52,6 +52,8 @@ namespace OpenCity.TwoWheel.Ride
             double lapSeconds, lapMetres;
             float lapMaxSpeed, cornerLean;
             bool lapDone;
+            string wallLine = "";
+            readonly List<string> trace = new List<string>();
             float wallSpeed, pastFace = float.NegativeInfinity, throwDistance, recoverSeconds;
             readonly List<float> lapDt = new List<float>();
 
@@ -137,6 +139,8 @@ namespace OpenCity.TwoWheel.Ride
                 if (bikes.Count == 0) yield break;
                 var mine = bikes.Where(b => b.Data.Id == id).OrderBy(b => (b.transform.position - rig.Motor.transform.position).sqrMagnitude).FirstOrDefault();
                 if (mine == null) { rig.Fail($"the {id} is not parked"); yield break; }
+                rig.Bike = mine;
+                yield return rig.SideShot($"{prefix}-parked-side", new Vector3(3.4f, 1.4f, 1.6f), new Vector3(0f, 0.5f, -0.6f));
 
                 // 1. walk up, F
                 yield return rig.WalkTo(() => mine.transform.position, 1.5f, 8f);
@@ -268,14 +272,19 @@ namespace OpenCity.TwoWheel.Ride
                 rig.Probe.Forget();
                 yield return rig.Seconds(1f);
                 Vector3 eye = start + Vector3.up * 0.7f, dir = UnityYaw(jsYaw) * Vector3.forward;
-                bool face = Physics.Raycast(eye, dir, out RaycastHit hit, 150f, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore);
-                if (!face) { rig.Fail("no wall ahead of the wall run"); yield break; }
+                // the building's face: the first thing on the line from 4 m before the lap's own wall point on (a post or a tree nearer
+                // than that is only noted)
+                var hits = Physics.RaycastAll(eye, dir, 150f, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance).ToArray();
+                float wallMetres = (at - from).magnitude;
+                wallLine = string.Join(", ", hits.Take(6).Select(h => FormattableString.Invariant($"{h.collider.name} {h.distance:0.0} m")));
+                if (!hits.Any(h => h.distance > wallMetres - 4f)) { rig.Fail($"no wall ahead of the wall run ({wallLine})"); yield break; }
+                RaycastHit hit = hits.First(h => h.distance > wallMetres - 4f);
                 Vector3 facePoint = hit.point, faceNormal = hit.normal;
+                float nextTrace = 0f;
                 void OnShift(Vector3 delta) => facePoint += delta;
                 origin.Shifted += OnShift;
                 Vector2 beyond = at + way * 20f;
                 float limit = bike.Data.IsBicycle ? 7f : 13.4f, last = 0f, end = Time.time + 30f;
-                bool slowed = false;
                 while (Time.time < end && !bike.Crashed)
                 {
                     yield return null;
@@ -285,7 +294,12 @@ namespace OpenCity.TwoWheel.Ride
                     if (!bike.Crashed) last = Mathf.Max(0.5f * last, rig.Speed);
                     rig.Pad(rig.StickFor(error, 9f, rig.Speed), rig.Speed < limit ? 1f : 0f);
                     pastFace = Mathf.Max(pastFace, BikeRouteRig.PastFace(bike, facePoint, faceNormal));
-                    slowed |= rig.Speed < -0.2f;
+                    if (Time.time >= nextTrace && trace.Count < 400)
+                    {
+                        nextTrace = Time.time + 0.1f;
+                        trace.Add(string.Format(BikeRouteRig.Inv, "[{0:0.0},{1:0.00},{2:0.00},{3:0.000},{4:0.00},{5:0.00},{6},{7:0.00}]", 30f - (end - Time.time), pos.x, pos.y,
+                            bike.transform.position.y - start.y, rig.Speed, (float)bike.Output.LeanRad, BikeRouteRig.Quote(bike.Output.State.ToString()), Vector3.Dot(bike.transform.position - facePoint, faceNormal)));
+                    }
                 }
                 rig.Pad(0f);
                 if (!bike.Crashed) { rig.Fail("no crash at the wall"); yield break; }
@@ -362,7 +376,8 @@ namespace OpenCity.TwoWheel.Ride
                 sb.AppendFormat(inv, "\"bike\":{0},\"night\":{1},\"originShifts\":{2}", bike != null ? rig.BikeJson() : "null", night, originShifts);
                 sb.AppendFormat(inv, ",\"lap\":{{\"done\":{0},\"seconds\":{1:0.0},\"metres\":{2:0.0},\"maxSpeedMps\":{3:0.00},\"maxLeanRad\":{4:0.000},\"frameDtMs\":{5}}}",
                     lapDone ? "true" : "false", lapSeconds, lapMetres, lapMaxSpeed, cornerLean, BikeRouteRig.Stats(lapDt));
-                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00}}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds);
+                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00},\"line\":{4},\"trace\":[{5}]}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds,
+                    BikeRouteRig.Quote(wallLine), string.Join(",", trace));
                 sb.Append(",\"rider\":").Append(rig.Probe.Json()).Append(",\"phases\":").Append(rig.RiderJson());
                 if (traffic != null) sb.AppendFormat(inv, ",\"traffic\":{{\"cars\":{0},\"drawn\":{1}}}", traffic.Traffic.Count, traffic.Drawn);
                 sb.Append(",\"steps\":[").Append(string.Join(",", rig.Steps.Select(BikeRouteRig.Quote))).Append("]}");

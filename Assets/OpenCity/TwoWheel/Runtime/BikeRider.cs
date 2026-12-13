@@ -68,7 +68,10 @@ namespace OpenCity.TwoWheel
 
         // ---- bike parts ----
         Transform hpSeat, hpGripL, hpGripR, hpFootL, hpFootR, hpFootDown, crank, bikeCollisionRoot;
-        const float OwnBikeGraceSeconds = 0.3f;
+        const float OwnBikeGraceSeconds = 0.3f, OffBikeMps = 2f;
+        // the crashed bike meets the rider only once the rider has come clear of it, and only the tumbling body, not each limb
+        bool bikeSolid, bikeBlocks;
+        float lieBlendSeconds = 0.45f;
 
         PoseTargets last;
         bool haveLast;
@@ -229,6 +232,7 @@ namespace OpenCity.TwoWheel
             bodyOmega = right * Mathf.Clamp(speed * 0.9f, 2.5f, 8f) + fwd * Mathf.Clamp(lean * 3f, -2f, 2f);
             crashFromLocal = ToLocal(last, bodyPos, bodyRot);
             settleTimer = 0f;
+            bikeSolid = bikeBlocks = false;
             SetPhase(Phase.Crashing);
             Crashed?.Invoke(this);
             return true;
@@ -728,13 +732,13 @@ namespace OpenCity.TwoWheel
                 }
                 case Phase.Lying:
                 {
-                    // Blend into lying on the back (0.45 s), then lie still.
-                    float w = Ease(Mathf.Clamp01(PhaseTime / 0.45f));
+                    // Blend into lying on the back (0.45 s, longer when the clear place is farther off), then lie still.
+                    float w = Ease(Mathf.Clamp01(PhaseTime / lieBlendSeconds));
                     var lie = LyingPose();
                     Skeleton.Apply(lie);
                     Skeleton.BlendFrom(fallSnapshot, w);
                     KeepCrashClear();
-                    if (PhaseTime >= 0.45f + LieSeconds)
+                    if (PhaseTime >= lieBlendSeconds + LieSeconds)
                     {
                         fallSnapshot = null;
                         SetPhase(Phase.GettingUp);
@@ -765,7 +769,10 @@ namespace OpenCity.TwoWheel
                 bodyVel += Physics.gravity * h;
                 Vector3 move = bodyVel * h;
                 float len = move.magnitude;
-                if (len > 1e-6f && CrashCast(bodyPos, BodyRadius, move / len, len + 0.01f, out var hit))
+                bikeBlocks = bikeSolid;
+                bool blocked = len > 1e-6f & CrashCast(bodyPos, BodyRadius, len > 1e-6f ? move / len : Vector3.down, len + 0.01f, out var hit);
+                bikeBlocks = false;
+                if (blocked)
                 {
                     bodyPos += move / len * Mathf.Max(0f, hit.distance - 0.01f);
                     Vector3 n = hit.normal;
@@ -776,12 +783,15 @@ namespace OpenCity.TwoWheel
                         bodyVel = vt * 0.7f - vn * 0.2f * n;
                         bodyOmega *= 0.6f;
                     }
+                    if (IsBike(hit.collider)) bodyVel += OffBike() * (3f * h); // it slides off the bike instead of lying on it
                 }
                 else bodyPos += move;
                 // Depenetrate (a start inside something, or a resting contact).
                 var overlaps = Physics.OverlapSphere(bodyPos, BodyRadius * 0.98f, CrashMask, QueryTriggerInteraction.Ignore);
+                bool onBike = false;
                 foreach (var c in overlaps)
                 {
+                    if (IsBike(c)) { onBike = true; continue; }
                     if (IgnoreCollision(c)) continue;
                     if (Physics.ComputePenetration(sphereProbe, bodyPos, Quaternion.identity, c, c.transform.position, c.transform.rotation, out Vector3 dir, out float dist))
                     {
@@ -789,6 +799,16 @@ namespace OpenCity.TwoWheel
                         float vn = Vector3.Dot(bodyVel, dir);
                         if (vn < 0f) bodyVel -= vn * dir;
                     }
+                }
+                // Tangled in its own bike: eased out sideways, never thrown out in one step; solid from then on.
+                if (PhaseTime > OwnBikeGraceSeconds)
+                {
+                    if (onBike)
+                    {
+                        Vector3 off = OffBike() * (OffBikeMps * h);
+                        if (!CrashCast(bodyPos, BodyRadius * 0.9f, off.normalized, off.magnitude + 0.02f, out _)) bodyPos += off;
+                    }
+                    else bikeSolid = true;
                 }
                 if (OnGround())
                 {
@@ -829,9 +849,25 @@ namespace OpenCity.TwoWheel
         {
             Transform t = collider.transform;
             if (t == transform || t.IsChildOf(transform)) return true;
-            return Current == Phase.Crashing && PhaseTime < OwnBikeGraceSeconds
-                && ((Bike != null && (t == Bike || t.IsChildOf(Bike)))
-                    || (bikeCollisionRoot != null && (t == bikeCollisionRoot || t.IsChildOf(bikeCollisionRoot))));
+            return !bikeBlocks && IsBike(collider);
+        }
+
+        bool IsBike(Collider collider)
+        {
+            Transform t = collider.transform;
+            return (Bike != null && (t == Bike || t.IsChildOf(Bike)))
+                || (bikeCollisionRoot != null && (t == bikeCollisionRoot || t.IsChildOf(bikeCollisionRoot)));
+        }
+
+        /// <summary>The way off the bike: level, across its length, to the side the body is on.</summary>
+        Vector3 OffBike()
+        {
+            Transform root = bikeCollisionRoot != null ? bikeCollisionRoot : Bike;
+            if (root == null) return Vector3.zero;
+            Vector3 along = Flat(root.forward), away = Flat(bodyPos - root.position);
+            if (along.sqrMagnitude > 0.01f) { along.Normalize(); away -= Vector3.Dot(away, along) * along; }
+            if (away.sqrMagnitude < 0.0025f) away = Vector3.Cross(Vector3.up, along.sqrMagnitude > 0.01f ? along : Vector3.forward);
+            return away.normalized;
         }
 
         bool CrashCast(Vector3 origin, float radius, Vector3 direction, float distance, out RaycastHit hit)
@@ -884,14 +920,48 @@ namespace OpenCity.TwoWheel
         void StartLying()
         {
             // The ground under the body; the head's direction along the ground: where the spine points, or away from a wall.
-            lieOrigin = ClearOfWalls(CrashGroundAt(bodyPos));
+            Vector3 at = CrashGroundAt(bodyPos);
             Vector3 spine = Flat(bodyRot * Vector3.up);
             if (spine.sqrMagnitude < 0.04f) spine = Flat(bodyRot * Vector3.forward);
             if (spine.sqrMagnitude < 1e-4f) spine = Flat(transform.forward);
-            lieHead = ClearLyingDirection(lieOrigin, spine.normalized);
+            spine.Normalize();
+            ClearPlace(at, spine, out lieOrigin, out lieHead);
+            lieBlendSeconds = Mathf.Max(0.45f, Flat(lieOrigin - bodyPos).magnitude / 2f);
             // Blend from the displayed joints. Interpolating a wrist target through a shoulder can flip the elbow.
             fallSnapshot = Skeleton.Capture();
             SetPhase(Phase.Lying);
+        }
+
+        /// <summary>Where the body can lie down and stand up again, clear of walls and of the fallen bike: the place it came to rest or
+        /// the nearest one around it (half-metre rings up to 2 m, reachable in a straight line on the same ground).</summary>
+        void ClearPlace(Vector3 at, Vector3 spine, out Vector3 origin, out Vector3 head)
+        {
+            for (int ring = 0; ring <= 4; ring++)
+                for (int i = 0; i < (ring == 0 ? 1 : 12); i++)
+                {
+                    Vector3 from = at;
+                    if (ring > 0)
+                    {
+                        Vector3 d = Quaternion.AngleAxis((i + 1) / 2 * (i % 2 == 0 ? 30f : -30f), Vector3.up) * OffBike();
+                        if (d.sqrMagnitude < 0.5f) d = Quaternion.AngleAxis(i * 30f, Vector3.up) * spine;
+                        float metres = ring * 0.5f;
+                        if (CrashCast(at + Vector3.up * 0.35f, 0.15f, d, metres, out _)) continue;
+                        from = CrashGroundAt(at + d * metres);
+                        if (Mathf.Abs(from.y - at.y) > 0.25f) continue;
+                    }
+                    origin = ClearOfWalls(from);
+                    if (LyingDirection(origin, spine, out head)) return;
+                }
+            origin = ClearOfWalls(at);
+            LyingDirection(origin, spine, out head);
+        }
+
+        /// <summary>Whether the fallen bike is in a capsule.</summary>
+        bool BikeIn(Vector3 a, Vector3 b, float radius)
+        {
+            foreach (var c in Physics.OverlapCapsule(a, b, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                if (IsBike(c)) return true;
+            return false;
         }
 
         /// <summary>The place moved off any wall within an arm's spread (0.62 m), so neither the lying pose nor the hands that push
@@ -918,7 +988,7 @@ namespace OpenCity.TwoWheel
 
         /// <summary>A head direction near <paramref name="want"/> along which a lying body (1.8 m) and the stand-up point
         /// (the player's capsule, 0.42 m towards the feet) are clear of the city.</summary>
-        Vector3 ClearLyingDirection(Vector3 origin, Vector3 want)
+        bool LyingDirection(Vector3 origin, Vector3 want, out Vector3 head)
         {
             for (int i = 0; i < 12; i++)
             {
@@ -927,15 +997,18 @@ namespace OpenCity.TwoWheel
                 Vector3 low = origin + Vector3.up * 0.18f;
                 if (CrashCast(low, 0.12f, h, 0.85f, out _)) continue;
                 if (CrashCast(low, 0.12f, -h, 1.05f, out _)) continue;
+                if (BikeIn(origin + h * 0.7f + Vector3.up * 0.25f, origin - h * 0.9f + Vector3.up * 0.25f, 0.2f)) continue;
                 Vector3 stand = CrashGroundAt(origin - h * 0.42f);
                 float radius = controller != null ? controller.radius : PlayerMotor.Radius;
                 float height = controller != null ? controller.height : PlayerMotor.Height;
                 Vector3 bottom = stand + Vector3.up * (radius + 0.05f);
                 Vector3 top = stand + Vector3.up * (height - radius + 0.05f);
                 if (Physics.CheckCapsule(bottom, top, radius, CrashMask, QueryTriggerInteraction.Ignore)) continue;
-                return h;
+                head = h;
+                return true;
             }
-            return want;
+            head = want;
+            return false;
         }
 
         PoseTargets LyingPose()

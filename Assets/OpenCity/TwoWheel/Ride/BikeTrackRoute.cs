@@ -247,6 +247,10 @@ namespace OpenCity.TwoWheel.Ride
                     Place(bike, 0, -1800, 0f);
                     var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     wall.name = "Wall";
+                    var paint = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Track wall" };
+                    paint.SetColor("_BaseColor", new Color(0.62f, 0.6f, 0.56f));
+                    paint.SetFloat("_Smoothness", 0.15f);
+                    wall.GetComponent<Renderer>().sharedMaterial = paint;
                     wall.transform.localScale = new Vector3(14f, 3f, 0.4f);
                     wall.transform.position = origin.ToEngine(0, 1.5, -1800 + runUp);
                     Physics.SyncTransforms();

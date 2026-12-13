@@ -46,9 +46,10 @@ namespace OpenCity.TwoWheel.Ride
         BikeRider hooked;
         // camera blend
         Vector3 fromPosition, anchor;
-        Quaternion fromRotation;
-        float fromFov, blend = 1f, blendSeconds = 0.8f;
-        bool fromMoves;
+        Quaternion fromRotation, fromAim;
+        float fromFov, fromYaw, fromPitch, fromRadius, blend = 1f, blendSeconds = 0.8f;
+        bool fromMoves, fromFresh;
+        const float OrbitHeight = 1.1f;
 
         void Awake() => Motor = GetComponent<PlayerMotor>();
 
@@ -420,11 +421,22 @@ namespace OpenCity.TwoWheel.Ride
             fromRotation = cam.transform.rotation;
             fromFov = cam.fieldOfView;
             fromMoves = moving;
+            fromFresh = true;
             blend = 0f;
             blendSeconds = Mathf.Max(0.01f, seconds);
         }
 
-        /// <summary>Called by <see cref="BikeEntryCamera"/> after both camera rigs.</summary>
+        static void Polar(Vector3 offset, out float yaw, out float pitch, out float radius, out Quaternion look)
+        {
+            radius = Mathf.Max(0.05f, offset.magnitude);
+            yaw = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg;
+            pitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(offset.y / radius, -1f, 1f)) * Mathf.Rad2Deg, -85f, 85f);
+            look = Quaternion.Euler(pitch, yaw + 180f, 0f);
+        }
+
+        /// <summary>Called by <see cref="BikeEntryCamera"/> after both camera rigs. The camera swings round the player from where it was
+        /// to where its rig wants it (a straight line between two opposite views would pass through the player and show neither),
+        /// pulled in where a wall is in the way.</summary>
         internal void BlendCamera()
         {
             anchor = transform.position;
@@ -432,9 +444,24 @@ namespace OpenCity.TwoWheel.Ride
             if (cam == null || blend >= 1f) return;
             blend = Mathf.Min(1f, blend + Time.deltaTime / blendSeconds);
             float e = blend * blend * (3f - 2f * blend);
-            Vector3 from = fromMoves ? fromPosition + anchor : fromPosition;
             var t = cam.transform;
-            t.SetPositionAndRotation(Vector3.Lerp(from, t.position, e), Quaternion.Slerp(fromRotation, t.rotation, e));
+            Vector3 pivot = anchor + Vector3.up * OrbitHeight;
+            if (fromFresh)
+            {
+                fromFresh = false;
+                Polar((fromMoves ? fromPosition + anchor : fromPosition) - pivot, out fromYaw, out fromPitch, out fromRadius, out Quaternion fromLook);
+                fromAim = Quaternion.Inverse(fromLook) * fromRotation;
+            }
+            Polar(t.position - pivot, out float yaw, out float pitch, out float radius, out Quaternion look);
+            Quaternion aim = Quaternion.Slerp(fromAim, Quaternion.Inverse(look) * t.rotation, e);
+            yaw = fromYaw + Mathf.DeltaAngle(fromYaw, yaw) * e;
+            pitch = Mathf.Lerp(fromPitch, pitch, e);
+            radius = Mathf.Lerp(fromRadius, radius, e);
+            look = Quaternion.Euler(pitch, yaw + 180f, 0f);
+            Vector3 back = look * Vector3.back;
+            if (Physics.SphereCast(pivot, BikeChaseCamera.CastRadius, back, out RaycastHit wall, radius, BikeChaseCamera.Mask, QueryTriggerInteraction.Ignore))
+                radius = Mathf.Lerp(Mathf.Max(BikeChaseCamera.MinBoom, wall.distance - 0.025f), radius, Mathf.InverseLerp(0.8f, 1f, e)); // the rig's own boom ends it
+            t.SetPositionAndRotation(pivot + back * radius, look * aim);
             float fov = RideCamera != null && RideCamera.enabled ? RideCamera.RigFov : PlayerCamera.Fov;
             cam.fieldOfView = Mathf.Lerp(fromFov, fov, e);
         }

@@ -41,6 +41,8 @@ tools/
   city-golden.mjs     the anchor round-trip golden (tools/golden/city-anchors.json) from the pinned export
   minimap-compare.mjs the top-down overlay check against OpenCity's minimap raster (U1)
   hooks/pre-commit
+  traffic/            export-cars.mjs: the traffic car meshes from the full GameSystems models (cars.lock.json;
+                      --check verifies)
   tests/              node --test tools/tests/*.test.mjs
 docs/SLICE_PLAN.md    the vertical-slice plan
 ```
@@ -110,6 +112,11 @@ City smoke routes (player, through gpu-run like any smoke): `--smoke city-street
 (also writes `<shot>-topdown.png`, compared with `node tools/minimap-compare.mjs` against OpenCity
 `tools/city-minimap.mjs --rect=-48,-48,720,528 --ppm 4`), `--smoke city-rebase` (keyboard-driven walker across the 768 m
 floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` with the tile load times.
+
+Traffic: `--smoke traffic-city` (a signalled junction), `--smoke traffic-drive` (a real-key drive that waits at a red), and
+`--smoke traffic-look`, which shoots every traffic car (near and far mesh, seven views) and every signal lamp close up and
+exits 7 when a lamp's pixels are off its colour. `--night 1 --hour 22` for the night, `--parts cars,lamps,cost` to pick parts
+(`cost` pairs the shipped meshes with those in `--cost-dir`), `--cars-dir` to shoot other car files.
 
 Driving (U5): `--smoke car-drive -- --car mote_hatch|vireo_coupe|halden_suv [--night 1]` drives the downtown lap and a 30 mph
 wall run with real keys and writes `car-drive.json` (lap time, contact depth, dent, physics ms). To drive yourself, run a

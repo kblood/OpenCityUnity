@@ -208,8 +208,8 @@
       ],
       "licence": "MIT",
       "author": "GameSystems contributors (carkit)",
-      "source": "GameSystems carkit generated cars (Mote hatch, Vireo coupe, Halden SUV) as OpenCity public/vehicle-assets/*_lod2.glb; converted by tools/traffic/export_cars.py",
-      "processing": "Blender: join, part id per face (paint, trim, glass, head and tail lamps), Decimate for the far mesh; written as OCCAR1 binary",
+      "source": "GameSystems export/vehicles (Mote hatch, Vireo coupe, Halden SUV full models, MIT); commit and hashes in tools/traffic/cars.lock.json",
+      "processing": "tools/traffic/export-cars.mjs: GameSystems LOD kit shell (one closed mesh, part id per vertex: paint, trim, glass, head and tail lamps, bright metal; near 9,000 and far 2,000 triangles); written as OCCAR1 binary",
       "notes": "Original procedural models, no third-party content."
     },
     {

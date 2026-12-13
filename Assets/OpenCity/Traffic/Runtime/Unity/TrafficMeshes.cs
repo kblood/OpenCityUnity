@@ -5,9 +5,9 @@ using UnityEngine.Rendering;
 namespace OpenCity.Traffic
 {
     /// <summary>
-    /// The car meshes (Resources/OpenCityTraffic/Cars, tools/traffic/export_cars.py) as Unity meshes, and the signal face board. The car
+    /// The car meshes (Resources/OpenCityTraffic/Cars, tools/traffic/export-cars.mjs) as Unity meshes, and the signal face board. The car
     /// files are in OpenCity's frame; Unity's x is the mirror of it, so x is negated and the winding flipped. The vertex colour's red is
-    /// the part id times 25 (OCCar in OpenCityLook.hlsl).
+    /// the part id times 25 (OCCar in OpenCityCar.hlsl).
     /// </summary>
     public static class TrafficMeshes
     {
@@ -15,14 +15,13 @@ namespace OpenCity.Traffic
         public const string MaterialName = "OpenCityLook/Materials/Car";
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
         static Material material;
-        public static CarMeshData[] Last = new CarMeshData[0];
 
         public static Material CarMaterial => material != null ? material : material = Resources.Load<Material>(MaterialName);
 
         /// <summary>The model's mesh at the near (0) or far (1) level of detail; null when the resource is missing.</summary>
         public static Mesh Car(int model, int lod)
         {
-            string name = CarCatalog.Models[model] + (lod == 0 ? ".near" : ".far");
+            string name = FileName(model, lod);
             if (cache.TryGetValue(name, out var mesh) && mesh != null) return mesh;
             var asset = Resources.Load<TextAsset>(CarFolder + name);
             if (asset == null) return null;
@@ -31,7 +30,10 @@ namespace OpenCity.Traffic
             return mesh;
         }
 
-        public static Mesh Build(CarMeshData d, string name)
+        public static string FileName(int model, int lod) => CarCatalog.Models[model] + (lod == 0 ? ".near" : ".far");
+
+        /// <param name="keepReadable">Leave the arrays on the CPU side, for a test that reads the mesh back.</param>
+        public static Mesh Build(CarMeshData d, string name, bool keepReadable = false)
         {
             int n = d.Vertices;
             var pos = new Vector3[n];
@@ -52,15 +54,15 @@ namespace OpenCity.Traffic
             mesh.SetColors(col);
             mesh.SetTriangles(tri, 0);
             mesh.RecalculateBounds();
-            mesh.UploadMeshData(true);
+            mesh.UploadMeshData(!keepReadable);
             return mesh;
         }
 
         /// <summary>
         /// A vertex normal of (near) zero length, or not finite, becomes the area-weighted normal of its triangles. The shader normalises the
         /// interpolated normal per pixel, so a triangle whose corners carry zero normals draws NaN: on LOW (no temporal AA to hide it) a NaN
-        /// pixel went through the bloom as a white blob (the decimated Mote far mesh had 18 such triangles before export_cars.py repaired
-        /// them). Returns the number of normals replaced.
+        /// pixel went through the bloom as a white blob (the first Mote far mesh had 18 such triangles). export-cars.mjs writes none; this
+        /// covers a file from elsewhere. Returns the number of normals replaced.
         /// </summary>
         public static int RepairNormals(Vector3[] pos, Vector3[] nor, int[] tri)
         {
@@ -84,6 +86,18 @@ namespace OpenCity.Traffic
         }
 
         static Mesh board;
+
+        /// <summary>The middle of a lamp's front on the <see cref="SignalBoard"/> (local metres); the arrow's is on its shaft.</summary>
+        public static Vector3 LampCentre(GameSystems.Traffic.SignalLamp lamp)
+        {
+            switch (lamp)
+            {
+                case GameSystems.Traffic.SignalLamp.Red: return new Vector3(0f, 0.3f, 0.072f);
+                case GameSystems.Traffic.SignalLamp.Amber: return new Vector3(0f, 0f, 0.072f);
+                case GameSystems.Traffic.SignalLamp.Green: return new Vector3(0f, -0.3f, 0.072f);
+                default: return new Vector3(-0.005f, -0.625f, 0.072f);
+            }
+        }
 
         /// <summary>
         /// A signal face: a dark housing board and three lamps (red above amber above green, parts 5, 6, 7), looking along local +z, 0.3 x

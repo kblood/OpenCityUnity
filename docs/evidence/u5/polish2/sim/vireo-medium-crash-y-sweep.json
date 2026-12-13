@@ -1,0 +1,25 @@
+{"note":"Vireo MEDIUM, the Unity 0.6.0 hits with the wall crash moved to model-frame height y (crumple-sim --crash-y): the bonnet (Hood) crush and mode","sweep":[
+{"y":0.8,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.4186,"mode":"detached"}}
+,
+{"y":0.82,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.4042,"mode":"detached"}}
+,
+{"y":0.84,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.3895,"mode":"detached"}}
+,
+{"y":0.86,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.3745,"mode":"detached"}}
+,
+{"y":0.88,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.3593,"mode":"detached"}}
+,
+{"y":0.9,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.3437,"mode":"detached"}}
+,
+{"y":0.91,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.3359,"mode":"detached"}}
+,
+{"y":0.915,"hood":{"crush":0,"mode":null},"bumperFront":{"crush":0.332,"mode":"detached"}}
+,
+{"y":0.92,"hood":{"crush":0.6526,"mode":"detached"},"bumperFront":{"crush":0.328,"mode":"detached"}}
+,
+{"y":0.925,"hood":{"crush":0.6508,"mode":"detached"},"bumperFront":{"crush":0.3241,"mode":"detached"}}
+,
+{"y":0.93,"hood":{"crush":0.649,"mode":"detached"},"bumperFront":{"crush":0.3201,"mode":"detached"}}
+,
+{"y":0.94,"hood":{"crush":0.6453,"mode":"detached"},"bumperFront":{"crush":0.3121,"mode":"detached"}}
+]}

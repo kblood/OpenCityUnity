@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using GameSystems.Vehicles;
 using OpenCity.CityData;
+using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -30,11 +32,17 @@ namespace OpenCity.EditorTools.Vehicles
     /// binding crushes the front half once and writes both. Glass keeps Cull Off.
     /// Vertex layout: stream 0 holds position and normal only (Float32 x3 each), stream 1 tangent and uv, so the dent binding
     /// uploads a crushed part's range straight into stream 0.
+    /// Car paint (lane U5 polish 2): every wear material (GameSystems.Vehicles.WearMaterial, the browser's wear.js names: paint,
+    /// plastic, trim, ...) is SG_CarPaint instead of URP Lit, the same base colour, metallic, smoothness and tiled normal map plus
+    /// the browser's crash marks; a mesh that draws one gets a mark stream (TexCoord3, UNorm8 x4, all zero, alone in the last
+    /// stream) the dent binding writes crumple.js markCrumple's bytes into, as vehicle-materials adds its `crumple` attribute.
     /// </summary>
-    [ScriptedImporter(4, "glb")]
+    [ScriptedImporter(5, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const uint Magic = 0x46546C67, JsonChunk = 0x4E4F534A, BinChunk = 0x004E4942;
+        /// <summary>The car paint graph (tools/look/make-assets.mjs SG_CarPaint).</summary>
+        public const string CarPaintGraph = "Assets/OpenCity/Look/Shaders/SG_CarPaint.shadergraph";
 
         public override void OnImportAsset(AssetImportContext ctx)
         {
@@ -45,6 +53,9 @@ namespace OpenCity.EditorTools.Vehicles
             var twinned = new bool[materials.Length];
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit == null) throw new Exception("URP Lit shader not found");
+            ctx.DependsOnArtifact(CarPaintGraph);
+            Shader carPaint = AssetDatabase.LoadAssetAtPath<Shader>(CarPaintGraph);
+            if (carPaint == null) throw new Exception($"{CarPaintGraph} not found");
 
             Texture2D Texture(int textureIndex, bool linear)
             {
@@ -66,13 +77,14 @@ namespace OpenCity.EditorTools.Vehicles
                 return tex;
             }
 
-            for (int i = 0; i < materials.Length; i++) materials[i] = MakeMaterial(ctx, gltf, i, lit, Texture, out twinned[i]);
+            var marked = new bool[materials.Length];
+            for (int i = 0; i < materials.Length; i++) materials[i] = MakeMaterial(ctx, gltf, i, lit, carPaint, Texture, out twinned[i], out marked[i]);
 
             var meshes = new Mesh[gltf.Count("meshes")];
             var meshMaterials = new Material[meshes.Length][];
             for (int i = 0; i < meshes.Length; i++)
             {
-                meshes[i] = MakeMesh(gltf, i, materials, twinned, out meshMaterials[i]);
+                meshes[i] = MakeMesh(gltf, i, materials, twinned, marked, out meshMaterials[i]);
                 ctx.AddObjectToAsset($"mesh{i}", meshes[i]);
             }
 
@@ -125,7 +137,7 @@ namespace OpenCity.EditorTools.Vehicles
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct TangentUv { public Vector4 T; public Vector2 Uv; }
 
-        static Mesh MakeMesh(Gltf gltf, int index, Material[] materials, bool[] twinned, out Material[] used)
+        static Mesh MakeMesh(Gltf gltf, int index, Material[] materials, bool[] twinned, bool[] marked, out Material[] used)
         {
             var def = Jn.Obj(gltf.List("meshes")[index]);
             var prims = Jn.Arr(Jn.Get(def, "primitives"));
@@ -134,7 +146,7 @@ namespace OpenCity.EditorTools.Vehicles
             var uvs = new List<Vector2>();
             var submeshes = new List<int[]>();
             var mats = new List<Material>();
-            bool anyNormals = true, anyUv = false;
+            bool anyNormals = true, anyUv = false, anyMarks = false;
             foreach (object p in prims)
             {
                 var prim = Jn.Obj(p);
@@ -161,6 +173,7 @@ namespace OpenCity.EditorTools.Vehicles
                 else { tri = new int[count]; for (int i = 0; i < count; i++) tri[i] = i; }
                 int materialIndex = Jn.Opt(prim, "material") is double mi ? (int)mi : -1;
                 bool twin = materialIndex >= 0 && twinned[materialIndex];
+                if (materialIndex >= 0 && marked[materialIndex]) anyMarks = true;
                 var flipped = new int[twin ? tri.Length * 2 : tri.Length];
                 for (int i = 0; i + 2 < tri.Length; i += 3)
                 {
@@ -193,6 +206,8 @@ namespace OpenCity.EditorTools.Vehicles
                 layout.Add(new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4, 1));
                 layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2, 1));
             }
+            int markStream = anyUv ? 2 : 1;
+            if (anyMarks) layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.UNorm8, 4, markStream));
             mesh.SetVertexBufferParams(vertexCount, layout.ToArray());
             var stream0 = new PosNormal[vertexCount];
             for (int i = 0; i < vertexCount; i++) stream0[i] = new PosNormal { P = positions[i], N = normals[i] };
@@ -203,6 +218,7 @@ namespace OpenCity.EditorTools.Vehicles
                 for (int i = 0; i < vertexCount; i++) stream1[i] = new TangentUv { T = new Vector4(1, 0, 0, 1), Uv = uvs[i] };
                 mesh.SetVertexBufferData(stream1, 0, 0, vertexCount, 1);
             }
+            if (anyMarks) mesh.SetVertexBufferData(new uint[vertexCount], 0, 0, vertexCount, markStream);
             mesh.subMeshCount = submeshes.Count;
             for (int i = 0; i < submeshes.Count; i++) mesh.SetTriangles(submeshes[i], i, false);
             if (!anyNormals) mesh.RecalculateNormals();
@@ -212,10 +228,14 @@ namespace OpenCity.EditorTools.Vehicles
             return mesh;
         }
 
-        static Material MakeMaterial(AssetImportContext ctx, Gltf gltf, int index, Shader lit, Func<int, bool, Texture2D> texture, out bool twinned)
+        static Material MakeMaterial(AssetImportContext ctx, Gltf gltf, int index, Shader lit, Shader carPaint, Func<int, bool, Texture2D> texture,
+            out bool twinned, out bool marked)
         {
             var def = Jn.Obj(gltf.List("materials")[index]);
             string name = Jn.Opt(def, "name") as string ?? $"material{index}";
+            // (SG_CarPaint has no base colour map: a textured wear material stays URP Lit, unmarked)
+            marked = WearMaterial.Is(name) && !(Jn.Opt(Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>(), "baseColorTexture") is Dictionary<string, object>);
+            if (marked) return MakePaint(ctx, def, name, index, carPaint, texture, out twinned);
             var m = new Material(lit) { name = name };
             var pbr = Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>();
             var ext = Jn.Opt(def, "extensions") as Dictionary<string, object> ?? new Dictionary<string, object>();
@@ -284,6 +304,35 @@ namespace OpenCity.EditorTools.Vehicles
                 m.EnableKeyword("_EMISSION");
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             }
+            ctx.AddObjectToAsset($"mat{index}", m);
+            return m;
+        }
+
+        // A wear material: SG_CarPaint with what URP Lit would draw (base colour, metallic, smoothness, the normal map at the
+        // material's tiling and scale) in _BaseColor, _Finish (metallic, smoothness, plastic kind, normal scale) and _BumpMap.
+        static Material MakePaint(AssetImportContext ctx, Dictionary<string, object> def, string name, int index, Shader carPaint,
+            Func<int, bool, Texture2D> texture, out bool twinned)
+        {
+            var m = new Material(carPaint) { name = name };
+            var pbr = Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>();
+            Color baseColor = Jn.Opt(pbr, "baseColorFactor") is List<object> bc ? new Color(F(bc[0]), F(bc[1]), F(bc[2]), F(bc[3])) : Color.white;
+            float metallic = (float)Jn.Num(pbr, "metallicFactor", 1), roughness = (float)Jn.Num(pbr, "roughnessFactor", 1);
+            float bumpScale = 0f;
+            if (Jn.Opt(def, "normalTexture") is Dictionary<string, object> nt)
+            {
+                m.SetTexture("_BumpMap", texture((int)Jn.Num(nt, "index"), true));
+                bumpScale = (float)Jn.Num(nt, "scale", 1);
+                if (TextureTransform(nt) is Dictionary<string, object> transform)
+                {
+                    var scale = Jn.Opt(transform, "scale") is List<object> sc ? new Vector2(F(sc[0]), F(sc[1])) : Vector2.one;
+                    var offset = Jn.Opt(transform, "offset") is List<object> of ? new Vector2(F(of[0]), F(of[1])) : Vector2.zero;
+                    m.SetTextureScale("_BumpMap", scale);
+                    m.SetTextureOffset("_BumpMap", new Vector2(offset.x, 1f - offset.y - scale.y));
+                }
+            }
+            m.SetVector("_Finish", new Vector4(metallic, 1f - roughness, WearMaterial.IsPlastic(name) ? 1f : 0f, bumpScale));
+            m.SetColor("_BaseColor", new Color(baseColor.r, baseColor.g, baseColor.b).gamma * new Color(1, 1, 1, 0) + new Color(0, 0, 0, baseColor.a));
+            twinned = Jn.Opt(def, "doubleSided") is bool ds && ds;
             ctx.AddObjectToAsset($"mat{index}", m);
             return m;
         }

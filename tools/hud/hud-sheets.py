@@ -10,7 +10,9 @@ for tier in ('high', 'medium', 'low', 'minimal'):
     rows = []
     for u, b in states:
         a = Image.open(os.path.join(smoke, f'mission-{tier}', u + '.png')).convert('RGB')
-        c = Image.open(os.path.join(browser, f'{tier}-{b}.png')).convert('RGB')
+        bp = os.path.join(browser, f'{tier}-{b}.png')
+        if not os.path.exists(bp): bp = bp[:-4] + '.jpg'
+        c = Image.open(bp).convert('RGB')
         a = a.resize((W, int(a.height * W / a.width))); c = c.resize((W, int(c.height * W / c.width)))
         h = max(a.height, c.height)
         row = Image.new('RGB', (W * 2 + 6, h + 22), (20, 24, 28))

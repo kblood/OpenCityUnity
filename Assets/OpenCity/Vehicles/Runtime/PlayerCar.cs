@@ -89,7 +89,71 @@ namespace OpenCity.Vehicles
         public readonly List<float> FrameDentMs = new List<float>();
         /// <summary>Every measured frame's whole duration (Time.unscaledDeltaTime, ms): stalls show here whatever caused them.</summary>
         public readonly List<float> FrameDtMs = new List<float>();
+        /// <summary>
+        /// Per measured frame, aligned with <see cref="FrameDtMs"/>: the CPU time (<see cref="CpuClock"/>) between this Update and
+        /// the previous one, the whole process's (every thread: render, jobs, PhysX, audio) and the main thread's. A long frame with
+        /// little process CPU was waiting (on the GPU, a present, or the OS holding the process), not computing.
+        /// </summary>
+        public readonly List<float> FrameCpuMs = new List<float>(), FrameMainMs = new List<float>();
+        ulong frameProcess, frameThread;
+        /// <summary>Per measured frame, aligned with <see cref="FrameDtMs"/>: the Stopwatch time of its Update.</summary>
+        public readonly List<long> FrameStamp = new List<long>();
+        /// <summary>
+        /// FrameTimingManager's frames as they came in (a few frames late), keyed by their start on the Stopwatch clock: the render
+        /// thread, the GPU and the present wait of each frame, so a long frame with little main-thread CPU names where it waited.
+        /// </summary>
+        public readonly List<(long start, float cpu, float main, float presentWait, float render, float gpu)> Timings =
+            new List<(long, float, float, float, float, float)>();
+        readonly FrameTiming[] timingScratch = new FrameTiming[8];
+        double timingToStopwatch = -1;
+        ulong lastTimingStart;
+        bool crashedThisFrame, partsSynced;
         public bool Measure;
+
+        /// <summary>What a measured tick was doing besides the step: the worst ticks are reported with these tags.</summary>
+        public struct TickTag
+        {
+            public float SimulateMs, SpeedMps, ContactOffsetM;
+            /// <summary>
+            /// CPU time of the step (<see cref="CpuClock"/>): the main thread's and the whole process's (PhysX's workers too). A
+            /// long step with little of either was held by the OS, not running. The contact reports' time after the step.
+            /// </summary>
+            public float ThreadMs, ProcessMs, ContactMs;
+            public int ContactPairs;
+            public long Tick, SincePlace;
+            /// <summary>Garbage collections that ran during this tick's Physics.Simulate (any thread can start one).</summary>
+            public int Gc;
+            /// <summary>A dent crush was running on its worker thread during the step.</summary>
+            public bool DentWorking, OffsetChanged;
+            public int Touching;
+        }
+        /// <summary>Per measured tick, aligned with <see cref="SimulateMs"/>.</summary>
+        public readonly List<TickTag> TickTags = new List<TickTag>();
+        /// <summary>
+        /// Per measured frame, aligned with <see cref="FrameDtMs"/>: why the frame may be long, or null. A frame's dt holds the
+        /// work done since the previous frame began, so a screenshot taken at the end of frame N or a teleport made after this
+        /// component's Update in frame N lands in frame N+1's dt: <see cref="MarkFrame"/> tags that next frame.
+        /// </summary>
+        public readonly List<string> FrameTags = new List<string>();
+        string pendingTag;
+        int lastGcCount = -1;
+        long placedTick;
+
+        /// <summary>Tags the next measured frame (a screenshot, a teleport) so its length can be attributed.</summary>
+        public void MarkFrame(string tag) => pendingTag = pendingTag == null ? tag : pendingTag + "+" + tag;
+
+        /// <summary>The crash bookkeeping's events (onsets, crumples, damage), in order: the wall crash, hit by hit.</summary>
+        public struct CrashLogEntry
+        {
+            public long Tick;
+            public int Crash;
+            public bool Onset, Crumple;
+            public double DeltaV, Speed, Damage, Health;
+            public Vec3 LocalPoint, LocalNormal;
+            public DamageZone Zone;
+        }
+        public readonly List<CrashLogEntry> CrashLog = new List<CrashLogEntry>();
+
         public int DentHits => Dents?.Hits ?? 0;
         /// <summary>Main-thread milliseconds of every dent pump so far, and the worst single frame's.</summary>
         public float DentMs { get; private set; }
@@ -122,6 +186,8 @@ namespace OpenCity.Vehicles
             var tier = string.Equals(quality, "HIGH", System.StringComparison.OrdinalIgnoreCase) ? DynamicsTier.High : DynamicsTier.Medium;
             // every layer the default raycasts see, other cars included; the rig skips this car's own colliders
             car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers);
+            // the crash impulse estimate's friction: physics.js gives every body 0.65, Jolt's geometric mean keeps it
+            car.Rig.ContactFriction = Friction;
 
             var model = Instantiate(prefab);
             model.name = "Car model " + id;
@@ -132,6 +198,8 @@ namespace OpenCity.Vehicles
             car.Parts = new DamagePartsBinding(car.Model, CarDamageRigs.For(id));
             car.Dents = new DentBinding(car.Model, CrumpleTier.ForQuality(quality.ToUpperInvariant()));
             car.Dents.Prepare(); // the per-car mesh copies now, not in the frame of the first crash
+            // a lamp the crush broke stays dark when the lights come on (visuals.js onBreak)
+            car.Dents.Broken = (renderer, slot, kind) => { if (kind == DentMeshKind.Lamp) car.Visual.BreakLamp(renderer, slot); };
             car.Place(root, rotation);
             car.SetupAudio();
             return car;
@@ -151,6 +219,8 @@ namespace OpenCity.Vehicles
             Rig.Place(root, rotation);
             accumulator = 0;
             Model.SetPositionAndRotation(root, rotation);
+            placedTick = Rig.Ticks;
+            MarkFrame("place");
         }
 
         /// <summary>The floating origin moved everything by <paramref name="delta"/>.</summary>
@@ -189,11 +259,18 @@ namespace OpenCity.Vehicles
             while (accumulator >= Step)
             {
                 Controls = DrivingControls.From(Intent, Rig.SignedSpeed);
+                int offsetChanges = Rig.ContactOffsetChanges;
+                Rig.RecordContacts = Measure;
                 long t0 = Stopwatch.GetTimestamp();
                 Rig.Step(Controls, Running, 1, Step);
+                bool working = Dents != null && Dents.Working;
+                int gc0 = System.GC.CollectionCount(0);
+                ulong thread0 = Measure ? CpuClock.Thread() : 0, process0 = Measure ? CpuClock.Process() : 0;
                 long t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 long t2 = Stopwatch.GetTimestamp();
+                ulong thread1 = Measure ? CpuClock.Thread() : 0, process1 = Measure ? CpuClock.Process() : 0;
+                int gc = System.GC.CollectionCount(0) - gc0;
                 Rig.AfterSimulate(Step);
                 long t3 = Stopwatch.GetTimestamp();
                 float tick = Ms(t3 - t0);
@@ -201,8 +278,17 @@ namespace OpenCity.Vehicles
                 ticks++;
                 if (Measure)
                 {
+                    float simulate = Ms(t2 - t1);
                     TickMs.Add(tick);
-                    SimulateMs.Add(Ms(t2 - t1));
+                    SimulateMs.Add(simulate);
+                    TickTags.Add(new TickTag
+                    {
+                        SimulateMs = simulate, Tick = Rig.Ticks, SincePlace = Rig.Ticks - placedTick, Gc = gc,
+                        DentWorking = working || (Dents != null && Dents.Working), OffsetChanged = Rig.ContactOffsetChanges != offsetChanges,
+                        ContactOffsetM = Rig.ContactOffset, Touching = Rig.Touching, SpeedMps = Rig.Body.linearVelocity.magnitude,
+                        ThreadMs = CpuClock.Ms(thread1 - thread0), ProcessMs = CpuClock.Ms(process1 - process0),
+                        ContactMs = (float)Rig.LastContactMs, ContactPairs = Rig.LastContactPairs,
+                    });
                 }
                 Crumple();
                 accumulator -= Step;
@@ -217,7 +303,28 @@ namespace OpenCity.Vehicles
                 DentMs += dentMs;
                 if (dentMs > DentWorstFrameMs) DentWorstFrameMs = dentMs;
             }
-            if (Measure) FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
+            int gcNow = System.GC.CollectionCount(0);
+            if (lastGcCount >= 0 && gcNow != lastGcCount) MarkFrame("gc");
+            lastGcCount = gcNow;
+            if (Measure)
+            {
+                ulong process = CpuClock.Process(), thread = CpuClock.Thread();
+                FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
+                FrameTags.Add(pendingTag);
+                FrameCpuMs.Add(frameProcess == 0 ? 0f : CpuClock.Ms(process - frameProcess));
+                FrameMainMs.Add(frameThread == 0 ? 0f : CpuClock.Ms(thread - frameThread));
+                frameProcess = process;
+                frameThread = thread;
+                FrameStamp.Add(Stopwatch.GetTimestamp());
+                CaptureTimings();
+            }
+            pendingTag = null;
+            // this Update's own events land in the next frame's dt (as a screenshot does): the crash onset and the dent and parts
+            // work that follows it, so a long frame after a crash is named (lane U5 polish 2, the untagged Halden LOW frame)
+            if (crashedThisFrame) MarkFrame("crash");
+            if (partsSynced) MarkFrame("parts");
+            if (dentMs > 0.5f) MarkFrame("dent");
+            crashedThisFrame = partsSynced = false;
             if (Measure && (ticks > 0 || dentMs > 0.05f))
             {
                 FrameMs.Add((float)frameMs + dentMs);
@@ -245,24 +352,111 @@ namespace OpenCity.Vehicles
             partsHits = Dents.Hits;
             partsZones = zones;
             Parts.Sync(Rig.Damage.Zones, Dents.Crumple.CrushAt);
+            partsSynced = true;
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
+
+        void CaptureTimings()
+        {
+            if (timingToStopwatch < 0)
+            {
+                ulong freq = FrameTimingManager.GetCpuTimerFrequency();
+                timingToStopwatch = freq > 0 ? (double)Stopwatch.Frequency / freq : 0;
+            }
+            if (timingToStopwatch <= 0) return;
+            FrameTimingManager.CaptureFrameTimings();
+            uint n = FrameTimingManager.GetLatestTimings((uint)timingScratch.Length, timingScratch);
+            for (int i = (int)n - 1; i >= 0; i--) // [0] is the newest
+            {
+                FrameTiming t = timingScratch[i];
+                if (t.frameStartTimestamp <= lastTimingStart) continue;
+                lastTimingStart = t.frameStartTimestamp;
+                Timings.Add(((long)(t.frameStartTimestamp * timingToStopwatch), (float)t.cpuFrameTime, (float)t.cpuMainThreadFrameTime,
+                    (float)t.cpuMainThreadPresentWaitTime, (float)t.cpuRenderThreadFrameTime, (float)t.gpuFrameTime));
+            }
+        }
+
+        /// <summary>
+        /// What FrameTimingManager saw of the frame measured frame <paramref name="i"/>'s dt spans: dt i runs from frame i-1's start
+        /// to frame i's, so it is the frame that started after Update i-2 and before Update i-1. Its render thread, GPU, present
+        /// wait and whole CPU frame (ms; the largest, should two frames fall there), or null when none came in.
+        /// </summary>
+        public (float render, float gpu, float presentWait, float cpu, int frames)? TimingOf(int i)
+        {
+            if (i < 2 || i >= FrameStamp.Count) return null;
+            long from = FrameStamp[i - 2] + 1, to = FrameStamp[i - 1];
+            float render = 0, gpu = 0, wait = 0, cpu = 0;
+            int frames = 0;
+            foreach (var t in Timings)
+            {
+                if (t.start < from || t.start > to) continue;
+                frames++;
+                render = Mathf.Max(render, t.render); gpu = Mathf.Max(gpu, t.gpu); wait = Mathf.Max(wait, t.presentWait); cpu = Mathf.Max(cpu, t.cpu);
+            }
+            return frames == 0 ? ((float, float, float, float, int)?)null : (render, gpu, wait, cpu, frames);
+        }
+
+        int propSerial;
+
+        /// <summary>
+        /// A street prop struck this car (OpenCity vehicles index.js propImpact): a crumple report of the prop's own crash at the
+        /// model-frame point (JS frame) with a level normal, and with <paramref name="damage"/> the health and zone damage
+        /// (vehicle-dynamics damageBody, cause 'prop': no normal, so the zone comes from the point) with a dent report of its own,
+        /// as the browser's renderer queues one for every 'vehicle:crumple' and 'vehicle:damaged'. The prop crashes count down
+        /// from -1, apart from the PhysX crash ids. The Unity city's props have no physics yet: the car-drive smoke replays the
+        /// browser reference's prop hit through here (--prop-replay); a knockable prop calls it once props collide.
+        /// </summary>
+        public void PropImpact(Vec3 localPoint, Vec3 localNormal, double deltaV, double damage)
+        {
+            if (Rig == null || Rig.Damage.Health <= 0) return;
+            int crash = -++propSerial;
+            double level = System.Math.Sqrt(localNormal.X * localNormal.X + localNormal.Z * localNormal.Z);
+            var normal = level > 1e-9 ? new Vec3(localNormal.X / level, 0, localNormal.Z / level) : new Vec3(0, 0, 1);
+            crashedThisFrame = true;
+            if (Measure && CrashLog.Count < 256)
+                CrashLog.Add(new CrashLogEntry
+                {
+                    Tick = Rig.Ticks, Crash = crash, Onset = true, Crumple = true, DeltaV = deltaV, Speed = deltaV * 2, Health = Rig.Damage.Health,
+                    LocalPoint = localPoint, LocalNormal = normal, Zone = VehicleDamage.Zone(localPoint, Rig.Tuning.ChassisSizeM, normal),
+                });
+            Dents?.Queue(new DentHit { LocalPoint = localPoint, LocalNormal = normal, DeltaV = deltaV, Crash = crash });
+            if (!(damage > 0)) return;
+            DamageZone zone = VehicleDamage.Accumulate(Rig.Damage, System.Math.Min(1, damage), localPoint, null, Rig.Tuning.ChassisSizeM);
+            if (Measure && CrashLog.Count < 256)
+                CrashLog.Add(new CrashLogEntry
+                {
+                    Tick = Rig.Ticks, Crash = crash, Damage = damage, Health = Rig.Damage.Health, LocalPoint = localPoint, Zone = zone,
+                });
+            Dents?.Queue(new DentHit { LocalPoint = localPoint, Damage = damage });
+        }
 
         /// <summary>The crumples of the last tick queue dents (crumple.js hit: model-frame point, outward normal, delta-v).</summary>
         void Crumple()
         {
             foreach (CrumpleEvent e in Rig.Crumples)
             {
+                crashedThisFrame = true;
                 if (e.Onset)
                 {
                     LastImpactSpeed = e.Speed;
                     LastImpactDeltaV = e.DeltaV;
                 }
-                if (!e.Crumple || Dents == null) continue;
                 Vector3 world = JsMirror.ToUnity(e.Point);
                 Vec3 local = Rig.LocalModelPoint(world);
                 Vec3 normal = JsMirror.ToJs(Quaternion.Inverse(Rig.Body.rotation) * JsMirror.ToUnity(e.Normal));
+                if (Measure && CrashLog.Count < 256)
+                    CrashLog.Add(new CrashLogEntry
+                    {
+                        Tick = Rig.Ticks, Crash = e.Crash, Onset = e.Onset, Crumple = e.Crumple, DeltaV = e.DeltaV, Speed = e.Speed,
+                        Damage = e.Damage, Health = Rig.Damage.Health, LocalPoint = local, LocalNormal = normal,
+                        Zone = VehicleDamage.Zone(local, Rig.Tuning.ChassisSizeM, normal),
+                    });
+                // The browser queues a dent for every crumple report and every health-damage report of a crash (vehicle-render
+                // renderer.js impact -> queueDent on 'vehicle:crumple' and 'vehicle:damaged'): a crash whose delta-v still grows a
+                // little after the onset (too little for a crumple step) deepens its dent by that much. Reports of one crash at one
+                // spot merge while they wait (DentBacklog).
+                if (!(e.Crumple || e.Damage > 0) || Dents == null) continue;
                 // queued: crushed on a worker and uploaded over the next frames (Update's Pump)
                 Dents.Queue(new DentHit { LocalPoint = local, LocalNormal = normal, DeltaV = e.DeltaV, Damage = e.Damage, Crash = e.Crash });
                 LastImpactDeltaV = e.DeltaV;

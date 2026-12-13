@@ -801,6 +801,119 @@ Evidence: [`docs/evidence/u5/README.md`, Follow-up](evidence/u5/README.md#follow
 - `main` at `e60ded3` was not smoked on its own.
 - Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
 
+#### 6.6.2 U5 polish record (lane `u5-polish`, 2026-12-12)
+
+Evidence: [`docs/evidence/u5/README.md`, Polish](evidence/u5/README.md#polish-lane-u5-polish-2026-12-12), records under `docs/evidence/u5/polish/`.
+
+- **Main as merged (`928f024`, the U5 follow-up and U8 together):** the IL2CPP release build passed `car-drive` Mote HIGH, `player-city` and `mission-city` HIGH on the RTX 5090. Nothing in the merge broke.
+- **Builds:** `5158697` (vehicles 0.5.0), `1105499` (0.5.1), `76ddee9` (0.5.2), `283c643` (0.5.3), `3847a37` (0.5.4, diagnosis only) and `6f06a5c` (0.5.5). The last one gives the p7 records: 4 tiers x 3 cars plus a HIGH re-run on the 5090, and HIGH x 3 on the RTX 3080 Ti.
+- **GameSystems `com.gamesystems.vehicles`:**
+  - 0.5.1 at `1a74695`: the crash point is the centroid of PhysX's points per chassis box.
+  - 0.5.2 at `06b6519`: the box feature, clipped to the other collider.
+  - 0.5.3 at `02e2f47`: the face is found by its triangle's bounds.
+  - 0.5.4 at `87ec8c5`: the contact face goes into the log.
+  - 0.5.5 at `04f5847`: the box feature is clipped to the mesh triangle (Sutherland–Hodgman), and near-equal manifolds count as a tie.
+  - 0.5.0 (`d5bdcea`) and all of the above are tagged `com.gamesystems.vehicles/v<ver>` on GameSystems `lane/u5p-vehicles`. `kits.lock.json` pins `04f5847`.
+- **Browser reference:** `tools/vehicles/browser-lap.mjs` at OpenCity `fa1938ff`. It flags laps that scrape static geometry and drives them again, and it splits the street prop's reports out of the wall crash.
+- **Lane head `f646543` (origin/main with U7b merged in, kits at `04f5847` with vehicles 0.5.5 and crowd 0.3.13):** all six smokes on the 5090 exit 0 (`polish/merged-f646543/`).
+  - `car-drive` HIGH: laps 71.97 / 72.82 / 73.80 s and health 0.835 / 0.824 / 0.825 (Mote, Vireo, Halden). `Simulate` max is 0.89–1.11 ms and the clean frame max 10.4–12.8 ms.
+  - `car-drive` Halden MINIMAL: dent 8.4 cm, `Simulate` max 0.52 ms.
+  - `player-city`: frame p99 3.37 ms. One frame takes 162 ms (158 ms on the GPU). Main at `928f024` had the same single frame (157 ms). The cause is not identified.
+  - `mission-city`: Corner Courier passed in 85.7 s, 9 HUD elements, no overlaps, frame max 10.0 ms.
+
+| # | Finding | Status | Numbers and evidence |
+|---|---|---|---|
+| 1 | Dents show jagged shards and speckle | **PARTLY FIXED** | With the crash point lowered (item 2), the Mote's crush sits on the wing and bumper corner. The bright windshield and wing shards are gone. Light inner faces still show on the Vireo's wing. The browser's crash-mark darkening (the `crumple` attribute and the paint haze) is not ported (`compare/dent-browser-unity-high.jpg`) |
+| 2 | Damage parts differ from the browser's | **PARTLY FIXED** | Crash point y (browser / Unity 0.5.0 / 0.5.5): Mote 0.989 / 1.149 / 1.013, Vireo 0.810 / 1.028 / 0.931, Halden 1.079 / 1.188 / 1.022–1.069. The Mote keeps its windshield on every 0.5.5 run. The Halden HIGH parts match (bonnet and right head lamp off). The missing front bumpers come from a street prop that Unity does not collide with. **Open:** the Vireo's bonnet comes off instead of opening, and Unity cracks no windshield or sunroof |
+| 3 | Faint seam dashes on MINIMAL | **FIXED** | MINIMAL keeps the browser's pixel budget: render scale 0.616 at 1440p, with 4x MSAA. No dashes show at 1:1 in the p7 idle shot (`compare/seams-minimal.jpg`) |
+| 4 | `Physics.Simulate` spikes of 2.5–6.7 ms | **5090: met on 44 of 46 runs. 3080 Ti: p99 met, on a loaded machine** | 5090, 46 runs: p99 0.20–0.58 ms. The max is 0.56–1.63 ms, except single steps of 2.36 ms (0.5.3 Halden HIGH) and 3.28 ms (p7 Mote HIGH, on a run with doubled frame times; its re-run gives 1.02 ms). RTX 3080 Ti, HIGH: p99 0.77 / 1.11 / 1.11 ms, but max 10.47 / 5.10 / 7.20 ms (Mote, Vireo, Halden). That machine was running a game and browsers, with the GPU at 36–69% load, and its clean frame max was 23–45 ms. The spikes are mid-lap steps with no contact, no GC and no dent work |
+| 5 | Unexplained whole-frame max of 160–400 ms | **EXPLAINED** | Every such frame is a screenshot capture, tagged `shot:<name>+gc` in `attribution.worstFrames`. `physics.frameDtMs` now leaves out the 7 capture and teleport frames, and `frameDtRawMs` keeps them all. On the 5090 the clean frame max is 6.5–14.3 ms. **Open:** one untagged 113–122 ms frame on Halden LOW, in every build |
+| 6 | Fewer crumple hits, and health above the browser's | **ALIGNED** | The browser's car clips a street prop on the wall run: 2 of its 4 hits and 0.042–0.046 health. Health from the wall alone (browser / Unity 0.5.5): 0.817–0.833 / 0.824–0.845. Unity gets 2–4 hits, the browser 3–4. **Open:** street-prop colliders |
+| 7 | Browser reference laps scrape geometry | **FIXED** | `run.scrapes` flags them and the lap is driven again. The Mote and Vireo MINIMAL laps were re-run clean. Every reference in `polish/browser/` has no scrapes |
+| 8 | `unity-run` build timeout too short | **FIXED** | Build jobs default to a 180-minute editor timeout (`f2b8fb6`) |
+
+**Re-run of the U5 checks (build `6f06a5c`, 5090, 4 tiers x 3 cars, all exit 0):**
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | HIGH: Mote +0.21%, Vireo +0.44%, Halden +0.31%. MINIMAL: Mote +0.25%, Vireo −0.22%, Halden −0.54% |
+| Dent ≥ 3 cm | 9.1–79.9 cm on every run. Halden MINIMAL is 9.1 cm; it was 2.6 cm on `5158697` |
+| Physics ≤ 2 ms per step | `Simulate` max 0.76–1.63 ms on 11 of 12 runs, and 3.28 ms on Mote HIGH (re-run 1.02 ms) |
+| EditMode | 77 of 77 at `f646543` (`u5pedit09`) |
+| PlayMode | 70 of 70 at `f646543` (`u5pplay09`) |
+
+**§4.4 changes:** none. The timestep, `Packages/manifest.json`, layers and the pipeline assets are unchanged. `kits.lock.json` moves to GameSystems `04f5847`.
+
+**Left:**
+
+- Street props have no colliders in Unity. In the browser the prop costs 0.04 health and 2 dent hits, and it drops the Mote's and Vireo's front bumpers.
+- The Vireo's bonnet comes off where the browser's opens. Unity cracks no windshield or sunroof. Unity's crumple runs over three ticks, where Jolt's runs in one.
+- The crash-mark darkening (crumple.js's `crumple` attribute and the paint haze) needs a change to the paint Shader Graph.
+- One untagged 113–122 ms frame on Halden LOW, and one 157–162 ms frame on `player-city` HIGH (the route has no frame tags).
+- Single `Simulate` steps of 2.4–3.3 ms on 2 of 46 runs on the 5090. A quiet 3080 Ti run is still to do (the loaded run gives p99 0.77–1.11 ms and max 5.1–10.5 ms).
+- The paint reads lighter in Unity.
+- Carried over from U5: skid audio, tilt guard, U5e entry, U6 traffic, and the export lag.
+
+#### 6.6.3 U5 polish 2 record (lane `u5-polish2`, 2026-12-13)
+
+Evidence: [`docs/evidence/u5/README.md`, Polish 2](evidence/u5/README.md#polish-2-lane-u5-polish2-2026-12-13), records under `docs/evidence/u5/polish2/`.
+
+- **Builds:** `ef62a29` and `4ac4a95` (vehicles 0.6.0), `a9a4325` (0.6.1) and `d452b8c` (0.6.2, zip `win64-5add7ba289`). The last gives the p3 records: 4 tiers x 3 cars on the RTX 5090, and two 7-lap Vireo MEDIUM timing runs.
+- **GameSystems `com.gamesystems.vehicles`** on `lane/u5p2-vehicles`:
+  - 0.6.0 at `94383d6` (README row `3d28cea`): contacts out of the step, mesh views cached, Jolt's crash estimate with its delta-v cap, crash marks.
+  - 0.6.1 at `0e99395`: one estimate per merged manifold, as Jolt's manifold reduction.
+  - 0.6.2 at `2211005`: a crash's later ticks leave out what PhysX's speculative contact let through.
+  - Tagged `com.gamesystems.vehicles/v0.6.0`, `v0.6.1` and `v0.6.2`. `kits.lock.json` pinned `2211005` on the lane; on main it pins GameSystems main `691f28d`, which merged it (see the verify note below).
+- **Browser reference:** OpenCity master's `browser-lap`, one record per tier (`polish2/browser/`), each with the street-prop hit and the wall crumple split out.
+- **New tools:** `car-drive --laps N` (pooled PhysX step timing) and `--prop-replay` (the browser's prop hit replayed before the wall), `tools/vehicles/lap-props.mjs`, `tools/vehicles/crumple-sim.mjs` (the browser's crumple offline on a slice car), and the bumper split in `tools/vehicles/rig/` run by `fetch-vehicles`.
+
+| # | Finding | Status | Numbers and evidence |
+|---|---|---|---|
+| 1 | `Simulate` spike of 14.5 ms at wall-contact onset | **FIXED** (cause); "no step above 2 ms" holds on the 5090 only, see the verify note | 0.6.0 copies the contact in `OnCollisionEnter/Stay` and reports it after the step, and reads mesh colliders through cached `AcquireReadOnlyMeshData` views (0.5.5 cast a ray and opened the tile's mesh per contact, inside the step). On the 0.6.2 build, 26 laps on the 5090 (two 7-lap Vireo MEDIUM runs and 4 tiers x 3 cars), 264,117 steps: `Simulate` p99 0.21–0.38 ms, max 1.07 ms, **no step above 2 ms**. The wall-onset step takes 0.62 ms, and its contact report 0.45 ms after the step. Over all 48 laps of 0.6.x, one step reaches 2.98 ms (0.6.0 Vireo HIGH): mid-lap, no contact, 1.0 ms of main-thread CPU, a preempted thread |
+| 2 | Dent shape: Vireo wing spike, Mote pale shards | **Vireo FIXED; light shards on all three cars at HIGH** | The Vireo spike was the bumper fused into the body; the Unity import now splits it as OpenCity's sync does (`compare/vireo-medium-bumper-split.jpg`). Sheets for 4 tiers x 3 cars in `compare/dent-<tier>.jpg`, 1:1 crops in `compare/crop-<car>-<tier>.jpg`. The Mote's crushed wing darkens now, but some light inner faces still show at its edge |
+| 3 | Crash-mark darkening not ported | **PARTIAL** (darker than main, not browser-level) | `SG_CarPaint` with `OpenCityCarPaint.hlsl` reads crumple.js's marks from a `TexCoord3` stream that `DentBinding` uploads with the dent. Every wear material uses the graph on every tier. The HIGH and MEDIUM crushes are clearly darker than on main, but mostly stay paint-coloured where the browser's are near-black; the 8–18 cm LOW and MINIMAL dents leave little to darken |
+| 4 | Damage parts differ: Vireo bonnet falls off, no cracked glass | **Halden and glass FIXED, Mote mostly, Vireo bonnet OPEN** | One wall crumple per hit now (0.6.0 delta-v cap, 0.6.1 manifold reduction, 0.6.2 speculative allowance), and `--prop-replay` adds the browser's prop hit. Halden parts match on all 4 tiers, windshield and sunroof cracked. The Vireo's windshield cracks on all 4 (it has no sunroof). Mote parts match on MEDIUM, LOW and MINIMAL; on HIGH they flip from run to run (the front bumper hangs open in the p3 record and came off, as in the browser, in the verify run). **Open:** the Vireo's bonnet comes off on all 4 tiers. Unity's crash point is 0.924–0.933 m high, Jolt's 0.810, and the bonnet's crush goes from 0 to 0.65 between 0.915 and 0.92 (`sim/vireo-medium-crash-y-sweep.json`) |
+| 5 | Untagged long frame on Halden LOW | **NARROWED, not fixed** | 119.6 ms (Halden LOW) and 113.6 ms (Vireo HIGH), both in the wall run: 111–118 ms of present wait, main thread 3.5–4.5 ms, render thread and GPU about 1 ms or less, with 355–397 ms of process CPU in the frame. It fits a driver compiling pipeline states on its own threads, probably for the damaged look; not confirmed. A `GraphicsStateCollection` prewarm is the next step |
+
+**Re-run of the U5 checks (build `win64-5add7ba289`, 5090, 4 tiers x 3 cars, all exit 0):**
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | −0.01% to +0.39% on all 12 runs |
+| Dent ≥ 3 cm | 8.4–74.8 cm on every run |
+| Physics ≤ 2 ms per step | 5090: `Simulate` max 0.45–0.94 ms on the 12 runs, and 0.69–1.07 ms over the 14 laps of the two 7-lap runs. Shared 3080 Ti: 68 of 354,612 steps above 2 ms, all host stalls. Whole physics ticks reach 3.0–3.6 ms (verify note) |
+| One wall crumple per hit, as in the browser | 12 of 12 (wall delta-v 11.94–12.29 m/s; browser 12.36–12.58) |
+| Parts as in the browser | Halden 4 of 4, Mote 3 of 4, Vireo 0 of 4 (the bonnet) |
+| EditMode | 78 of 78 (`umxla5xj64167`) |
+| PlayMode | 76 of 76 (`umxla7h8r9d84`) |
+| `node --test --test-concurrency=3 tools/tests/*.test.mjs` | 36 of 36 |
+| GameSystems `GameSystems.Vehicles.Tests` (`dotnet test`, `2211005`) | 61 of 61 |
+
+**§4.4 changes:** none. The timestep, `Packages/manifest.json`, layers and the pipeline assets are unchanged. `kits.lock.json` moves to GameSystems `2211005`, and `vehicles.lock.json` pins the bumper-split car files.
+
+**Left:**
+
+- The Vireo's bonnet comes off where the browser's opens (HIGH) or stays shut: Unity's crash point lands 0.11 m higher than Jolt's.
+- Mote HIGH: light inner faces at the crushed wing edge, and its front bumper hangs open. Its wall delta-v is 11.94 m/s against the browser's 12.36.
+- Street props have no physics in Unity. `--prop-replay` replays the browser's hit for the test; the live game has none.
+- The 111–118 ms present-wait frames in the wall run: pipeline-state prewarm is to do.
+- Unity's health is 0.9–2.9% above the browser's. Cracked glass reads more strongly than in the browser.
+- `SG_CarPaint` and the bumper split belong upstream in GameSystems. The clearcoat is not ported. GameSystems main took `2211005` at the merge (`691f28d`).
+- Light dashed seam lines: strong on Halden MEDIUM and the Mote at MINIMAL (pre-existing; the previous lane's Halden MEDIUM shot has them). Light inner shards at the crushed corner on all three cars at HIGH.
+- The player quit crash in `D3D12Core.dll` seen twice in the verify (not reproduced in a 6 + 6 A/B, see below).
+- `unity-run` ran with `--min-free-gb=36`; C: had about 40 GB free.
+
+**Verify and merge (2026-12-13).** The verify of `0c8e757` came back PARTIAL; these corrections replace the claims above where they differ.
+
+- **Item 1, "no step above 2 ms":** holds on the 5090 runs above. On the RTX 3080 Ti (35 laps, 354,612 steps; the 5090 had lost its D3D12 device and ran on the Basic Render Driver) 68 steps took over 2 ms (max 123 ms) and 440 over 1 ms. None of them had a contact or a touching pair, and all had main-thread CPU of 0.45 ms or less, so they are host stalls on a shared PC, not the wall contact. Contact work max 2.08 ms, after the step. Whole physics ticks (`physics.tickMs`, contact work included) reach 3.0 to 3.6 ms on both machines.
+- **Item 2, dent shape:** the Vireo spike is gone. Light inner shards at the crushed corner show on Mote, Vireo and Halden HIGH, not only the Mote. Light dashed seam lines are strong on Halden MEDIUM (and the Mote at MINIMAL); they were already in the previous lane's Halden MEDIUM shot.
+- **Item 3, crash marks:** PARTIAL, not FIXED. The crush is clearly darker than on main, but at 1:1 the crushed metal stays mostly paint-coloured with highlights where the browser's is near-black (HIGH, MEDIUM).
+- **Item 4, parts:** Mote HIGH flips from run to run (the verify run detached the bumper as the browser does). Vireo crash height 0.924 to 0.953 m against the browser's 0.810.
+- **Quit crash:** the verify saw 2 of 12 players crash with an access violation in `D3D12Core.dll` / `nvwgf2umx.dll` after `[smoke] pass` (Vireo LOW, Vireo MINIMAL). A/B on the 3080 Ti before the merge, Vireo LOW `car-drive --prop-replay`, gpu-run `--local`, one run per job: main's build `win64-3c2dc0b86d` 6 of 6 exit 0, this lane's `win64-0c8e7577c8` 6 of 6 exit 0, no dump on either (jobs `jmxlgnvso56ee` ... `jmxlhbvhkeaa2`). Not reproduced and not blamed on the lane; it stays an open item.
+- **Merge:** GameSystems `lane/u5p2-vehicles` was merged into GS main (`691f28d`, after traffic 0.2.1 at `85dff71`; a one-row README conflict), and OCU main pins `691f28d` for every kit (vehicles 0.6.2, traffic 0.2.1, crowd 0.3.13).
+
+---
+
 ### 6.8 U7b acceptance record: the crowd, near, mid and far on the sidewalk graph (2026-12-11)
 
 Evidence: [`docs/evidence/u7b/`](evidence/u7b/README.md). The player is IL2CPP, built from `lane/u7b-crowd` at `bccc5f5` (origin/main merged in at `a23ad7b`) with `Ci.BuildWindows` (unity-run `umxij105raedc`). Smokes ran through gpu-run at 2560x1440, one at a time. The four tiers, the HIGH repeats and the A/B runs ran on the RTX 5090 box (Ryzen 9 9950X3D). The RTX 3080 Ti box (Ryzen 7 5700G), which §3.1's budgets are written for, ran HIGH only. Other lanes shared it, so its numbers are not a quiet bench. The lane stays unmerged until items 2 and 9 pass on that box. The engine-free core is GameSystems `com.gamesystems.crowd` 0.2.0, with the kits pinned at `5cfde58`.
@@ -1055,6 +1168,108 @@ Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release b
 | 3 | Shots against the browser | **PASS** | `sheets/compare-<tier>.jpg`, browser job `jmxk0led556c5` |
 | 4 | EditMode and compile | **PASS** | 68 of 68 |
 | 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
+
+**U8 fix (build `b307afb094`, lane/u8-fix)**
+
+The Unity shots under `unity/` and the sheets are the fix reshoot; the browser shots are the earlier ones (job `jmxk0led556c5`), reused.
+
+- Banner: the start prompt "J · Start mission · Corner Courier" now draws on one line inside its box (the box grows to a max width of 608; longer text wraps inside it). `HudView.TextOverflows()` checks measured text against its box.
+- District: the label comes from the city export (`districts.json`, nearest-bbox rule, 450 ms debounce like the browser). All 4 smokes read "Ledger Heights".
+- Start ring vs streetlight: no mismatch. Nearest lamp is 4.31 m from the ring centre, ring radius 1.15 m, ring uses the browser's own coordinates. The smoke now steps to the ring centre (310.2/272.2 vs the browser's 310.2/272.7).
+- Smokes (jobs HIGH `jmxkrkrd041df`, MEDIUM `jmxkrniedd1f0`, LOW `jmxkrqfb9879b`, MINIMAL `jmxkrt8oh1099`): all passed, $115, 86.1 s from start, HUD elements 9, overlaps [], textOverflows [].
+
+| Tier | Frame p50 / p95 | GPU p50 |
+|---|---|---|
+| HIGH | 1.62 / 2.21 ms | 0.75 ms |
+| MEDIUM | 1.53 / 2.04 ms | 0.51 ms |
+| LOW | 1.27 / 1.66 ms | 0.36 ms |
+| MINIMAL | 1.00 / 1.20 ms | 0.20 ms |
+
+Tests: PlayMode `HudLayoutTests` 12 of 12 (job `u8fixplay14`), EditMode pass (`u8fixedit3`).
+
+- Also: `docs/MISSIONS.md` written (VehicleLeg reference), `tools/minimap-base.mjs` regenerates `minimap-base.png.bytes` byte-identical, `tools/mission-districts.mjs` generates `districts.json`.
+
+**U8 follow-up (build `6da1b15509`, lane/u8-follow, 2026-12-13)**
+
+Evidence: [`docs/evidence/u8/README.md`](evidence/u8/README.md#u8-follow-up-build-6da1b15509-laneu8-follow-2026-12-13). Unity shots and sheets are this reshoot; browser HIGH reshot (job `jmxkyw59468cd`), other browser tiers from `jmxk0led556c5`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Smoke camera yaw π at hud-02/03/04; hud-06 at the browser's spot | **PASS on 4 tiers** | hud-02/03/04 at 310.25/272.75 yaw 3.141 (browser 310.25/272.68, π); hud-06 at 366.67/122.41 yaw 1.595 (browser 366.60/122.19), 0.23 m off; hud-05 0.01 m, hud-07 0.65 m off |
+| 1b | hud-08 at the browser's spot | **PARTIAL** | 455.58/21.57 vs 455.48/20.00, 1.57 m short (the walk to the drop has a 3.5 s timeout); framing still matches |
+| 2 | Root cause of the "Courier" wrap, with a test that fails on the old code | **PASS** | TextCore queues kerning for new glyphs until the next generation, so the first measure is 291.81 px and the mesh 292.017 px in a 292 px box. Fix: HudView owns its FontAsset and prewarms with `TryAddCharacters(..., includeFontFeatures: true)`. `HudTextMeasureTests` fails on `928f024` (`u8fmut928`, 2 lines at 5 sizes) and on main's U8 fix (`u8fmutmain`), passes here (`u8fmeasure4`, `u8fplay1`) |
+| 3 | District tool with the OpenCity pin | **PASS** | `tools/mission-districts.mjs` falls back from pin `6a3255b9` to a sibling working tree or `origin/master` (names since `7edc1aa5`), or takes `--opencity`, `--ref` or `--fetch`; `tools/tests/mission-districts.test.mjs` |
+| 4 | Corner Courier end to end, 4 tiers | **PASS** | jobs HIGH `jmxl44yyt1c97`, MEDIUM `jmxl4nshzcfa1`, LOW `jmxl4bjflf9fc`, MINIMAL `jmxl4fqxn3b23` (RTX 5090): $115, 85.5–85.6 s, 9 HUD elements, 0 overlaps, 0 text overflows, "Ledger Heights", exit 0 |
+| 5 | Tests | **PASS** | EditMode 78 of 78 (`u8fedit1`), PlayMode 81 of 81 (`u8fplay1`), node 38 of 38 |
+
+| Tier | Frame p50 / p95 | GPU p50 |
+|---|---|---|
+| HIGH | 1.57 / 2.14 ms | 0.72 ms |
+| MEDIUM | 1.56 / 2.34 ms | 0.49 ms |
+| LOW | 1.74 / 3.16 ms | 0.34 ms |
+| MINIMAL | 1.00 / 1.37 ms | 0.24 ms |
+
+Open:
+- hud-08 is 1.57 m short of the drop.
+- The idea that the Ledger Heights label's pre-warm hid the wrap in an earlier mutation run is not tested.
+- The old browser MINIMAL hud-08 shot has no banner (capture timing); reshoot it with the next browser run.
+
+### 6.9 U6 acceptance record: traffic in Unity (2026-12-12)
+
+Branch `lane/u6`. GameSystems `com.gamesystems.traffic/v0.2.0` (`TrafficRun`, `SignalFaces`; GS main `2cacd4b`), unchanged in the follow-up; follow-up 2 (protected left, below) pins `com.gamesystems.traffic/v0.2.1` (`631d472`, GS branch `lane/u6-traffic-021`). Evidence in `docs/evidence/u6/` (README there). Two builds, both IL2CPP release, on the RTX 5090 farm runner at 2560x1440:
+- `93a56f2`: the headless sim and soak runs (`traffic-sim`), the 35-car and night city shots. The sim code is unchanged since.
+- `80d166b` (follow-up after the first verify failed): the city shots on 4 tiers and the player drive on 4 tiers.
+
+| # | Check | Result | Numbers |
+|---|---|---|---|
+| 1 | Junction entries and conflicts per seed within 2% of JS | **PASS** | 12 tier x seed runs (240 s), identical to JS: HIGH 154/8, 146/3, 145/5 (entries/conflicts); MEDIUM 122/6, 117/5, 112/4; LOW 52/0, 56/0, 49/2; MINIMAL 2/0, 0/0, 0/0. Red-light runs 0/0, stuck 0/0, recoveries equal |
+| 2 | 10-minute soak with 35 near cars | **NOT MET as written** | seed 1704, 600 s: 35 cars in total, of them at most 15 in the near band. Entries 438/438, conflicts 29/29, red-light runs 0 (JS 0), stuck cars 0, longest standstill 49 s (JS 49 s). The tier budget (35 cars on HIGH at density 1.35) and the near band radius set the near count; 35 near cars was not run |
+| 3 | CPU <= 1.5 ms | **PASS** | traffic tick mean/max ms (`93a56f2`): HIGH 0.039/0.715, MEDIUM 0.041/0.635, LOW 0.027/0.328, MINIMAL 0.011/0.138, HIGH 35 cars 0.045/0.871. Rendered city (`80d166b`), traffic CPU max ms: HIGH 0.60, MEDIUM 0.42, LOW 0.90, MINIMAL 2.23 (one frame; mean 0.023) |
+| 4 | Tier shots show the far band | **PASS** | `80d166b` junction camera, cars drawn (far) at the first shot: HIGH 17 (12), MEDIUM 11 (7), LOW 6 (3), MINIMAL 4 (2). Signals between the two shots: HIGH x=Red z=Left -> x=Red z=Red, MEDIUM x=Red z=Green -> x=Green z=Red, LOW x=Green z=Red -> x=Red z=Green, MINIMAL x=Red z=Red -> x=Left z=Red |
+| 5 | Player drive through the junction, real keyboard input (`traffic-drive`) | **PASS** | All 4 tiers, Mote, junction `j:152.24:252.679`, lane group x. Waited at the red: HIGH 16.8 s, MEDIUM 21.1 s, LOW 9.6 s, MINIMAL 2.5 s; entered on red: no on any tier. Cars queued behind at the red: 4, 4, 3, 2. Closest traffic car to the player car's body (oriented footprints): 1.40, 1.40, 1.40, 1.75 m (check >= 0.5 m); centre to centre 3.35 m at the least. Impacts 0 on every tier. Hold after the exit, until a car stops behind: queued 2, 3, 2, 1, the nearest 6.02 m behind (centres) |
+
+How the follow-up fixed the failed verify:
+- **LOW white blob by day.** The cause was a NaN, not car glass. The decimated far car meshes had triangles drawn with zero vertex normals: Mote far had 18 of them, 0.095 m² in all. URP normalises the normal per pixel, and normalize(0) is a NaN. The bloom prefilter's clamp turned that NaN into 65472, which spread over half the screen, while the NaN pixel itself tonemapped to the black centre. MEDIUM and HIGH did not show it because STP drops NaN pixels. MINIMAL did not show it because it had no cars.
+- **Blob fix at the source.** `tools/traffic/occar.py` repairs the OCCAR1 files: it drops the triangles without area, rebuilds zero normals from the face normals, and normalises short normals. `export_cars.py` runs it, `TrafficMeshes` repairs at load too, and a dotnet test checks every car mesh. Far triangles are now 1004, 948 and 1004, down from 1100.
+- **Blob safety net.** Stop NaN is on for the LOW and MINIMAL cameras (`TierVolume`), and LOW's bloom clamp is 256. The glass smoothness cap from the first attempt is reverted. No LOW, MINIMAL or other-tier shot of `80d166b` has a blob: pure-white pixels are 0.000-0.018 % of each frame.
+- **MINIMAL junction without cars.** The live runner called a 60 m disc round the camera "visible", and MINIMAL's outer band is 56 m, so after the first spawns it never spawned again. It now uses the browser's camera rule (`life.js` createVisibility): within 8 m, or inside the horizontal FOV + 0.23 rad. MINIMAL now shows 5 cars, 4 of them drawn.
+- **Signal group.** The drive route reads the signal group from the connector edge (`connector.Group`), as the sim does, not from the lane.
+- **Red-light wait.** The drive stages 30 m before the line until the lane's green ends, so it reaches the line on red and waits. A car-following rule keeps it 8 m (centres) behind traffic ahead. Rear-facing shots from ahead of the car show the queue at the red (`drive-<tier>-line-rear`) and in the hold (`drive-<tier>-hold`).
+- **Vehicle layer.** The traffic proxy colliders are on layer 8 "Vehicle", the player car's layer from main; there is no separate proxy layer. The player's wheel and impact rays skip that layer. The first verify counted 6 impacts on HIGH and 16 on MEDIUM, most likely those rays hitting the proxies on their old layer; now there are 0.
+- **Shader include.** `OCCar` moved to its own include, `OpenCityCar.hlsl`, as the crowd's did. `OpenCityLook.hlsl` is main's again, so a car change no longer recompiles all 106 look shaders.
+
+Honest notes:
+- "Stuck 0" is the stuck-monitor count. The sim does run gridlock recoveries (HIGH seed 20261210: 3; soak: 3), the same count as JS.
+- The observer is the signalled junction nearest the spawn. The spawn itself gave degenerate MINIMAL runs.
+- The soak is the headless `TrafficRun` on the player build, not 10 minutes of rendered frames.
+- The far meshes drop some lamp parts.
+- MINIMAL's red wait is short (2.5 s): the side street's green there is at its minimum.
+- The 35-car and night city shots are from `93a56f2`, before the mesh repair. Both are HIGH, where STP had hidden the NaN.
+
+Open:
+- Check 2 as written (35 near cars).
+- No keyboard-driven free traffic camera; the city route uses a fixed harness camera.
+
+**Follow-up 2: protected left (2026-12-12, build `9360a50`, evidence [`docs/evidence/u6/leftfix/`](evidence/u6/README.md#follow-up-2-protected-left-build-9360a50)).** The verify found one must-fix: a protected left lit the whole axis, so the held approach saw a full green. `SignalFaces.For(phase, axis)` returned Left for either direction on the axis, `CarCatalog.PackLamp` mapped Left to the green lamp, and `SignalHeads` lit faces per axis. The browser (life-view.js drawSignals) shows the left colour `#c6e949` only on the pole whose direction matches `${axis}:${dx+dz}`, red on every other pole.
+
+The fix:
+- **Per approach.** GameSystems `com.gamesystems.traffic` 0.2.1 adds `SignalFaces.For(phase, axis, sign)`. A left group `axis:s` (TrafficGraph names it by the entry lane's direction of travel) lights only the approach travelling `s`. The opposite approach stays red, also through the left's clearance. `SignalHeads` groups its faces by approach (axis and `-Facing`, `SignalHeadLayout.Approach`).
+- **Arrow lamp.** The board gets a fourth section with a left arrow (part 9, user-value bit 3), in the browser's left colour (linear `#c6e949`). Left no longer packs to the green bit.
+- **Tests.** dotnet `ProtectedLeftLightsOnlyTheFacesTheTurningLaneSees` covers all 128 left groups of the export: the group sign equals the entry lane's direction, 4 arrow faces per left look back against it, and every other face is red. EditMode `SignalHeadsTests` builds the real faces and checks that each of the 4 lefts lights only its approach, with the arrow face's transform looking against the turning cars; it also checks the clearance and the through stage. EditMode 78/78 (unity-run `u6leftedit1`); GS traffic tests 34/34; OCU traffic dotnet 19/19.
+- **traffic-city** runs on to the junction's protected left and shoots it from the turning approach (`left-turning`) and the held one (`left-held`). It exits 7 if the turning approach is not on the arrow (or its amber) or the held approach is not red.
+- **MINIMAL red wait.** `traffic-drive` now stages at the line (`--stage 6`, was 30 m back), so the car waits through the whole red. `drive.redLengthS` is the red the controller gave the group. The browser reference is `tools/traffic/red-reference.mjs` -> `docs/evidence/u6/js-red-reference.json`: the JS signal at this junction, without a player car, over 3 seeds x 240 s. JS reds of group x: HIGH 19.0-40.8 s, MEDIUM 24.0-39.7 s, LOW 20.1-36.1 s. On MINIMAL the JS signal rests on x: one red of 8.6 s in the three runs, because the cross street rarely calls.
+
+| Check | Result | Numbers (IL2CPP `9360a50`, RTX 5090 farm runner, 2560x1440, gpu-run jobs `jmxkxpaq8f377` ... `jmxky18cjb53d`) |
+|---|---|---|
+| Protected left lights only the turning approach (city shots, 4 tiers + HIGH night) | **PASS** | Left stage reached after 0.5 / 11.25 / 6.25 / 0 s (HIGH / MEDIUM / LOW / MINIMAL), groups x:-1, x:1, z:-1, x:1; night x:-1. In every left shot the lamps were exactly the turning approach = Left and the other three = Red (e.g. HIGH `x+=Red x-=Left z+=Red z-=Red`). The shots show the arrow on the 4 faces of the turning approach and red on the held approach. No exit 7 |
+| Junction shot lamps | **PASS** | First shot: HIGH `z-=Left`, others red (the arrow faces the camera's approach); MEDIUM z green; LOW x green; MINIMAL all red. Cars drawn (far): 18 (13), 11 (6), 5 (3), 4 (1); night 17 (12) |
+| Player drive waits the red (real keyboard input) | **PASS** | Waited at the red / red the controller gave: HIGH 32.3 / 32.5 s, MEDIUM 29.3 / 29.5 s, LOW 20.0 / 20.2 s, MINIMAL 20.0 / 20.1 s (was 2.5 s). Entered on red: no on every tier. Queued behind at the red: 4, 4, 2, 2. Closest box gap 1.40, 1.40, 1.40, 1.75 m. Impacts 0 |
+| MINIMAL red vs the browser | **PARTIAL** | Unity MINIMAL now waits the whole red (20.1 s), which is inside the JS red range of the other tiers (19-41 s). The JS MINIMAL run gives one red of 8.6 s in 720 s, so there is no like-for-like MINIMAL sample. The red length is set by the cross street's calls, and the drive's MINIMAL has the player-observer's cars on it |
+| Blob check | **PASS** | Pure-white pixels at most 0.004 % in any of the 58 shots |
+
+Note on the browser: on its real-scale poles (real-props.js realSignalPoles) `dx = -sx`, `dz = -sz`, so `dx + dz` is -2, 0 or 2 and never matches a left group `x:±1`. The browser's real city therefore shows every pole red during a protected left; only its legacy grid poles (one per direction) light the left colour. Unity follows the rule's intent, which is the arrow on the turning approach and red on the held one.
+
+Still open: check 2 as written (the 35-near-car soak) and a keyboard-driven free traffic camera. GS `lane/u6-traffic-021` (`631d472`, tag `com.gamesystems.traffic/v0.2.1`) was branched from `e8c4b1e`, not from the GS commit OCU main pins. On 2026-12-13 it was merged into GS main (`85dff71`, a one-row conflict in `unity/README.md`), and OCU main pins `85dff71` for every kit: traffic 0.2.1 with main's vehicles 0.5.5 and crowd 0.3.13 (the lane's own lock had vehicles 0.4.1).
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

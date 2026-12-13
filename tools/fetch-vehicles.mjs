@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Lane U5: the slice cars (Mote, Vireo, Halden) from GameSystems export/vehicles, pinned by sha256 in vehicles.lock.json.
-// The models are fetched into Assets/OpenCity/Imported/Vehicles/Resources/CarModels/<id>.glb (gitignored: 5-16 MB each, over
+// The models are fetched, their bumpers split out as the browser's sync does, into
+// Assets/OpenCity/Imported/Vehicles/Resources/CarModels/<id>.glb (gitignored: 5-16 MB each, over
 // the repo's 5 MB per-file cap) and imported by OpenCity.EditorTools.GlbImporter. The car data the game reads (the resolved
 // chassis tuning, dimensions, lamp and wheel facts) is committed: --update writes Assets/OpenCity/Vehicles/Resources/CarData/<id>.json
 // by running GameSystems' own extensions/vehicle/dynamics-tuning.js on each <id>.vehicle.json, so the numbers are the browser's.
@@ -10,10 +11,12 @@
 //   node tools/fetch-vehicles.mjs --update <ref>         re-pin to a GameSystems commit or tag and rewrite the car data
 //   --from <dir>                                          read from a local GameSystems clone that has the commit (no network)
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VEHICLES_DIR, lockedFiles, pruneLocked, sha256File, verifyLocked } from './locked-content.mjs';
+import { splitVehicle } from './vehicles/rig/split.mjs';
+import { vehicleSplitRules } from './vehicles/rig/models.mjs';
 // Display names as the browser's catalog (src/game/vehicles/catalog.js) shows them; not every vehicle.json carries one.
 const NAMES = { mote_hatch: 'Mote Hatch', vireo_coupe: 'Vireo Coupé', halden_suv: 'Halden SUV' };
 
@@ -44,9 +47,17 @@ function checkout(ref, from) {
   return { dir, commit: git(dir, 'rev-parse', 'HEAD') };
 }
 
+// The GameSystems export fuses the bumpers into the body. The browser's sync (OpenCity tools/sync.mjs) splits them out into
+// Bumper_Front and Bumper_Rear nodes before the game loads a model, so the damage rig can sag and drop them; the same split,
+// byte for byte, runs here (tools/vehicles/rig, ported from OpenCity). vehicles.lock.json pins the split files.
 function install(dir) {
   mkdirSync(join(ROOT, VEHICLES_DIR), { recursive: true });
-  for (const id of SLICE_CARS) copyFileSync(join(dir, 'export/vehicles', `${id}.glb`), join(ROOT, VEHICLES_DIR, `${id}.glb`));
+  for (const id of SLICE_CARS) {
+    const rules = vehicleSplitRules[id];
+    if (!rules) throw new Error(`no vehicle split rules for ${id}`);
+    const { buffer } = splitVehicle(readFileSync(join(dir, 'export/vehicles', `${id}.glb`)), rules);
+    writeFileSync(join(ROOT, VEHICLES_DIR, `${id}.glb`), buffer);
+  }
 }
 
 /** The car data the game reads: the resolved tuning (the browser's numbers) and the model facts the rig needs. */
@@ -82,7 +93,7 @@ async function main() {
     await writeData(dir, commit);
     const files = Object.fromEntries(SLICE_CARS.map(id => [`${id}.glb`, sha256File(join(ROOT, VEHICLES_DIR, `${id}.glb`))]));
     const lock = { schema: 'opencity-unity.vehicles-lock.v1',
-      note: `Written by tools/fetch-vehicles.mjs --update. ${VEHICLES_DIR}/ is fetched, never committed; the car data in Assets/OpenCity/Vehicles/Resources/CarData is.`,
+      note: `Written by tools/fetch-vehicles.mjs --update. ${VEHICLES_DIR}/ is fetched with the bumpers split out (tools/vehicles/rig), never committed; the car data in Assets/OpenCity/Vehicles/Resources/CarData is.`,
       repo: REPO, commit, files };
     writeFileSync(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
     say(`pinned ${SLICE_CARS.join(', ')} at ${commit}`);

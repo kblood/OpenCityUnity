@@ -191,6 +191,16 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/"
+      ],
+      "licence": "MIT",
+      "author": "GameSystems contributors (carkit)",
+      "source": "GameSystems carkit generated cars (Mote hatch, Vireo coupe, Halden SUV) as OpenCity public/vehicle-assets/*_lod2.glb; converted by tools/traffic/export_cars.py",
+      "processing": "Blender: join, part id per face (paint, trim, glass, head and tail lamps), Decimate for the far mesh; written as OCCAR1 binary",
+      "notes": "Original procedural models, no third-party content."
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Characters/Crowd/Cast0.fbx",
         "Assets/OpenCity/Characters/Crowd/Cast1.fbx",
         "Assets/OpenCity/Characters/Crowd/Cast2.fbx",
@@ -254,7 +264,7 @@
       ],
       "licence": "CC0-1.0",
       "author": "OpenCityUnity contributors",
-      "source": "rendered from the OpenCity road graph (src/game/navigation/real-map.js drawRealBase) by tools/mission-routes.mjs / the minimap bake; see minimap-base.json",
+      "source": "rendered from the OpenCity road graph (src/game/navigation/real-map.js drawRealBase) by tools/minimap-base.mjs (OpenCity tools/city-minimap.mjs); see minimap-base.json",
       "notes": "Original top-down road raster; no third-party imagery."
     },
     {

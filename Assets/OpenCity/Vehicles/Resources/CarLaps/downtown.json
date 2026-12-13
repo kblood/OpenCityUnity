@@ -71,6 +71,56 @@
     },
     "distance": 55.5,
     "leg": 3,
-    "targetMps": 13.411
+    "targetMps": 13.411,
+    "props": {
+      "mote_hatch": {
+        "localPoint": [
+          0.9264,
+          0.4452,
+          2.0255
+        ],
+        "localNormal": [
+          0.0046,
+          0,
+          0.9999
+        ],
+        "deltaV": 1.4735,
+        "damage": 0.043,
+        "zone": "right",
+        "source": "docs/evidence/u5/polish2/browser/browser-lap-high.json (mote_hatch, step 10200, prop-1)"
+      },
+      "vireo_coupe": {
+        "localPoint": [
+          0.7625,
+          0.3577,
+          2.3105
+        ],
+        "localNormal": [
+          0.0008,
+          0,
+          0.9997
+        ],
+        "deltaV": 1.5666,
+        "damage": 0.0457,
+        "zone": "front",
+        "source": "docs/evidence/u5/polish2/browser/browser-lap-high.json (vireo_coupe, step 10259, prop-1)"
+      },
+      "halden_suv": {
+        "localPoint": [
+          0.7958,
+          0.3533,
+          2.3835
+        ],
+        "localNormal": [
+          0.0003,
+          0,
+          0.9996
+        ],
+        "deltaV": 1.4304,
+        "damage": 0.0417,
+        "zone": "front",
+        "source": "docs/evidence/u5/polish2/browser/browser-lap-high.json (halden_suv, step 10284, prop-1)"
+      }
+    }
   }
 }

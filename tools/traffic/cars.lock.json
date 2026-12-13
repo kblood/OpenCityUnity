@@ -1,9 +1,9 @@
 {
  "comment": "Written by tools/traffic/export-cars.mjs: the traffic car meshes and what they were built from.",
  "repo": "https://github.com/kblood/GameSystems.git",
- "commit": "a2d8e4495951ea2b07d77691b11478e960fd366c",
+ "commit": "763c4ec33535a4a25216b68bc0649dd0ff669da2",
  "kit": "0.6.1",
- "parts": "7df2fb9ed1974059a5fdc98ed1a4edca6cb6ff2b1999c87cfb415f5ca2e2b50a",
+ "parts": "995bdc39bb83d4d26ea522aa07295794cf283121125d652b6ce92f34e21b9aef",
  "cars": {
   "halden_suv": {
    "source": "export/vehicles/halden_suv.glb",
@@ -40,7 +40,7 @@
    "triangles": 138790,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.near.bytes": {
-     "sha256": "e1b432de2d1291fdf536fcbe69e2077d9ec52d63387df91cc7f2594fab4ed001",
+     "sha256": "97c377939ede19b5aded74263295effdd3806342438ebab107d55061eaa265a3",
      "bytes": 400276,
      "triangles": 11999,
      "vertices": 13130,
@@ -49,17 +49,17 @@
      "throughCm2": 4
     },
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.far.bytes": {
-     "sha256": "2e6a4919dea661940e1d3473c5ee027040fad992e020228bbeca6994f81fdd2e",
-     "bytes": 65776,
-     "triangles": 1999,
-     "vertices": 2150,
+     "sha256": "f07505198dc487c8b1b5f4b45771fbcff2cae8e82aa3b6206afdb9bbb511ee0d",
+     "bytes": 65432,
+     "triangles": 2000,
+     "vertices": 2136,
      "lostPct": 0.08,
      "largestCm2": 12,
      "throughCm2": 8
     },
     "tools/traffic/reference/mote_hatch.coverage.bin": {
-     "sha256": "79c9042a53bb7f39839046e7666a48cbda46bcf9058e3ce3b544e775e07d14ce",
-     "bytes": 52128
+     "sha256": "d9e1eed5f684734e8aafd8a5a71cd99a93b36dda719c1f0be375272abec68b6a",
+     "bytes": 52107
     }
    }
   },

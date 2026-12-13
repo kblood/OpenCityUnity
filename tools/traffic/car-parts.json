@@ -85,7 +85,7 @@
    ]
   },
   "mote_hatch": {
-   "comment": "move: one point of the rear bumper's lower edge stands 4.4 cm too high in the full model, a notch with a spike of the valance in it",
+   "comment": "move: one point of the rear bumper's lower edge stands 4.4 cm too high in the full model, a notch with a spike of the valance in it. The first part rule: the sheet inside the front wheel arches shares the body's mesh and paint; as trim it is as dark as the well behind it.",
    "move": [
     {
      "material": [
@@ -112,6 +112,22 @@
     }
    ],
    "parts": [
+    {
+     "part": 1,
+     "material": "Paint",
+     "within": [
+      [
+       -0.712,
+       0.2,
+       0.85
+      ],
+      [
+       0.712,
+       0.76,
+       1.72
+      ]
+     ]
+    },
     {
      "part": 0,
      "material": "Paint"

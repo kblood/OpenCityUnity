@@ -898,7 +898,7 @@ Evidence: [`docs/evidence/u5/README.md`, Polish 2](evidence/u5/README.md#polish-
 - Street props have no physics in Unity. `--prop-replay` replays the browser's hit for the test; the live game has none.
 - The 111–118 ms present-wait frames in the wall run: pipeline-state prewarm is to do.
 - Unity's health is 0.9–2.9% above the browser's. Cracked glass reads more strongly than in the browser.
-- `SG_CarPaint` and the bumper split belong upstream in GameSystems. The clearcoat is not ported. GameSystems `main` still has to take `2211005`.
+- `SG_CarPaint` and the bumper split belong upstream in GameSystems. The clearcoat is not ported. GameSystems main took `2211005` at the merge (`691f28d`).
 - Light dashed seam lines: strong on Halden MEDIUM and the Mote at MINIMAL (pre-existing; the previous lane's Halden MEDIUM shot has them). Light inner shards at the crushed corner on all three cars at HIGH.
 - The player quit crash in `D3D12Core.dll` seen twice in the verify (not reproduced in a 6 + 6 A/B, see below).
 - `unity-run` ran with `--min-free-gb=36`; C: had about 40 GB free.

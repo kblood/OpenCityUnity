@@ -36,7 +36,7 @@ namespace OpenCity.TwoWheel.Ride
         string heldAt;
         public readonly List<float> Hand = new List<float>(), Foot = new List<float>();
 
-        Vector3 lastHips, lastVelocity, lastBike, lastBikeVelocity;
+        Vector3 lastHips, lastVelocity, earlierVelocity, lastBike, lastBikeVelocity;
         float lastDt;
         int history;
 
@@ -82,8 +82,7 @@ namespace OpenCity.TwoWheel.Ride
                 Vector3 v = (hips - lastHips) / dt, b = (bike.Model.position - lastBike) / dt;
                 if (history >= 2)
                 {
-                    // a change of speed up to 60 m/s^2 (the crash, the throw) is motion; the rest is a pop
-                    float pop = Mathf.Max(0f, (v - lastVelocity).magnitude - 60f * dt) * dt;
+                    float pop = Pop(v, lastVelocity, history >= 3 ? earlierVelocity : lastVelocity, dt);
                     if (rider.Current == BikeRider.Phase.Crashing) { ImpactM = Mathf.Max(ImpactM, heldPop); heldPop = 0f; }
                     else
                     {
@@ -92,6 +91,7 @@ namespace OpenCity.TwoWheel.Ride
                             "{0} at {1:0.00} s, {2:0.0} then {3:0.0} ms, hips {4} then {5} m/s, bike {6} then {7} m/s", rider.Current, rider.PhaseTime, lastDt * 1000f, dt * 1000f, Text(lastVelocity), Text(v), Text(lastBikeVelocity), Text(b)); }
                     }
                 }
+                earlierVelocity = lastVelocity;
                 lastVelocity = v;
                 lastBikeVelocity = b;
                 lastDt = dt;
@@ -112,6 +112,15 @@ namespace OpenCity.TwoWheel.Ride
             Foot.Add(foot);
             FootM = Mathf.Max(FootM, foot);
         }
+
+        /// <summary>
+        /// How far (m) a frame of <paramref name="dt"/> s at velocity <paramref name="v"/> lies from where the motion before it led:
+        /// a change of speed up to 60 m/s^2 (the crash, the throw) is motion, the rest is a pop. The frame after a jump is measured
+        /// against the velocity before it (<paramref name="earlier"/>): against the jump's own it would count the jump again, times
+        /// the two frames' ratio (3.8 cm in 6 ms read as 16 cm in the 31 ms frame after it).
+        /// </summary>
+        public static float Pop(Vector3 v, Vector3 last, Vector3 earlier, float dt) =>
+            Mathf.Max(0f, Mathf.Min((v - last).magnitude, (v - earlier).magnitude) - 60f * dt) * dt;
 
         // a jump counts once it is clear that no crash followed it at once
         void Judge(float before)

@@ -334,6 +334,21 @@ namespace OpenCity.Tests
             CheckRider();
         }
 
+        /// <summary>A jump counts once and at its own size, whatever the lengths of the frames round it.</summary>
+        [Test]
+        public void AJumpCountsAtItsOwnSize([Values(0.004f, 0.016f, 0.1f)] float before, [Values(0.004f, 0.016f)] float at, [Values(0.004f, 0.031f, 0.23f)] float after)
+        {
+            Vector3 walk = new Vector3(0f, 0f, 2f);
+            foreach (float jump in new[] { 0.04f, 0.1f, 0.3f })
+            {
+                Vector3 jumped = walk + Vector3.up * (jump / at);
+                float first = BikeProbe.Pop(jumped, walk, walk, at), next = BikeProbe.Pop(walk, jumped, walk, after);
+                Assert.AreEqual(0f, BikeProbe.Pop(walk, walk, walk, before));
+                Assert.AreEqual(jump, first, 60f * at * at + 1e-4f);
+                Assert.AreEqual(0f, next, 1e-4f);
+            }
+        }
+
         /// <summary>A hitch longer than the clock's catch-up cap (0.25 s): the bike loses the rest of it, the rider stays on.</summary>
         [UnityTest]
         public IEnumerator AHitchAtSpeedKeepsTheRiderOn()

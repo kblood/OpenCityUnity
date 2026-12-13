@@ -98,6 +98,8 @@ namespace OpenCity.TwoWheel.Ride
         public string Tier { get; private set; }
         public readonly List<BoxCollider> Colliders = new List<BoxCollider>();
         public BoxCollider RiderBox { get; private set; }
+        BoxCollider wheelBoxF, wheelBoxR;
+        PhysicsMaterial material;
 
         public bool Ridden { get; private set; }
         public bool Crashed { get; private set; }
@@ -164,7 +166,7 @@ namespace OpenCity.TwoWheel.Ride
         Pose previousBody, currentBody;
         TwoWheelOutput previousOut, currentOut;
         Vector3 lastPosition;
-        float lastContactOffset = -1f;
+        float lastContactOffset = -1f, fallSide = 1f;
         int carCheckFrame;
         readonly Vector3[] arrival = new Vector3[ArrivalTicks];
         Pose liftFrom;
@@ -223,15 +225,15 @@ namespace OpenCity.TwoWheel.Ride
 
         void BuildColliders()
         {
-            var material = new PhysicsMaterial("bike body")
+            material = new PhysicsMaterial("bike body")
             {
                 dynamicFriction = Friction, staticFriction = Friction, bounciness = 0f,
                 frictionCombine = PhysicsMaterialCombine.Average, bounceCombine = PhysicsMaterialCombine.Minimum,
             };
             Vector3 fa = Data.FrontAxle, ra = Data.RearAxle;
-            float rf = Data.FrontRadiusM, rr = Data.RearRadiusM;
-            Box("Wheel F box", new Vector3(0f, (BoxClearanceM + 2f * rf) * 0.5f, fa.z), new Vector3(Data.FrontTyreWidthM, 2f * rf - BoxClearanceM, 2f * rf), material);
-            Box("Wheel R box", new Vector3(0f, (BoxClearanceM + 2f * rr) * 0.5f, ra.z), new Vector3(Data.RearTyreWidthM, 2f * rr - BoxClearanceM, 2f * rr), material);
+            wheelBoxF = Box("Wheel F box", Vector3.zero, Vector3.one, material);
+            wheelBoxR = Box("Wheel R box", Vector3.zero, Vector3.one, material);
+            WheelBoxes(BoxClearanceM);
 
             // the frame and the handlebar from the model's parts (the prefab is at the origin, unrotated: world = model frame)
             Bounds frame = PartBounds("Body", out bool haveFrame);
@@ -249,6 +251,26 @@ namespace OpenCity.TwoWheel.Ride
             RiderBox = Box("Rider box", new Vector3(0f, (seat.y + 0.05f + riderTop) * 0.5f, (riderBack + riderFront) * 0.5f),
                 new Vector3(0.44f, riderTop - seat.y - 0.05f, riderFront - riderBack), material);
             RiderBox.enabled = false;
+        }
+
+        /// <summary>The wheels' boxes from <paramref name="bottom"/> over the ground up: clear of kerbs while the springs carry the
+        /// bike, down to the tread once it lies on them.</summary>
+        void WheelBoxes(float bottom)
+        {
+            float rf = Data.FrontRadiusM, rr = Data.RearRadiusM;
+            wheelBoxF.center = new Vector3(0f, (bottom + 2f * rf) * 0.5f, Data.FrontAxle.z);
+            wheelBoxF.size = new Vector3(Data.FrontTyreWidthM, 2f * rf - bottom, 2f * rf);
+            wheelBoxR.center = new Vector3(0f, (bottom + 2f * rr) * 0.5f, Data.RearAxle.z);
+            wheelBoxR.size = new Vector3(Data.RearTyreWidthM, 2f * rr - bottom, 2f * rr);
+        }
+
+        void Slip(bool slip)
+        {
+            var combine = slip ? PhysicsMaterialCombine.Minimum : PhysicsMaterialCombine.Average;
+            if (material.frictionCombine == combine) return;
+            material.frictionCombine = combine;
+            material.staticFriction = slip ? 0.05f : Friction;
+            material.dynamicFriction = slip ? 0.05f : Friction;
         }
 
         BoxCollider Box(string name, Vector3 center, Vector3 size, PhysicsMaterial material)
@@ -421,6 +443,8 @@ namespace OpenCity.TwoWheel.Ride
             Ridden = Crashed = Fallen = Dismounting = Lifting = false;
             OnStand = 1f;
             RiderBox.enabled = false;
+            WheelBoxes(BoxClearanceM);
+            Slip(false);
             Body.isKinematic = true;
             Body.interpolation = RigidbodyInterpolation.None;
             Quaternion yaw = Upright(rotation);
@@ -452,11 +476,29 @@ namespace OpenCity.TwoWheel.Ride
             var from = new Pose(Model.position, Model.rotation);
             Vector3 at = Body.position;
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
-            Park(at, Upright(Body.rotation));
+            Quaternion yaw = Upright(Body.rotation);
+            Park(RoomToMount(at, yaw), yaw);
             liftFrom = from;
             liftStarted = Time.time;
             Lifting = true;
             Model.SetPositionAndRotation(from.position, from.rotation);
+        }
+
+        /// <summary>The place a bike is set up at: where it lies, or drawn aside (up to 1.2 m) when a wall stands where the rider has
+        /// to stand to get on.</summary>
+        Vector3 RoomToMount(Vector3 at, Quaternion yaw)
+        {
+            float side = Data.Entry.x < 0f ? 1f : -1f;
+            Vector3 half = new Vector3(0.12f, 0.3f, Data.DimensionsM.z * 0.5f);
+            for (int i = 0; i <= 4; i++)
+            {
+                Vector3 p = at + yaw * Vector3.right * (side * 0.3f * i), entry = p + yaw * Data.Entry;
+                if (Physics.CheckCapsule(entry + Vector3.up * 0.5f, entry + Vector3.up * 1.4f, 0.28f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                if (i > 0 && Physics.CheckBox(p + Vector3.up * 0.6f, half, yaw, GroundMask, QueryTriggerInteraction.Ignore)) break;
+                if (i > 0 && Ground(p + Vector3.up * 1.5f, out RaycastHit hit)) { if (Mathf.Abs(hit.point.y - at.y) > 0.3f) break; p.y = hit.point.y; }
+                return p;
+            }
+            return at;
         }
 
         /// <summary>
@@ -553,6 +595,8 @@ namespace OpenCity.TwoWheel.Ride
         void Laden(bool laden)
         {
             RiderBox.enabled = laden;
+            Slip(false);
+            WheelBoxes(laden ? BoxClearanceM : 0.01f);
             if (laden)
             {
                 Body.mass = (float)Data.Spec.MassKg;
@@ -668,6 +712,7 @@ namespace OpenCity.TwoWheel.Ride
                 // the rider is up and on foot: the bike stays where it lies, a plain dynamic body
                 Ridden = false;
                 Fallen = true;
+                Slip(false);
                 ReleaseClock();
                 Body.interpolation = RigidbodyInterpolation.Interpolate;
             }
@@ -696,6 +741,12 @@ namespace OpenCity.TwoWheel.Ride
             }
             else
             {
+                // no bike stays standing on its tyres, not even with its wheel against a wall (friction on the wall and the ground at
+                // once would lock it there): its tyres slip until it has gone over to the side it has begun to
+                bool standing = (Body.rotation * Vector3.up).y > 0.8f;
+                Slip(standing);
+                if (standing)
+                    Body.AddTorque(Body.rotation * Vector3.forward * (fallSide * 14f), ForceMode.Acceleration);
                 t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 t2 = Stopwatch.GetTimestamp();
@@ -753,11 +804,14 @@ namespace OpenCity.TwoWheel.Ride
             // the body takes the model's lean as its own roll; from here PhysX alone moves it
             Quaternion rolled = Body.rotation * Quaternion.AngleAxis(lean * Mathf.Rad2Deg, Vector3.forward);
             Vector3 forward = rolled * Vector3.forward;
-            float push = Mathf.Abs(rate) < 0.4f ? 0.6f * (lean >= 0f ? 1f : -1f) : 0f;
+            fallSide = lean >= 0f ? 1f : -1f;
+            float push = Mathf.Abs(rate) < 0.4f ? 0.6f * fallSide : 0f;
             Body.rotation = rolled;
             transform.rotation = rolled;
             Body.angularVelocity += forward * (rate + push);
             Laden(false);
+            lastContactOffset = 0.01f;
+            foreach (var box in Colliders) box.contactOffset = lastContactOffset;
             Physics.SyncTransforms();
             previousBody = currentBody = new Pose(Body.position, rolled);
             Audio?.Silence();

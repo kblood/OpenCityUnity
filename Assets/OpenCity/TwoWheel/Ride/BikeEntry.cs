@@ -238,11 +238,20 @@ namespace OpenCity.TwoWheel.Ride
             if (!Crosses(p, e, box)) return entry;
             Span<Vector2> corners = stackalloc Vector2[4];
             for (int i = 0; i < 4; i++) corners[i] = new Vector2((i & 1) == 0 ? -CornerX : CornerX, (i & 2) == 0 ? -half - CornerZ : half + CornerZ);
+            // a corner in or behind a wall is no way round
+            Span<bool> shut = stackalloc bool[4];
+            Vector3 middle = o + Vector3.up * 0.9f;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 c = middle + yaw * new Vector3(corners[i].x, 0f, corners[i].y);
+                shut[i] = Physics.CheckSphere(c, PlayerMotor.Radius, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore)
+                    || Physics.Linecast(middle, c, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore);
+            }
             float least = float.PositiveInfinity;
             Vector2 next = e;
             for (int i = 0; i < 4; i++)
             {
-                if (Crosses(p, corners[i], box)) continue;
+                if (shut[i] || Crosses(p, corners[i], box)) continue;
                 float first = (corners[i] - p).magnitude;
                 if (!Crosses(corners[i], e, box))
                 {
@@ -251,7 +260,7 @@ namespace OpenCity.TwoWheel.Ride
                 }
                 for (int k = 0; k < 4; k++)
                 {
-                    if (k == i || Crosses(corners[i], corners[k], box) || Crosses(corners[k], e, box)) continue;
+                    if (k == i || shut[k] || Crosses(corners[i], corners[k], box) || Crosses(corners[k], e, box)) continue;
                     float d = first + (corners[k] - corners[i]).magnitude + (e - corners[k]).magnitude;
                     if (d < least) { least = d; next = first < 0.2f ? corners[k] : corners[i]; }
                 }

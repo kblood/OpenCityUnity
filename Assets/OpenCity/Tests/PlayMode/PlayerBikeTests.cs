@@ -219,7 +219,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest]
-        public IEnumerator WallThrowsTheRiderWhoRidesAgain([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id)
+        public IEnumerator WallThrowsTheRiderWhoRidesAgain([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(60, 400)] int rate)
         {
             bike = PlayerBike.Spawn(id, At, Quaternion.identity);
             probe.bike = bike;
@@ -234,10 +234,13 @@ namespace OpenCity.Tests
             for (int i = 0; i < 60 * 12 && !bike.Crashed; i++) { arrived = Mathf.Max(arrived, (float)bike.Output.SpeedMps); yield return null; }
             Assert.IsTrue(bike.Crashed, FormattableString.Invariant($"no crash: {bike.Output.SignedSpeedMps:0.00} m/s at {bike.transform.position}, throttle {bike.Intent.Throttle}, {bike.DistanceM:0.0} m ridden, wall at {wall.transform.position}, {bike.ContactsSeen} contacts ({bike.WorstContactWith})"));
             Keys();
+            Time.captureFramerate = rate; // the crash at a smoke's frame rate too: a jump hides in a long frame
             Line($"{id}: {bike.CrashCause} at {bike.CrashSpeedMps:0.0} m/s, rode up to {arrived:0.0} m/s");
             Assert.AreEqual(arrived, bike.CrashSpeedMps, 0.5f, "the crash speed is what the wall left, not what the bike arrived with");
-            yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f, $"get up ({entry.State})");
+            yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f * rate / 60f, $"get up ({entry.State})");
+            Time.captureFramerate = 60;
             Assert.IsTrue(bike.Fallen && motor.enabled);
+            Assert.Less(Vector3.Dot(bike.transform.up, Vector3.up), 0.5f, "the bike still stands");
             Assert.Less(motor.transform.position.z, wall.transform.position.z, "through the wall");
             Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
             yield return Seconds(0.5f);

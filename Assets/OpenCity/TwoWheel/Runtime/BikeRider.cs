@@ -28,7 +28,7 @@ namespace OpenCity.TwoWheel
         public float MountSeconds = 1.0f;
         [Tooltip("Maximum bone speed relative to a parked bike while mounting or dismounting, in m/s.")]
         public float MaxBoneSpeed = 2.85f;
-        public float HandOverSeconds = 0.25f, FootDownBlendSeconds = 0.25f, LieSeconds = 1.0f, GetUpSeconds = 1.05f;
+        public float HandOverSeconds = 0.25f, FootDownBlendSeconds = 0.35f, LieSeconds = 1.0f, GetUpSeconds = 1.05f;
         [Tooltip("Hip-joint midpoint above the seat hard point, m.")]
         public float SeatToHip = 0.09f;
         [Tooltip("The rider leaves the bike with its velocity plus this toss (up, forward), m/s.")]
@@ -189,6 +189,7 @@ namespace OpenCity.TwoWheel
             TakeOver();
             cueLean = cueHip = 0f;
             FootDownWeight = Input.State == RiderState.FootDown ? 1f : 0f;
+            footDownRate = 0f;
             if (instant)
             {
                 SetPhase(Phase.Riding);
@@ -220,7 +221,7 @@ namespace OpenCity.TwoWheel
             if (!OnBike) { Problem = $"cannot crash while {Current}"; return false; }
             if (!haveLast)
             {
-                last = Current == Phase.Mounting ? MountPose(0f, Ease(FootDownWeight)) : Seated(Ease(FootDownWeight), true);
+                last = Current == Phase.Mounting ? MountPose(0f, FootDownWeight) : Seated(FootDownWeight, true);
                 haveLast = true;
             }
             Vector3 fwd = Flat(Bike.forward).normalized;
@@ -251,6 +252,7 @@ namespace OpenCity.TwoWheel
             bodyPos += delta;
             stillAt += delta;
             lieOrigin += delta;
+            footGroundY += delta.y;
             last.HipMid += delta;
             last.FootL.Point += delta;
             last.FootR.Point += delta;
@@ -303,20 +305,43 @@ namespace OpenCity.TwoWheel
             }
         }
 
+        float footDownRate, footGroundY = float.NaN, frameSeconds;
+        const float FootOverKerbMps = 2f;
+
+        /// <summary>The foot between the pedal (0) and the road (1) speeds up over the first half of its way and slows down over the
+        /// second. It has a speed of its own, so it turns round in mid-air when the bike stops again just after it crept off; a
+        /// weight that just ran back threw the foot from 2.7 m/s one way to 2.7 the other in one frame.</summary>
+        void AdvanceFootDown(float want, float dt)
+        {
+            float T = Mathf.Max(0.05f, FootDownBlendSeconds), accel = 4f / (T * T);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt * 240f));
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                float off = want - FootDownWeight;
+                if (Mathf.Abs(off) < 0.002f && Mathf.Abs(footDownRate) <= 2f * accel * h) { FootDownWeight = want; footDownRate = 0f; return; }
+                float speed = Mathf.Sign(off) * Mathf.Max(0f, Mathf.Sqrt(2f * accel * Mathf.Abs(off)) - 0.5f * accel * h);
+                footDownRate = Mathf.MoveTowards(footDownRate, speed, accel * h);
+                FootDownWeight += footDownRate * h;
+                if (FootDownWeight <= 0f || FootDownWeight >= 1f) { FootDownWeight = Mathf.Clamp01(FootDownWeight); footDownRate = 0f; }
+            }
+        }
+
         void Solve(float dt)
         {
             float fdWant = Input.State == RiderState.FootDown ? 1f : 0f;
-            FootDownWeight = Mathf.MoveTowards(FootDownWeight, fdWant, dt / Mathf.Max(0.01f, FootDownBlendSeconds));
+            AdvanceFootDown(fdWant, dt);
+            frameSeconds = dt;
 
             Cues(dt);
             PoseTargets t;
             bool transitioning = Current != Phase.Riding;
-            if (!transitioning) t = Seated(Ease(FootDownWeight), true);
+            if (!transitioning) t = Seated(FootDownWeight, true);
             else
             {
                 float du = dt / Mathf.Max(0.05f, TransitionSeconds);
                 transitionU = Mathf.Clamp01(transitionU + (Current == Phase.Mounting ? du : -du));
-                t = MountPose(transitionU, Ease(FootDownWeight));
+                t = MountPose(transitionU, FootDownWeight);
             }
             if (RootFollowsBike && Current == Phase.Riding)
                 transform.SetPositionAndRotation(BikeGround(0f, Spec.Seat.z), Yaw);
@@ -501,6 +526,10 @@ namespace OpenCity.TwoWheel
             {
                 bool left = s.FootDownLeft;
                 var ground = PlantedFoot(left, hpFootDown.position, fwd);
+                // Over a kerb's edge the ground under the foot falls away or rises by 16 cm between two frames: the foot goes there.
+                if (float.IsNaN(footGroundY) || Mathf.Abs(ground.Point.y - footGroundY) > 0.4f) footGroundY = ground.Point.y;
+                else footGroundY = Mathf.MoveTowards(footGroundY, ground.Point.y, FootOverKerbMps * frameSeconds);
+                ground.Point.y = footGroundY;
                 ref Effector foot = ref left ? ref t.FootL : ref t.FootR;
                 float lift = Mathf.Sin(Mathf.PI * footDownW) * 0.08f;
                 var blended = Effector.Lerp(foot, ground, footDownW);
@@ -508,6 +537,7 @@ namespace OpenCity.TwoWheel
                 foot = blended;
                 ReachPlanted(ref t, left, footDownW, t.FootContactBack);
             }
+            else footGroundY = float.NaN;
             return t;
         }
 
@@ -569,7 +599,8 @@ namespace OpenCity.TwoWheel
         }
 
         /// <summary>A planted foot the leg cannot reach: raise the heel (up to 40 degrees, about the ball), then move the
-        /// hips towards it (up to 15 cm, by the blend weight).</summary>
+        /// hips towards it (up to 15 cm, by the blend weight). The heel comes up in step with what is missing: searching for the
+        /// least angle that reaches put it at 40 degrees at once where no angle did (6 cm in a frame, pulling away).</summary>
         void ReachPlanted(ref PoseTargets t, bool left, float w, float contactBack)
         {
             var leg = left ? Skeleton.LegL : Skeleton.LegR;
@@ -577,15 +608,11 @@ namespace OpenCity.TwoWheel
             Vector3 hip = t.HipMid + t.Pelvis * (left ? Skeleton.HipJointL : Skeleton.HipJointR);
             float reach = leg.Reach * 0.985f;
             const float maxDeg = 40f;
-            if (Gap(foot, 0f) <= 0f) return;
-            float deg;
-            if (Gap(foot, maxDeg) > 0f) deg = maxDeg;
-            else
-            {
-                float lo = 0f, hi = maxDeg;
-                for (int i = 0; i < 14; i++) { float mid = (lo + hi) * 0.5f; if (Gap(foot, mid) > 0f) lo = mid; else hi = mid; }
-                deg = hi;
-            }
+            float missing = Gap(foot, 0f);
+            if (missing <= 0f) return;
+            const float least = 0.04f;
+            float saves = missing - Gap(foot, maxDeg);
+            float deg = maxDeg * Mathf.Clamp01(missing / Mathf.Max(saves, least)) * Mathf.Clamp01(saves / least);
             foot.Frame = foot.Frame * Quaternion.AngleAxis(deg * w, Vector3.right);
             float gap = Gap(foot, 0f);
             if (gap > 0f)
@@ -1008,7 +1035,7 @@ namespace OpenCity.TwoWheel
         }
 
         /// <summary>A head direction near <paramref name="want"/> along which a lying body (1.8 m) and the stand-up point
-        /// (the player's capsule, 0.42 m towards the feet) are clear of the city.</summary>
+        /// (the player's capsule, 0.42 m towards the feet) are clear of the city and of the bike.</summary>
         bool LyingDirection(Vector3 origin, Vector3 want, out Vector3 head)
         {
             for (int i = 0; i < 12; i++)
@@ -1025,6 +1052,7 @@ namespace OpenCity.TwoWheel
                 Vector3 bottom = stand + Vector3.up * (radius + 0.05f);
                 Vector3 top = stand + Vector3.up * (height - radius + 0.05f);
                 if (Physics.CheckCapsule(bottom, top, radius, CrashMask, QueryTriggerInteraction.Ignore)) continue;
+                if (BikeIn(stand + Vector3.up * radius, top, radius)) continue; // he would stand up in the bike and climb it
                 head = h;
                 return true;
             }

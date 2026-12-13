@@ -68,6 +68,8 @@ namespace OpenCity.TwoWheel.Ride
         void OnDisable()
         {
             EntryClaims.Release(this);
+            if (noSteps && Motor != null) Motor.Controller.stepOffset = stepOwn;
+            noSteps = false;
             if (origin != null) origin.Shifted -= OnShift;
             origin = null;
         }
@@ -82,6 +84,9 @@ namespace OpenCity.TwoWheel.Ride
             var pad = Gamepad.current;
             return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
         }
+
+        bool noSteps; // standing over the fallen bike: its bars and wheels are no stairs
+        float stepOwn;
 
         void Go(Phase next)
         {
@@ -98,7 +103,14 @@ namespace OpenCity.TwoWheel.Ride
             }
             float dt = Time.deltaTime;
             stateTime += dt;
-            foreach (var bike in PlayerBike.All) bike.GuardFallen(Motor.Controller);
+            bool beside = false;
+            foreach (var bike in PlayerBike.All) beside |= bike.GuardFallen(Motor.Controller);
+            if (beside != noSteps)
+            {
+                noSteps = beside;
+                if (beside) { stepOwn = Motor.Controller.stepOffset; Motor.Controller.stepOffset = 0.02f; }
+                else Motor.Controller.stepOffset = stepOwn;
+            }
             bool f = press || Pressed();
             press = false;
             switch (State)

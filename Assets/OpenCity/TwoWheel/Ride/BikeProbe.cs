@@ -39,6 +39,10 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>The fastest the bars turned in a frame (rad/s) and the most they turned in one (rad).</summary>
         public float BarRate { get; private set; }
         public float BarStepRad { get; private set; }
+        /// <summary>What <see cref="BarRate"/> may reach: the core's rate for the wheel on the road, which the raked bars pass by a
+        /// tenth, and 2 % for the frame's rounding.</summary>
+        public static float BarRateLimit(PlayerBike bike) =>
+            (float)(GameSystems.TwoWheel.TwoWheelSolver.BalancingBarRateRadS / System.Math.Cos(bike.Rig.Spec.RakeRad)) * 1.02f;
         /// <summary>While the rider is thrown he may lose any speed at once (ground, walls) but not gain it: the largest step of the
         /// hips beyond the speed he had (m).</summary>
         public float CrashPopM { get; private set; }

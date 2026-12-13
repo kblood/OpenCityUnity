@@ -275,6 +275,7 @@ namespace OpenCity.TwoWheel.Ride
             if (!kerbs && tyre > RiderLimitM) Fail(FormattableString.Invariant($"a tyre was {Bike.WorstTyreEvenM * 100:0.0} cm into even ground, {Bike.WorstTyreEvenHoverM * 100:0.0} cm over it (at most {RiderLimitM * 100:0} cm)"));
             if (Probe.BadNumbers > 0) Fail($"{Probe.BadNumbers} frames with a NaN or infinite position");
             if (Probe.LimbPopM > PopLimitM) Fail(FormattableString.Invariant($"a limb popped {Probe.LimbPopM * 100:0.0} cm against the bike in a frame ({Probe.LimbPopAt}; at most {PopLimitM * 100:0} cm)"));
+            if (Probe.BarRate > BikeProbe.BarRateLimit(Bike)) Fail(FormattableString.Invariant($"the bars turned at {Probe.BarRate:0.0} rad/s (at most {BikeProbe.BarRateLimit(Bike):0.0})"));
             if (Probe.CrashPopM > PopLimitM) Fail(FormattableString.Invariant($"the thrown rider popped {Probe.CrashPopM * 100:0.0} cm in a frame ({Probe.CrashPopAt}; at most {PopLimitM * 100:0} cm)"));
             if (Probe.PopM > PopLimitM) Fail(FormattableString.Invariant($"the rider popped {Probe.PopM * 100:0.0} cm in a frame ({Probe.PopAt}; at most {PopLimitM * 100:0} cm)"));
         }

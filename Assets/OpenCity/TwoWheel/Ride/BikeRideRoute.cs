@@ -381,8 +381,8 @@ namespace OpenCity.TwoWheel.Ride
                 sb.AppendFormat(inv, "\"bike\":{0},\"night\":{1},\"originShifts\":{2}", bike != null ? rig.BikeJson() : "null", night, originShifts);
                 sb.AppendFormat(inv, ",\"lap\":{{\"done\":{0},\"seconds\":{1:0.0},\"metres\":{2:0.0},\"maxSpeedMps\":{3:0.00},\"maxLeanRad\":{4:0.000},\"frameDtMs\":{5}}}",
                     lapDone ? "true" : "false", lapSeconds, lapMetres, lapMaxSpeed, cornerLean, BikeRouteRig.Stats(lapDt));
-                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00},\"bikeUpY\":{6:0.00},\"line\":{4},\"trace\":[{5}]}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds,
-                    BikeRouteRig.Quote(wallLine), string.Join(",", trace), restUp);
+                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00},\"bikeUpY\":{6},\"line\":{4},\"trace\":[{5}]}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds,
+                    BikeRouteRig.Quote(wallLine), string.Join(",", trace), BikeRouteRig.F(restUp));
                 sb.Append(",\"rider\":").Append(rig.Probe.Json()).Append(",\"phases\":").Append(rig.RiderJson());
                 if (traffic != null) sb.AppendFormat(inv, ",\"traffic\":{{\"cars\":{0},\"drawn\":{1}}}", traffic.Traffic.Count, traffic.Drawn);
                 sb.Append(",\"steps\":[").Append(string.Join(",", rig.Steps.Select(BikeRouteRig.Quote))).Append("]}");

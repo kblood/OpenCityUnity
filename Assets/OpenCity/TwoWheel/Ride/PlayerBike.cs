@@ -125,6 +125,8 @@ namespace OpenCity.TwoWheel.Ride
         public TwoWheelControls Controls { get; private set; }
         public TwoWheelOutput Output => Rig != null ? Rig.Output : default;
         public long Ticks { get; private set; }
+        /// <summary>Time the clock took in this frame (s): the frame's own, up to the 0.25 s catch-up cap.</summary>
+        public float ClockSeconds { get; private set; }
         public double DistanceM { get; private set; }
         public float MaxAbsLeanRad { get; private set; }
         public bool EverCrashed { get; private set; }
@@ -763,6 +765,7 @@ namespace OpenCity.TwoWheel.Ride
             bool hold = busy;
 
             float dt = Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
+            ClockSeconds = dt;
             accumulator += dt;
             double frameMs = 0;
             int ticks = 0;

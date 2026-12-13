@@ -74,7 +74,9 @@ namespace OpenCity.TwoWheel.Ride
             if (rider == null || rider.Skeleton == null) return;
             Vector3 hips = rider.Skeleton.Hips.position;
             if (Bad(hips) || !float.IsFinite(rider.Skeleton.Head.position.sqrMagnitude)) BadNumbers++;
-            float dt = Mathf.Max(1e-4f, Time.deltaTime);
+            // on the bike the time is its clock's: past the catch-up cap a long frame moves both by less than its own length
+            bool onClock = bike.Ridden && rider.Current == BikeRider.Phase.Riding;
+            float dt = Mathf.Max(1e-4f, onClock ? bike.ClockSeconds : Time.deltaTime);
             if (history >= 1)
             {
                 Vector3 v = (hips - lastHips) / dt, b = (bike.Model.position - lastBike) / dt;

@@ -219,7 +219,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest]
-        public IEnumerator WallThrowsTheRiderWhoRidesAgain([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(60, 400)] int rate)
+        public IEnumerator WallThrowsTheRiderWhoRidesAgain([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(60, 120, 400)] int rate)
         {
             bike = PlayerBike.Spawn(id, At, Quaternion.identity);
             probe.bike = bike;
@@ -247,8 +247,9 @@ namespace OpenCity.Tests
             Assert.IsTrue(motor.Grounded);
             // back to it (the walk with keys is the smoke routes'); F lifts it and gets on
             probe.measure = false; // the test's teleport and the drop after it are no pops
-            // (at 400: so near that the bike would stand up into the player; at 60 he walks up to it and leans on it: no climbing)
-            motor.Teleport(bike.transform.position + new Vector3(rate > 60 ? 0.4f : -2.4f, 0.05f, -0.5f), rate > 60 ? 0f : 90f);
+            // (at 400: so near that the bike would stand up into the player; at 120: by its front wheel on the far side, so the way
+            // goes all round it; at 60 he walks up to it and leans on it: no climbing)
+            motor.Teleport(bike.transform.position + new Vector3(rate == 400 ? 0.4f : rate == 120 ? 1f : -2.4f, 0.05f, rate == 120 ? 0.5f : -0.5f), rate > 60 ? 0f : 90f);
             yield return Seconds(0.4f);
             probe.measure = true;
             probe.Forget();
@@ -330,6 +331,29 @@ namespace OpenCity.Tests
             Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
             Assert.Less(highest, 0.45f, "the kerb is a ramp");
             Pad(0f, 0f);
+            CheckRider();
+        }
+
+        /// <summary>A hitch longer than the clock's catch-up cap (0.25 s): the bike loses the rest of it, the rider stays on.</summary>
+        [UnityTest]
+        public IEnumerator AHitchAtSpeedKeepsTheRiderOn()
+        {
+            bike = PlayerBike.Spawn(BikeCatalog.Motorcycle, At, Quaternion.identity);
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            Keys(Key.W);
+            yield return Seconds(7f);
+            float speed = bike.Output.SpeedMps > 0 ? (float)bike.Output.SpeedMps : 0f;
+            Assert.Greater(speed, 30f);
+            long ticks = bike.Ticks;
+            Time.captureFramerate = 3;
+            yield return null;
+            Time.captureFramerate = 60;
+            yield return null;
+            Line($"at {speed:0.0} m/s: {bike.Ticks - ticks} ticks over the hitch, pop {probe.PopM * 100:0.0} cm ({probe.PopAt})");
+            yield return Seconds(0.5f);
+            Assert.IsFalse(bike.Crashed);
+            Keys();
             CheckRider();
         }
 

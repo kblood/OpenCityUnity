@@ -197,7 +197,12 @@ namespace OpenCity.TwoWheel.Ride
             if ((released && own.Move.sqrMagnitude > 0.25f) || (f && stateTime > 0.3f)) { BackOnFoot(); return; }
 
             // within reach, or up against it (a fallen bike lies a metre to its side)
-            if (Bike.Fallen && (BodyDistance(Bike, transform.position) < 1.15f || progressTime > 0.3f || stateTime > 1.5f)) Bike.Lift(transform.position);
+            if (Bike.Fallen && (BodyDistance(Bike, transform.position) < 1.15f || progressTime > 0.3f || stateTime > 1.5f))
+            {
+                Bike.Lift(transform.position);
+                bestDistance = float.PositiveInfinity; // it may stand a step aside now: the way starts anew
+                progressTime = 0f;
+            }
 
             Vector3 entry = Bike.EntryWorld(), to = Flat(Waypoint(entry, out float way) - transform.position);
             float left = Flat(entry - transform.position).magnitude;

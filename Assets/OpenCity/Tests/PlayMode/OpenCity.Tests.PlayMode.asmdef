@@ -11,7 +11,13 @@
         "GameSystems.Missions",
         "GameSystems.Core",
         "Unity.InputSystem",
-        "OpenCity.TwoWheel"
+        "OpenCity.TwoWheel",
+        "OpenCity.TwoWheel.Ride",
+        "OpenCity.Vehicles",
+        "GameSystems.TwoWheel",
+        "GameSystems.TwoWheel.Unity",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

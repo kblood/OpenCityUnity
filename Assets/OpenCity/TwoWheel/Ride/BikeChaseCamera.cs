@@ -30,6 +30,8 @@ namespace OpenCity.TwoWheel.Ride
 
         public bool Obstructed { get; private set; }
         public float Fov => cam != null ? cam.fieldOfView : baseFov;
+        /// <summary>The field of view the rig asks for (BikeEntry blends the camera's own toward it).</summary>
+        public float RigFov => baseFov + 12f * chaseSpeed;
         public float Distance => distance;
         public float RollDegrees => roll;
         public static int Mask => Physics.DefaultRaycastLayers & ~(1 << PlayerBike.Layer) & ~(1 << 2);

@@ -13,6 +13,8 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenCity.TwoWheel.Ride
 {
+    using RiderState = GameSystems.TwoWheel.RiderState; // the core's; OpenCity.TwoWheel has the rider's own of the same name
+
     /// <summary>
     /// A rideable two-wheeler (Tallow bicycle, Basalt 650 motorcycle): a GameSystems <see cref="TwoWheelRig"/> on a PhysX body
     /// plus its model, lamps, beam, sound and the rider hand-over seam (<see cref="IBikeRiderSeam"/>).
@@ -26,11 +28,16 @@ namespace OpenCity.TwoWheel.Ride
     ///
     /// Clock rule (one physics clock, never two): a ridden bike owns the 120 Hz scripted clock exactly as PlayerCar does
     /// (SimulationMode.Script; per tick Rig.Tick, Physics.Simulate(1/120), Rig.AfterSimulate; catch-up capped at 0.25 s a frame;
-    /// the model interpolated between the last two ticks). At most one bike owns it (a static owner). Mounting is refused while any
-    /// PlayerCar is enabled (PlayerCar steps physics itself and cannot be edited to share) or while physics is already in Script
-    /// mode under another owner; a car enabled while a bike is ridden makes the bike hand the clock back and park
-    /// (logged as an error). A parked bike is kinematic, owns no clock and is posed once on its stand; a bike that fell and was
-    /// left lies as a plain dynamic body simulated by whoever owns physics. Releasing the clock restores the mode from before.
+    /// the model interpolated between the last two ticks). At most one bike owns it (a static owner). A PlayerCar steps physics
+    /// itself while it is enabled, so for the ride every standing PlayerCar is put to sleep (component off, body kinematic, engine
+    /// sound paused) and woken when the bike gives the clock back; mounting is refused while a car is moving or while physics is
+    /// in Script mode under some other owner. A parked bike is kinematic, owns no clock and is posed once on its stand; a bike that
+    /// fell and was left lies as a plain dynamic body simulated by whoever owns physics. Releasing the clock restores the mode
+    /// from before.
+    ///
+    /// Getting on and off: the bike stays leaned on its stand while the rider swings on, then comes upright and the stand folds
+    /// (<see cref="StandSeconds"/>); getting off is the reverse, the brakes held, and the bike parks when the rider is clear. A
+    /// bike lying on its side is first picked up (<see cref="Lift"/>).
     ///
     /// Crash: when the core reports RiderState.Crashed the bike stops being driven: the rig is no longer ticked, the body takes
     /// the model's lean (and lean rate) as its own roll, the rider's box goes, the mass drops to the bike's own and PhysX lets it
@@ -50,6 +57,10 @@ namespace OpenCity.TwoWheel.Ride
         public const float MountReachM = 1.6f;
         /// <summary>Box bottoms over the ground at ride height (m): above full fork compression, below a kerb's top.</summary>
         public const float BoxClearanceM = 0.12f;
+        /// <summary>The bike between its stand and upright, and from its side back onto its stand.</summary>
+        public const float StandSeconds = 0.4f, LiftSeconds = 0.9f;
+        /// <summary>A car faster than this (m/s) is not put to sleep; the mount is refused.</summary>
+        public const float CarStillMps = 0.5f;
         /// <summary>Wheel rays and the ground under a parked bike: every default layer but the vehicles'.</summary>
         public static int GroundMask => Physics.DefaultRaycastLayers & ~(1 << Layer);
 
@@ -57,6 +68,7 @@ namespace OpenCity.TwoWheel.Ride
         static PlayerBike clockOwner;
         static SimulationMode savedMode;
         static readonly List<PlayerBike> all = new List<PlayerBike>();
+        static readonly List<(PlayerCar car, bool kinematic, List<AudioSource> sounds)> asleep = new List<(PlayerCar, bool, List<AudioSource>)>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -64,6 +76,7 @@ namespace OpenCity.TwoWheel.Ride
             physics = null;
             clockOwner = null;
             all.Clear();
+            asleep.Clear();
         }
 
         public static IReadOnlyList<PlayerBike> All => all;
@@ -85,6 +98,12 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>Down after a crash and left there (no rider, no clock): a plain dynamic body.</summary>
         public bool Fallen { get; private set; }
         public bool Parked => !Ridden && !Fallen;
+        /// <summary>The rider is getting off; the bike holds still until it parks.</summary>
+        public bool Dismounting { get; private set; }
+        /// <summary>The bike is being picked up off its side onto its stand (it counts as parked).</summary>
+        public bool Lifting { get; private set; }
+        /// <summary>1 = leaned on the stand, 0 = upright on its wheels.</summary>
+        public float OnStand { get; private set; } = 1f;
         public bool AcceptInput = true;
         public bool Lights;
         /// <summary>After a crash the rider gets up (the seam's recovery) and the bike is left lying (no clock). Off: the bike keeps
@@ -141,6 +160,8 @@ namespace OpenCity.TwoWheel.Ride
         Vector3 lastPosition;
         float lastContactOffset = -1f;
         int carCheckFrame;
+        Pose liftFrom;
+        float liftStarted;
         readonly ContactPoint[] contacts = new ContactPoint[32];
 
         /// <summary>
@@ -319,19 +340,55 @@ namespace OpenCity.TwoWheel.Ride
 
         // ---------------------------------------------------------------- clock
 
-        static bool AnyCarEnabled()
+        /// <summary>Puts every enabled PlayerCar to sleep for the ride; false (and nothing changed) when one is moving, unless
+        /// <paramref name="always"/> (a car spawned mid-ride must not step physics a second time).</summary>
+        static bool SleepCars(out string problem, bool always = false)
         {
-            foreach (var car in FindObjectsByType<PlayerCar>(FindObjectsSortMode.None))
-                if (car != null && car.isActiveAndEnabled) return true;
-            return false;
+            problem = null;
+            var cars = FindObjectsByType<PlayerCar>(FindObjectsSortMode.None);
+            foreach (var car in cars)
+                if (!always && car.isActiveAndEnabled && car.Rig != null && car.Rig.Body.linearVelocity.magnitude > CarStillMps)
+                {
+                    problem = "a PlayerCar is moving and owns the physics clock";
+                    return false;
+                }
+            foreach (var car in cars)
+            {
+                if (!car.isActiveAndEnabled) continue;
+                car.enabled = false; // gives its clock back
+                var body = car.Rig != null ? car.Rig.Body : null;
+                var sounds = new List<AudioSource>();
+                if (car.Model != null)
+                    foreach (var a in car.Model.GetComponentsInChildren<AudioSource>()) if (a.isPlaying) { a.Pause(); sounds.Add(a); }
+                asleep.Add((car, body != null && body.isKinematic, sounds));
+                if (body != null) body.isKinematic = true;
+            }
+            return true;
+        }
+
+        static void WakeCars()
+        {
+            foreach (var (car, kinematic, sounds) in asleep)
+            {
+                if (car == null || !car.gameObject.scene.isLoaded) continue;
+                if (car.Rig != null && car.Rig.Body != null) car.Rig.Body.isKinematic = kinematic;
+                car.enabled = true;
+                foreach (var a in sounds) if (a != null) a.UnPause();
+            }
+            asleep.Clear();
         }
 
         bool TakeClock()
         {
             if (clockOwner == this) return true;
             if (clockOwner != null) { Problem = $"the {clockOwner.Data.Id} already owns the physics clock"; return false; }
-            if (AnyCarEnabled()) { Problem = "a PlayerCar is enabled and steps physics itself; a bike cannot be ridden alongside it"; return false; }
-            if (Physics.simulationMode == SimulationMode.Script) { Problem = "physics is already in Script mode under another owner"; return false; }
+            if (!SleepCars(out string problem)) { Problem = problem; return false; }
+            if (Physics.simulationMode == SimulationMode.Script)
+            {
+                WakeCars();
+                Problem = "physics is already in Script mode under another owner";
+                return false;
+            }
             savedMode = Physics.simulationMode;
             Physics.simulationMode = SimulationMode.Script;
             clockOwner = this;
@@ -344,6 +401,7 @@ namespace OpenCity.TwoWheel.Ride
             if (clockOwner != this) return;
             Physics.simulationMode = savedMode;
             clockOwner = null;
+            WakeCars();
         }
 
         // ---------------------------------------------------------------- states
@@ -352,7 +410,8 @@ namespace OpenCity.TwoWheel.Ride
         public void Park(Vector3 position, Quaternion rotation)
         {
             ReleaseClock();
-            Ridden = Crashed = Fallen = false;
+            Ridden = Crashed = Fallen = Dismounting = Lifting = false;
+            OnStand = 1f;
             RiderBox.enabled = false;
             Body.isKinematic = true;
             Body.interpolation = RigidbodyInterpolation.None;
@@ -370,18 +429,37 @@ namespace OpenCity.TwoWheel.Ride
         {
             if (kickstand != null) kickstand.localRotation = kickDown;
             foreach (var n in nodes) n.T.SetLocalPositionAndRotation(n.Rest.position, n.Rest.rotation);
-            Quaternion lean = Quaternion.AngleAxis(StandLeanRad * Mathf.Rad2Deg, Vector3.forward);
-            float lift = (float)Rig.CrownLiftM(StandLeanRad);
-            Model.SetPositionAndRotation(transform.position + transform.up * lift, transform.rotation * lean);
+            Pose p = StandPose(transform.position, transform.rotation);
+            Model.SetPositionAndRotation(p.position, p.rotation);
+        }
+
+        Pose StandPose(Vector3 position, Quaternion rotation) => new Pose(
+            position + rotation * Vector3.up * (float)Rig.CrownLiftM(StandLeanRad),
+            rotation * Quaternion.AngleAxis(StandLeanRad * Mathf.Rad2Deg, Vector3.forward));
+
+        /// <summary>Picks a fallen bike up onto its stand where it lies (<see cref="LiftSeconds"/>); parked at once if it stands.</summary>
+        public void Lift()
+        {
+            if (!Fallen) return;
+            var from = new Pose(Model.position, Model.rotation);
+            Vector3 at = Body.position;
+            if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
+            Park(at, Upright(Body.rotation));
+            liftFrom = from;
+            liftStarted = Time.time;
+            Lifting = true;
+            Model.SetPositionAndRotation(from.position, from.rotation);
         }
 
         /// <summary>
-        /// Gets on (the rider seam hands the player over; <paramref name="player"/> is hidden by the placeholder). Refused (false,
-        /// <see cref="Problem"/>) when the clock cannot be taken (see the class's clock rule).
+        /// Gets on: the rider seam takes <paramref name="player"/> over. Refused (false, <see cref="Problem"/>) when the clock cannot
+        /// be taken (see the class's clock rule) or the rider cannot mount; the bike is then parked as it was.
         /// </summary>
         public bool Mount(GameObject player, bool instant = false)
         {
             if (Ridden) return true;
+            Problem = null;
+            if (Lifting) { Problem = "still picking the bike up"; return false; }
             if (!TakeClock())
             {
                 Debug.LogWarning($"[two-wheel] {Data.Id}: mount refused: {Problem}");
@@ -392,28 +470,45 @@ namespace OpenCity.TwoWheel.Ride
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
             Body.isKinematic = false;
             Body.interpolation = RigidbodyInterpolation.None;
-            Fallen = Crashed = false;
+            Fallen = Crashed = Dismounting = false;
+            OnStand = instant ? 0f : 1f;
             Laden(true);
-            if (kickstand != null) kickstand.localRotation = kickRest;
             Place(at, yaw, 0);
-            OnFoot = player;
+            if (Seam == null || OnFoot != player) // the seam belongs to this rider
+            {
+                Seam?.Detach(this);
+                OnFoot = player;
+                Seam = BikeRiderSeams.Create(this);
+                Seam.Attach(this);
+            }
             Ridden = true;
             manualGears = false;
-            if (Seam == null) { Seam = BikeRiderSeams.Create(this); Seam.Attach(this); }
-            Seam.Mount(this, instant);
+            if (!Seam.Mount(this, instant, out string problem))
+            {
+                Problem = problem;
+                Debug.LogWarning($"[two-wheel] {Data.Id}: mount refused: {Problem}");
+                Park(at, yaw);
+                return false;
+            }
             return true;
         }
 
-        /// <summary>Gets off below <see cref="DismountBelowMps"/> (false otherwise) and parks the bike where it stands.</summary>
+        /// <summary>Starts getting off below <see cref="DismountBelowMps"/> (false otherwise); the bike parks when the rider is clear.</summary>
         public bool Dismount()
         {
-            if (!Ridden || Crashed) return false;
+            if (!Ridden || Crashed || Dismounting || (Seam != null && Seam.Busy)) return false;
             if (Mathf.Abs((float)Rig.Output.SignedSpeedMps) > DismountBelowMps) return false;
-            Seam?.Dismount(this);
+            if (Seam != null && !Seam.Dismount(this)) return false;
+            Dismounting = true;
+            if (Seam == null || !Seam.Busy) ParkHere();
+            return true;
+        }
+
+        void ParkHere()
+        {
             Vector3 at = Body.position;
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
             Park(at, Body.rotation);
-            return true;
         }
 
         /// <summary>Puts the bike upright and at rest where it is (R), the crash undone; still ridden if it was.</summary>
@@ -474,6 +569,7 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>The floating origin moved every root object and body by <paramref name="delta"/>: rebase the samples.</summary>
         public void Shift(Vector3 delta)
         {
+            liftFrom.position += delta;
             if (Rig != null) Rig.Shift(delta);
             previousBody.position += delta;
             currentBody.position += delta;
@@ -508,20 +604,26 @@ namespace OpenCity.TwoWheel.Ride
             if (!Ridden)
             {
                 if (Fallen) Model.SetPositionAndRotation(transform.position, transform.rotation);
+                else if (Lifting)
+                {
+                    float u = Mathf.Clamp01((Time.time - liftStarted) / LiftSeconds);
+                    Pose stand = StandPose(transform.position, transform.rotation);
+                    float e = u * u * (3f - 2f * u);
+                    Model.SetPositionAndRotation(Vector3.Lerp(liftFrom.position, stand.position, e), Quaternion.Slerp(liftFrom.rotation, stand.rotation, e));
+                    Lifting = u < 1f;
+                }
                 return;
             }
-            if (clockOwner != this || (++carCheckFrame % 15 == 0 && AnyCarEnabled()))
-            {
-                Debug.LogError($"[two-wheel] {Data.Id}: the physics clock is no longer the bike's (a PlayerCar was enabled?); parking it");
-                Park(Body.position, Body.rotation);
-                return;
-            }
+            if (++carCheckFrame % 15 == 0) SleepCars(out _, always: true);
+            if (Dismounting && !Seam.Busy) { ParkHere(); return; }
             bool busy = Seam != null && Seam.Busy && !Crashed;
+            OnStand = Mathf.MoveTowards(OnStand, busy ? 1f : 0f, Time.deltaTime / StandSeconds);
             var intent = AcceptInput && !busy ? input.Read(Time.unscaledDeltaTime) : default;
             Intent = intent;
             if (intent.ToggleLights) Lights = !Lights;
             if (!Data.IsBicycle && (intent.GearUp || intent.GearDown)) { manualGears = true; pendingShift = intent.GearUp ? 1 : -1; }
-            if (intent.Reset) { ResetUpright(); manualGears = false; }
+            if (intent.Reset && (!Crashed || Seam == null || Seam.RiderOn)) { ResetUpright(); manualGears = false; }
+            bool hold = busy;
 
             float dt = Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
             accumulator += dt;
@@ -529,7 +631,7 @@ namespace OpenCity.TwoWheel.Ride
             int ticks = 0;
             while (accumulator >= Step)
             {
-                frameMs += TickOnce(intent);
+                frameMs += TickOnce(intent, hold);
                 ticks++;
                 accumulator -= Step;
             }
@@ -558,12 +660,14 @@ namespace OpenCity.TwoWheel.Ride
             }
         }
 
-        float TickOnce(in BikeIntent intent)
+        float TickOnce(in BikeIntent intent, bool hold)
         {
             long t0 = Stopwatch.GetTimestamp(), t1, t2;
             if (!Crashed)
             {
-                Controls = BikeControls.From(intent, Rig.Output.SignedSpeedMps, manualGears, pendingShift);
+                // getting on or off: both brakes, nothing else
+                Controls = hold ? new TwoWheelControls { FrontBrake = 1, RearBrake = 1 }
+                    : BikeControls.From(intent, Rig.Output.SignedSpeedMps, manualGears, pendingShift);
                 pendingShift = 0;
                 Rig.Controls = Controls;
                 Rig.Tick(Step);
@@ -648,14 +752,22 @@ namespace OpenCity.TwoWheel.Ride
         void PoseRidden(float alpha)
         {
             Pose p = Rig.ModelPose(alpha);
+            float stand = StandWeight;
+            if (stand > 0f)
+            {
+                Pose s = StandPose(Vector3.Lerp(previousBody.position, currentBody.position, alpha), Quaternion.Slerp(previousBody.rotation, currentBody.rotation, alpha));
+                p = new Pose(Vector3.Lerp(p.position, s.position, stand), Quaternion.Slerp(p.rotation, s.rotation, stand));
+            }
             Model.SetPositionAndRotation(p.position, p.rotation);
             foreach (var n in nodes)
             {
                 Pose local = Rig.NodePose(n.Node, alpha, n.Rest);
                 n.T.SetLocalPositionAndRotation(local.position, local.rotation);
             }
-            if (kickstand != null) kickstand.localRotation = kickRest;
+            if (kickstand != null) kickstand.localRotation = stand > 0f ? Quaternion.Slerp(kickRest, kickDown, stand) : kickRest;
         }
+
+        float StandWeight => OnStand * OnStand * (3f - 2f * OnStand);
 
         void PoseCrashed(float alpha)
         {
@@ -670,7 +782,7 @@ namespace OpenCity.TwoWheel.Ride
             return new BikeRiderFrame
             {
                 SpeedMps = Mix(previousOut.SignedSpeedMps, currentOut.SignedSpeedMps),
-                LeanRad = Mix(previousOut.LeanRad, currentOut.LeanRad),
+                LeanRad = Mathf.Lerp(Mix(previousOut.LeanRad, currentOut.LeanRad), StandLeanRad, StandWeight),
                 SteerRad = Mix(previousOut.SteerRad, currentOut.SteerRad),
                 PitchRad = Mix(previousOut.PitchRad, currentOut.PitchRad),
                 CrankRad = (float)currentOut.CrankRad,

@@ -237,6 +237,20 @@ namespace OpenCity.TwoWheel
         /// <summary>Solves and applies the pose now (when AutoPose is off, after the bike's visual pose is set).</summary>
         public void PoseNow() => Step(Time.deltaTime);
 
+        /// <summary>The floating origin moved every root object by <paramref name="delta"/>: the world positions kept here follow.</summary>
+        public void Shift(Vector3 delta)
+        {
+            bodyPos += delta;
+            lieOrigin += delta;
+            last.HipMid += delta;
+            last.FootL.Point += delta;
+            last.FootR.Point += delta;
+            last.HandL.Point += delta;
+            last.HandR.Point += delta;
+            if (OnBike || prevPos == null) return; // bone steps are kept in the bike's frame there
+            for (int i = 0; i < prevPos.Length; i++) { prevPos[i] += delta; prevPrevPos[i] += delta; }
+        }
+
         void LateUpdate()
         {
             if (AutoPose) Step(Time.deltaTime);

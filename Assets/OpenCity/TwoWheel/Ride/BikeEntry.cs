@@ -1,0 +1,443 @@
+using System;
+using OpenCity.City;
+using OpenCity.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenCity.TwoWheel.Ride
+{
+    /// <summary>
+    /// Getting on and off the bikes with F (gamepad West), on the player's root beside the PlayerMotor. On foot it finds the nearest
+    /// bike within <see cref="Reach"/> and offers it to <see cref="EntryClaims"/> (the nearest vehicle of any kind wins the press).
+    /// F walks the player round the bike to the spec's entry point with the motor's own gait, turns it to the bike's heading, and
+    /// swings it on; a bike lying on its side is picked up first. Riding, F below 1.5 m/s gets off. Pressing a move key anew while walking to
+    /// the bike calls it off. A crash throws the player, who gets up and is on foot again.
+    ///
+    /// It also hands the camera between PlayerCamera and BikeChaseCamera (blended) and passes the floating origin's shifts to the bikes and
+    /// the rider. The player's root moves with the bike, so whatever follows the player (origin, streamer, crowd) needs no change.
+    /// CarEntry is untouched; what it has to add is in <see cref="EntryClaims"/>.
+    /// </summary>
+    [DefaultExecutionOrder(-180)] // after the bikes' Update (-190, this frame's BikeIntent), before the motor's
+    public sealed class BikeEntry : MonoBehaviour
+    {
+        public enum Phase { OnFoot, Walking, Aligning, Mounting, Riding, Dismounting, Thrown }
+
+        /// <summary>From the player to the line between the bike's axles (m).</summary>
+        public const float Reach = 2f;
+        const float WalkTimeout = 8f, AlignTimeout = 1.4f, CornerX = 0.85f, CornerZ = 0.5f, BoxX = 0.5f, BoxZ = 0.12f;
+
+        public Camera cam;
+        public bool readKeys = true;
+
+        public Phase State { get; private set; }
+        public PlayerBike Bike { get; private set; }
+        public PlayerMotor Motor { get; private set; }
+        public BikeChaseCamera RideCamera { get; private set; }
+        public PlayerCamera FootCamera { get; private set; }
+        public BikeRider Rider => (Bike?.Seam as BikeRiderAdapter)?.Rider;
+        /// <summary>Why the last press did nothing (null when it worked).</summary>
+        public string Problem { get; private set; }
+        /// <summary>The bike under the player, null when it gets off or is thrown.</summary>
+        public event Action<PlayerBike> RiddenChanged;
+
+        bool press, released, moverOwn;
+        float stateTime, bestDistance, progressTime;
+        FloatingOrigin origin;
+        BikeRider hooked;
+        // camera blend
+        Vector3 fromPosition, anchor;
+        Quaternion fromRotation;
+        float fromFov, blend = 1f, blendSeconds = 0.8f;
+        bool fromMoves;
+
+        void Awake() => Motor = GetComponent<PlayerMotor>();
+
+        void Start()
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam == null) return;
+            FootCamera = cam.GetComponent<PlayerCamera>();
+            if (!cam.TryGetComponent(out BikeChaseCamera ride)) ride = cam.gameObject.AddComponent<BikeChaseCamera>();
+            RideCamera = ride;
+            RideCamera.enabled = false;
+            if (!cam.TryGetComponent(out BikeEntryCamera after)) after = cam.gameObject.AddComponent<BikeEntryCamera>();
+            after.entry = this;
+        }
+
+        void OnDisable()
+        {
+            EntryClaims.Release(this);
+            if (origin != null) origin.Shifted -= OnShift;
+            origin = null;
+        }
+
+        /// <summary>As pressing F.</summary>
+        public void Press() => press = true;
+
+        bool Pressed()
+        {
+            if (!readKeys) return false;
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+        }
+
+        void Go(Phase next)
+        {
+            State = next;
+            stateTime = 0f;
+        }
+
+        void Update()
+        {
+            if (origin == null && FloatingOrigin.Active != null)
+            {
+                origin = FloatingOrigin.Active;
+                origin.Shifted += OnShift;
+            }
+            float dt = Time.deltaTime;
+            stateTime += dt;
+            bool f = press || Pressed();
+            press = false;
+            switch (State)
+            {
+                case Phase.OnFoot: OnFoot(f); break;
+                case Phase.Walking: Walk(dt, f); break;
+                case Phase.Aligning: Align(dt); break;
+                case Phase.Mounting:
+                    if (Bike == null) { BackOnFoot(); break; }
+                    if (!Bike.Seam.Busy) Go(Phase.Riding);
+                    break;
+                case Phase.Riding:
+                    if (Bike == null || !Bike.Ridden) { BackOnFoot(); break; }
+                    if (Bike.Crashed) { Thrown(); break; }
+                    if (f) GetOff();
+                    break;
+                case Phase.Dismounting:
+                    if (Bike == null || !Bike.Ridden)
+                    {
+                        float yaw = Bike != null ? Bike.transform.eulerAngles.y : Motor.Yaw;
+                        Motor.cameraYaw = yaw;
+                        ToFootCamera(0.8f, false);
+                        BackOnFoot();
+                    }
+                    break;
+                case Phase.Thrown:
+                    if (Bike == null || !Bike.Seam.Busy) BackOnFoot();
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------- on foot
+
+        void OnFoot(bool f)
+        {
+            if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) return;
+            if (!Motor.enabled || !Motor.Grounded) return;
+            var best = Nearest(out float metres);
+            if (best != null) EntryClaims.Offer(this, metres);
+            if (!f) return;
+            if (best == null) return;
+            if (!EntryClaims.Wins(this) || !EntryClaims.Engage(this)) { Problem = "another vehicle is nearer"; return; }
+            Problem = null;
+            Bike = best;
+            moverOwn = Motor.readDevices;
+            Motor.readDevices = false;
+            released = false;
+            bestDistance = float.PositiveInfinity;
+            progressTime = 0f;
+            Go(Phase.Walking);
+        }
+
+        /// <summary>The nearest bike the player could get on, and how far it is (the nearer of its entry point and its body).</summary>
+        public PlayerBike Nearest(out float metres)
+        {
+            metres = float.PositiveInfinity;
+            PlayerBike best = null;
+            Vector3 p = transform.position;
+            foreach (var bike in PlayerBike.All)
+            {
+                if (bike.Ridden || bike.Lifting || Mathf.Abs(bike.transform.position.y - p.y) > 1.3f) continue;
+                float body = BodyDistance(bike, p);
+                if (body > Reach) continue;
+                float d = Mathf.Min(body, Flat(bike.EntryWorld() - p).magnitude);
+                if (d >= metres) continue;
+                Vector3 chest = p + Vector3.up * 1.1f, to = bike.transform.position + Vector3.up * 0.6f;
+                if (Physics.Linecast(chest, to, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore)) continue; // a wall between
+                metres = d;
+                best = bike;
+            }
+            return best;
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        static Quaternion YawOf(PlayerBike bike)
+        {
+            Vector3 f = Flat(bike.transform.forward);
+            return f.sqrMagnitude < 1e-6f ? Quaternion.identity : Quaternion.LookRotation(f.normalized, Vector3.up);
+        }
+
+        static float BodyDistance(PlayerBike bike, Vector3 p)
+        {
+            Vector3 l = Quaternion.Inverse(YawOf(bike)) * (p - bike.transform.position);
+            float z = Mathf.Clamp(l.z, bike.Data.RearAxle.z, bike.Data.FrontAxle.z);
+            return new Vector2(l.x, l.z - z).magnitude;
+        }
+
+        // ------------------------------------------------------------------------------------------------- to the bike
+
+        void Walk(float dt, bool f)
+        {
+            if (Bike == null || Bike.Ridden) { BackOnFoot(); return; }
+            var own = Motor.Input.Read(dt); // the look stays the player's; a fresh move key calls it off
+            if (own.Move.sqrMagnitude < 0.04f) released = true;
+            if ((released && own.Move.sqrMagnitude > 0.25f) || (f && stateTime > 0.3f)) { BackOnFoot(); return; }
+
+            if (Bike.Fallen && (BodyDistance(Bike, transform.position) < 1.15f || stateTime > 1.5f)) Bike.Lift();
+
+            Vector3 entry = Bike.EntryWorld(), to = Flat(Waypoint(entry) - transform.position);
+            float left = Flat(entry - transform.position).magnitude;
+            progressTime += dt;
+            if (left < bestDistance - 0.1f) { bestDistance = left; progressTime = 0f; }
+            bool stuck = progressTime > 2.2f || stateTime > WalkTimeout;
+            if (left < 0.16f || (stuck && left < 1.2f))
+            {
+                if (Bike.Fallen) Bike.Lift();
+                Motor.Intent = new PlayerIntent { Look = own.Look };
+                Go(Phase.Aligning);
+                return;
+            }
+            if (stuck)
+            {
+                Problem = "could not reach the bike";
+                Debug.Log($"[two-wheel] {Bike.Data.Id}: {Problem} ({left:0.0} m short)");
+                BackOnFoot();
+                return;
+            }
+            float speed = Mathf.Min(PlayerInputReader.WalkSpeed, 0.45f + left * 2f);
+            Steer(to, speed, own.Look);
+        }
+
+        void Steer(Vector3 world, float speed, Vector2 look)
+        {
+            Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, Motor.cameraYaw, 0f)) * world.normalized;
+            Motor.Intent = new PlayerIntent { Move = new Vector2(local.x, local.z), Speed = speed, Look = look };
+        }
+
+        /// <summary>The next point of the shortest way to the entry point round the bike (its corners), both in engine space.</summary>
+        Vector3 Waypoint(Vector3 entry)
+        {
+            Quaternion yaw = YawOf(Bike), inverse = Quaternion.Inverse(yaw);
+            Vector3 o = Bike.transform.position;
+            Vector3 p3 = inverse * (transform.position - o), e3 = inverse * (entry - o);
+            Vector2 p = new Vector2(p3.x, p3.z), e = new Vector2(e3.x, e3.z);
+            float half = Bike.Data.DimensionsM.z * 0.5f;
+            Vector2 box = new Vector2(BoxX, half + BoxZ);
+            if (!Crosses(p, e, box)) return entry;
+            Span<Vector2> corners = stackalloc Vector2[4];
+            for (int i = 0; i < 4; i++) corners[i] = new Vector2((i & 1) == 0 ? -CornerX : CornerX, (i & 2) == 0 ? -half - CornerZ : half + CornerZ);
+            float least = float.PositiveInfinity;
+            Vector2 next = e;
+            for (int i = 0; i < 4; i++)
+            {
+                if (Crosses(p, corners[i], box)) continue;
+                float first = (corners[i] - p).magnitude;
+                if (!Crosses(corners[i], e, box))
+                {
+                    float d = first + (e - corners[i]).magnitude;
+                    if (d < least) { least = d; next = first < 0.2f ? e : corners[i]; }
+                }
+                for (int k = 0; k < 4; k++)
+                {
+                    if (k == i || Crosses(corners[i], corners[k], box) || Crosses(corners[k], e, box)) continue;
+                    float d = first + (corners[k] - corners[i]).magnitude + (e - corners[k]).magnitude;
+                    if (d < least) { least = d; next = first < 0.2f ? corners[k] : corners[i]; }
+                }
+            }
+            return o + yaw * new Vector3(next.x, 0f, next.y);
+        }
+
+        /// <summary>Whether the segment a-b enters the box |x| &lt; half.x, |y| &lt; half.y (2D slabs).</summary>
+        static bool Crosses(Vector2 a, Vector2 b, Vector2 half)
+        {
+            Vector2 d = b - a;
+            float t0 = 0f, t1 = 1f;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                if (Mathf.Abs(d[axis]) < 1e-6f) { if (Mathf.Abs(a[axis]) >= half[axis]) return false; continue; }
+                float u = (-half[axis] - a[axis]) / d[axis], v = (half[axis] - a[axis]) / d[axis];
+                if (u > v) (u, v) = (v, u);
+                t0 = Mathf.Max(t0, u);
+                t1 = Mathf.Min(t1, v);
+                if (t0 >= t1) return false;
+            }
+            return true;
+        }
+
+        void Align(float dt)
+        {
+            if (Bike == null || Bike.Ridden) { BackOnFoot(); return; }
+            Vector3 forward = YawOf(Bike) * Vector3.forward;
+            float off = Mathf.Abs(Mathf.DeltaAngle(Motor.Yaw, Bike.transform.eulerAngles.y));
+            Vector2 look = Motor.Input.Read(dt).Look;
+            if (off > 6f && stateTime < AlignTimeout)
+            {
+                Steer(forward, 0.3f, look); // the motor turns in place past 60 degrees, else on a short step
+                return;
+            }
+            Motor.Intent = new PlayerIntent { Look = look };
+            if (Bike.Lifting || Motor.PlanarSpeed > 0.05f) return;
+            if (!Bike.Mount(gameObject))
+            {
+                Problem = Bike.Problem;
+                BackOnFoot();
+                return;
+            }
+            Hook();
+            if (RideCamera != null)
+            {
+                StartBlend(1f, false);
+                if (FootCamera == null) FootCamera = cam.GetComponent<PlayerCamera>();
+                if (FootCamera != null) FootCamera.enabled = false;
+                RideCamera.bike = Bike;
+                RideCamera.enabled = true;
+                RideCamera.Snap();
+            }
+            Go(Phase.Mounting);
+            RiddenChanged?.Invoke(Bike);
+        }
+
+        /// <summary>Puts the player straight onto <paramref name="bike"/> (a spawn on a bike, the proving-ground route).</summary>
+        public bool MountNow(PlayerBike bike)
+        {
+            if (State != Phase.OnFoot || !EntryClaims.Engage(this)) return false;
+            if (!bike.Mount(gameObject, true)) { Problem = bike.Problem; EntryClaims.Release(this); return false; }
+            Bike = bike;
+            moverOwn = Motor.readDevices;
+            Motor.readDevices = false;
+            Hook();
+            if (RideCamera == null) Start();
+            if (RideCamera != null)
+            {
+                if (FootCamera != null) FootCamera.enabled = false;
+                RideCamera.bike = bike;
+                RideCamera.enabled = true;
+                RideCamera.Snap();
+            }
+            Go(Phase.Riding);
+            RiddenChanged?.Invoke(bike);
+            return true;
+        }
+
+        // ------------------------------------------------------------------------------------------------- off the bike
+
+        void GetOff()
+        {
+            Problem = null;
+            if (!RoomToStand()) { Problem = "no room beside the bike"; return; }
+            if (!Bike.Dismount()) { Problem = "too fast to get off"; return; }
+            Go(Phase.Dismounting);
+        }
+
+        bool RoomToStand()
+        {
+            Vector3 at = Bike.EntryWorld();
+            float r = PlayerMotor.Radius * 0.9f;
+            foreach (var c in Physics.OverlapCapsule(at + Vector3.up * (r + 0.1f), at + Vector3.up * (PlayerMotor.Height - r), r,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(Bike.transform) && !c.transform.IsChildOf(transform)) return false;
+            return true;
+        }
+
+        void Thrown()
+        {
+            Motor.cameraYaw = Bike.transform.eulerAngles.y;
+            ToFootCamera(0.7f, true);
+            Go(Phase.Thrown);
+            RiddenChanged?.Invoke(null);
+        }
+
+        void BackOnFoot()
+        {
+            bool rode = State == Phase.Dismounting || State == Phase.Riding || State == Phase.Mounting;
+            Motor.Intent = default;
+            Motor.readDevices = moverOwn;
+            EntryClaims.Release(this);
+            if (RideCamera != null && RideCamera.enabled) ToFootCamera(0.8f, false);
+            Go(Phase.OnFoot);
+            if (rode) RiddenChanged?.Invoke(null);
+        }
+
+        // ------------------------------------------------------------------------------------------------- rider and origin
+
+        void Hook()
+        {
+            var rider = Rider;
+            if (rider == hooked) return;
+            if (hooked != null) hooked.PhaseChanged -= OnRiderPhase;
+            hooked = rider;
+            if (hooked != null) hooked.PhaseChanged += OnRiderPhase;
+        }
+
+        // Standing up from a crash puts the root where the feet are and turns it: the view keeps its heading and eases over.
+        void OnRiderPhase(BikeRider rider, BikeRider.Phase was, BikeRider.Phase now)
+        {
+            if (now != BikeRider.Phase.HandingBack || State != Phase.Thrown) return;
+            Motor.cameraYaw = heldYaw;
+            StartBlend(0.6f, false);
+        }
+
+        float heldYaw;
+
+        void OnShift(Vector3 delta)
+        {
+            foreach (var bike in PlayerBike.All) bike.Shift(delta);
+            if (TryGetComponent(out BikeRider rider)) rider.Shift(delta);
+            fromPosition += delta;
+            anchor += delta;
+        }
+
+        // ------------------------------------------------------------------------------------------------- camera
+
+        void ToFootCamera(float seconds, bool moving)
+        {
+            if (RideCamera == null) return;
+            StartBlend(seconds, moving);
+            RideCamera.enabled = false;
+            if (FootCamera == null) FootCamera = cam.GetComponent<PlayerCamera>();
+            if (FootCamera == null) return;
+            FootCamera.enabled = true;
+            FootCamera.Snap();
+        }
+
+        /// <summary>Eases the camera from where it is now to whatever its rig asks; <paramref name="moving"/> carries the start along
+        /// with the player (thrown at speed) instead of leaving it behind.</summary>
+        void StartBlend(float seconds, bool moving)
+        {
+            if (cam == null) return;
+            fromPosition = cam.transform.position - (moving ? anchor : Vector3.zero);
+            fromRotation = cam.transform.rotation;
+            fromFov = cam.fieldOfView;
+            fromMoves = moving;
+            blend = 0f;
+            blendSeconds = Mathf.Max(0.01f, seconds);
+        }
+
+        /// <summary>Called by <see cref="BikeEntryCamera"/> after both camera rigs.</summary>
+        internal void BlendCamera()
+        {
+            anchor = transform.position;
+            if (State == Phase.Riding || State == Phase.Mounting || (State == Phase.Thrown && Motor.enabled == false)) heldYaw = Motor.cameraYaw;
+            if (cam == null || blend >= 1f) return;
+            blend = Mathf.Min(1f, blend + Time.deltaTime / blendSeconds);
+            float e = blend * blend * (3f - 2f * blend);
+            Vector3 from = fromMoves ? fromPosition + anchor : fromPosition;
+            var t = cam.transform;
+            t.SetPositionAndRotation(Vector3.Lerp(from, t.position, e), Quaternion.Slerp(fromRotation, t.rotation, e));
+            float fov = RideCamera != null && RideCamera.enabled ? RideCamera.RigFov : PlayerCamera.Fov;
+            cam.fieldOfView = Mathf.Lerp(fromFov, fov, e);
+        }
+    }
+}
+

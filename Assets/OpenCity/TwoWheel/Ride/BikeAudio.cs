@@ -8,6 +8,8 @@ using UnityEngine;
 
 namespace OpenCity.TwoWheel.Ride
 {
+    using RiderState = GameSystems.TwoWheel.RiderState;
+
     /// <summary>One clip of Resources/TwoWheelAudio/two-wheel-audio.json ("opencity-unity.two-wheel-audio.v1").</summary>
     public sealed class TwoWheelAudioClip
     {

@@ -51,6 +51,7 @@ asset-store.local.json
 # Tool output
 /test-results/
 node_modules/
+.unity-run-external.lock
 *.log
 .DS_Store
 Thumbs.db

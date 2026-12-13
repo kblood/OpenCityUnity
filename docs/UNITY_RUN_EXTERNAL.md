@@ -18,7 +18,8 @@ external project's existing directory. It does **not** check out, clean, copy
 locked content, install a guard into, or write anything in `s1`, `s2` or `s3`.
 Their warm imports survive. Only the shared `.locks` lease is used. A second lock
 in the external project prevents two slots from running that project together.
-Projects inside the slots root (resolved through links) and already-open editors
+Projects inside the slots root (native Windows paths and file identities cover
+8.3, subst and directory links), linked project folders into slots, UNC paths and already-open editors
 are refused. Existing external launcher locks, including stale or malformed ones,
 are preserved and refused; inspect ownership before removing one.
 
@@ -40,5 +41,12 @@ The external path currently performs one editor attempt; unlike normal slot
 mode it does not retry a Package Manager connection failure automatically. Rerun
 after inspecting the retained logs. No changes were made to the normal snapshot
 or warm-slot flow.
+
+Busy external projects return exit 2, whether discovered before or after taking
+a slot. Cleanup errors are reported explicitly and release the slot in a finally
+block. A UnityLockfile absent before launch is removed only after this job's own
+editor PID is confirmed dead. Results use native path comparison, including drive
+letter casing. External results from an OpenCityUnity worktree are **not merge
+evidence**: external mode runs the live directory, not the normal verified snapshot.
 
 Validation: `node --test tools/tests/unity-external.test.mjs tools/tests/launcher.test.mjs tools/tests/tools.test.mjs`.

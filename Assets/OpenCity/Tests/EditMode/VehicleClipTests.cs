@@ -11,13 +11,13 @@ namespace OpenCity.Tests
 {
     /// <summary>
     /// Lane U5e: the vehicle takes on the player prefab through our own pose player (<see cref="VehiclePose"/>), with the player
-    /// root placed from the sidecar's root track and the car at the origin. The skeleton must come out where the browser's did:
+    /// root placed from the sidecar's root track and the car at the origin. The skeleton must come out where the tool put it:
     /// hips and both wrists on the sidecar's tracks in every frame of all 15 takes, the hips on the seat anchors of the CarEntry
-    /// data at seat contact and in the seated idle.
+    /// data when the enter ends and in the seated idle. Seat contact comes 0.1 to 0.6 s later than the browser's 3.05 s: the
+    /// cleared takes duck under the roof before they sit (the browser's go through it).
     /// </summary>
     public class VehicleClipTests
     {
-        const float SeatContact = 3.05f;
         static string[] Cars() => new[] { "mote", "vireo", "halden" };
         static string[] Takes() => Cars().SelectMany(c => new[] { "enter_d", "enter_p", "idle", "exit_d", "exit_p" }.Select(k => $"veh_{c}_{k}")).ToArray();
 
@@ -68,7 +68,7 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void HipsAndWristsLandOnTheBrowsersTracks([ValueSource(nameof(Takes))] string take)
+        public void HipsAndWristsLandOnTheSidecarTracks([ValueSource(nameof(Takes))] string take)
         {
             var clip = Clip(take);
             using var stage = new Stage();
@@ -87,18 +87,23 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void EnterReachesTheSeatAtSeatContact([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_enter_d", SeatContact);
+        public void EnterReachesTheSeat([ValueSource(nameof(Cars))] string car)
+        {
+            var clip = Clip($"veh_{car}_enter_d");
+            CheckHipsOnSeat(clip.name, clip.EventTime("seat_contact"), 0.1f);
+            CheckHipsOnSeat(clip.name, clip.duration, 0.03f);
+        }
 
         [Test]
-        public void SeatedIdleStartsOnTheSeat([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_idle", 0f);
+        public void SeatedIdleStartsOnTheSeat([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_idle", 0f, 0.03f);
 
-        static void CheckHipsOnSeat(string take, float t)
+        static void CheckHipsOnSeat(string take, float t, float within)
         {
             var clip = Clip(take);
             using var stage = new Stage();
             stage.Sample(clip, t);
             Vector3 seat = EntryTestData.ToUnity(EntryTestData.Car(clip.car).GetSeat(clip.seat).anchors.seat), hips = stage.At(HumanBodyBones.Hips);
-            Assert.Less(Vector3.Distance(hips, seat), 0.03f, $"{take} t={t:0.000}: hips {hips:F4} vs seat anchor {seat:F4}");
+            Assert.Less(Vector3.Distance(hips, seat), within, $"{take} t={t:0.000}: hips {hips:F4} vs seat anchor {seat:F4}");
         }
 
         /// <summary>At the enter's first frame the body stands at the driver door (Unity +X) facing into the car (Unity -X) on

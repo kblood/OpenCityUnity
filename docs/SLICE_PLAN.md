@@ -261,7 +261,7 @@ Porting the generator would cost 25 to 40 lane-days, plus permanent double maint
 |---|---|---|
 | Vehicle dynamics and tyres | Yes | C# port with JS goldens, running on PhysX. Tolerance: 1e-6 relative per single step on recorded inputs; whole-run trajectories use 1e-4 relative on end state and summary stats (JS vs .NET libm last-bit differences) |
 | Vehicle damage (dents, glass) | Dents only | Dent maths ported; Burst or compute deformation |
-| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.10) |
+| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
 | Traffic (IDM, MOBIL, signals, junctions) | Yes | C# port; goldens from `tools/real-traffic-sim.mjs` |
 | Pedestrians / crowd | Yes (walk, pairs, idles) | Kit logic in C#; presentation is native |
 | Weather core | Yes (clear and rain) | Port `weather/core.js` with seed goldens; native URP visuals |

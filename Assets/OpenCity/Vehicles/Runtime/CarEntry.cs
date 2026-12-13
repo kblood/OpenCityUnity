@@ -85,7 +85,7 @@ namespace OpenCity.Vehicles
         public const float WalkTimeout = 8f, ApproachSkip = 0.4f, LeadIn = 0.5f;
         public const float BlendIn = 0.3f, BlendSeat = 0.35f, BlendOut = 0.3f, BlendStand = 0.25f;
         public const float StartEase = 0.45f, SeatEaseFrom = 1.85f, SeatEaseTo = 3.05f;
-        public const float ExitRadius = 0.34f, ExitInside = 0.65f, NearFloor = 0.75f, ExitProtection = 0.65f;
+        public const float ExitRadius = 0.34f, ExitInside = 0.65f, LandingRadius = 0.2f, NearFloor = 0.75f, ExitProtection = 0.65f;
         public static readonly float[] ExitHeights = { 0.2f, 0.87f, 1.53f };
         public const float FloorUp = 0.65f, FloorDown = 1.6f, FloorNormalY = 0.65f, ColumnFrom = 0.06f, ColumnTo = 1.81f;
         public const string ApproachSegment = "walk-to-door";
@@ -656,10 +656,10 @@ namespace OpenCity.Vehicles
             Vector3 floor = default;
             foreach (var s in order)
             {
-                if (ExitTarget(Car, s, out floor, out _)) { chosen = s; break; }
+                if (ExitTarget(Car, s, out floor, out _) && LandingFree(Car, ExitClipOf(s), floor.y)) { chosen = s; break; }
             }
             if (chosen == null) { Refuse(BlockedMessage); return; }
-            var clip = VehicleClips.Get(VehicleClips.Take(Car.Data.Id, chosen.id == Driver ? "exit_d" : "exit_p"));
+            var clip = ExitClipOf(chosen);
             if (clip == null || !HasPose(clip)) { Refuse("No vehicle animation for this car."); return; }
 
             exitSeat = chosen;
@@ -686,6 +686,21 @@ namespace OpenCity.Vehicles
             BeginBlend(PlayerCamera.Fov, BlendWatch.Exit);
             StartClip(clip, BlendOut, false);
             SetPhase(Phase.Exiting);
+        }
+
+        VehicleClip ExitClipOf(CarEntrySeat seat) => VehicleClips.Get(VehicleClips.Take(Car.Data.Id, seat.id == Driver ? "exit_d" : "exit_p"));
+
+        /// <summary>Room to stand where the exit clip ends: up to 0.7 m along the car from the seat's exit point, which
+        /// <see cref="ExitTarget"/> (the browser's check) sweeps.</summary>
+        bool LandingFree(PlayerCar car, VehicleClip clip, float ground)
+        {
+            if (clip == null) return true;
+            clip.Root(clip.duration, out Vector3 js, out _);
+            Vector3 p = car.Model.TransformPoint(CarFrame.Point(js));
+            int n = Physics.OverlapCapsuleNonAlloc(new Vector3(p.x, ground + 0.3f, p.z), new Vector3(p.x, ground + 1.6f, p.z), LandingRadius, Overlaps,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (!Own(Overlaps[i], car)) return false;
+            return true;
         }
 
         void Refuse(string message)
@@ -1064,7 +1079,7 @@ namespace OpenCity.Vehicles
                 var dead = new List<PlayerCar>();
                 foreach (var k in probes.Keys) if (k == null) dead.Add(k);
                 foreach (var k in dead) { probes[k].Dispose(); probes.Remove(k); }
-                probe = new CarOverlapProbe(anim, Car.Model);
+                probe = new CarOverlapProbe(transform, Car.Model);
                 probes[Car] = probe;
             }
             Log.ProbeFit = probe.Fit;

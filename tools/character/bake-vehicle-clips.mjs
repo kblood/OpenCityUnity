@@ -5,9 +5,11 @@
 //
 //   node tools/character/bake-vehicle-clips.mjs --gamesystems=<GameSystems checkout> --opencity=<OpenCity checkout>
 //     [--glb=.cache/character/player-cc.glb] [--out=.cache/character/player-vehicles.glb]
-//     [--meta=Assets/OpenCity/Characters/Player/Resources/player-vehicles.json]
-//     [--pose=Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes] [--report=<checks.json>]
+//     [--meta=.cache/character/player-vehicles.raw.json] [--pose=.cache/character/player-vehicles-pose.raw.bytes]
+//     [--report=<checks.json>]
 //
+// This is the raw bake, as the browser plays it: the body goes 8 to 14 cm into the cars. tools/character/vehicle-clearance
+// moves the takes out of the car and writes the game's files (Resources/player-vehicles.json, player-vehicles-pose.bytes).
 // The game plays the pose file with its own player (OpenCity.Vehicles VehiclePose), not through a Humanoid clip: Mecanim's
 // Humanoid path put the seated feet up to 17 cm and the hips 5 cm from the baked pose (measured on the same takes).
 // Source of truth: the code the browser runs. OpenCity's vendor.lock.json pins the GameSystems `anim-graph` (the keyed
@@ -60,8 +62,7 @@ const FIXES = ['mirrorClip: marker offset/rot/pole x negated for .mirrored clips
 
 function args(argv) {
   const a = { glb: '.cache/character/player-cc.glb', out: '.cache/character/player-vehicles.glb',
-    meta: 'Assets/OpenCity/Characters/Player/Resources/player-vehicles.json',
-    pose: 'Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes', report: '',
+    meta: '.cache/character/player-vehicles.raw.json', pose: '.cache/character/player-vehicles-pose.raw.bytes', report: '',
     gamesystems: process.env.GAMESYSTEMS_DIR, opencity: process.env.OPENCITY_DIR };
   for (const w of argv) {
     const m = /^--([\w-]+)=(.*)$/.exec(w);

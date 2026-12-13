@@ -7,7 +7,7 @@ namespace OpenCity.Vehicles
 {
     /// <summary>
     /// The vehicle takes' bone rotations (lane U5e): Resources/player-vehicles-pose.bytes, written next to player-vehicles.json by
-    /// tools/character/bake-vehicle-clips.mjs (layout in its poseFile). Quaternions in Unity's axes: how far each bone has turned
+    /// tools/character/vehicle-clearance (layout in bake-vehicle-clips.mjs poseFile). Quaternions in Unity's axes: how far each bone has turned
     /// from its rest against the keyed bone above it.
     /// </summary>
     public sealed class VehiclePoseData
@@ -128,7 +128,7 @@ namespace OpenCity.Vehicles
         }
 
         /// <summary>Every skinned bone's rotation in the bind pose, in <paramref name="root"/>'s frame.</summary>
-        static Dictionary<Transform, Quaternion> BindPose(Transform root, out Dictionary<string, Transform> byName)
+        internal static Dictionary<Transform, Quaternion> BindPose(Transform root, out Dictionary<string, Transform> byName)
         {
             var rotations = new Dictionary<Transform, Quaternion>();
             byName = new Dictionary<string, Transform>();

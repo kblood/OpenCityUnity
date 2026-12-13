@@ -1321,6 +1321,51 @@ The two `waited` figures come from the old counter, which loses time in slow fra
 - `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
 - No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
 
+### 6.11 U5e acceptance record: getting in and out of the cars (2026-12-14)
+
+Branch `lane/u5e-entry` with main `6092dfb` merged in, player IL2CPP from `0d79622` (build `umxmg3b0t7ac4`, `win64-0d79622e3e.zip`, 193.5 MB). All player runs on the shared RTX 3080 Ti at 1920x1080. Pictures and every number: [`docs/evidence/u5e/`](evidence/u5e/README.md).
+
+| Check | Result | Numbers |
+|---|---|---|
+| F gets in and out of all three cars, real key presses, four tiers | **PASS** | `car-entry`, 9 passes per tier (driver's door, passenger's door, free-running with a drive): exit 0 on HIGH, MEDIUM, LOW, MINIMAL |
+| Doors: driver's first, then the passenger's, else stay seated | **PASS** | Driver's door blocked: in and out at the passenger's. Both blocked: stays seated, "Both exits are blocked." Moving car: "Stop the vehicle to exit." |
+| Body into the car at most 2 cm, every frame, logged | **PASS** | Worst of about 27,900 frames: 1.06 cm (fingers at the Mote's handle). One extra HIGH run read 1.18 cm |
+| Foot slide on the walk to the door at most 5 cm | **PASS** | 0.01 cm |
+| Hands on the handle and the wheel | **PASS** | Handles and door at most 0.11 cm off, the wheel at most 0.04 cm (limit 2 cm). Hips 2.2 cm off the seat point (limit 3 cm) |
+| Camera hand-over without a jump | **PASS** | At most 10.4 m/s and 103 deg/s (limits 25 and 400); walking takes over within 0.4 cm |
+| Beside the browser, four tiers | **PASS** | 12 side-by-side strips, 30 sheets of 45 frames, 4 chase-camera sheets, all looked at |
+| Corner Courier's drive leg | **PASS** | `mission-drive` HIGH and MINIMAL: J, walk, F, 384 m, F; paid $115, 0 impacts, done 51 s after the start |
+| Drive, crash, player, mission and traffic smokes | **PASS** | `car-drive` Mote HIGH (lap 72.0 s, dent 63.5 cm), Halden HIGH (73.9 s, 27.9 cm), Vireo LOW (72.8 s, 18.0 cm); `player-city`, `mission-city` and `traffic-drive` HIGH: all exit 0 |
+| `player-crowd` HIGH | **FAIL, as on main** | Only its 16.6 ms frame gate (6.10). Three pairs against main's player `180c1ae`, below |
+| Suites | **PASS** | EditMode 156 of 156 (`umxmhgjq78617`), PlayMode 108 of 108 (`umxmenlix53fd`, on `24d0f8c`), node 63 of 63 |
+
+Jobs, HIGH / MEDIUM / LOW / MINIMAL: `car-entry` `jmxmg9z6vfa36`, `jmxmenm5sbd67`, `jmxmesxjw0ef8`, `jmxmez15296ae`; `mission-drive` `jmxmg63v85330` (HIGH), `jmxmg82p00561` (MINIMAL); `car-drive` `jmxmf9yykf2f8`, `jmxmgdunh912e`, `jmxmgkl1766b9`; `mission-city` `jmxmfiadvb8f7`; `traffic-drive` `jmxmfshdn946e`; `player-city` `jmxmfv6aa7ef0`. MEDIUM, LOW, MINIMAL, the Mote's drive and the last three ran on `24d0f8c`, which differs from `0d79622` only in when `mission-drive` reads the HUD.
+
+**Our own animation, no Animation Rigging.** `VehiclePose` plays the browser's takes bone by bone and `LimbIK` puts the hands where they belong; `com.unity.animation.rigging` is out of the project. With hands within 0.11 cm there is nothing left for the package to improve, so it was not built a second time to compare.
+
+**The takes are the browser's, corrected offline.** In the browser's takes the body goes through doors and roof (the Halden's arm hangs through the rear door, see `compare-high-halden.jpg`), and an arm sometimes jumps 25 to 50 cm in one frame. `tools/character/vehicle-clearance` moves the body out of the metal, keeps the hands at their holds and limits how fast an arm may move. `CarEntryClearanceTests` checks the twelve takes at four moments per frame (worst 0.6 cm), `CarEntryRunTests` plays twelve whole entries and exits with the smoke's limits (worst 1.4 cm).
+
+**Crowd, three pairs (main, new, new, main, main, new).**
+
+| ms | main `180c1ae` | new `0d79622` |
+|---|---|---|
+| downtown frame p95 | 15.23, 17.84, 18.64 | 19.35, 18.42, 17.05 |
+| plaza frame p95 | 16.13, 14.72, 17.82 | 16.62, 32.09, 17.49 |
+| plaza main thread p50 | 4.08, 3.31, 5.63 | 5.35, 5.55, 5.71 |
+| plaza without crowd, main thread p50 | 3.15, 3.16, 3.50 | 3.67, 3.74, 3.77 |
+
+The new player read higher on the main thread in all three pairs. No code of this lane runs in that route (one null check in `PlayerCamera`), the extra time is spread over every phase of the frame by about a tenth, Unity's own included, and an earlier run of the same code read 3.40 ms. It looks like the PC's state, but three pairs do not prove it.
+
+**Open:**
+- **Passenger's side takes a second longer than in the browser.** The browser slides the driver through the console to the other seat; here he climbs over it, 1.5 s of the take at 1.5x speed.
+- The seat contact comes later in the take than the browser's 3.05 s, because the body first has to clear the door frame.
+- The free hand that steadies on the roof or door frame rests up to 4.5 cm from the browser's point on the Halden and 2.4 cm on the Mote and Vireo; the browser's point is inside the metal. Handles and wheel are exact.
+- Getting into the Vireo, the trailing foot points straight into the car for about 0.15 s and its shoe is hidden behind the trouser leg. The browser's take has the same.
+- The overlap is measured with 64 capsules fitted to the skin, not with the skin itself. The skin stands out of them by 0.8 cm or less on average, at single points of the upper chest and head by up to 4.9 cm, so a small touch there can go unseen. None is visible in the sheets.
+- The vehicles kit's `VehicleRig` uses `GetComponent<Rigidbody>() ?? AddComponent<Rigidbody>()`, which fails in the editor (Unity's null is not C#'s). `PlayerCar` works around it; the fix belongs in GameSystems.
+- `CarVehicleLeg` still refuses Night Manifest (its car is not in the build) and the two missions that need people.
+- Not run: `mission-drive` on MEDIUM and LOW, Linux, an RTX 5090.
+
 ### 6.12 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)
 
 Branch `lane/traffic-look`, player IL2CPP from `180c1ae` against main's `12abf2f`. The cars are built from GameSystems `763c4ec` (branch `lane/traffic-look`, gamesystems-lod-kit 0.6.1). All player runs on the shared RTX 3080 Ti at 2560x1440. Pictures, tables and job ids: [`docs/evidence/traffic-look/`](evidence/traffic-look/README.md).

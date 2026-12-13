@@ -4,7 +4,7 @@ using System.IO;
 namespace OpenCity.Traffic
 {
     /// <summary>
-    /// A car mesh from tools/traffic/export_cars.py ("OCCAR1"): vertices in the OpenCity frame (right-handed, y up, +z forward) with a part id
+    /// A car mesh from tools/traffic/export-cars.mjs ("OCCAR1"): vertices in the OpenCity frame (right-handed, y up, +z forward) with a part id
     /// each, 16-bit triangle indices. Length, width and height are the bounds, MinZ the rear bumper's z.
     /// </summary>
     public sealed class CarMeshData

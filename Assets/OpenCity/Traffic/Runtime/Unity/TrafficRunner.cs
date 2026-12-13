@@ -13,7 +13,7 @@ namespace OpenCity.Traffic
     /// <summary>
     /// The city's traffic in Unity: GameSystems.Traffic (IDM, MOBIL, junction rules, actuated signals) on the export's lane graph, with the
     /// scheduler's three bands round the observer (near, visible, far), the quality tier's car budget, and cars drawn as pooled one-material
-    /// renderers (the near mesh within <see cref="NearMeshMetres"/>, the 1.1k-triangle far mesh beyond) that the GPU Resident Drawer batches;
+    /// renderers (the near mesh within <see cref="NearMeshMetres"/>, the 2k-triangle far mesh beyond) that the GPU Resident Drawer batches;
     /// paint, shade and brake lamps travel as the Renderer Shader User Value. Poses come from the sim at its band rates and the views
     /// extrapolate along the heading between them. Everything simulates in the JS frame (right-handed, +z south; Unity x is -x).
     /// </summary>

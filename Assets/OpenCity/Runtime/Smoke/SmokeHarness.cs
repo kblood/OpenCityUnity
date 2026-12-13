@@ -307,8 +307,8 @@ namespace OpenCity.Smoke
         static int ViewWidth => SmokeDisplay.Active != null ? SmokeDisplay.Active.Width : Screen.width;
         static int ViewHeight => SmokeDisplay.Active != null ? SmokeDisplay.Active.Height : Screen.height;
 
-        /// <summary>The current frame (call after WaitForEndOfFrame), for routes that take shots mid-run.</summary>
-        internal static Texture2D CaptureFrame(out string method)
+        /// <summary>The current frame (call after WaitForEndOfFrame), for routes that take shots mid-run or read pixels back; the caller destroys it.</summary>
+        public static Texture2D CaptureFrame(out string method)
         {
             var tex = Capture(out method, out string tried);
             if (tex == null) method = tried;

@@ -1303,11 +1303,14 @@ Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The play
 | plaza-stop mainWork p50 | 8.82 (7.36-10.53) | 8.34 (6.65-11.18) |
 | plaza-stop mainWork p95 | 15.18 (12.19-20.29) | 15.67 (11.47-20.92) |
 | plaza-stop gpu p95 | 4.95 (4.43-8.14) | 4.54 (4.15-8.44) |
-| route p95 | 15.33 (13.23-29.37) | 16.30 (12.58-25.77) |
-| route main p95 | 9.61 (7.84-10.35) | 9.00 (6.88-10.49) |
-| route gpu p50 | 2.62 (2.53-2.66) | 2.61 (2.58-2.67) |
+| whole route p95 (the gate's own) | 16.18 (14.92-45.70) | 18.11 (12.98-34.28) |
+| last 1200 frames: frame p95 | 15.33 (13.23-29.37) | 16.30 (12.58-25.77) |
+| last 1200 frames: main p95 | 9.61 (7.84-10.35) | 9.00 (6.88-10.49) |
+| last 1200 frames: gpu p50 | 2.62 (2.53-2.66) | 2.61 (2.58-2.67) |
 
-**Quit crash: not reproduced.** Vireo LOW, main 4 of 6 and new 4 of 4 exit 0; 2 of main's runs timed out while two Unity builds held the CPU, and still shut down cleanly; access violations: 0 and 0. Together with the 6 + 6 runs before the merge (6.6.3) there is no sign that the new build is worse.
+*Corrected 2026-12-13 (6.11):* the last three rows were called "route"; they are the harness's 1200 measured frames at the end of the run. The gate's own route p95 (about 5,800 frames) is now the row above them. Its medians, 16.18 and 18.11 ms, do not differ significantly (exact Mann-Whitney, 8 against 8, p = 0.57).
+
+**Quit crash: not reproduced.** Vireo LOW, main 4 of 6 and new 4 of 5 exit 0; 2 of main's runs timed out while two Unity builds held the CPU, and the new build's B5 (`jmxlqomk98d25`, added 2026-12-13) timed out too; all three still shut down cleanly; access violations: 0 and 0. The two arms did not run the same workload: `--prop-replay` came with U5 polish 2, main's build ignores it, so only the new build took the street-prop hit before the wall. Together with the 6 + 6 runs before the merge (6.6.3) there is no sign that the new build is worse.
 
 **Open:**
 - **HIGH crowd route on the 3080 Ti is over its 16.6 ms gate**, on main's player as on this one (all 17 A/B runs of 2026-12-13 exit 11; main's player passed once earlier that morning at 15.30 ms; the gate is unchanged). It needs a run on a quiet PC and probably more headroom in the crowd.
@@ -1315,6 +1318,10 @@ Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The play
 - **Halden traffic car, near mesh:** holes where the rear door skin and part of the tailgate should be. The U6 lane's own shots show it too; probably lost in the mesh export or decimation (not investigated).
 - `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
 - No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
+
+### 6.11 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)
+
+Lane `lane/traffic-look`, in progress. Evidence: [`docs/evidence/traffic-look/`](evidence/traffic-look/README.md).
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

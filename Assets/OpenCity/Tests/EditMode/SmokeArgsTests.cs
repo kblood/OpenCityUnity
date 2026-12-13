@@ -112,5 +112,16 @@ namespace OpenCity.Tests
                 StringAssert.StartsWith(QualityTiers.Names[i], asset.name);
             }
         }
+
+        [Test]
+        public void MinimalKeepsTheBrowserPixelBudget()
+        {
+            // quality.js MINIMAL: ratio 0.8, at most 1.4e6 pixels. 1080p keeps 0.8; 1440p drops to the budget.
+            Assert.AreEqual(0.8f, QualityTiers.BudgetScale(0.8f, 1.4e6f, 1600, 900), 1e-6f);
+            Assert.AreEqual(0.8f, QualityTiers.BudgetScale(0.8f, 1.4e6f, 1920, 1080), 1e-6f);
+            float s = QualityTiers.BudgetScale(0.8f, 1.4e6f, 2560, 1440);
+            Assert.AreEqual(1.4e6f, 2560f * 1440f * s * s, 1e3f);
+            Assert.AreEqual(0.8f, QualityTiers.BudgetScale(0.8f, 1.4e6f, 0, 0));
+        }
     }
 }

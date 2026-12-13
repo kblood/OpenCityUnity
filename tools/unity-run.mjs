@@ -39,7 +39,10 @@
 //   --slots-root=<dir>     default C:/UnitySlots (UNITY_SLOTS_ROOT)
 //   --min-free-gb=<n>      free-space guard (default 50; UNITY_RUN_MIN_FREE_GB)
 //   --simulate-free-gb=<n> pretend the disk has this much free (to test the guard)
-//   --timeout-min=<n>      stop the editor after this long (default 60)
+//   --timeout-min=<n>      stop the editor after this long (UNITY_RUN_TIMEOUT_MIN; default: 180 for a Build* method,
+//                          240 when that build also starts on a cold Library, 60 for other jobs, 120 on a cold Library).
+//                          A build after an OpenCityLook.hlsl change recompiles all 106 shaders and needed more than
+//                          60 min on a warm slot, so the old 60-min default killed it (U5 follow-up, 2026-12-12).
 //   --measure-library      also record the slot's Library size (slow on a big Library)
 //   --dry-run              check the argv and the guard, print the command, run nothing
 //
@@ -242,6 +245,19 @@ export function normalizeUnityArgs(argv) {
 }
 
 /** The free space at `dir` in GB, or `simulated` when given. */
+/**
+ * The editor timeout (minutes) when --timeout-min is not given: UNITY_RUN_TIMEOUT_MIN, else 180 for a Build* method (a
+ * build after a shader-include change recompiles every shader variant: more than 60 min even on a warm Library), 240 when
+ * the build starts on a cold Library, 60 for other jobs and 120 for them on a cold Library.
+ */
+export function defaultTimeoutMin(job, { warm = true, env = process.env } = {}) {
+  const fromEnv = Number(env.UNITY_RUN_TIMEOUT_MIN);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  const build = job.kind === 'method' && /\.Build[A-Za-z]*$/.test(job.method ?? '');
+  if (build) return warm ? 180 : 240;
+  return warm ? 60 : 120;
+}
+
 export function freeGb(dir, simulated = null) {
   if (simulated !== null && simulated !== undefined && simulated !== '') return Number(simulated);
   const fs = statfsSync(dir);
@@ -692,7 +708,7 @@ export async function unityRun(command, { root, options = {} }) {
       if (where === 'private desktop') record.launcherPid = child.pid;
       writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
       writeRecord();
-      const timeoutMs = Number(options['timeout-min'] ?? 60) * 60_000;
+      const timeoutMs = Number(options['timeout-min'] ?? defaultTimeoutMin(job, { warm: record.warmLibrary })) * 60_000;
       const timer = setTimeout(() => { say(`timeout after ${timeoutMs / 60_000} min; stopping Unity pid ${child.pid}`); record.timedOut = true; killTree(child.pid); }, timeoutMs);
       // Readiness: the first "[ci] start" (a Ci method began) or test-run line in the editor log.
       readyAt = null;

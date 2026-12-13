@@ -17,9 +17,11 @@
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",
         "OpenCity.Vehicles",
+        "OpenCity.Traffic",
+        "OpenCity.TrafficCore",
+        "GameSystems.Traffic",
         "Unity.RenderPipelines.Core.Runtime",
-        "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.Animation.Rigging"
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"

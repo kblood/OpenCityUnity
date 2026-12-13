@@ -1,0 +1,314 @@
+{
+ "source": {
+  "openCity": "b557d56638685719ed4ab000d2dac600e93aa8d2",
+  "gameSystems": "4d31b78b22fe639f871366a569c9faf06fa87483",
+  "generator": "tools/traffic/traffic-reference.mjs",
+  "graph": "Assets/OpenCity/Imported/CityExport~/graph.json"
+ },
+ "observer": [
+  152.24,
+  252.679
+ ],
+ "junction": "j:152.24:252.679",
+ "seconds": 240,
+ "tiers": {
+  "HIGH": {
+   "7": {
+    "entries": {
+     "signal": 154,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 154,
+    "turnBad": 0,
+    "conflicts": 8,
+    "maxCars": 26,
+    "nearMax": 10,
+    "stuckCars": 0,
+    "longestStandstill": 31.849999999999994,
+    "carsSeen": 299,
+    "recoveries": 1,
+    "spawned": 299,
+    "completed": 152,
+    "nearMean": 6.288
+   },
+   "1704": {
+    "entries": {
+     "signal": 146,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 146,
+    "turnBad": 0,
+    "conflicts": 3,
+    "maxCars": 26,
+    "nearMax": 10,
+    "stuckCars": 0,
+    "longestStandstill": 42.70000000000002,
+    "carsSeen": 299,
+    "recoveries": 1,
+    "spawned": 299,
+    "completed": 145,
+    "nearMean": 6.216
+   },
+   "20261210": {
+    "entries": {
+     "signal": 145,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 145,
+    "turnBad": 0,
+    "conflicts": 5,
+    "maxCars": 26,
+    "nearMax": 11,
+    "stuckCars": 0,
+    "longestStandstill": 46.599999999999994,
+    "carsSeen": 303,
+    "recoveries": 3,
+    "spawned": 303,
+    "completed": 142,
+    "nearMean": 6.745
+   }
+  },
+  "MEDIUM": {
+   "7": {
+    "entries": {
+     "signal": 122,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 122,
+    "turnBad": 0,
+    "conflicts": 6,
+    "maxCars": 18,
+    "nearMax": 10,
+    "stuckCars": 0,
+    "longestStandstill": 51.35000000000002,
+    "carsSeen": 152,
+    "recoveries": 0,
+    "spawned": 152,
+    "completed": 101,
+    "nearMean": 7.629
+   },
+   "1704": {
+    "entries": {
+     "signal": 117,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 117,
+    "turnBad": 0,
+    "conflicts": 5,
+    "maxCars": 18,
+    "nearMax": 12,
+    "stuckCars": 0,
+    "longestStandstill": 46.95,
+    "carsSeen": 146,
+    "recoveries": 1,
+    "spawned": 146,
+    "completed": 102,
+    "nearMean": 8.396
+   },
+   "20261210": {
+    "entries": {
+     "signal": 112,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 112,
+    "turnBad": 0,
+    "conflicts": 4,
+    "maxCars": 18,
+    "nearMax": 10,
+    "stuckCars": 0,
+    "longestStandstill": 37.35,
+    "carsSeen": 141,
+    "recoveries": 2,
+    "spawned": 141,
+    "completed": 92,
+    "nearMean": 7.73
+   }
+  },
+  "LOW": {
+   "7": {
+    "entries": {
+     "signal": 52,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 52,
+    "turnBad": 0,
+    "conflicts": 0,
+    "maxCars": 10,
+    "nearMax": 9,
+    "stuckCars": 0,
+    "longestStandstill": 37.94999999999999,
+    "carsSeen": 147,
+    "recoveries": 0,
+    "spawned": 147,
+    "completed": 44,
+    "nearMean": 5.875
+   },
+   "1704": {
+    "entries": {
+     "signal": 56,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 56,
+    "turnBad": 0,
+    "conflicts": 0,
+    "maxCars": 10,
+    "nearMax": 9,
+    "stuckCars": 0,
+    "longestStandstill": 43.65,
+    "carsSeen": 117,
+    "recoveries": 0,
+    "spawned": 117,
+    "completed": 44,
+    "nearMean": 6.659
+   },
+   "20261210": {
+    "entries": {
+     "signal": 49,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 49,
+    "turnBad": 0,
+    "conflicts": 2,
+    "maxCars": 10,
+    "nearMax": 9,
+    "stuckCars": 0,
+    "longestStandstill": 37.550000000000004,
+    "carsSeen": 143,
+    "recoveries": 0,
+    "spawned": 143,
+    "completed": 44,
+    "nearMean": 5.963
+   }
+  },
+  "MINIMAL": {
+   "7": {
+    "entries": {
+     "signal": 2,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 2,
+    "turnBad": 0,
+    "conflicts": 0,
+    "maxCars": 2,
+    "nearMax": 2,
+    "stuckCars": 0,
+    "longestStandstill": 2.8,
+    "carsSeen": 2,
+    "recoveries": 0,
+    "spawned": 2,
+    "completed": 2,
+    "nearMean": 0.129
+   },
+   "1704": {
+    "entries": {
+     "signal": 0,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 0,
+    "turnBad": 0,
+    "conflicts": 0,
+    "maxCars": 1,
+    "nearMax": 1,
+    "stuckCars": 0,
+    "longestStandstill": 0.5500000000000003,
+    "carsSeen": 1,
+    "recoveries": 0,
+    "spawned": 1,
+    "completed": 0,
+    "nearMean": 0.01
+   },
+   "20261210": {
+    "entries": {
+     "signal": 0,
+     "stop": 0,
+     "yield": 0
+    },
+    "redLight": 0,
+    "rolledStop": 0,
+    "stoppedAtStop": 0,
+    "turnOk": 0,
+    "turnBad": 0,
+    "conflicts": 0,
+    "maxCars": 3,
+    "nearMax": 3,
+    "stuckCars": 0,
+    "longestStandstill": 0.65,
+    "carsSeen": 3,
+    "recoveries": 0,
+    "spawned": 3,
+    "completed": 0,
+    "nearMean": 0.017
+   }
+  }
+ },
+ "soak": {
+  "seconds": 600,
+  "seed": 1704,
+  "tier": "HIGH",
+  "density": 1.3461538461538463,
+  "entries": {
+   "signal": 438,
+   "stop": 0,
+   "yield": 0
+  },
+  "redLight": 0,
+  "rolledStop": 0,
+  "stoppedAtStop": 0,
+  "turnOk": 438,
+  "turnBad": 0,
+  "conflicts": 29,
+  "maxCars": 35,
+  "nearMax": 15,
+  "stuckCars": 0,
+  "longestStandstill": 48.99999999999997,
+  "carsSeen": 897,
+  "recoveries": 3,
+  "spawned": 897,
+  "completed": 431,
+  "nearMean": 9.092
+ }
+}

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, defaultTimeoutMin, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
 import { readFileSync } from 'node:fs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
@@ -26,7 +26,17 @@ test('unity-run allow-list: tests and Ci methods only', () => {
   assert.equal(argProblem('Builds/win64'), null);
   assert.match(argProblem('/etc'), /absolute/);
 });
-
+test('unity-run: default timeout gives builds room for a full shader recompile', () => {
+  const env = {};
+  const build = normalizeUnityArgs(['-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '--', '--out', 'Builds/win64']);
+  assert.equal(defaultTimeoutMin(build, { warm: true, env }), 180);
+  assert.equal(defaultTimeoutMin(build, { warm: false, env }), 240);
+  const tests = normalizeUnityArgs(['-runTests', '-testPlatform', 'EditMode']);
+  assert.equal(defaultTimeoutMin(tests, { warm: true, env }), 60);
+  assert.equal(defaultTimeoutMin(tests, { warm: false, env }), 120);
+  assert.equal(defaultTimeoutMin(normalizeUnityArgs(['-executeMethod', 'OpenCity.EditorTools.Ci.Info']), { env }), 60);
+  assert.equal(defaultTimeoutMin(build, { env: { UNITY_RUN_TIMEOUT_MIN: '90' } }), 90);
+});
 test("unity-run: the editor starts on a private desktop on Windows, never on the user's desktop without the opt-in", () => {
   const exe = 'C:/Unity/Editor/Unity.exe';
   const args = ['-batchmode', '-nographics', '-projectPath', 'C:/UnitySlots/s1', '-runTests', '-testPlatform', 'PlayMode'];

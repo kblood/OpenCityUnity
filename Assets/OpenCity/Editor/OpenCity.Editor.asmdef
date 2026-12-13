@@ -13,7 +13,7 @@
         "GameSystems.Core",
         "GameSystems.Crowd",
         "GameSystems.Traffic",
-        "Unity.Animation.Rigging"
+        "GameSystems.Vehicles"
     ],
     "includePlatforms": [
         "Editor"

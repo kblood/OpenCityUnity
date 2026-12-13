@@ -1,0 +1,692 @@
+{
+  "hour": 12,
+  "lap": {
+    "source": {
+      "repo": "kblood/OpenCity",
+      "commit": "b557d56638685719ed4ab000d2dac600e93aa8d2",
+      "world": "real"
+    },
+    "metres": 552.316,
+    "start": {
+      "position": [
+        302.773,
+        0,
+        268.429
+      ],
+      "yaw": 0,
+      "lane": "lane:downtown.v2.0#2:f0"
+    },
+    "points": [
+      [
+        302.773,
+        379.154
+      ],
+      [
+        152.665,
+        379.154
+      ],
+      [
+        152.665,
+        253.104
+      ],
+      [
+        302.773,
+        253.104
+      ],
+      [
+        302.773,
+        268.429
+      ]
+    ],
+    "wall": {
+      "from": [
+        296.665,
+        0,
+        253.104
+      ],
+      "yaw": 1.265,
+      "wall": [
+        349.583,
+        269.835
+      ],
+      "building": {
+        "x": 375.816,
+        "z": 278.129,
+        "width": 52,
+        "depth": 24,
+        "height": 10.8,
+        "site": null
+      },
+      "distance": 55.5,
+      "leg": 3,
+      "targetMps": 13.411
+    }
+  },
+  "tier": "MINIMAL",
+  "runs": [
+    {
+      "car": "mote_hatch",
+      "attempt": 1,
+      "errors": [],
+      "problems": [],
+      "scrapes": [],
+      "clearBox": [
+        136.665,
+        237.104,
+        377.02474628735365,
+        395.154
+      ],
+      "cleared": 17,
+      "lap": {
+        "reached": [
+          [
+            302.5441375300146,
+            375.9946095998797
+          ],
+          [
+            155.7988321010368,
+            378.74149568689245
+          ],
+          [
+            153.02369578911092,
+            256.1688378805956
+          ],
+          [
+            299.6053919177917,
+            253.49999594203499
+          ],
+          [
+            303.25450698223364,
+            265.3019569367721
+          ]
+        ],
+        "maxSpeed": 8.128557912576433,
+        "position": [
+          303.25450698223364,
+          -0.00011905920395793856,
+          265.3019569367721
+        ],
+        "ticks": 8622,
+        "seconds": 71.85,
+        "odometerM": 545.8149056444076,
+        "impacts": []
+      },
+      "wall": {
+        "hit": true,
+        "position": [
+          347.6455606113476,
+          0.13123294837022403,
+          269.7277368120593
+        ],
+        "maxSpeed": 13.488266357508495,
+        "approachMps": 13.42146502514916,
+        "ticks": 680,
+        "events": [
+          {
+            "type": "vehicle:impact",
+            "id": "traffic-1000001",
+            "speed": 12.779063759184815,
+            "surface": "concrete",
+            "point": [
+              349.8648986816406,
+              1.1329311430454254,
+              269.46551513671875
+            ],
+            "other": {}
+          }
+        ],
+        "health": 0.7899232830655718,
+        "crash": {
+          "crumples": 2,
+          "damaged": 2,
+          "maxDeltaV": 12.346302398816078,
+          "propHits": 2,
+          "propDamage": 0.04289088397646898,
+          "wallOnly": {
+            "health": 0.8328141670420408,
+            "reports": 2
+          },
+          "log": [
+            {
+              "type": "crumple",
+              "step": 10186,
+              "crash": "prop-1",
+              "deltaV": 1.4705445934789363,
+              "damage": null,
+              "speed": 2.9410891869578726,
+              "zone": null,
+              "localPoint": [
+                0.9354,
+                0.4644,
+                2.0255
+              ],
+              "localNormal": [
+                0.0046,
+                0,
+                0.9999
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10186,
+              "crash": null,
+              "deltaV": null,
+              "damage": 0.04289088397646898,
+              "speed": null,
+              "zone": "right",
+              "localPoint": [
+                0.9354,
+                0.4644,
+                2.0255
+              ],
+              "localNormal": null
+            },
+            {
+              "type": "crumple",
+              "step": 10496,
+              "crash": 1,
+              "deltaV": 12.346302398816078,
+              "damage": null,
+              "speed": 12.779063759184815,
+              "zone": null,
+              "localPoint": [
+                0.86,
+                0.9888,
+                2.05
+              ],
+              "localNormal": [
+                0.3057,
+                0.0074,
+                0.9521
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10496,
+              "crash": 1,
+              "deltaV": 12.346302398816078,
+              "damage": 0.16718583295795922,
+              "speed": 12.779063759184815,
+              "zone": "front",
+              "localPoint": [
+                0.86,
+                0.9888,
+                2.05
+              ],
+              "localNormal": [
+                0.3057,
+                0.0074,
+                0.9521
+              ]
+            }
+          ]
+        },
+        "dent": {
+          "dentedMeshes": 8,
+          "crumple": {
+            "hits": 3,
+            "vertices": 4006,
+            "meshes": 7,
+            "dents": 3,
+            "broken": 3
+          },
+          "parts": {
+            "Hood": "open"
+          }
+        }
+      },
+      "fps": 56,
+      "attempts": [
+        {
+          "attempt": 0,
+          "lapSeconds": 73.025,
+          "scrapes": 1,
+          "problems": 0,
+          "health": 0.7873507346584727,
+          "crumples": 2
+        },
+        {
+          "attempt": 1,
+          "lapSeconds": 71.85,
+          "scrapes": 0,
+          "problems": 0,
+          "health": 0.7899232830655718,
+          "crumples": 2
+        }
+      ]
+    },
+    {
+      "car": "vireo_coupe",
+      "attempt": 1,
+      "errors": [],
+      "problems": [],
+      "scrapes": [],
+      "clearBox": [
+        136.665,
+        237.104,
+        377.02474628735365,
+        395.154
+      ],
+      "cleared": 16,
+      "lap": {
+        "reached": [
+          [
+            302.5331689210491,
+            375.981667639047
+          ],
+          [
+            155.8113678466463,
+            378.7592906474244
+          ],
+          [
+            153.18323232250162,
+            256.19380115611125
+          ],
+          [
+            299.70306605500315,
+            253.58666946245364
+          ],
+          [
+            304.0874137523232,
+            265.6383233445613
+          ]
+        ],
+        "maxSpeed": 8.142113337368405,
+        "position": [
+          304.0874137523232,
+          -0.000009708927969809267,
+          265.6383233445613
+        ],
+        "ticks": 8771,
+        "seconds": 73.09166666666667,
+        "odometerM": 549.0254886983619,
+        "impacts": []
+      },
+      "wall": {
+        "hit": true,
+        "position": [
+          347.34656392574425,
+          0.13294983437237873,
+          269.6275726531514
+        ],
+        "maxSpeed": 13.53804741099434,
+        "approachMps": 13.46774638324216,
+        "ticks": 656,
+        "events": [
+          {
+            "type": "vehicle:impact",
+            "id": "traffic-1000001",
+            "speed": 12.835628249271517,
+            "surface": "concrete",
+            "point": [
+              349.8453063964844,
+              0.9647037088871002,
+              269.37010192871094
+            ],
+            "other": {}
+          }
+        ],
+        "health": 0.7802144760966189,
+        "crash": {
+          "crumples": 2,
+          "damaged": 2,
+          "maxDeltaV": 12.519309273677475,
+          "propHits": 2,
+          "propDamage": 0.045596810702020235,
+          "wallOnly": {
+            "health": 0.8258112867986391,
+            "reports": 2
+          },
+          "log": [
+            {
+              "type": "crumple",
+              "step": 10296,
+              "crash": "prop-1",
+              "deltaV": 1.563319224069265,
+              "damage": null,
+              "speed": 3.12663844813853,
+              "zone": null,
+              "localPoint": [
+                0.8053,
+                0.3502,
+                2.3105
+              ],
+              "localNormal": [
+                0.0008,
+                0,
+                0.9996
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10296,
+              "crash": null,
+              "deltaV": null,
+              "damage": 0.045596810702020235,
+              "speed": null,
+              "zone": "front",
+              "localPoint": [
+                0.8053,
+                0.3502,
+                2.3105
+              ],
+              "localNormal": null
+            },
+            {
+              "type": "crumple",
+              "step": 10600,
+              "crash": 1,
+              "deltaV": 12.519309273677475,
+              "damage": null,
+              "speed": 12.835628249271517,
+              "zone": null,
+              "localPoint": [
+                0.938,
+                0.8104,
+                2.3285
+              ],
+              "localNormal": [
+                0.3022,
+                0.0024,
+                0.9532
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10600,
+              "crash": 1,
+              "deltaV": 12.519309273677475,
+              "damage": 0.17418871320136087,
+              "speed": 12.835628249271517,
+              "zone": "front",
+              "localPoint": [
+                0.938,
+                0.8104,
+                2.3285
+              ],
+              "localNormal": [
+                0.3022,
+                0.0024,
+                0.9532
+              ]
+            }
+          ]
+        },
+        "dent": {
+          "dentedMeshes": 9,
+          "crumple": {
+            "hits": 3,
+            "vertices": 3410,
+            "meshes": 9,
+            "dents": 3,
+            "broken": 3
+          },
+          "parts": {
+            "Glass_Windshield": "cracked",
+            "Lamp_Head_R": "detached"
+          }
+        }
+      },
+      "fps": 56,
+      "attempts": [
+        {
+          "attempt": 0,
+          "lapSeconds": 72.65833333333333,
+          "scrapes": 1,
+          "problems": 0,
+          "health": 0.7663464823791528,
+          "crumples": 2
+        },
+        {
+          "attempt": 1,
+          "lapSeconds": 73.09166666666667,
+          "scrapes": 0,
+          "problems": 0,
+          "health": 0.7802144760966189,
+          "crumples": 2
+        }
+      ]
+    },
+    {
+      "car": "halden_suv",
+      "attempt": 0,
+      "errors": [],
+      "problems": [],
+      "scrapes": [],
+      "clearBox": [
+        136.665,
+        237.104,
+        377.02474628735365,
+        395.154
+      ],
+      "cleared": 17,
+      "lap": {
+        "reached": [
+          [
+            302.5592256070315,
+            376.06839340089005
+          ],
+          [
+            155.7446232037086,
+            378.76737430850727
+          ],
+          [
+            153.16165112575752,
+            256.16411968398285
+          ],
+          [
+            299.61821395332424,
+            253.43566321455825
+          ],
+          [
+            304.343684350435,
+            265.66108194610496
+          ]
+        ],
+        "maxSpeed": 8.120395556976392,
+        "position": [
+          304.343684350435,
+          0.000018070107808410008,
+          265.66108194610496
+        ],
+        "ticks": 8883,
+        "seconds": 74.025,
+        "odometerM": 550.796757346424,
+        "impacts": []
+      },
+      "wall": {
+        "hit": true,
+        "position": [
+          347.33261817172735,
+          0.13558818247648985,
+          269.17026342419143
+        ],
+        "maxSpeed": 13.493626006959174,
+        "approachMps": 13.488281461636173,
+        "ticks": 695,
+        "events": [
+          {
+            "type": "vehicle:impact",
+            "id": "traffic-1000001",
+            "speed": 12.829362237061403,
+            "surface": "concrete",
+            "point": [
+              349.8685607910156,
+              1.2338198721408844,
+              268.90289306640625
+            ],
+            "other": {}
+          }
+        ],
+        "health": 0.7815348017136288,
+        "crash": {
+          "crumples": 2,
+          "damaged": 5,
+          "maxDeltaV": 12.58794415515402,
+          "propHits": 2,
+          "propDamage": 0.041458514737465466,
+          "wallOnly": {
+            "health": 0.8229933164510942,
+            "reports": 5
+          },
+          "log": [
+            {
+              "type": "crumple",
+              "step": 10294,
+              "crash": "prop-1",
+              "deltaV": 1.4214347909988159,
+              "damage": null,
+              "speed": 2.8428695819976317,
+              "zone": null,
+              "localPoint": [
+                0.871,
+                0.35,
+                2.3835
+              ],
+              "localNormal": [
+                -0.0008,
+                0,
+                0.9995
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10294,
+              "crash": null,
+              "deltaV": null,
+              "damage": 0.041458514737465466,
+              "speed": null,
+              "zone": "front",
+              "localPoint": [
+                0.871,
+                0.35,
+                2.3835
+              ],
+              "localNormal": null
+            },
+            {
+              "type": "crumple",
+              "step": 10605,
+              "crash": 1,
+              "deltaV": 12.528439198369565,
+              "damage": null,
+              "speed": 12.829362237061403,
+              "zone": null,
+              "localPoint": [
+                0.97,
+                1.0788,
+                2.35
+              ],
+              "localNormal": [
+                0.3063,
+                0.002,
+                0.9519
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10605,
+              "crash": 1,
+              "deltaV": 12.528439198369565,
+              "damage": 0.17456226038468758,
+              "speed": 12.829362237061403,
+              "zone": "front",
+              "localPoint": [
+                0.97,
+                1.0788,
+                2.35
+              ],
+              "localNormal": [
+                0.3063,
+                0.002,
+                0.9519
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10606,
+              "crash": 1,
+              "deltaV": 12.551702559512593,
+              "damage": 0.0009536196146105735,
+              "speed": 0,
+              "zone": "front",
+              "localPoint": [
+                0.97,
+                1.0788,
+                2.35
+              ],
+              "localNormal": [
+                0.2931,
+                -0.0023,
+                0.9561
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10607,
+              "crash": 1,
+              "deltaV": 12.573199485695879,
+              "damage": 0.0008835186123884176,
+              "speed": 0,
+              "zone": "front",
+              "localPoint": [
+                0.97,
+                1.0788,
+                2.35
+              ],
+              "localNormal": [
+                0.2805,
+                -0.0066,
+                0.9598
+              ]
+            },
+            {
+              "type": "damaged",
+              "step": 10608,
+              "crash": 1,
+              "deltaV": 12.58794415515402,
+              "damage": 0.0006072849372192046,
+              "speed": 0,
+              "zone": "front",
+              "localPoint": [
+                0.97,
+                1.0788,
+                2.35
+              ],
+              "localNormal": [
+                0.2683,
+                -0.0108,
+                0.9633
+              ]
+            }
+          ]
+        },
+        "dent": {
+          "dentedMeshes": 12,
+          "crumple": {
+            "hits": 4,
+            "vertices": 3663,
+            "meshes": 8,
+            "dents": 4,
+            "broken": 4
+          },
+          "parts": {
+            "Glass_Windshield": "cracked",
+            "Glass_Sunroof": "cracked"
+          }
+        }
+      },
+      "fps": 56,
+      "attempts": [
+        {
+          "attempt": 0,
+          "lapSeconds": 74.025,
+          "scrapes": 0,
+          "problems": 0,
+          "health": 0.7815348017136288,
+          "crumples": 2
+        }
+      ]
+    }
+  ]
+}

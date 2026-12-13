@@ -1,0 +1,17 @@
+{
+    "name": "OpenCity.TrafficCore",
+    "rootNamespace": "OpenCity.Traffic",
+    "references": [
+        "OpenCity.CityData",
+        "GameSystems.Traffic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

@@ -119,6 +119,8 @@ namespace OpenCity.Smoke
                 Finish(2, $"no quality level named {args.Tier} (have {string.Join(", ", QualitySettings.names)})");
                 yield break;
             }
+            if (QualitySettings.renderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset tierAsset)
+                Log($"tier {QualityTiers.Current}: render scale {tierAsset.renderScale:0.###}, MSAA {tierAsset.msaaSampleCount}x");
             QualitySettings.vSyncCount = args.VSync ? 1 : 0;
             Application.targetFrameRate = args.VSync ? -1 : 1000;
 

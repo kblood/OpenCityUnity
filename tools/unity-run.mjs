@@ -595,7 +595,7 @@ export function seedSlot({ slotsRoot, target, from = null, minFree = 50, simulat
   }
 }
 
-const busyProject = message => Object.assign(new Error(message), { code: 'EBUSY' });
+const busyProject = message => Object.assign(new Error(message), { code: 'PROJECT_BUSY' });
 const unc = path => /^(?:\\\\|\/\/)/.test(path);
 const nativePath = path => {
   let native = realpathSync.native(resolve(path));
@@ -676,12 +676,33 @@ export async function externalUnityRun({ project, root, slotsRoot, slots, job, i
   try {
     code = await withExternalProjectSlot({ project, slotsRoot, slots, id,
       prefer: options['prefer-slot'] === undefined ? null : Number(options['prefer-slot']),
+      removeLock: dependencies.removeProjectLock ?? unlinkSync,
       onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO; external project)`) }, async ({ slot, project: dir, sem }) => {
       record.slot = `s${slot}`; record.waitedS = Math.round((Date.now() - requested) / 1000);
       record.warmLibrary = existsSync(join(dir, 'Library', 'ArtifactDB'));
       const out = join(dir, 'test-results', 'unity-run', id);
+      // Reusing a job id must not copy stale logs/XML. Refuse linked output directories.
+      if (existsSync(out)) {
+        const expected = join(nativePath(dirname(out)), id);
+        const actual = nativePath(out);
+        if ((process.platform === 'win32' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)
+          || !resolve(out).startsWith(resolve(dir) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('linked or escaping external job output directory');
+        rmSync(out, { recursive: true, force: true });
+      }
       mkdirSync(out, { recursive: true });
-      const unityLock = join(dir, 'Temp', 'UnityLockfile'), lockAbsentAtStart = !existsSync(unityLock);
+      const homeOut = join(home, id);
+      if (existsSync(homeOut) && !sameNativePath(out, homeOut)) {
+        const expected = join(nativePath(home), id), actual = nativePath(homeOut);
+        if ((process.platform === 'win32' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)
+          || !resolve(homeOut).startsWith(resolve(home) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('linked or escaping home job output directory');
+        rmSync(homeOut, { recursive: true, force: true });
+      }
+      const unityLock = join(dir, 'Temp', 'UnityLockfile');
+      let lockAbsentAtStart = false;
+      const outputIssue = (stage, error) => {
+        (record.outputErrors ??= []).push({ stage, error: error.message });
+        say(`external project ${stage} failed (editor exit preserved): ${error.message}`);
+      };
       const args = ['-batchmode', '-nographics', '-projectPath', dir, '-logFile', join(out, 'editor.log'),
         '-upmLogFile', join(out, 'upm.log'), ...job.unity];
       if (job.kind === 'tests') args.push('-testResults', join(out, 'results.xml')); else args.push('-quit');
@@ -696,8 +717,10 @@ export async function externalUnityRun({ project, root, slotsRoot, slots, job, i
       let editorCode = 3;
       try {
         const [file, fileArgs, env, where] = (dependencies.editorLaunch ?? editorLaunch)(exe, args, { pidFile });
-        await sem.stagger();
+        await (dependencies.stagger ?? (() => sem.stagger()))();
         if (record.signal) throw new Error(`cancelled before editor start (${record.signal})`);
+        if (existsSync(unityLock)) throw busyProject('--project acquired a Unity editor lock while waiting to launch');
+        lockAbsentAtStart = true;
         say(`slot s${slot} leased; external project ${dir} (${where}); s${slot} checkout untouched`);
         child = spawn(file, fileArgs, { cwd: dir, stdio: 'ignore', windowsHide: true,
           detached: process.platform !== 'win32', env: { ...process.env, ...env } });
@@ -722,23 +745,37 @@ export async function externalUnityRun({ project, root, slotsRoot, slots, job, i
         rmSync(pidFile, { force: true });
         for (const [signal, handler] of handlers) signalBus.off(signal, handler);
         if (lockAbsentAtStart && record.unityPid > 0 && !alive(record.unityPid) && existsSync(unityLock)) {
-          unlinkSync(unityLock); record.removedOwnUnityLock = true;
+          try { (dependencies.removeUnityLock ?? unlinkSync)(unityLock); record.removedOwnUnityLock = true; }
+          catch (error) { outputIssue('UnityLockfile cleanup', error); }
         }
         // Copy only THIS job's output, not stale output from the external project.
-        mkdirSync(join(home, id), { recursive: true });
-        if (!sameNativePath(out, join(home, id))) cpSync(out, join(home, id), { recursive: true });
+        try {
+          mkdirSync(join(home, id), { recursive: true });
+          if (!sameNativePath(out, join(home, id))) (dependencies.copyOutput ?? cpSync)(out, join(home, id), { recursive: true });
+        } catch (error) {
+          outputIssue('output copy', error);
+          // A failed bulk copy should not prevent the individual diagnostic logs reaching home.
+          for (const name of ['editor.log', 'upm.log', 'results.xml']) try {
+            if (existsSync(join(out, name))) cpSync(join(out, name), join(home, id, name));
+          } catch (fallbackError) { outputIssue('diagnostic copy', fallbackError); }
+        }
         const outArg = job.methodArgs.indexOf('--out');
         const buildRel = outArg >= 0 ? job.methodArgs[outArg + 1] : job.methodArgs.find(a => a.startsWith('--out='))?.slice(6);
         if (editorCode === 0 && !record.timedOut && !record.signal && buildRel && /^Builds\//.test(buildRel) && existsSync(join(dir, buildRel))) {
-          const zipDir = join(root, 'Builds'); mkdirSync(zipDir, { recursive: true });
-          const zip = join(zipDir, `${basename(buildRel)}-${id}.zip`);
-          const result = zipPlayer(join(dir, buildRel), zip);
-          if (result.status !== 0) throw new Error(`could not zip external build (tar exit ${result.status})`);
-          record.build = { dir: buildRel, zip, name: basename(zip), zipBytes: statSync(zip).size, playerBytes: result.playerBytes };
+          try {
+            const zipDir = join(root, 'Builds'); mkdirSync(zipDir, { recursive: true });
+            const zip = join(zipDir, `${basename(buildRel)}-${id}.zip`);
+            const result = (dependencies.zipPlayer ?? zipPlayer)(join(dir, buildRel), zip);
+            if (result.status !== 0) throw new Error(`could not zip external build (tar exit ${result.status})`);
+            record.build = { dir: buildRel, zip, name: basename(zip), zipBytes: statSync(zip).size, playerBytes: result.playerBytes };
+          } catch (error) { outputIssue('build zip', error); }
         }
       }
     });
-  } catch (error) { code = error.code === 'EBUSY' ? 2 : code || 3; record.error = error.message; say(`external project failed: ${error.message}`); }
+  } catch (error) {
+    code = error.code === 'PROJECT_BUSY' ? 2 : record.timedOut ? 124 : record.signal ? 130 : record.editorExitCode ?? 3;
+    record.error = error.message; say(`external project failed: ${error.message}`);
+  }
   finally { record.exitCode = code; record.totalS = Math.round((Date.now() - requested) / 100) / 10; writeRecord(); }
   say(`job ${id} exit ${code}; record test-results/unity-run/${id}.json`);
   return code;

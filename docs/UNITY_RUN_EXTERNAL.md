@@ -42,11 +42,15 @@ mode it does not retry a Package Manager connection failure automatically. Rerun
 after inspecting the retained logs. No changes were made to the normal snapshot
 or warm-slot flow.
 
-Busy external projects return exit 2, whether discovered before or after taking
+Busy external projects return exit 2 (PROJECT_BUSY), whether discovered before or after taking
 a slot. Cleanup errors are reported explicitly and release the slot in a finally
 block. A UnityLockfile absent before launch is removed only after this job's own
 editor PID is confirmed dead. Results use native path comparison, including drive
 letter casing. External results from an OpenCityUnity worktree are **not merge
 evidence**: external mode runs the live directory, not the normal verified snapshot.
+Timeout returns124; an interrupted run returns130. Cleanup/copy/archive failures
+are explicitly recorded in `outputErrors`/`error` and preserve the editor's exit
+code; inspect that record before treating a build artifact as available. Job ids
+may be reused: only that job's output directory is cleared before launch.
 
-Validation: `node --test tools/tests/unity-external.test.mjs tools/tests/launcher.test.mjs tools/tests/tools.test.mjs`.
+Validation: `node --test tools/tests/unity-external.test.mjs tools/tests/unity-external-integration.test.mjs tools/tests/launcher.test.mjs tools/tests/tools.test.mjs`.

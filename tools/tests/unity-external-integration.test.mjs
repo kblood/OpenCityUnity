@@ -54,6 +54,52 @@ test('external editor integration: pass/failure codes, output copy and own Unity
   }
 });
 
+test('external editor rechecks UnityLockfile after stagger and preserves another editor lock', async () => {
+  const f = fixture(); let launched = false;
+  try {
+    const lock = join(f.project, 'Temp', 'UnityLockfile');
+    const { code, record } = await f.run({}, {
+      stagger: async () => { mkdirSync(join(f.project, 'Temp'), { recursive: true }); writeFileSync(lock, 'other editor'); },
+      editorLaunch: (...args) => { const launch = f.dependencies.editorLaunch(...args); return launch; },
+      onStarted: () => { launched = true; },
+    });
+    assert.equal(code, 2); assert.equal(launched, false); assert.match(record.error, /while waiting to launch/);
+    assert.equal(readFileSync(lock, 'utf8'), 'other editor');
+  } finally { f.cleanup(); }
+});
+
+test('external output cleanup failures retain editor status and still copy diagnostics', async () => {
+  for (const [hook, expected] of [['removeUnityLock', 7], ['removeProjectLock', 0], ['copyOutput', 7]]) {
+    const f = fixture();
+    try {
+      const { code, record } = await f.run({ FAKE_EXIT: String(expected) }, { [hook]: () => { throw Object.assign(new Error('simulated cleanup EBUSY'), { code: 'EBUSY' }); } });
+      assert.equal(code, expected); assert.equal(record.editorExitCode, expected);
+      assert.ok(record.error || record.outputErrors?.length);
+      assert.equal(readFileSync(join(f.root, 'test-results', 'unity-run', f.id, 'editor.log'), 'utf8'), 'fake editor log');
+    } finally { f.cleanup(); }
+  }
+});
+
+test('external archive failure preserves successful editor exit and diagnostics', async () => {
+  const f = fixture();
+  try {
+    f.config.job = normalizeUnityArgs(['-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '--', '--out', 'Builds/win64']);
+    const { code, record } = await f.run({ FAKE_BUILD: '1' }, { zipPlayer: () => { throw new Error('simulated zip failure'); } });
+    assert.equal(code, 0); assert.match(record.outputErrors[0].error, /zip failure/);
+    assert.equal(readFileSync(join(f.root, 'test-results', 'unity-run', f.id, 'editor.log'), 'utf8'), 'fake editor log');
+  } finally { f.cleanup(); }
+});
+
+test('external reused job id clears stale project output before the next editor starts', async () => {
+  const f = fixture();
+  try {
+    await f.run(); const stale = join(f.project, 'test-results', 'unity-run', f.id, 'stale.xml'); writeFileSync(stale, 'obsolete');
+    const homeStale = join(f.root, 'test-results', 'unity-run', f.id, 'home-stale.xml'); writeFileSync(homeStale, 'obsolete');
+    const { code } = await f.run({}, { onStarted: () => { assert.equal(existsSync(stale), false); assert.equal(existsSync(homeStale), false); } });
+    assert.equal(code, 0); assert.equal(existsSync(stale), false);
+  } finally { f.cleanup(); }
+});
+
 test('external editor integration: timeout kills only the started fake process and releases the slot', async () => {
   const f = fixture();
   try {

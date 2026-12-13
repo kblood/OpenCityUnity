@@ -1316,6 +1316,37 @@ Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The play
 - `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
 - No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
 
+### 6.11 Two-wheelers record: a bicycle and a motorcycle to ride (2026-12-13)
+
+Branch `lane/two-wheel` (with `lane/two-wheel-rider` merged). Evidence: [`docs/evidence/two-wheel/`](evidence/two-wheel/README.md). Kits: GameSystems main `c59c8f6`, `com.gamesystems.twowheel/v0.1.1` (new: `TwoWheelSolver`, `TwoWheelAids`, `TwoWheelRig`). Player runs on the RTX 3080 Ti at 1920x1080, IL2CPP builds `5d2baf0` and `77533db` (they differ in the probe's arithmetic only).
+
+Two original designs: the **Tallow** city bicycle (`tallow_city`) and the **Basalt 650** (`basalt_roadster`), 4 LODs each, synthesised CC0 sounds. They stand at 4 spots (`BikeCity`). F gets on and off, W/S and A/D or the pad ride them, and a crash throws the rider, who gets up, picks the bike up and rides on.
+
+| # | Check | Result | Numbers |
+|---|---|---|---|
+| 1 | Hands on the grips, feet on the pegs or pedals within 2 cm | **PASS** | worst frame of all runs: hand 0.01 cm, foot 1.05 cm |
+| 2 | Lean in a steady circle within 5 % | **PASS** | Tallow 0.48 %, Basalt 0.02 %, 3 circles each |
+| 3 | Top speed about 27 and near 175 km/h | **PASS** | 26.64 and 174.78 km/h |
+| 4 | No tunnelling, NaN or rider pops | **PASS** | at most 0.8 cm past a wall (hit at 31.8 m/s); NaN 0; hip pop at most 3.8 cm against a 5 cm limit |
+| 5 | Crash throws the rider, who gets up and rides again | **PASS** | 18 of 18 crashes of the accepted runs (6 to 32 m/s), on his feet after 3.7 to 6.8 s |
+| 6 | City ride, 2 bikes x 4 tiers x day and night, real input | **PASS** | 16 of 16; table with jobs in the evidence. Five earlier runs failed, see there |
+| 7 | Existing smokes, HIGH | **PASS** | `car-drive` lap 72.07 s, dent 63.4 cm (`jmxm2tl1n1c6c`); `traffic-drive` waited 24.7 s of a 24.92 s red, impacts 0, p95 7.06 ms (`jmxm2wixa0f02`); `traffic-city` p95 7.97 ms (`jmxm2zjrxdaa4`); `player-city` p95 8.77 ms (`jmxm30t6x1cb6`); `player-walk` (`jmxm324x1aa5f`) |
+| 8 | Tests | **PASS** | PlayMode 140 of 140 (`umxm1w2pk13e4`), EditMode 96 of 96 (`umxm352pb5e7e`), node tools 14 of 14. GameSystems dotnet: Core 10, Cover 113, Crowd 34, Missions 58, Traffic 34, TwoWheel 154, Vehicles 61, Weather 24 passed; 0 failed, 17 skipped (TwoWheel 16, Cover 1) |
+
+How it fits in:
+- **One physics clock.** A ridden bike owns the 120 Hz scripted clock as `PlayerCar` does, and puts standing player cars to sleep for the ride. Parked bikes are kinematic.
+- **F goes to the nearest vehicle.** `EntryClaims` (`OpenCity.Player`) is the seam between the entry systems. `CarEntry` does not use it yet.
+- **`PlayerMotor` (shared).** The speed kept after a move is at most the speed asked for, so being pushed out of a bike or a car no longer flings the player.
+
+Open:
+- **CarEntry must join `EntryClaims`** when U5e and this lane meet: on foot `Offer(this, metres)` every frame, act on F only if `Wins(this)`, then `Engage(this)`, and `Release(this)` on foot again. Until then one F press by a car and a bike reaches both.
+- **U5e changes `PlayerCar`'s clock** (one clock for several cars). `PlayerBike.TakeClock` and `SleepCars` must be checked against it in the merge.
+- **No normal play scene** calls `BikeCity.Install`; the routes compose it, as they do the player and the cars.
+- **The Tallow's head lamp does not light the road**, only its lens; the Basalt has the cars' beam and pool.
+- **Frame cost was not compared** with the build before the lane; the PC was shared all day.
+- **Not run:** Mint (RX 7900 XTX) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
+- The walk on foot has hip steps of 2 to 4 cm in one frame in the first seconds after getting off or up, seen by the bikes' probe. Probably the foot IK at a kerb or the first step; not investigated.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

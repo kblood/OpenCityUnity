@@ -258,6 +258,38 @@ namespace OpenCity.Tests
             CheckRider();
         }
 
+        /// <summary>Off the sidewalk (down) or onto it (up) at an angle to the kerb, as out of a parking place: no box scrapes the
+        /// bike to a stand along the edge.</summary>
+        [UnityTest]
+        public IEnumerator CrossesAKerbAtAnAngle([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(10f, 25f)] float degrees, [Values(true, false)] bool down)
+        {
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "Sidewalk";
+            wall.transform.localScale = new Vector3(12f, 0.16f, 80f);
+            wall.transform.position = At + new Vector3(down ? 6f : -6f, 0.08f, 30f); // its edge along x = 0
+            Physics.SyncTransforms();
+            Vector3 from = At + new Vector3(down ? 0.6f : 1.2f, down ? 0.16f : 0f, 0f);
+            bike = PlayerBike.Spawn(id, from, Quaternion.Euler(0f, -degrees, 0f));
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            bike.Measure = true;
+            yield return Seconds(0.3f);
+            float slowest = float.PositiveInfinity, end = -1f;
+            for (int i = 0; i < 60 * 12 && !bike.Crashed; i++)
+            {
+                float now = (float)bike.Output.SignedSpeedMps, across = bike.transform.position.x - At.x;
+                Pad(0f, now < 4f ? 1f : 0f);
+                if (i > 90) slowest = Mathf.Min(slowest, now);
+                if (across < -1.5f) { end = i / 60f; break; }
+                yield return null;
+            }
+            Line($"{id} {(down ? "down" : "up")} at {degrees} deg: over after {end:0.0} s, slowest {slowest:0.0} m/s, at {bike.transform.position - At}, yaw {bike.transform.eulerAngles.y:0}, contact {bike.WorstContactM * 100:0.0} cm ({bike.WorstContactWith})");
+            Assert.IsFalse(bike.Crashed, bike.CrashCause.ToString());
+            Assert.Greater(end, 0f, "it never got over the kerb");
+            Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
+            CheckRider();
+        }
+
         /// <summary>A 16 cm kerb up and down again, as onto and off a sidewalk: the wheels roll over it, no box touches it.</summary>
         [UnityTest]
         public IEnumerator RidesUpAndDownAKerb([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(2.5f, 7f)] float speed)

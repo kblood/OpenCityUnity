@@ -194,8 +194,9 @@ namespace OpenCity.TwoWheel.Ride
                 bool brief = ctx.Flag("short");
                 if (brief) points = points.Take(2).ToList();
                 var bike = rig.Bike;
-                // the lap's first point is on the lane beside the sidewalk the bike stands on: ride down the kerb onto it
-                points.Insert(0, new Vector2(points[0].x, (float)(JsXZ(bike.transform.position).y + 14f)));
+                // the lap's first point is on the lane beside the sidewalk the bike stands on: ride down the kerb onto it, at once, for
+                // the other bike is parked 4.4 m ahead
+                points.Insert(0, new Vector2(points[0].x, (float)(JsXZ(bike.transform.position).y + 5f)));
                 points.Insert(0, JsXZ(bike.transform.position));
                 float limit = bike.Data.IsBicycle ? 6.8f : 11f, corner = bike.Data.IsBicycle ? 3.6f : 5f;
                 float total = 0f;
@@ -213,7 +214,7 @@ namespace OpenCity.TwoWheel.Ride
                     float speed = rig.Speed, travelled = (float)(bike.DistanceM - startMetres);
                     lapMaxSpeed = Mathf.Max(lapMaxSpeed, speed);
                     if (bike.Crashed) { rig.Fail(FormattableString.Invariant($"the {id} crashed on the lap ({bike.CrashCause}, {bike.CrashSpeedMps:0.0} m/s at js {pos.x:0.0}, {pos.y:0.0})")); break; }
-                    if (Time.time > deadline) { rig.Fail(FormattableString.Invariant($"the {id} did not finish the lap (segment {segment + 1} of {points.Count - 1}, js {pos.x:0.0}, {pos.y:0.0})")); break; }
+                    if (Time.time > deadline) { rig.Fail(FormattableString.Invariant($"the {id} did not finish the lap (segment {segment + 1} of {points.Count - 1}, js {pos.x:0.0}, {pos.y:0.0}; last touched {bike.LastContactWith})")); break; }
                     Vector2 a = points[segment], b = points[segment + 1], d = b - a;
                     float length = d.magnitude, progress = Vector2.Dot(pos - a, d) / length;
                     // turn in before the corner: the arc the corner speed and half the spec's lean allow

@@ -887,6 +887,10 @@ namespace OpenCity.TwoWheel.Ride
         void OnCollisionEnter(Collision collision) => TrackContacts(collision);
         void OnCollisionStay(Collision collision) => TrackContacts(collision);
 
+        Collider touching;
+        /// <summary>What the body touched last while measured ("" = nothing yet or gone).</summary>
+        public string LastContactWith => touching != null ? $"{touching.name} of {touching.transform.root.name}" : "";
+
         void TrackContacts(Collision collision)
         {
             if (!Measure) return;
@@ -894,6 +898,7 @@ namespace OpenCity.TwoWheel.Ride
             for (int i = 0; i < n; i++)
             {
                 ContactsSeen++;
+                touching = contacts[i].otherCollider;
                 float depth = -contacts[i].separation;
                 if (depth > WorstContactM)
                 {

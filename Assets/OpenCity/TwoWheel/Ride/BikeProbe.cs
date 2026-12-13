@@ -26,8 +26,14 @@ namespace OpenCity.TwoWheel.Ride
         public int BadNumbers { get; private set; }
         /// <summary>The largest change of the hips' velocity-free position in one frame (m): the second difference of the world
         /// position with the frame times taken out.</summary>
-        public float PopM { get; private set; }
+        public float PopM { get { Judge(float.PositiveInfinity); return popM; } }
         public string PopAt { get; private set; } = "";
+        /// <summary>The same for the wall's stop itself (m): the bike loses its speed in the one or two ticks before the rider
+        /// is thrown off it. Motion, no pop; kept apart so it stays in the record.</summary>
+        public float ImpactM { get; private set; }
+        const float ImpactSeconds = 0.025f;
+        float popM, heldPop, heldTime;
+        string heldAt;
         public readonly List<float> Hand = new List<float>(), Foot = new List<float>();
 
         Vector3 lastHips, lastVelocity;
@@ -35,7 +41,11 @@ namespace OpenCity.TwoWheel.Ride
 
         FloatingOrigin origin;
 
-        public void Forget() => history = 0;
+        public void Forget()
+        {
+            Judge(float.PositiveInfinity);
+            history = 0;
+        }
 
         void OnDisable()
         {
@@ -67,7 +77,12 @@ namespace OpenCity.TwoWheel.Ride
                 {
                     // a change of speed up to 60 m/s^2 (the crash, the throw) is motion; the rest is a pop
                     float pop = Mathf.Max(0f, (v - lastVelocity).magnitude - 60f * dt) * dt;
-                    if (pop > PopM && rider.Current != BikeRider.Phase.Crashing) { PopM = pop; PopAt = $"{rider.Current} at {rider.PhaseTime:0.00} s"; }
+                    if (rider.Current == BikeRider.Phase.Crashing) { ImpactM = Mathf.Max(ImpactM, heldPop); heldPop = 0f; }
+                    else
+                    {
+                        Judge(Time.time - ImpactSeconds);
+                        if (pop > Mathf.Max(popM, heldPop)) { heldPop = pop; heldTime = Time.time; heldAt = $"{rider.Current} at {rider.PhaseTime:0.00} s"; }
+                    }
                 }
                 lastVelocity = v;
             }
@@ -87,6 +102,14 @@ namespace OpenCity.TwoWheel.Ride
             FootM = Mathf.Max(FootM, foot);
         }
 
+        // a jump counts once it is clear that no crash followed it at once
+        void Judge(float before)
+        {
+            if (heldPop <= 0f || heldTime > before) return;
+            if (heldPop > popM) { popM = heldPop; PopAt = heldAt; }
+            heldPop = 0f;
+        }
+
         /// <summary>The sole's contact point (ball, or arch over a peg) to the middle of the pedal's or peg's top face.</summary>
         static float OnPeg(BikeRider rider, bool left) => Vector3.Distance(rider.SolePoint(left), rider.FootTarget(left));
 
@@ -102,8 +125,8 @@ namespace OpenCity.TwoWheel.Ride
         public string Json()
         {
             var inv = CultureInfo.InvariantCulture;
-            return string.Format(inv, "{{\"frames\":{0},\"handMaxCm\":{1:0.00},\"handP95Cm\":{2:0.00},\"footMaxCm\":{3:0.00},\"footP95Cm\":{4:0.00},\"plantedMaxCm\":{5:0.00},\"badNumbers\":{6},\"hipPopCm\":{7:0.00},\"hipPopAt\":\"{8}\"}}",
-                RidingFrames, HandM * 100f, Percentile(Hand, 0.95f) * 100f, FootM * 100f, Percentile(Foot, 0.95f) * 100f, PlantedM * 100f, BadNumbers, PopM * 100f, PopAt);
+            return string.Format(inv, "{{\"frames\":{0},\"handMaxCm\":{1:0.00},\"handP95Cm\":{2:0.00},\"footMaxCm\":{3:0.00},\"footP95Cm\":{4:0.00},\"plantedMaxCm\":{5:0.00},\"badNumbers\":{6},\"hipPopCm\":{7:0.00},\"impactCm\":{9:0.00},\"hipPopAt\":\"{8}\"}}",
+                RidingFrames, HandM * 100f, Percentile(Hand, 0.95f) * 100f, FootM * 100f, Percentile(Foot, 0.95f) * 100f, PlantedM * 100f, BadNumbers, PopM * 100f, PopAt, ImpactM * 100f);
         }
     }
 }

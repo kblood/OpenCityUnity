@@ -88,12 +88,12 @@ namespace OpenCity.TwoWheel
         // ---- stats ----
         public sealed class JumpStats
         {
-            public float MaxStepM, MaxSnapM, MaxStepTime, Seconds;
+            public float MaxStepM, MaxSnapM, MaxStepTime, Seconds, MaxFrameS, MaxFrameTime;
             public string MaxStepBone = "", MaxSnapBone = "";
             public int Frames;
             public override string ToString() => string.Format(CultureInfo.InvariantCulture,
-                "{0:0.00} s, {1} frames, max bone step {2:0.00} cm ({3} at {4:0.00} s), max snap {5:0.00} cm ({6})",
-                Seconds, Frames, MaxStepM * 100f, MaxStepBone, MaxStepTime, MaxSnapM * 100f, MaxSnapBone);
+                "{0:0.00} s, {1} frames, max bone step {2:0.00} cm ({3} at {4:0.00} s), max snap {5:0.00} cm ({6}), longest frame {7:0} ms at {8:0.00} s",
+                Seconds, Frames, MaxStepM * 100f, MaxStepBone, MaxStepTime, MaxSnapM * 100f, MaxSnapBone, MaxFrameS * 1000f, MaxFrameTime);
         }
 
         /// <summary>Per phase: the largest per-frame bone displacement (in the bike's frame while on the bike, the world's
@@ -1230,6 +1230,7 @@ namespace OpenCity.TwoWheel
             var stats = Jumps[jumpPhase];
             stats.Frames++;
             stats.Seconds = PhaseTime;
+            if (Time.deltaTime > stats.MaxFrameS) { stats.MaxFrameS = Time.deltaTime; stats.MaxFrameTime = PhaseTime; }
             bool bikeFrame = OnBike && Bike != null;
             for (int i = 0; i < jumpBones.Count; i++)
             {

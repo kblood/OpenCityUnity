@@ -96,6 +96,17 @@ namespace OpenCity.Vehicles
         /// </summary>
         public readonly List<float> FrameCpuMs = new List<float>(), FrameMainMs = new List<float>();
         ulong frameProcess, frameThread;
+        /// <summary>Per measured frame, aligned with <see cref="FrameDtMs"/>: the Stopwatch time of its Update.</summary>
+        public readonly List<long> FrameStamp = new List<long>();
+        /// <summary>
+        /// FrameTimingManager's frames as they came in (a few frames late), keyed by their start on the Stopwatch clock: the render
+        /// thread, the GPU and the present wait of each frame, so a long frame with little main-thread CPU names where it waited.
+        /// </summary>
+        public readonly List<(long start, float cpu, float main, float presentWait, float render, float gpu)> Timings =
+            new List<(long, float, float, float, float, float)>();
+        readonly FrameTiming[] timingScratch = new FrameTiming[8];
+        double timingToStopwatch = -1;
+        ulong lastTimingStart;
         bool crashedThisFrame, partsSynced;
         public bool Measure;
 
@@ -304,6 +315,8 @@ namespace OpenCity.Vehicles
                 FrameMainMs.Add(frameThread == 0 ? 0f : CpuClock.Ms(thread - frameThread));
                 frameProcess = process;
                 frameThread = thread;
+                FrameStamp.Add(Stopwatch.GetTimestamp());
+                CaptureTimings();
             }
             pendingTag = null;
             // this Update's own events land in the next frame's dt (as a screenshot does): the crash onset and the dent and parts
@@ -343,6 +356,46 @@ namespace OpenCity.Vehicles
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
+
+        void CaptureTimings()
+        {
+            if (timingToStopwatch < 0)
+            {
+                ulong freq = FrameTimingManager.GetCpuTimerFrequency();
+                timingToStopwatch = freq > 0 ? (double)Stopwatch.Frequency / freq : 0;
+            }
+            if (timingToStopwatch <= 0) return;
+            FrameTimingManager.CaptureFrameTimings();
+            uint n = FrameTimingManager.GetLatestTimings((uint)timingScratch.Length, timingScratch);
+            for (int i = (int)n - 1; i >= 0; i--) // [0] is the newest
+            {
+                FrameTiming t = timingScratch[i];
+                if (t.frameStartTimestamp <= lastTimingStart) continue;
+                lastTimingStart = t.frameStartTimestamp;
+                Timings.Add(((long)(t.frameStartTimestamp * timingToStopwatch), (float)t.cpuFrameTime, (float)t.cpuMainThreadFrameTime,
+                    (float)t.cpuMainThreadPresentWaitTime, (float)t.cpuRenderThreadFrameTime, (float)t.gpuFrameTime));
+            }
+        }
+
+        /// <summary>
+        /// What FrameTimingManager saw of the frame measured frame <paramref name="i"/>'s dt spans: dt i runs from frame i-1's start
+        /// to frame i's, so it is the frame that started after Update i-2 and before Update i-1. Its render thread, GPU, present
+        /// wait and whole CPU frame (ms; the largest, should two frames fall there), or null when none came in.
+        /// </summary>
+        public (float render, float gpu, float presentWait, float cpu, int frames)? TimingOf(int i)
+        {
+            if (i < 2 || i >= FrameStamp.Count) return null;
+            long from = FrameStamp[i - 2] + 1, to = FrameStamp[i - 1];
+            float render = 0, gpu = 0, wait = 0, cpu = 0;
+            int frames = 0;
+            foreach (var t in Timings)
+            {
+                if (t.start < from || t.start > to) continue;
+                frames++;
+                render = Mathf.Max(render, t.render); gpu = Mathf.Max(gpu, t.gpu); wait = Mathf.Max(wait, t.presentWait); cpu = Mathf.Max(cpu, t.cpu);
+            }
+            return frames == 0 ? ((float, float, float, float, int)?)null : (render, gpu, wait, cpu, frames);
+        }
 
         int propSerial;
 

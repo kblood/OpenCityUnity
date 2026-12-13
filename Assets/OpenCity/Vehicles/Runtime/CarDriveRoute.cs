@@ -587,6 +587,17 @@ namespace OpenCity.Vehicles
                 return s[Mathf.Clamp(Mathf.CeilToInt(p * s.Count) - 1, 0, s.Count - 1)];
             }
 
+            // FrameTimingManager's view of measured frame i (U5 polish 2, the untagged long frames): the largest render-thread, GPU,
+            // present-wait and whole-frame CPU time of the frames that started in its interval, or null when none came in
+            string TimingJson(int i)
+            {
+                var t = car.TimingOf(i);
+                if (t == null) return "null";
+                var v = t.Value;
+                return string.Format(inv, "{{\"renderThreadMs\":{0:0.00},\"gpuMs\":{1:0.00},\"presentWaitMs\":{2:0.00},\"cpuFrameMs\":{3:0.00},\"frames\":{4}}}",
+                    v.render, v.gpu, v.presentWait, v.cpu, v.frames);
+            }
+
             string Stats(List<float> v) => v.Count == 0 ? "null" : string.Format(inv, "{{\"n\":{0},\"mean\":{1:0.0000},\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"p99\":{4:0.0000},\"max\":{5:0.0000}}}",
                 v.Count, v.Average(), Percentile(v, 0.5f), Percentile(v, 0.95f), Percentile(v, 0.99f), v.Max());
 
@@ -643,9 +654,9 @@ namespace OpenCity.Vehicles
                 var worstClean = Enumerable.Range(0, car.FrameDtMs.Count)
                     .Where(i => { string g = i < car.FrameTags.Count ? car.FrameTags[i] : null; return g == null || !(g.Contains("shot:") || g.Contains("place")); })
                     .OrderByDescending(i => car.FrameDtMs[i]).Take(4)
-                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2},\"processCpuMs\":{3:0.00},\"mainCpuMs\":{4:0.00}}}", i, car.FrameDtMs[i],
+                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2},\"processCpuMs\":{3:0.00},\"mainCpuMs\":{4:0.00},\"timing\":{5}}}", i, car.FrameDtMs[i],
                         i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null",
-                        i < car.FrameCpuMs.Count ? car.FrameCpuMs[i] : 0f, i < car.FrameMainMs.Count ? car.FrameMainMs[i] : 0f));
+                        i < car.FrameCpuMs.Count ? car.FrameCpuMs[i] : 0f, i < car.FrameMainMs.Count ? car.FrameMainMs[i] : 0f, TimingJson(i)));
                 var worstTicks = car.TickTags.OrderByDescending(t => t.SimulateMs).Take(6)
                     .Select(t => string.Format(inv, "{{\"tick\":{0},\"ms\":{1:0.000},\"gc\":{2},\"dentWorking\":{3},\"sincePlace\":{4},\"contactOffsetM\":{5:0.000},\"offsetChanged\":{6},\"touching\":{7},\"speedMps\":{8:0.00}}}",
                         t.Tick, t.SimulateMs, t.Gc, t.DentWorking ? "true" : "false", t.SincePlace, t.ContactOffsetM, t.OffsetChanged ? "true" : "false", t.Touching, t.SpeedMps));

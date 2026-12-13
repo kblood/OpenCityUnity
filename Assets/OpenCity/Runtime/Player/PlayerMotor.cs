@@ -235,6 +235,9 @@ namespace OpenCity.Player
             else sinceGrounded += dt;
             Grounded = hitGround || (sinceGrounded < AirborneGrace && !jumped);
             Vector3 moved = (transform.position - before) / dt;
+            // pushed out of something (a bike, a car) the capsule may jump a few cm: no momentum of the player's own
+            float went = new Vector2(moved.x, moved.z).magnitude, asked = planar.magnitude;
+            if (went > asked) { float k = asked / went; moved.x *= k; moved.z *= k; }
             Velocity = new Vector3(moved.x, hitGround ? 0f : vy, moved.z);
             WalkVelocity = planar.sqrMagnitude > 1e-8f ? planar.normalized * Mathf.Min(planar.magnitude, PlanarSpeed) : Vector3.zero;
 

@@ -247,7 +247,8 @@ namespace OpenCity.Tests
             Assert.IsTrue(motor.Grounded);
             // back to it (the walk with keys is the smoke routes'); F lifts it and gets on
             probe.measure = false; // the test's teleport and the drop after it are no pops
-            motor.Teleport(bike.transform.position + new Vector3(-1.5f, 0.05f, -0.5f), 0f);
+            // (at 400: so near that the bike would stand up into the player)
+            motor.Teleport(bike.transform.position + new Vector3(rate > 60 ? 0.4f : -1.5f, 0.05f, -0.5f), 0f);
             yield return Seconds(0.4f);
             probe.measure = true;
             probe.Forget();

@@ -469,35 +469,44 @@ namespace OpenCity.TwoWheel.Ride
             position + rotation * Vector3.up * (float)Rig.CrownLiftM(StandLeanRad),
             rotation * Quaternion.AngleAxis(StandLeanRad * Mathf.Rad2Deg, Vector3.forward));
 
-        /// <summary>Picks a fallen bike up onto its stand where it lies (<see cref="LiftSeconds"/>); parked at once if it stands.</summary>
-        public void Lift()
+        /// <summary>Picks a fallen bike up onto its stand where it lies (<see cref="LiftSeconds"/>), beside <paramref name="player"/>.</summary>
+        public void Lift(Vector3 player)
         {
             if (!Fallen) return;
             var from = new Pose(Model.position, Model.rotation);
             Vector3 at = Body.position;
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
             Quaternion yaw = Upright(Body.rotation);
-            Park(RoomToMount(at, yaw), yaw);
+            Park(RoomToMount(at, yaw, player), yaw);
             liftFrom = from;
             liftStarted = Time.time;
             Lifting = true;
             Model.SetPositionAndRotation(from.position, from.rotation);
         }
 
-        /// <summary>The place a bike is set up at: where it lies, or drawn aside (up to 1.2 m) when a wall stands where the rider has
-        /// to stand to get on.</summary>
-        Vector3 RoomToMount(Vector3 at, Quaternion yaw)
+        /// <summary>The place a bike is set up at: where it lies, or drawn aside (up to 1.2 m) when it would stand up into
+        /// <paramref name="player"/> or a wall stands where the rider has to stand to get on.</summary>
+        Vector3 RoomToMount(Vector3 at, Quaternion yaw, Vector3 player)
         {
-            float side = Data.Entry.x < 0f ? 1f : -1f;
-            Vector3 half = new Vector3(0.12f, 0.3f, Data.DimensionsM.z * 0.5f);
-            for (int i = 0; i <= 4; i++)
-            {
-                Vector3 p = at + yaw * Vector3.right * (side * 0.3f * i), entry = p + yaw * Data.Entry;
-                if (Physics.CheckCapsule(entry + Vector3.up * 0.5f, entry + Vector3.up * 1.4f, 0.28f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
-                if (i > 0 && Physics.CheckBox(p + Vector3.up * 0.6f, half, yaw, GroundMask, QueryTriggerInteraction.Ignore)) break;
-                if (i > 0 && Ground(p + Vector3.up * 1.5f, out RaycastHit hit)) { if (Mathf.Abs(hit.point.y - at.y) > 0.3f) break; p.y = hit.point.y; }
-                return p;
-            }
+            float away = (Quaternion.Inverse(yaw) * (player - at)).x < 0f ? 1f : -1f;
+            float body = OpenCity.Player.PlayerMotor.Radius, beside = Data.DimensionsM.x * 0.5f + body + 0.05f, along = Data.DimensionsM.z * 0.5f + body;
+            Vector3 half = new Vector3(0.12f, 0.3f, Data.DimensionsM.z * 0.5f - 0.15f); // its wheel may stand against a wall
+            for (int pass = 0; pass < 2; pass++) // the second: rather into the player than into a wall
+                for (int i = 0; i <= 16; i++)
+                {
+                    float aside = (i % 2 == 0 ? -away : away) * 0.15f * ((i + 1) / 2);
+                    Vector3 p = at + yaw * Vector3.right * aside, entry = p + yaw * Data.Entry, to = Quaternion.Inverse(yaw) * (player - p);
+                    if (pass == 0 && Mathf.Abs(to.x) < beside && Mathf.Abs(to.z) < along) continue;
+                    if (Physics.CheckCapsule(entry + Vector3.up * 0.5f, entry + Vector3.up * 1.4f, 0.28f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (i > 0)
+                    {
+                        Vector3 from = at + Vector3.up * 0.6f, d = p - at;
+                        if (Physics.CheckBox(p + Vector3.up * 0.6f, half, yaw, GroundMask, QueryTriggerInteraction.Ignore)
+                            || Physics.Raycast(from, d.normalized, d.magnitude, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                        if (Ground(p + Vector3.up * 1.5f, out RaycastHit hit)) { if (Mathf.Abs(hit.point.y - at.y) > 0.3f) continue; p.y = hit.point.y; }
+                    }
+                    return p;
+                }
             return at;
         }
 

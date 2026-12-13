@@ -24,7 +24,7 @@ namespace OpenCity.TwoWheel.Ride
 
         /// <summary>From the player to the line between the bike's axles (m).</summary>
         public const float Reach = 2f;
-        const float WalkTimeout = 8f, AlignTimeout = 1.4f, CornerX = 0.85f, CornerZ = 0.5f, BoxX = 0.5f, BoxZ = 0.12f;
+        const float WalkTimeout = 8f, AlignTimeout = 1.4f, CornerX = 0.85f, CornerZ = 0.5f, BoxX = 0.5f, BoxZ = 0.3f;
 
         public Camera cam;
         public bool readKeys = true;
@@ -195,16 +195,17 @@ namespace OpenCity.TwoWheel.Ride
             if (own.Move.sqrMagnitude < 0.04f) released = true;
             if ((released && own.Move.sqrMagnitude > 0.25f) || (f && stateTime > 0.3f)) { BackOnFoot(); return; }
 
-            if (Bike.Fallen && (BodyDistance(Bike, transform.position) < 1.15f || stateTime > 1.5f)) Bike.Lift();
+            // within reach, or up against it (a fallen bike lies a metre to its side)
+            if (Bike.Fallen && (BodyDistance(Bike, transform.position) < 1.15f || progressTime > 0.3f || stateTime > 1.5f)) Bike.Lift(transform.position);
 
-            Vector3 entry = Bike.EntryWorld(), to = Flat(Waypoint(entry) - transform.position);
+            Vector3 entry = Bike.EntryWorld(), to = Flat(Waypoint(entry, out float way) - transform.position);
             float left = Flat(entry - transform.position).magnitude;
             progressTime += dt;
-            if (left < bestDistance - 0.1f) { bestDistance = left; progressTime = 0f; }
+            if (way < bestDistance - 0.1f) { bestDistance = way; progressTime = 0f; } // round the bike the straight distance may grow
             bool stuck = progressTime > 2.2f || stateTime > WalkTimeout;
             if (left < 0.16f || (stuck && left < 1.2f))
             {
-                if (Bike.Fallen) Bike.Lift();
+                if (Bike.Fallen) Bike.Lift(transform.position);
                 Motor.Intent = new PlayerIntent { Look = own.Look };
                 Go(Phase.Aligning);
                 return;
@@ -212,7 +213,7 @@ namespace OpenCity.TwoWheel.Ride
             if (stuck)
             {
                 Problem = "could not reach the bike";
-                Debug.Log($"[two-wheel] {Bike.Data.Id}: {Problem} ({left:0.0} m short)");
+                Debug.Log($"[two-wheel] {Bike.Data.Id}: {Problem} ({left:0.0} m short, {way:0.0} m to walk; at {Quaternion.Inverse(YawOf(Bike)) * (transform.position - Bike.transform.position)} from it, to {Quaternion.Inverse(YawOf(Bike)) * (Waypoint(entry, out _) - Bike.transform.position)})");
                 BackOnFoot();
                 return;
             }
@@ -227,14 +228,16 @@ namespace OpenCity.TwoWheel.Ride
         }
 
         /// <summary>The next point of the shortest way to the entry point round the bike (its corners), both in engine space.</summary>
-        Vector3 Waypoint(Vector3 entry)
+        Vector3 Waypoint(Vector3 entry, out float way)
         {
+            way = Flat(entry - transform.position).magnitude;
             Quaternion yaw = YawOf(Bike), inverse = Quaternion.Inverse(yaw);
             Vector3 o = Bike.transform.position;
             Vector3 p3 = inverse * (transform.position - o), e3 = inverse * (entry - o);
             Vector2 p = new Vector2(p3.x, p3.z), e = new Vector2(e3.x, e3.z);
             float half = Bike.Data.DimensionsM.z * 0.5f;
             Vector2 box = new Vector2(BoxX, half + BoxZ);
+            if (Mathf.Abs(p.x) < box.x && Mathf.Abs(p.y) < box.y) return o + yaw * new Vector3(p.x < 0f ? -CornerX : CornerX, 0f, p.y); // up against it: aside first
             if (!Crosses(p, e, box)) return entry;
             Span<Vector2> corners = stackalloc Vector2[4];
             for (int i = 0; i < 4; i++) corners[i] = new Vector2((i & 1) == 0 ? -CornerX : CornerX, (i & 2) == 0 ? -half - CornerZ : half + CornerZ);
@@ -265,6 +268,7 @@ namespace OpenCity.TwoWheel.Ride
                     if (d < least) { least = d; next = first < 0.2f ? corners[k] : corners[i]; }
                 }
             }
+            if (least < float.PositiveInfinity) way = least;
             return o + yaw * new Vector3(next.x, 0f, next.y);
         }
 

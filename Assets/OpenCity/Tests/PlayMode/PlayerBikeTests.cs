@@ -29,6 +29,9 @@ namespace OpenCity.Tests
         Keyboard keyboard;
         Gamepad pad;
         InputSettings.BackgroundBehavior background;
+#if UNITY_EDITOR
+        InputSettings.EditorInputBehaviorInPlayMode editorInput;
+#endif
 
         [UnitySetUp]
         public IEnumerator Spawn()
@@ -36,6 +39,11 @@ namespace OpenCity.Tests
             Time.captureFramerate = 60;
             background = InputSystem.settings.backgroundBehavior;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            // the batch editor has no focused Game view; without this it keeps the keyboard for itself
+            editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
             keyboard = InputSystem.AddDevice<Keyboard>();
             pad = InputSystem.AddDevice<Gamepad>();
             EntryClaims.Reset();
@@ -45,7 +53,8 @@ namespace OpenCity.Tests
             box.center = new Vector3(0f, -1f, 0f);
             cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
             cameraObject.AddComponent<Camera>();
-            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), At + new Vector3(-2.2f, 0.02f, -0.6f), Quaternion.identity);
+            cameraObject.AddComponent<AudioListener>();
+            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), At + new Vector3(-1.6f, 0.02f, -0.6f), Quaternion.identity);
             foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
             motor = player.GetComponent<PlayerMotor>();
             cameraObject.AddComponent<PlayerCamera>().target = motor;
@@ -62,6 +71,9 @@ namespace OpenCity.Tests
             InputSystem.RemoveDevice(keyboard);
             InputSystem.RemoveDevice(pad);
             InputSystem.settings.backgroundBehavior = background;
+#if UNITY_EDITOR
+            InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
+#endif
             Object.Destroy(player);
             if (bike != null) Object.Destroy(bike.gameObject);
             Object.Destroy(cameraObject);
@@ -126,15 +138,16 @@ namespace OpenCity.Tests
             Keys(Key.W);
             yield return Seconds(4f);
             Assert.AreEqual(480, bike.Ticks - ticks, 4, "120 Hz clock");
-            Assert.Greater(bike.Output.SpeedMps, 4.0);
+            Assert.Greater(bike.Output.SpeedMps, bike.Data.IsBicycle ? 3.0 : 15.0);
             Line($"{id}: {bike.Output.SpeedMps:0.0} m/s after 4 s, {bike.DistanceM:0.0} m");
             Keys(Key.W, Key.D);
             yield return Seconds(1.2f);
             Assert.Less(bike.Output.LeanRad, -0.05, "D leans right");
             Keys(Key.S);
-            yield return Until(() => Math.Abs(bike.Output.SignedSpeedMps) < 0.15, 8f, "stop");
+            yield return Until(() => bike.Crashed || Math.Abs(bike.Output.SignedSpeedMps) < 0.15, 8f, "stop");
             Keys();
             yield return Seconds(0.6f);
+            Line($"stopped: {bike.Output.SignedSpeedMps:0.00} m/s, lean {bike.Output.LeanRad:0.00}");
             Assert.IsFalse(bike.Crashed, bike.CrashCause.ToString());
             yield return Tap(Key.F);
             yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 6f, $"get off ({entry.Problem})");
@@ -178,6 +191,32 @@ namespace OpenCity.Tests
             CheckRider();
         }
 
+        /// <summary>Keys are all or nothing: full throttle and full lean held, then full brakes, must not throw the rider.</summary>
+        [UnityTest]
+        public IEnumerator HeldKeysNeverSlideOut([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(1.5f, 4f, 9f)] float runUp)
+        {
+            bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            yield return Seconds(0.3f);
+            Keys(Key.W);
+            yield return Seconds(runUp);
+            for (int turn = 0; turn < 4; turn++)
+            {
+                var side = turn % 2 == 0 ? Key.D : Key.A;
+                Keys(Key.W, side);
+                yield return Seconds(2.5f);
+                string at = FormattableString.Invariant($"turn {turn} at {bike.Output.SpeedMps:0.0} m/s, lean {bike.Output.LeanRad:0.00}");
+                Line($"{id}: {at}");
+                Assert.IsFalse(bike.Crashed, bike.CrashCause + ", " + at);
+                Keys(Key.S, side);
+                yield return Seconds(turn == 3 ? 6f : 1f);
+                Assert.IsFalse(bike.Crashed, bike.CrashCause + " braking, " + at);
+            }
+            Assert.Greater(bike.MaxAbsLeanRad, 0.2f);
+            CheckRider();
+        }
+
         [UnityTest]
         public IEnumerator WallThrowsTheRiderWhoRidesAgain([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id)
         {
@@ -190,7 +229,8 @@ namespace OpenCity.Tests
             bike.Measure = true;
             yield return Seconds(0.3f);
             Keys(Key.W);
-            yield return Until(() => bike.Crashed, 12f, "crash");
+            for (int i = 0; i < 60 * 12 && !bike.Crashed; i++) yield return null;
+            Assert.IsTrue(bike.Crashed, FormattableString.Invariant($"no crash: {bike.Output.SignedSpeedMps:0.00} m/s at {bike.transform.position}, throttle {bike.Intent.Throttle}, {bike.DistanceM:0.0} m ridden, wall at {wall.transform.position}, {bike.ContactsSeen} contacts ({bike.WorstContactWith})"));
             Keys();
             Line($"{id}: {bike.CrashCause} at {bike.CrashSpeedMps:0.0} m/s");
             yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f, $"get up ({entry.State})");

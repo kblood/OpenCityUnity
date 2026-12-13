@@ -84,6 +84,8 @@ namespace OpenCity.TwoWheel.Ride
 
         public BikeData Data { get; private set; }
         public TwoWheelRig Rig { get; private set; }
+        /// <summary>Keeps held keys inside the tyres' grip (null: the raw bike).</summary>
+        public TwoWheelAids Aids;
         public Rigidbody Body { get; private set; }
         public Transform Model { get; private set; }
         public BikeLamps Lamps { get; private set; }
@@ -191,6 +193,7 @@ namespace OpenCity.TwoWheel.Ride
             bike.BuildColliders();
             bike.Rig = go.AddComponent<TwoWheelRig>();
             bike.Rig.Build(data.Spec, physics, GroundMask);
+            bike.Aids = new TwoWheelAids(bike.Rig.Solver);
             bike.Rig.FrontCrownRadiusM = data.FrontCrownM;
             bike.Rig.RearCrownRadiusM = data.RearCrownM;
             bike.ladenInertia = body.inertiaTensor;
@@ -496,9 +499,13 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>Starts getting off below <see cref="DismountBelowMps"/> (false otherwise); the bike parks when the rider is clear.</summary>
         public bool Dismount()
         {
-            if (!Ridden || Crashed || Dismounting || (Seam != null && Seam.Busy)) return false;
-            if (Mathf.Abs((float)Rig.Output.SignedSpeedMps) > DismountBelowMps) return false;
-            if (Seam != null && !Seam.Dismount(this)) return false;
+            if (!Ridden || Crashed || Dismounting || (Seam != null && Seam.Busy)) { Problem = "the rider is busy"; return false; }
+            if (Mathf.Abs((float)Rig.Output.SignedSpeedMps) > DismountBelowMps)
+            {
+                Problem = FormattableString.Invariant($"too fast to get off ({Rig.Output.SignedSpeedMps:0.0} m/s)");
+                return false;
+            }
+            if (Seam != null && !Seam.Dismount(this)) { Problem = "the rider cannot get off now"; return false; }
             Dismounting = true;
             if (Seam == null || !Seam.Busy) ParkHere();
             return true;
@@ -668,6 +675,7 @@ namespace OpenCity.TwoWheel.Ride
                 // getting on or off: both brakes, nothing else
                 Controls = hold ? new TwoWheelControls { FrontBrake = 1, RearBrake = 1 }
                     : BikeControls.From(intent, Rig.Output.SignedSpeedMps, manualGears, pendingShift);
+                if (!hold && Aids != null) Controls = Aids.Apply(Controls, Rig.Output, Rig.SurfaceGrip);
                 pendingShift = 0;
                 Rig.Controls = Controls;
                 Rig.Tick(Step);

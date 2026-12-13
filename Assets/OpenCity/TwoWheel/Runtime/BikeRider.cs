@@ -884,7 +884,7 @@ namespace OpenCity.TwoWheel
         void StartLying()
         {
             // The ground under the body; the head's direction along the ground: where the spine points, or away from a wall.
-            lieOrigin = CrashGroundAt(bodyPos);
+            lieOrigin = ClearOfWalls(CrashGroundAt(bodyPos));
             Vector3 spine = Flat(bodyRot * Vector3.up);
             if (spine.sqrMagnitude < 0.04f) spine = Flat(bodyRot * Vector3.forward);
             if (spine.sqrMagnitude < 1e-4f) spine = Flat(transform.forward);
@@ -892,6 +892,28 @@ namespace OpenCity.TwoWheel
             // Blend from the displayed joints. Interpolating a wrist target through a shoulder can flip the elbow.
             fallSnapshot = Skeleton.Capture();
             SetPhase(Phase.Lying);
+        }
+
+        /// <summary>The place moved off any wall within an arm's spread (0.62 m), so neither the lying pose nor the hands that push
+        /// the body up reach into it. The blend into the lying pose hides the move.</summary>
+        Vector3 ClearOfWalls(Vector3 origin)
+        {
+            const float room = 0.62f;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Vector3 low = origin + Vector3.up * 0.18f, off = Vector3.zero;
+                for (int i = 0; i < 16; i++)
+                {
+                    Vector3 d = Quaternion.AngleAxis(i * 22.5f, Vector3.up) * Vector3.forward;
+                    if (!CrashCast(low, 0f, d, room, out var hit) || hit.normal.y > 0.6f) continue;
+                    Vector3 n = Flat(hit.normal).normalized;
+                    float need = room - Vector3.Dot(-n, d) * hit.distance;
+                    if (need > off.magnitude) off = n * need;
+                }
+                if (off.sqrMagnitude < 1e-6f) break;
+                origin = CrashGroundAt(origin + off);
+            }
+            return origin;
         }
 
         /// <summary>A head direction near <paramref name="want"/> along which a lying body (1.8 m) and the stand-up point

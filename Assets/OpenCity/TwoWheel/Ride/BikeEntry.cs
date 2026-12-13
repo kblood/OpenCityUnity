@@ -336,7 +336,7 @@ namespace OpenCity.TwoWheel.Ride
         {
             Problem = null;
             if (!RoomToStand()) { Problem = "no room beside the bike"; return; }
-            if (!Bike.Dismount()) { Problem = "too fast to get off"; return; }
+            if (!Bike.Dismount()) { Problem = Bike.Problem; return; }
             Go(Phase.Dismounting);
         }
 

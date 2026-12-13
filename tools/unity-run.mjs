@@ -597,7 +597,12 @@ export function seedSlot({ slotsRoot, target, from = null, minFree = 50, simulat
 
 const busyProject = message => Object.assign(new Error(message), { code: 'EBUSY' });
 const unc = path => /^(?:\\\\|\/\/)/.test(path);
-const nativePath = path => realpathSync.native(resolve(path));
+const nativePath = path => {
+  let native = realpathSync.native(resolve(path));
+  if (native.startsWith('\\\\?\\') && /^[A-Za-z]:[\\/]/.test(native.slice(4))) native = native.slice(4);
+  if (unc(native)) throw new Error('UNC paths are refused, including resolved directory links');
+  return native;
+};
 const sameNativePath = (a, b) => {
   const normalize = path => process.platform === 'win32' ? nativePath(path).toLowerCase() : nativePath(path);
   return normalize(a) === normalize(b);

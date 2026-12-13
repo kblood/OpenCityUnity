@@ -37,8 +37,10 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     if (part == 0)
     {
         float shade = 0.96 + 0.0053 * (float)((data >> 3) & 15u);
-        BaseColor = saturate(pow(OC_CAR_PAINT[data & 7u] / 255.0, 2.2) * shade);
-        Metallic = 0.4;
+        // Little metal: under a clear coat every paint mirrors about 4 %. At 0.4 metal the cream mirrored 26 %, so a flat panel that caught
+        // the sun bloomed over the tail lamp beside it, and a lit brake lamp read salmon (LOW). 0.75 keeps the diffuse part as it was.
+        BaseColor = saturate(pow(OC_CAR_PAINT[data & 7u] / 255.0, 2.2) * shade * 0.75);
+        Metallic = 0.1;
         Smoothness = 0.8;
     }
     else if (part == 1) { BaseColor = float3(0.012, 0.013, 0.015); Smoothness = 0.35; }

@@ -25,7 +25,9 @@
 //      -batchmode -nographics a PlayMode run creates a hidden UnityContainerWndClass window, and on the user's desktop it
 //      took the foreground and kept it (keystrokes went to an invisible window, 2026-12-11). On its own desktop nothing
 //      the editor does can move the user's focus. UNITY_RUN_PRIVATE_DESKTOP=0 turns that off, only together with
-//      OPENCITY_ALLOW_VISIBLE=1 (refused otherwise).
+//      OPENCITY_ALLOW_VISIBLE=1 (refused otherwise). There the editor and its shader compilers also run as background
+//      work (tools/editor-background.ps1): below normal priority, on 3 of every 4 CPU threads, because a cold build
+//      starved game runs on the same machine (2026-12-13). UNITY_RUN_CPU_THREADS=<n> sets the threads, 0 = all.
 //   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
 //      lane's Builds/<name>-<sha10>.zip (gitignored), and writes test-results/unity-run/<job>.json (timings, slot,
 //      warm or cold Library, exit code).
@@ -59,7 +61,7 @@ import { randomUUID } from 'node:crypto';
 import {
   cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -75,12 +77,20 @@ const KEEP = ['Library', 'Logs', 'Assets/AssetStore', 'Assets/AssetStore.meta', 
 const say = message => console.error(`[unity-run] ${message}`);
 /** The launcher that runs one program on a private desktop of this session (argv in OPENCITY_DESKTOP_ARGV). */
 export const PRIVATE_DESKTOP_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'private-desktop.ps1');
+/** Starts that launcher below normal priority and on editorAffinity's threads; the editor and its compilers inherit both. */
+export const EDITOR_BACKGROUND_SCRIPT = join(dirname(PRIVATE_DESKTOP_SCRIPT), 'editor-background.ps1');
 /** unity-run's own checkout (its launcher version is checked against origin/main before an editor starts). */
 const HERE = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
+/** The editor's affinity mask: UNITY_RUN_CPU_THREADS, else 3 of every 4 threads. '' = no limit (0, all, over 62 threads). */
+export function editorAffinity(env = process.env, threads = availableParallelism()) {
+  const asked = /^\d+$/.test(env.UNITY_RUN_CPU_THREADS ?? '') ? Number(env.UNITY_RUN_CPU_THREADS) : Math.max(1, Math.floor(threads * 0.75));
+  return asked === 0 || asked >= threads || threads > 62 ? '' : String(2n ** BigInt(asked) - 1n);
+}
+
 /**
  * How unity-run starts the editor: [file, args, extra env, where]. Windows: on a private desktop through powershell and
- * tools/private-desktop.ps1 (only the editor in its kill-on-close job object: the Unity.Licensing.Client it may start is
+ * tools/editor-background.ps1 + private-desktop.ps1 (only the editor in its kill-on-close job object: the Unity.Licensing.Client it may start is
  * shared by every editor and must outlive this run); the editor's pid lands in `pidFile`. Throws when the private desktop
  * is turned off without OPENCITY_ALLOW_VISIBLE=1 or the launcher is missing. Elsewhere: the editor as it is.
  */
@@ -91,7 +101,8 @@ export function editorLaunch(exe, args, { platform = process.platform, env = pro
     return [exe, args, {}, 'USER DESKTOP'];
   }
   if (!exists(script)) throw new Error(`${script} is missing: the editor never starts on the user's desktop`);
-  return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], {
+  return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', EDITOR_BACKGROUND_SCRIPT], {
+    OPENCITY_EDITOR_AFFINITY: editorAffinity(env),
     OPENCITY_DESKTOP_ARGV: JSON.stringify([exe, ...args]), OPENCITY_DESKTOP_SHOW: 'hide', OPENCITY_DESKTOP_PREFIX: 'OpenCityUnityRun',
     OPENCITY_DESKTOP_BREAKAWAY: '1', ...(pidFile ? { OPENCITY_DESKTOP_PIDFILE: pidFile } : {}),
   }, 'private desktop'];

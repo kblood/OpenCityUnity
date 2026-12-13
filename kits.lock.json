@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "9042163e39ced3bbee4833e81dbe45e5fe5ab9de",
+  "commit": "2a60228001e120cb40e6af6b498b2df5b11a91ee",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -253,7 +253,7 @@
         "Runtime/Core/TwoWheelDrive.cs.meta": "b96c7a50cb659bc66c80e334983a6519d4d7e6d17b69bf2fe48f71a4f0227157",
         "Runtime/Core/TwoWheelReferencePhysics.cs": "1b92ef029eab5f8e1765c024d8845d4ba7886ba2961d9f4e6cad9236513320eb",
         "Runtime/Core/TwoWheelReferencePhysics.cs.meta": "3846b2e57caca6240915598961a8337ca46e7a18f89d31535d2cc9c57d37fbfc",
-        "Runtime/Core/TwoWheelSolver.cs": "6f858fceb69213105898866b38273b7fdfa1b98247885098e000cf24b0e89755",
+        "Runtime/Core/TwoWheelSolver.cs": "b93341b5f6f1bd650d9db67145237c694d1158ff526fe46d6e08e22c9551f6a1",
         "Runtime/Core/TwoWheelSolver.cs.meta": "efa2cee8be580f8d604a94891ec230b1d0577810ae5a47f4329529b0cdba02da",
         "Runtime/Core/TwoWheelSpec.cs": "327037117d9047459441c27405ca4b6da0961a611139780551ed36ecd70fc3eb",
         "Runtime/Core/TwoWheelSpec.cs.meta": "2d362f9d3b10764561319d29ee1be577d54571828b8dc13eb78dd7ba225b43f2",

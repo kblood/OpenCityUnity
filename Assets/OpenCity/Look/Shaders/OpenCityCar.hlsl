@@ -50,7 +50,8 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
         float3 hue = float3(0.565, 0.815, 0.067);
         BaseColor = hue * (lit ? 0.1 : 0.03);
         Smoothness = 0.9;
-        Emission = lit ? hue * 4.0 : float3(0.0, 0.0, 0.0);
+        // ACES at +0.8 EV bleaches a bright lime to cream (hue * 4 shows as #f7f8d6); this one comes out of the tone mapping near #c6e949
+        Emission = lit ? float3(0.40, 0.72, 0.0) : float3(0.0, 0.0, 0.0);
     }
     else
     {

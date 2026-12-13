@@ -742,7 +742,8 @@ is no longer inside `Simulate`):
 | 0.6.0 | 4 tiers x 3 cars, 1 lap each (`p1-0.6.0/`) | 12 | 121,458 | 0.21–0.64 | 2.98 | 14 | 1 | 0.96 |
 | 0.6.0 | Vireo MEDIUM, `ef62a29` | 1 | 10,225 | 0.35 | 0.62 | 0 | 0 | 0.45 |
 
-On the 0.6.2 build, 26 laps and 264,117 steps give no step above 2 ms, and one above 1 ms: 1.07 ms with a GC and dent
+On the 0.6.2 build on the 5090, 26 laps and 264,117 steps give no step above 2 ms (the shared 3080 Ti does not repeat this: see
+[Verify corrections](#verify-corrections-2026-12-13)), and one above 1 ms: 1.07 ms with a GC and dent
 work in the same tick, and 0.29 ms of main-thread CPU. Mote HIGH and MEDIUM each have one tick with 1.98–1.99 ms of contact
 work, after the step and outside `Simulate`.
 
@@ -758,8 +759,9 @@ and the main thread used 1.0 ms of CPU in it: the thread was preempted.
   browser on the left: `compare/vireo-medium-bumper-split.jpg`.
 - **Sheets:** `compare/dent-<tier>.jpg` (rows Mote, Vireo, Halden; browser left, Unity right) and 1:1 crops of the crushed
   corner in `compare/crop-<car>-<tier>.jpg`, all from the 0.6.2 runs.
-- **Mote HIGH:** the wing crush now darkens (item 3), but some light inner faces still show at the crushed wing edge, and
-  the front bumper hangs open where the browser's falls off.
+- **Light inner faces** still show at the crushed corner on all three cars at HIGH (Mote, Vireo and Halden). The Mote's wing
+  crush darkens partly (item 3), and its HIGH front bumper hangs open or falls off from run to run.
+- **Seam lines:** light dashed lines are strong on Halden MEDIUM. They were there before this lane.
 - **Cracked glass** reads much more strongly in Unity than in the browser's shots, where the cracked windshields are hard
   to see.
 
@@ -768,8 +770,8 @@ and the main thread used 1.0 ms of CPU in it: the thread was preempted.
 `SG_CarPaint` (written by `tools/look/make-assets.mjs`) with `OpenCityCarPaint.hlsl` is URP Lit's paint plus the browser's
 `ocCrash` marks. GameSystems `DentBinding` (0.6.0) streams crumple.js's `markCrumple` marks (x is the crush facing the hit,
 y the bend) as `TexCoord3` UNorm8 x4, uploaded with the dented positions. The GLB importer gives every wear material this
-graph on every tier, and `_OC_CarPaint` carries the detail tier. In the HIGH and MEDIUM sheets the crushed metal is dark, as
-in the browser. The LOW and MINIMAL dents (8–18 cm) leave little to darken, and their corners look like the browser's.
+graph on every tier, and `_OC_CarPaint` carries the detail tier. In the HIGH and MEDIUM sheets the crushed metal is darker
+than on main, but it mostly stays paint-coloured where the browser's is near-black: partial, not browser-level. The LOW and MINIMAL dents (8–18 cm) leave little to darken, and their corners look like the browser's.
 
 ### 4. Damage parts
 
@@ -815,8 +817,8 @@ Results, build `win64-5add7ba289` (vehicles 0.6.2), browser in brackets:
 | Halden | MINIMAL | 73.64 (73.53) | 0.794 (0.787) | 12.29 (12.46) | 1.034 (1.079) | 8.4 | Sunroof cracked, Windshield cracked | Sunroof cracked, Windshield cracked | 0.21 / 0.45 | 6.6 |
 
 - **Halden:** parts as in the browser on all four tiers, windshield and sunroof cracked included.
-- **Mote:** parts as in the browser on MEDIUM, LOW and MINIMAL. On HIGH the front bumper hangs open where the browser's comes
-  off. The wall delta-v is 11.94 m/s against the browser's 12.36.
+- **Mote:** parts as in the browser on MEDIUM, LOW and MINIMAL. On HIGH they flip from run to run: here the front bumper hangs
+  open where the browser's comes off, and in the verify run it came off too. The wall delta-v is 11.94 m/s against the browser's 12.36.
 - **Vireo:** the windshield cracks on every tier (the coupé has no sunroof). The bonnet still comes off, where the browser's opens (HIGH) or stays shut.
   Unity's crash point is 0.924–0.933 m up the car, the browser's (Jolt's manifold) 0.810. The bonnet sits on a knife edge
   there: with Unity's hits moved to crash height y, `crumple-sim` gives the bonnet no crush up to y 0.915 and 0.65 crush
@@ -849,7 +851,7 @@ All 12 runs (4 tiers x 3 cars) and both 7-lap runs exit 0 on the 5090.
 |---|---|
 | Lap within 5% of the browser | −0.01% to +0.39% on all 12 runs |
 | Dent ≥ 3 cm | 8.4–74.8 cm on every run |
-| Physics ≤ 2 ms per step | `Simulate` max 0.45–0.94 ms on the 12 runs, and 0.69–1.07 ms over the 14 laps of the two 7-lap runs |
+| Physics ≤ 2 ms per step | 5090: `Simulate` max 0.45–0.94 ms on the 12 runs, and 0.69–1.07 ms over the 14 laps of the two 7-lap runs. Shared 3080 Ti: 68 of 354,612 steps above 2 ms, all host stalls. Whole physics ticks reach 3.0–3.6 ms (verify corrections) |
 | One wall crumple per hit, as in the browser | 12 of 12 (wall delta-v 11.94–12.29 m/s; browser 12.36–12.58) |
 | Parts as in the browser | Halden 4 of 4, Mote 3 of 4, Vireo 0 of 4 (the bonnet) |
 | EditMode | 78 of 78 (`umxla5xj64167`) |
@@ -861,7 +863,7 @@ All 12 runs (4 tiers x 3 cars) and both 7-lap runs exit 0 on the 5090.
 
 - **Vireo bonnet:** Unity's crash point is 0.11 m higher than Jolt's, across the bonnet's crush edge, so the bonnet comes off
   where the browser's opens or stays shut.
-- **Mote HIGH:** light inner faces at the crushed wing edge, and the front bumper hangs open where the browser's falls off.
+- **Light inner faces** at the crushed corner on all three cars at HIGH. **Mote HIGH:** parts flip from run to run.
   The Mote's wall delta-v is 3% below the browser's.
 - **Street props have no physics in Unity.** `--prop-replay` replays the browser's hit, and the live game has no prop hit.
 - **Long frames** (111–118 ms of present wait with a CPU burst) in the wall run: pipeline-state prewarm is to do.

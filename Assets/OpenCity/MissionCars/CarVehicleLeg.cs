@@ -1,0 +1,121 @@
+using System;
+using GameSystems.Missions;
+using OpenCity.City;
+using OpenCity.Missions;
+using OpenCity.Tiers;
+using OpenCity.Vehicles;
+using UnityEngine;
+
+namespace OpenCity.MissionCars
+{
+    /// <summary>
+    /// The missions' drive leg (lane U5e) on the player's cars: the car the player is in is <see cref="CarEntry"/>'s, so any
+    /// enterable car counts as driving, and a mission with a car of its own gets it parked at its anchor (a
+    /// <see cref="PlayerCar"/> of the export's model, registered for entry). A mission is refused when its car's model is not in
+    /// the build or when it needs people the Unity client has none of yet (guards, the contact, police, a rival).
+    /// </summary>
+    public sealed class CarVehicleLeg : IMissionVehicleLeg
+    {
+        /// <summary>The mission car's id for the runner (the export's target name); another car goes by its model id.</summary>
+        public const string MissionCarId = "vehicle";
+        public const string NoModel = "its car is not in this build", NoPeople = "its people are not in this build";
+
+        /// <summary>How long a refusal stays up (browser main.js vehicleMessage).</summary>
+        public const float MessageSeconds = 3.8f;
+
+        readonly CarEntry entry;
+        readonly FloatingOrigin origin;
+        PlayerCar car;
+        bool hadCar;
+
+        public CarVehicleLeg(CarEntry entry, FloatingOrigin origin)
+        {
+            this.entry = entry != null ? entry : throw new ArgumentNullException(nameof(entry));
+            this.origin = origin;
+        }
+
+        /// <summary>The mission's own car, or null.</summary>
+        public PlayerCar MissionCar => car;
+        /// <summary>The car the player sits in at the wheel, or null (walking to it, getting in or out does not count).</summary>
+        public PlayerCar Driven => entry != null && entry.State == CarEntry.Phase.Seated ? entry.Car : null;
+
+        public static string RefusalFor(MissionDefinition mission)
+        {
+            if (mission.Vehicle != null && Array.IndexOf(CarCatalog.Slice, mission.Vehicle.Model) < 0) return NoModel;
+            return MissionNeeds.NeedsPeople(mission) ? NoPeople : null;
+        }
+
+        public string Refusal(MissionDefinition mission) => RefusalFor(mission);
+
+        public void BeginMission(MissionDefinition mission, JsPoint at)
+        {
+            EndMission();
+            if (mission.Vehicle == null) return;
+            // parked, engine off, at the browser's spawn yaw of pi (nose to JS -Z)
+            Vector3 p = origin != null ? origin.ToEngine(-at.X, at.Y, at.Z) : new Vector3((float)-at.X, (float)at.Y, (float)at.Z);
+            if (Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out RaycastHit hit, 80f, Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
+                p.y = hit.point.y;
+            car = PlayerCar.Spawn(mission.Vehicle.Model, p + Vector3.up * 0.1f, Quaternion.Euler(0f, 180f, 0f));
+            hadCar = true;
+            Park(car);
+            CarEntry.Register(car);
+        }
+
+        /// <summary>A car standing for the player: braked, engine and lights off, no input until somebody sits in it.</summary>
+        public static void Park(PlayerCar car)
+        {
+            car.AcceptInput = false;
+            car.Parked = true;
+            car.Running = false;
+            car.Lights = false;
+        }
+
+        /// <summary>The mission is over: its car goes, unless the player is still in it (then it is an ordinary car from here on).</summary>
+        public void EndMission()
+        {
+            if (car != null && entry != null && entry.Car != car)
+            {
+                CarEntry.Unregister(car);
+                UnityEngine.Object.Destroy(car.gameObject);
+            }
+            car = null;
+            hadCar = false;
+        }
+
+        JsPoint Js(Vector3 engine)
+        {
+            if (origin == null) return new JsPoint(-engine.x, engine.y, engine.z);
+            origin.ToWorld(engine, out double x, out double y, out double z);
+            return new JsPoint(-x, y, z);
+        }
+
+        public WorldTarget Target() => car == null ? null : new WorldTarget { Id = MissionCarId, Position = Js(car.Model.position).ToWorldPoint() };
+
+        public WorldDriving Driving()
+        {
+            var d = Driven;
+            return d == null ? null : new WorldDriving { Id = d == car ? MissionCarId : d.Data.Id, Speed = d.Rig.SignedSpeed };
+        }
+
+        public VehicleFacts Facts()
+        {
+            if (!hadCar) return null;
+            if (car == null) return new VehicleFacts { Destroyed = true, Health = 0 };
+            double health = car.Rig.Damage.Health;
+            return new VehicleFacts { Destroyed = health <= 0, Health = health };
+        }
+
+        public VehicleHud Hud()
+        {
+            var d = Driven;
+            var hud = new VehicleHud();
+            if (entry == null) return hud;
+            hud.Prompt = !string.IsNullOrEmpty(entry.Message) && Time.time - entry.MessageAt < MessageSeconds ? entry.Message : entry.Prompt;
+            if (d == null) return hud;
+            int gear = d.Controls.Gear;
+            hud.Gear = gear < 0 ? "R" : gear == 0 ? "N" : gear.ToString(System.Globalization.CultureInfo.InvariantCulture); // browser main.js
+            hud.Heading = Mathf.Atan2(-d.Model.forward.x, d.Model.forward.z);
+            return hud;
+        }
+    }
+}

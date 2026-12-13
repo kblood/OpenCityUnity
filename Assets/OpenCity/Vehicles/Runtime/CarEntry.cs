@@ -124,7 +124,10 @@ namespace OpenCity.Vehicles
 
         public Phase State { get; private set; }
         public PlayerCar Car { get; private set; }
-        public string Message { get; private set; }
+        /// <summary>The last refusal, and when it came (game seconds).</summary>
+        public string Message { get => message; private set { message = value; MessageAt = Time.time; } }
+        public float MessageAt { get; private set; }
+        string message;
         public string Prompt { get; private set; }
         public CarEntryLog Log { get; } = new CarEntryLog();
         public event Action<string, float> ClipEvent;

@@ -28,7 +28,7 @@ namespace OpenCity.TwoWheel.Ride
     /// Checks (exit 10): hands within 2 cm of the grips and feet within 2 cm of the pedals or pegs in every riding frame; the lap is
     /// finished; no crash before the wall and a crash at it; no contact deeper than 2 cm and no box more than 2 cm past the wall's face; no
     /// NaN, no pop of the rider over 5 cm; the rider ends up riding again. Numbers: results.json "route" and OUT/bike-ride.json.
-    /// Options after "--": --bike tallow_city|basalt_roadster, --night 0..1, --hour H, --short (a third of the lap), --no-crash, --traffic (U6's
+    /// Options after "--": --bike tallow_city|basalt_roadster, --night 0..1, --hour H, --short (a third of the lap), --no-crash, --wall-mps V (the speed into the wall), --traffic (U6's
     /// traffic, the bike a registered obstacle), --interactive (no script: walk, F on and off, ride, until Esc; with traffic).
     /// </summary>
     public static class BikeRideRoute
@@ -54,7 +54,7 @@ namespace OpenCity.TwoWheel.Ride
             bool lapDone;
             string wallLine = "";
             readonly List<string> trace = new List<string>();
-            float wallSpeed, pastFace = float.NegativeInfinity, throwDistance, recoverSeconds;
+            float wallSpeed, pastFace = float.NegativeInfinity, throwDistance, recoverSeconds, restUp = float.NaN;
             readonly List<float> lapDt = new List<float>();
 
             public Ride(SmokeRouteContext ctx)
@@ -285,7 +285,7 @@ namespace OpenCity.TwoWheel.Ride
                 void OnShift(Vector3 delta) => facePoint += delta;
                 origin.Shifted += OnShift;
                 Vector2 beyond = at + way * 20f;
-                float limit = bike.Data.IsBicycle ? 7f : 13.4f, last = 0f, end = Time.time + 30f;
+                float limit = rig.Float("wall-mps", bike.Data.IsBicycle ? 7f : 13.4f), last = 0f, end = Time.time + 30f;
                 while (Time.time < end && !bike.Crashed)
                 {
                     yield return null;
@@ -320,6 +320,8 @@ namespace OpenCity.TwoWheel.Ride
                     rig.Fail("the rider ended up behind the wall");
                 if (!rig.Motor.enabled || !rig.Motor.Grounded) rig.Fail("the player does not stand after the crash");
                 if (!bike.Fallen) rig.Fail("the crashed bike is not lying on its own");
+                restUp = bike.Model.up.y;
+                if (restUp > BikeRouteRig.LyingUpLimit) rig.Fail(FormattableString.Invariant($"the crashed bike still stands (up.y {restUp:0.00})"));
                 if (ctx.Problem != null) yield break;
 
                 // back on
@@ -377,8 +379,8 @@ namespace OpenCity.TwoWheel.Ride
                 sb.AppendFormat(inv, "\"bike\":{0},\"night\":{1},\"originShifts\":{2}", bike != null ? rig.BikeJson() : "null", night, originShifts);
                 sb.AppendFormat(inv, ",\"lap\":{{\"done\":{0},\"seconds\":{1:0.0},\"metres\":{2:0.0},\"maxSpeedMps\":{3:0.00},\"maxLeanRad\":{4:0.000},\"frameDtMs\":{5}}}",
                     lapDone ? "true" : "false", lapSeconds, lapMetres, lapMaxSpeed, cornerLean, BikeRouteRig.Stats(lapDt));
-                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00},\"line\":{4},\"trace\":[{5}]}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds,
-                    BikeRouteRig.Quote(wallLine), string.Join(",", trace));
+                sb.AppendFormat(inv, ",\"wall\":{{\"mps\":{0:0.00},\"pastFaceM\":{1},\"thrownM\":{2:0.00},\"recoverSeconds\":{3:0.00},\"bikeUpY\":{6:0.00},\"line\":{4},\"trace\":[{5}]}}", wallSpeed, BikeRouteRig.F(pastFace), throwDistance, recoverSeconds,
+                    BikeRouteRig.Quote(wallLine), string.Join(",", trace), restUp);
                 sb.Append(",\"rider\":").Append(rig.Probe.Json()).Append(",\"phases\":").Append(rig.RiderJson());
                 if (traffic != null) sb.AppendFormat(inv, ",\"traffic\":{{\"cars\":{0},\"drawn\":{1}}}", traffic.Traffic.Count, traffic.Drawn);
                 sb.Append(",\"steps\":[").Append(string.Join(",", rig.Steps.Select(BikeRouteRig.Quote))).Append("]}");

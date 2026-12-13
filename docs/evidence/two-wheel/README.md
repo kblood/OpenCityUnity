@@ -2,7 +2,7 @@
 
 `tallow_city` (city bicycle) and `basalt_roadster` (650 twin motorcycle), both original designs made for this repo (CC0, `tools/blender/two-wheel/`). Physics: GameSystems `com.gamesystems.twowheel/v0.1.1` (`c59c8f6`). Record: `docs/SLICE_PLAN.md` 6.11.
 
-- `smoke/`: the player's view in the final smokes (below). `rider/`: the rider's poses from the `bike-rider-poses` route. `assets/`: the models. `audio.md`, `audio/`: the synthesised sounds.
+- `smoke/`: the player's view in the final smokes (below). `rider/`: the rider's poses from the `bike-rider-poses` route. `assets/`: the models. `audio.md`, `audio.jpg`: the synthesised sounds.
 
 Run a smoke (from a worktree, through the farm client; `--local` is this PC):
 

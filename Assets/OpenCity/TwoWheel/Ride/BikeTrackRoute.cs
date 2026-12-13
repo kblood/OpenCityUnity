@@ -281,6 +281,7 @@ namespace OpenCity.TwoWheel.Ride
                     if (pastFace > BikeRouteRig.ContactLimitM) rig.Fail(FormattableString.Invariant($"{id}: {pastFace * 100:0.0} cm past the wall's face"));
                     yield return rig.Seconds(0.4f);
                     yield return rig.Shot($"{prefix}-track-up");
+                    if (bike.Model.up.y > BikeRouteRig.LyingUpLimit) rig.Fail(FormattableString.Invariant($"{id}: the crashed bike still stands (up.y {bike.Model.up.y:0.00})"));
                     rig.Probe.Forget();
                     yield return rig.WalkTo(() => bike.transform.position, 1.6f, 14f);
                     yield return rig.GetOn();

@@ -21,6 +21,8 @@ namespace OpenCity.TwoWheel.Ride
     {
         public const int FailCode = 10;
         public const float ContactLimitM = 0.02f, RiderLimitM = 0.02f, PopLimitM = 0.05f;
+        /// <summary>A crashed bike lies when its up axis is no higher than this (60 degrees over).</summary>
+        public const float LyingUpLimit = 0.5f;
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public readonly SmokeRouteContext Ctx;
@@ -269,6 +271,8 @@ namespace OpenCity.TwoWheel.Ride
             if (Probe.HandM > RiderLimitM) Fail(FormattableString.Invariant($"a hand was {Probe.HandM * 100:0.0} cm off its grip (at most {RiderLimitM * 100:0} cm)"));
             if (Probe.FootM > RiderLimitM) Fail(FormattableString.Invariant($"a foot was {Probe.FootM * 100:0.0} cm off its pedal or peg (at most {RiderLimitM * 100:0} cm)"));
             if (Probe.BadNumbers > 0) Fail($"{Probe.BadNumbers} frames with a NaN or infinite position");
+            if (Probe.LimbPopM > PopLimitM) Fail(FormattableString.Invariant($"a limb popped {Probe.LimbPopM * 100:0.0} cm against the bike in a frame ({Probe.LimbPopAt}; at most {PopLimitM * 100:0} cm)"));
+            if (Probe.CrashPopM > PopLimitM) Fail(FormattableString.Invariant($"the thrown rider popped {Probe.CrashPopM * 100:0.0} cm in a frame ({Probe.CrashPopAt}; at most {PopLimitM * 100:0} cm)"));
             if (Probe.PopM > PopLimitM) Fail(FormattableString.Invariant($"the rider popped {Probe.PopM * 100:0.0} cm in a frame ({Probe.PopAt}; at most {PopLimitM * 100:0} cm)"));
         }
 

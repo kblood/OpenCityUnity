@@ -82,7 +82,8 @@ namespace OpenCity.TwoWheel
         Vector3 bodyPos, bodyVel, bodyOmega;
         Quaternion bodyRot;
         PoseTargets crashFromLocal;
-        float settleTimer;
+        float settleTimer, crashTime, stillTimer;
+        Vector3 stillAt;
         Vector3 lieOrigin, lieHead;
 
         // ---- stats ----
@@ -232,7 +233,8 @@ namespace OpenCity.TwoWheel
             float lean = Input.LeanRad;
             bodyOmega = right * Mathf.Clamp(speed * 0.9f, 2.5f, 8f) + fwd * Mathf.Clamp(lean * 3f, -2f, 2f);
             crashFromLocal = ToLocal(last, bodyPos, bodyRot);
-            settleTimer = 0f;
+            settleTimer = crashTime = stillTimer = 0f;
+            stillAt = bodyPos;
             bikeSolid = bikeBlocks = false;
             cueLean = cueHip = 0f;
             SetPhase(Phase.Crashing);
@@ -247,6 +249,7 @@ namespace OpenCity.TwoWheel
         public void Shift(Vector3 delta)
         {
             bodyPos += delta;
+            stillAt += delta;
             lieOrigin += delta;
             last.HipMid += delta;
             last.FootL.Point += delta;
@@ -741,7 +744,9 @@ namespace OpenCity.TwoWheel
                     ApplyClamped(t, dt);
                     bool grounded = OnGround();
                     if (grounded && bodyVel.magnitude < 0.45f) settleTimer += dt; else settleTimer = 0f;
-                    if (settleTimer > 0.25f || PhaseTime > 4f) StartLying();
+                    // hung up on the bike (it never reaches the ground): not left there head down, he rolls off it
+                    if ((bodyPos - stillAt).sqrMagnitude > 0.01f) { stillAt = bodyPos; stillTimer = 0f; } else stillTimer += dt;
+                    if (settleTimer > 0.25f || stillTimer > 0.4f || PhaseTime > 4f) StartLying();
                     break;
                 }
                 case Phase.Lying:
@@ -780,6 +785,7 @@ namespace OpenCity.TwoWheel
             float h = dt / steps;
             for (int i = 0; i < steps; i++)
             {
+                crashTime += h; // its own clock: PhaseTime is already at the end of the frame, 0.3 s on in a long one
                 bodyVel += Physics.gravity * h;
                 Vector3 move = bodyVel * h;
                 float len = move.magnitude;
@@ -794,7 +800,8 @@ namespace OpenCity.TwoWheel
                     if (vn < 0f)
                     {
                         Vector3 vt = bodyVel - vn * n;
-                        bodyVel = vt * 0.7f - vn * 0.2f * n;
+                        // resting on the bike is no new impact every step: that braked the slide off it to 8 cm/s
+                        bodyVel = vt * (vn > -0.5f && IsBike(hit.collider) ? 1f : 0.7f) - vn * 0.2f * n;
                         bodyOmega *= 0.6f;
                     }
                     if (IsBike(hit.collider)) bodyVel += OffBike() * (3f * h); // it slides off the bike instead of lying on it
@@ -815,7 +822,7 @@ namespace OpenCity.TwoWheel
                     }
                 }
                 // Tangled in its own bike: eased out sideways, never thrown out in one step; solid from then on.
-                if (PhaseTime > OwnBikeGraceSeconds)
+                if (crashTime > OwnBikeGraceSeconds)
                 {
                     if (onBike)
                     {
@@ -1036,7 +1043,7 @@ namespace OpenCity.TwoWheel
                 HipMid = hipMid,
                 Pelvis = pelvis,
                 TorsoDir = (h + up * 0.06f).normalized,
-                Look = (up + h * 0.15f).normalized,
+                Look = (up + h * 0.45f).normalized, // the back of the head on the ground
                 HeadUp = h,
                 GripL = 0.25f,
                 GripR = 0.25f,
@@ -1054,7 +1061,7 @@ namespace OpenCity.TwoWheel
                 Vector3 hand = hipMid + h * 0.25f + r * sgn * 0.55f;
                 hand.y = lieOrigin.y + 0.05f;
                 var hframe = Quaternion.LookRotation((r * sgn + h * 0.2f).normalized, -up);
-                var eff = new Effector { Point = hand, Frame = hframe, Pole = -up - h * 0.3f, Weight = 1f };
+                var eff = new Effector { Point = hand, Frame = hframe, Pole = -h + r * sgn * 0.3f - up * 0.35f, Weight = 1f }; // elbows out flat: bent downwards they would prop the body up on them
                 if (left) t.HandL = eff; else t.HandR = eff;
             }
             return t;

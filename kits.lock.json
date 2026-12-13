@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c59c8f627902c9cd0c1ab51a03a378a102760b7f",
+  "commit": "ee4939fe500a2a73cf752be1492d3067edcdd304",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -236,12 +236,12 @@
       }
     },
     "com.gamesystems.twowheel": {
-      "version": "0.1.1",
-      "tag": "com.gamesystems.twowheel/v0.1.1",
+      "version": "0.1.2",
+      "tag": "com.gamesystems.twowheel/v0.1.2",
       "files": {
         "LICENSE-NOTES.md": "5c3c85e1ebcccee46725919d84f1f2214a3fb8366f2e55729e9c30f603b8c15c",
         "LICENSE-NOTES.md.meta": "94d6ac49fc6d336b52debfa99168bcc27a8214b4acbf6cd4cf73d6c440c56ef9",
-        "README.md": "5ac6da3ae9a52213b916ce9944f59ed318779dd6e9f98cb3ff0c659dd87b447d",
+        "README.md": "8503629be703ee06984685c0b19e4b4f9872652a23cc3495fa71523024dc7482",
         "README.md.meta": "fcac79941dd806d5e376013ea4e289bbb642c1f80b6df8a10ea51d5ab8482ad9",
         "Runtime.meta": "361b28dc82306b0d06f7905f7981c969e66b2e700114aa6b5b2a1103d99b1425",
         "Runtime/Core.meta": "0852f1321dd94c3459d4cd831ca146976ff078e40d7dd0ecd1df5e3e5c7dcdf6",
@@ -253,7 +253,7 @@
         "Runtime/Core/TwoWheelDrive.cs.meta": "b96c7a50cb659bc66c80e334983a6519d4d7e6d17b69bf2fe48f71a4f0227157",
         "Runtime/Core/TwoWheelReferencePhysics.cs": "1b92ef029eab5f8e1765c024d8845d4ba7886ba2961d9f4e6cad9236513320eb",
         "Runtime/Core/TwoWheelReferencePhysics.cs.meta": "3846b2e57caca6240915598961a8337ca46e7a18f89d31535d2cc9c57d37fbfc",
-        "Runtime/Core/TwoWheelSolver.cs": "c1d441d3153077b174c255aed0a1257007092a0a33935461b87d9fb8aebeb094",
+        "Runtime/Core/TwoWheelSolver.cs": "f6e7e9b388762503e29c05a5fccc88e7595f92011746769daa5069632adfc8bb",
         "Runtime/Core/TwoWheelSolver.cs.meta": "efa2cee8be580f8d604a94891ec230b1d0577810ae5a47f4329529b0cdba02da",
         "Runtime/Core/TwoWheelSpec.cs": "327037117d9047459441c27405ca4b6da0961a611139780551ed36ecd70fc3eb",
         "Runtime/Core/TwoWheelSpec.cs.meta": "2d362f9d3b10764561319d29ee1be577d54571828b8dc13eb78dd7ba225b43f2",
@@ -264,7 +264,7 @@
         "Runtime/Unity/GameSystems.TwoWheel.Unity.asmdef.meta": "779928729bfdb40223c67e45cb4e964d461b998aa063b7d88f3207aff087f30e",
         "Runtime/Unity/TwoWheelRig.cs": "9eabec7301b1de3a037c2f47daeae55236165f79c25c4914ccde0315e3f365b3",
         "Runtime/Unity/TwoWheelRig.cs.meta": "78e6c3b008bfa20e1d987640d4cb17d70398cfe3f17cf0ba664a43bdfa5470b9",
-        "package.json": "e9660b48270710c8ba1e8f096569ab3cb875dc00935711ce3b0a1e673bd33eaa",
+        "package.json": "863f79cd2ec32c4c978e6865187327df501277e447d8e68c3a543205c66813f5",
         "package.json.meta": "582f98b62a48339d9822f86e2ac5dcc6e334b7f351b597609d5154c43c179972"
       }
     }

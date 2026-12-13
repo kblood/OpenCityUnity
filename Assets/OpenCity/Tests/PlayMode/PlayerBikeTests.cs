@@ -111,12 +111,15 @@ namespace OpenCity.Tests
 
         void CheckRider()
         {
-            Line($"hand {probe.HandM * 100:0.00} cm, foot {probe.FootM * 100:0.00} cm, planted {probe.PlantedM * 100:0.00} cm, pop {probe.PopM * 100:0.00} cm ({probe.PopAt}), {probe.RidingFrames} frames");
+            Line($"hand {probe.HandM * 100:0.00} cm, foot {probe.FootM * 100:0.00} cm, planted {probe.PlantedM * 100:0.00} cm, pop {probe.PopM * 100:0.00} cm ({probe.PopAt}), limbs {probe.LimbPopM * 100:0.00} cm ({probe.LimbPopAt}), thrown {probe.CrashPopM * 100:0.00} cm ({probe.CrashPopAt}), bars {probe.BarRate:0.0} rad/s, {probe.BarStepRad * Mathf.Rad2Deg:0.0} deg, {probe.RidingFrames} frames");
             Assert.Greater(probe.RidingFrames, 60);
             Assert.AreEqual(0, probe.BadNumbers, "NaN");
             Assert.LessOrEqual(probe.HandM, 0.02f, "hand off the grip");
             Assert.LessOrEqual(probe.FootM, 0.02f, "foot off the pedal");
             Assert.LessOrEqual(probe.PopM, 0.05f, "pop " + probe.PopAt);
+            Assert.LessOrEqual(probe.LimbPopM, 0.05f, "limb pop " + probe.LimbPopAt);
+            Assert.LessOrEqual(probe.CrashPopM, 0.05f, "pop in the crash " + probe.CrashPopAt);
+            Assert.LessOrEqual(probe.BarRate, (float)GameSystems.TwoWheel.TwoWheelSolver.BalancingBarRateRadS * 1.05f, "the bars jump");
         }
 
         static void Line(FormattableString s) => TestContext.WriteLine(s.ToString(CultureInfo.InvariantCulture));
@@ -266,6 +269,190 @@ namespace OpenCity.Tests
             yield return Until(() => entry.State == BikeEntry.Phase.Riding, 12f, $"get on again ({entry.State}, {entry.Problem})");
             yield return Seconds(1f);
             CheckRider();
+        }
+
+        /// <summary>The steering held while pulling away, backing up, riding off again and stopping: the bars change hands from the
+        /// arms to the balance at walking pace, and hands and bars go there, they do not jump.</summary>
+        [UnityTest]
+        public IEnumerator TheBarsNeverJumpAtWalkingPace([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(false, true)] bool gamepad)
+        {
+            bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            yield return Seconds(0.5f);
+            foreach (int side in new[] { 1, -1 })
+            {
+                Drive(gamepad, side, 1);
+                yield return Seconds(2.5f);
+                Assert.IsFalse(bike.Crashed, $"pulling away: {bike.CrashCause}");
+                float fastest = (float)bike.Output.SpeedMps;
+                Drive(gamepad, side, -1);
+                yield return Until(() => bike.Crashed || bike.Output.SignedSpeedMps < -0.4, 8f, "back up");
+                Drive(gamepad, -side, -1);
+                yield return Seconds(0.8f);
+                Drive(gamepad, -side, 1);
+                yield return Seconds(1.6f);
+                Drive(gamepad, -side, -1);
+                yield return Until(() => bike.Crashed || Math.Abs(bike.Output.SignedSpeedMps) < 0.15, 8f, "stop");
+                Drive(gamepad, -side, 0);
+                yield return Seconds(0.8f);
+                Line($"{id} {(gamepad ? "pad" : "keys")} {side}: rode {fastest:0.0} m/s, stands at {bike.Output.SignedSpeedMps:0.00} m/s, lean {bike.Output.LeanRad:0.00}, bars so far {probe.BarRate:0.0} rad/s, limbs {probe.LimbPopM * 100:0.0} cm");
+                Assert.IsFalse(bike.Crashed, bike.CrashCause.ToString());
+            }
+            Drive(gamepad, 0, 0);
+            CheckRider();
+        }
+
+        void Drive(bool gamepad, int right, int go)
+        {
+            if (gamepad) { InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(right, 0f), rightTrigger = go > 0 ? 1f : 0f, leftTrigger = go < 0 ? 1f : 0f }); return; }
+            var keys = new List<Key>();
+            if (right != 0) keys.Add(right > 0 ? Key.D : Key.A);
+            if (go != 0) keys.Add(go > 0 ? Key.W : Key.S);
+            Keys(keys.ToArray());
+        }
+
+        /// <summary>No crashed bike stays standing, whatever it hit: fast and slow, square on and at an angle, boxes and the
+        /// city's mesh colliders. And the rider lies on the ground, not over it.</summary>
+        [UnityTest]
+        public IEnumerator ACrashedBikeLiesAndSoDoesItsRider([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(false, true)] bool meshes)
+        {
+            Time.captureFramerate = 120;
+            probe.measure = false;
+            if (meshes)
+            {
+                Object.Destroy(ground.GetComponent<BoxCollider>());
+                var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                plane.transform.SetParent(ground.transform, false);
+                plane.transform.localScale = new Vector3(200f, 1f, 200f);
+            }
+            var standing = new List<string>();
+            float worstHover = 0f, worstSink = 0f;
+            string hoverAt = "", sinkAt = "";
+            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 5.2f, 7f } : new[] { 8f, 13.5f, 25.7f, 45f })
+                foreach (float angle in new[] { 0f, 4f, 20f, 45f })
+                {
+                    if (speed * Mathf.Cos(angle * Mathf.Deg2Rad) < 4.7f) continue; // a glancing knock under the crash limit (4 m/s)
+                    bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+                    wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    wall.transform.localScale = new Vector3(60f, 6f, 2f);
+                    wall.transform.SetPositionAndRotation(At + new Vector3(0f, 3f, 6f + speed * 0.3f), Quaternion.Euler(0f, angle, 0f));
+                    if (meshes) { Object.DestroyImmediate(wall.GetComponent<BoxCollider>()); wall.AddComponent<MeshCollider>(); }
+                    Physics.SyncTransforms();
+                    Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+                    bike.Place(At, Quaternion.identity, speed);
+                    Keys(Key.W);
+                    string at = FormattableString.Invariant($"{id} {(meshes ? "mesh" : "box")} {speed:0.0} m/s at {angle:0} deg");
+                    for (int i = 0; i < 120 * 4 && !bike.Crashed; i++) yield return null;
+                    Assert.IsTrue(bike.Crashed, "no crash: " + at);
+                    Keys();
+                    var ups = new List<string>();
+                    float crashed = Time.time, next = 0f, hung = 0f;
+                    bool laid = false;
+                    for (int i = 0; i < 120 * 14 && entry.State != BikeEntry.Phase.OnFoot; i++)
+                    {
+                        yield return null;
+                        if (entry.Rider.Current == OpenCity.TwoWheel.BikeRider.Phase.Crashing) hung = Time.time - crashed;
+                        if (Time.time - crashed >= next) { ups.Add(bike.Body.transform.up.y.ToString("0.00", CultureInfo.InvariantCulture)); next += 0.5f; }
+                        if (laid || entry.Rider.Current != OpenCity.TwoWheel.BikeRider.Phase.Lying || entry.Rider.PhaseTime < 1.2f) continue;
+                        laid = true;
+                        Line($"{at}: lies {Lies(out float hover, out float sink)}");
+                        if (hover > worstHover) { worstHover = hover; hoverAt = at; }
+                        if (sink > worstSink) { worstSink = sink; sinkAt = at; }
+                    }
+                    Assert.AreEqual(BikeEntry.Phase.OnFoot, entry.State, at);
+                    yield return Seconds(1f);
+                    float up = bike.Body.transform.up.y;
+                    Line($"{at}: {bike.CrashCause} at {bike.CrashSpeedMps:0.0} m/s, up.y {string.Join(" ", ups)}, rests {up:0.00}, thrown for {hung:0.00} s");
+                    Assert.IsTrue(laid, "never lay down: " + at);
+                    Assert.Less(hung, 2.5f, "hung on the bike: " + at);
+                    if (up > 0.5f) standing.Add(FormattableString.Invariant($"{at}: up.y {up:0.00}"));
+                    Object.Destroy(bike.gameObject);
+                    Object.Destroy(wall);
+                    motor.Teleport(At + new Vector3(-1.6f, 0.02f, -0.6f), 0f);
+                    yield return null;
+                }
+            Line($"worst: hovers {worstHover * 100:0.0} cm ({hoverAt}), sinks {worstSink * 100:0.0} cm ({sinkAt})");
+            Assert.IsEmpty(standing, "bikes left standing");
+            Assert.LessOrEqual(worstHover, 0.03f, "the rider hovers: " + hoverAt);
+            Assert.LessOrEqual(worstSink, 0.05f, "the rider sinks in: " + sinkAt);
+        }
+
+        /// <summary>A 0.3 s frame at the wall throws the rider the way a short one does: not up into the air off his own bike, and not
+        /// through the wall.</summary>
+        [UnityTest]
+        public IEnumerator AHitchAtTheWallThrowsNobodyHigher([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id)
+        {
+            probe.measure = false;
+            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 4.5f, 7.5f } : new[] { 17f, 28f, 48f })
+            {
+                float plain = 0f;
+                foreach (float hitch in new[] { 0f, 0.15f, 0.3f })
+                {
+                    Time.captureFramerate = 60;
+                    bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+                    wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    wall.transform.localScale = new Vector3(60f, 12f, 0.4f);
+                    wall.transform.position = At + new Vector3(0f, 6f, 8f + speed * 0.4f);
+                    Physics.SyncTransforms();
+                    Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+                    bike.Place(At, Quaternion.identity, speed);
+                    Keys(Key.W);
+                    bool hitched = hitch <= 0f;
+                    float high = 0f, past = 0f, crashed = -1f;
+                    for (int i = 0; i < 60 * 18 && entry.State != BikeEntry.Phase.OnFoot; i++)
+                    {
+                        bool now = !hitched && wall.transform.position.z - bike.transform.position.z < speed * 0.15f + 1f;
+                        if (now) { hitched = true; Time.captureDeltaTime = hitch; }
+                        yield return null;
+                        if (now) Time.captureFramerate = 60;
+                        if (bike.Crashed && crashed < 0f) { crashed = Time.time; Keys(); }
+                        if (crashed < 0f) continue;
+                        Vector3 hips = entry.Rider.Skeleton.Hips.position;
+                        high = Mathf.Max(high, hips.y);
+                        past = Mathf.Max(past, hips.z - wall.transform.position.z);
+                    }
+                    Assert.IsTrue(bike.Crashed && hitched, "no crash");
+                    Line($"{id} {speed:0.0} m/s, a frame of {hitch * 1000:0} ms: hips up to {high:0.00} m, up after {Time.time - crashed:0.0} s, bike up.y {bike.Body.transform.up.y:0.00}");
+                    Assert.AreEqual(BikeEntry.Phase.OnFoot, entry.State);
+                    Assert.LessOrEqual(past, 0f, "through the wall");
+                    if (hitch <= 0f) plain = high;
+                    else Assert.LessOrEqual(high, plain + 0.5f, FormattableString.Invariant($"launched: {hitch * 1000:0} ms at {speed:0} m/s"));
+                    Object.Destroy(bike.gameObject);
+                    Object.Destroy(wall);
+                    motor.Teleport(At + new Vector3(-1.6f, 0.02f, -0.6f), 0f);
+                    yield return null;
+                }
+            }
+        }
+
+        /// <summary>The lying rider's skin against the ground: the lowest vertex round the hips, the chest and the head (each
+        /// should touch) and the lowest of all.</summary>
+        string Lies(out float hover, out float sink)
+        {
+            var s = entry.Rider.Skeleton;
+            var parts = new (string name, Vector3 at, float within)[] { ("hips", s.Hips.position, 0.2f), ("chest", s.UpperChest.position, 0.2f), ("head", s.Head.position + s.Head.up * 0.08f, 0.17f),
+                ("heel L", s.LegL.C.position, 0.14f), ("heel R", s.LegR.C.position, 0.14f), ("elbow L", s.ArmL.B.position, 0.1f), ("elbow R", s.ArmR.B.position, 0.1f), ("hand L", s.ArmL.C.position, 0.12f), ("hand R", s.ArmR.C.position, 0.12f) };
+            var low = new float[parts.Length];
+            for (int i = 0; i < low.Length; i++) low[i] = float.PositiveInfinity;
+            float lowest = float.PositiveInfinity, floor = 0f;
+            var mesh = new Mesh();
+            foreach (var skin in player.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                skin.BakeMesh(mesh, true);
+                foreach (var v in mesh.vertices)
+                {
+                    Vector3 p = skin.transform.TransformPoint(v);
+                    lowest = Mathf.Min(lowest, p.y - floor);
+                    for (int i = 0; i < parts.Length; i++) if ((p - parts[i].at).sqrMagnitude < parts[i].within * parts[i].within) low[i] = Mathf.Min(low[i], p.y - floor);
+                }
+            }
+            Object.Destroy(mesh);
+            hover = Mathf.Max(low[0], low[1], low[2]);
+            sink = -lowest;
+            string text = FormattableString.Invariant($"lowest {lowest * 100:0.0} cm");
+            for (int i = 0; i < parts.Length; i++) text += FormattableString.Invariant($", {parts[i].name} {low[i] * 100:0.0} (bone {parts[i].at.y * 100:0.0})");
+            return text;
         }
 
         /// <summary>Off the sidewalk (down) or onto it (up) at an angle to the kerb, as out of a parking place: no box scrapes the

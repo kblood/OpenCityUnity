@@ -32,6 +32,22 @@ namespace OpenCity.TwoWheel.Ride
         /// is thrown off it. Motion, no pop; kept apart so it stays in the record.</summary>
         public float ImpactM { get; private set; }
         const float ImpactSeconds = 0.025f;
+        /// <summary>The same for the hands, the feet and the head against the bike (m), from the mount to the dismount: bars or
+        /// pedals that jump take them along without any error on the grip.</summary>
+        public float LimbPopM { get; private set; }
+        public string LimbPopAt { get; private set; } = "";
+        /// <summary>The fastest the bars turned in a frame (rad/s) and the most they turned in one (rad).</summary>
+        public float BarRate { get; private set; }
+        public float BarStepRad { get; private set; }
+        /// <summary>While the rider is thrown he may lose any speed at once (ground, walls) but not gain it: the largest step of the
+        /// hips beyond the speed he had (m).</summary>
+        public float CrashPopM { get; private set; }
+        public string CrashPopAt { get; private set; } = "";
+        const float ThrownSeconds = 0.05f;
+        static readonly string[] LimbNames = { "left hand", "right hand", "left foot", "right foot", "head" };
+        readonly Vector3[] limbLast = new Vector3[5], limbVelocity = new Vector3[5], limbEarlier = new Vector3[5];
+        int limbHistory;
+        double lastBar;
         float popM, heldPop, heldTime;
         string heldAt;
         public readonly List<float> Hand = new List<float>(), Foot = new List<float>();
@@ -45,7 +61,7 @@ namespace OpenCity.TwoWheel.Ride
         public void Forget()
         {
             Judge(float.PositiveInfinity);
-            history = 0;
+            history = limbHistory = 0;
         }
 
         void OnDisable()
@@ -77,13 +93,25 @@ namespace OpenCity.TwoWheel.Ride
             // on the bike the time is its clock's: past the catch-up cap a long frame moves both by less than its own length
             bool onClock = bike.Ridden && rider.Current == BikeRider.Phase.Riding;
             float dt = Mathf.Max(1e-4f, onClock ? bike.ClockSeconds : Time.deltaTime);
+            Limbs(rider, dt);
             if (history >= 1)
             {
                 Vector3 v = (hips - lastHips) / dt, b = (bike.Model.position - lastBike) / dt;
                 if (history >= 2)
                 {
                     float pop = Pop(v, lastVelocity, history >= 3 ? earlierVelocity : lastVelocity, dt);
-                    if (rider.Current == BikeRider.Phase.Crashing) { ImpactM = Mathf.Max(ImpactM, heldPop); heldPop = 0f; }
+                    if (rider.Current == BikeRider.Phase.Crashing) 
+                    {
+                        ImpactM = Mathf.Max(ImpactM, heldPop);
+                        heldPop = 0f;
+                        // the throw itself starts from the speed the bike arrived with, not from what the wall left of it
+                        float gained = (v.magnitude - Mathf.Max(lastVelocity.magnitude, earlierVelocity.magnitude) - 60f * dt) * dt;
+                        if (history >= 3 && rider.PhaseTime > ThrownSeconds + dt && gained > CrashPopM)
+                        {
+                            CrashPopM = gained;
+                            CrashPopAt = string.Format(CultureInfo.InvariantCulture, "{0:0.00} s, {1:0.0} ms, hips {2} then {3} m/s", rider.PhaseTime, dt * 1000f, Text(lastVelocity), Text(v));
+                        }
+                    }
                     else
                     {
                         Judge(Time.time - ImpactSeconds);
@@ -122,6 +150,40 @@ namespace OpenCity.TwoWheel.Ride
         public static float Pop(Vector3 v, Vector3 last, Vector3 earlier, float dt) =>
             Mathf.Max(0f, Mathf.Min((v - last).magnitude, (v - earlier).magnitude) - 60f * dt) * dt;
 
+        void Limbs(BikeRider rider, float dt)
+        {
+            if (!rider.OnBike || bike.Crashed || rider.Bike == null) { limbHistory = 0; return; }
+            var s = rider.Skeleton;
+            double bar = bike.Output.SteerRad;
+            if (limbHistory >= 1)
+            {
+                float step = Mathf.Abs((float)(bar - lastBar));
+                BarStepRad = Mathf.Max(BarStepRad, step);
+                // by the clock's whole ticks: a short frame may show one tick more than its own time
+                if (bike.Ridden) BarRate = Mathf.Max(BarRate, step / Mathf.Max(dt, (float)PlayerBike.Step));
+            }
+            lastBar = bar;
+            for (int i = 0; i < 5; i++)
+            {
+                Transform bone = i == 0 ? s.ArmL.C : i == 1 ? s.ArmR.C : i == 2 ? s.LegL.C : i == 3 ? s.LegR.C : s.Head;
+                Vector3 p = rider.Bike.InverseTransformPoint(bone.position), v = limbHistory >= 1 ? (p - limbLast[i]) / dt : Vector3.zero;
+                if (limbHistory >= 2)
+                {
+                    float pop = Pop(v, limbVelocity[i], limbHistory >= 3 ? limbEarlier[i] : limbVelocity[i], dt);
+                    if (pop > LimbPopM)
+                    {
+                        LimbPopM = pop;
+                        LimbPopAt = string.Format(CultureInfo.InvariantCulture, "{0}, {1} at {2:0.00} s, {3:0.0} ms, {4} then {5} m/s, bars {6:0.00} rad, {7:0.0} m/s",
+                            LimbNames[i], rider.Current, rider.PhaseTime, dt * 1000f, Text(limbVelocity[i]), Text(v), bar, bike.Output.SignedSpeedMps);
+                    }
+                }
+                limbEarlier[i] = limbVelocity[i];
+                limbVelocity[i] = v;
+                limbLast[i] = p;
+            }
+            limbHistory++;
+        }
+
         // a jump counts once it is clear that no crash followed it at once
         void Judge(float before)
         {
@@ -147,8 +209,9 @@ namespace OpenCity.TwoWheel.Ride
         public string Json()
         {
             var inv = CultureInfo.InvariantCulture;
-            return string.Format(inv, "{{\"frames\":{0},\"handMaxCm\":{1:0.00},\"handP95Cm\":{2:0.00},\"footMaxCm\":{3:0.00},\"footP95Cm\":{4:0.00},\"plantedMaxCm\":{5:0.00},\"badNumbers\":{6},\"hipPopCm\":{7:0.00},\"impactCm\":{9:0.00},\"hipPopAt\":\"{8}\"}}",
-                RidingFrames, HandM * 100f, Percentile(Hand, 0.95f) * 100f, FootM * 100f, Percentile(Foot, 0.95f) * 100f, PlantedM * 100f, BadNumbers, PopM * 100f, PopAt, ImpactM * 100f);
+            return string.Format(inv, "{{\"frames\":{0},\"handMaxCm\":{1:0.00},\"handP95Cm\":{2:0.00},\"footMaxCm\":{3:0.00},\"footP95Cm\":{4:0.00},\"plantedMaxCm\":{5:0.00},\"badNumbers\":{6},\"hipPopCm\":{7:0.00},\"impactCm\":{9:0.00},\"hipPopAt\":\"{8}\",\"limbPopCm\":{10:0.00},\"limbPopAt\":\"{11}\",\"barRateRadS\":{12:0.00},\"barStepDeg\":{13:0.0},\"crashPopCm\":{14:0.00},\"crashPopAt\":\"{15}\"}}",
+                RidingFrames, HandM * 100f, Percentile(Hand, 0.95f) * 100f, FootM * 100f, Percentile(Foot, 0.95f) * 100f, PlantedM * 100f, BadNumbers, PopM * 100f, PopAt, ImpactM * 100f,
+                LimbPopM * 100f, LimbPopAt, BarRate, BarStepRad * Mathf.Rad2Deg, CrashPopM * 100f, CrashPopAt);
         }
     }
 }

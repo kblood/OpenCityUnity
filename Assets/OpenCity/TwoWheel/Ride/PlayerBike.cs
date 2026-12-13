@@ -173,6 +173,8 @@ namespace OpenCity.TwoWheel.Ride
         readonly Vector3[] arrival = new Vector3[ArrivalTicks];
         Pose liftFrom;
         float liftStarted;
+        List<Pose> liftNodes;
+        Quaternion liftKick;
         readonly ContactPoint[] contacts = new ContactPoint[32];
 
         /// <summary>
@@ -498,6 +500,8 @@ namespace OpenCity.TwoWheel.Ride
             if (!Fallen) return;
             if (guard != null) guard.enabled = false;
             var from = new Pose(Model.position, Model.rotation);
+            liftNodes = nodes.ConvertAll(n => new Pose(n.T.localPosition, n.T.localRotation));
+            liftKick = kickstand != null ? kickstand.localRotation : Quaternion.identity;
             Vector3 at = Body.position;
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
             Quaternion yaw = Upright(Body.rotation);
@@ -505,7 +509,18 @@ namespace OpenCity.TwoWheel.Ride
             liftFrom = from;
             liftStarted = Time.time;
             Lifting = true;
-            Model.SetPositionAndRotation(from.position, from.rotation);
+            PoseLift(0f);
+        }
+
+        /// <summary>From its side (0) onto the stand (1), the bars, the fork and the stand from where the crash left them.</summary>
+        void PoseLift(float u)
+        {
+            Pose stand = StandPose(transform.position, transform.rotation);
+            float e = u * u * (3f - 2f * u);
+            Model.SetPositionAndRotation(Vector3.Lerp(liftFrom.position, stand.position, e), Quaternion.Slerp(liftFrom.rotation, stand.rotation, e));
+            for (int i = 0; i < nodes.Count; i++)
+                nodes[i].T.SetLocalPositionAndRotation(Vector3.Lerp(liftNodes[i].position, nodes[i].Rest.position, e), Quaternion.Slerp(liftNodes[i].rotation, nodes[i].Rest.rotation, e));
+            if (kickstand != null) kickstand.localRotation = Quaternion.Slerp(liftKick, kickDown, e);
         }
 
         BoxCollider guard;
@@ -746,9 +761,7 @@ namespace OpenCity.TwoWheel.Ride
                 else if (Lifting)
                 {
                     float u = Mathf.Clamp01((Time.time - liftStarted) / LiftSeconds);
-                    Pose stand = StandPose(transform.position, transform.rotation);
-                    float e = u * u * (3f - 2f * u);
-                    Model.SetPositionAndRotation(Vector3.Lerp(liftFrom.position, stand.position, e), Quaternion.Slerp(liftFrom.rotation, stand.rotation, e));
+                    PoseLift(u);
                     Lifting = u < 1f;
                 }
                 return;
@@ -795,7 +808,6 @@ namespace OpenCity.TwoWheel.Ride
                 // the rider is up and on foot: the bike stays where it lies, a plain dynamic body
                 Ridden = false;
                 Fallen = true;
-                Slip(false);
                 ReleaseClock();
                 Body.interpolation = RigidbodyInterpolation.Interpolate;
             }
@@ -824,12 +836,7 @@ namespace OpenCity.TwoWheel.Ride
             }
             else
             {
-                // no bike stays standing on its tyres, not even with its wheel against a wall (friction on the wall and the ground at
-                // once would lock it there): its tyres slip until it has gone over to the side it has begun to
-                bool standing = (Body.rotation * Vector3.up).y > 0.8f;
-                Slip(standing);
-                if (standing)
-                    Body.AddTorque(Body.rotation * Vector3.forward * (fallSide * 14f), ForceMode.Acceleration);
+                Topple();
                 t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 t2 = Stopwatch.GetTimestamp();
@@ -855,6 +862,32 @@ namespace OpenCity.TwoWheel.Ride
                 if (Rig.Output.State == RiderState.Crashed) BeginCrash();
             }
             return tick;
+        }
+
+        /// <summary>Once its up axis is this low (64 degrees over) the bike lies on its bars and side; a crashed bike gets this long (s).</summary>
+        const float LyingUp = 0.44f, ToppleSeconds = 8f;
+
+        /// <summary>
+        /// No bike stays standing on its tyres. A round tyre holds nothing up, but the crashed bike stands on the flat undersides
+        /// of its wheel boxes: what those hold (the weight over half the tyre's width) is taken off it, plus a little, until it
+        /// is well over. And it slips until it lies, for friction on a wall and on the ground at once would lock it half way.
+        /// </summary>
+        void Topple()
+        {
+            Vector3 up = Body.rotation * Vector3.up;
+            bool falling = up.y > LyingUp && Time.time - CrashTime < ToppleSeconds;
+            Slip(falling);
+            if (!falling || up.y < 0.8f) return;
+            float tilt = (Body.rotation * Vector3.right).y; // positive = over to the left, as the lean
+            if (Mathf.Abs(tilt) > 0.1f) fallSide = Mathf.Sign(tilt);
+            float half = 0.5f * (float)Math.Max(Data.FrontTyreWidthM, Data.RearTyreWidthM);
+            Body.AddTorque(Body.rotation * Vector3.forward * (fallSide * Body.mass * (9.81f * half + 1f)), ForceMode.Force);
+        }
+
+        // left lying, physics runs on its own clock again
+        void FixedUpdate()
+        {
+            if (Fallen && clockOwner != this) Topple();
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);

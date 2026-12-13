@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
+using FontAsset = UnityEngine.TextCore.Text.FontAsset;
 using UnityEngine.UIElements;
 
 namespace OpenCity.Hud
@@ -27,6 +29,11 @@ namespace OpenCity.Hud
         readonly VisualElement telemetry, drive, missionBox, reportBox;
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
         readonly List<(string name, TextElement element)> texts = new List<(string, TextElement)>();
+        /// <summary>The HUD's own dynamic SDF font asset of the theme's font, one per font (shared by every HUD), see <see cref="Prewarm"/>.</summary>
+        static readonly Dictionary<Font, FontAsset> OwnFonts = new Dictionary<Font, FontAsset>();
+        /// <summary>Printable ASCII and the HUD's punctuation: warmed with their kerning when the HUD takes its font.</summary>
+        const string Charset = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·–—°";
+        FontAsset font;
 
         public HudView(VisualElement root)
         {
@@ -101,6 +108,43 @@ namespace OpenCity.Hud
             texts.Add(("mission-report", report));
             texts.Add(("district-label", district));
             Apply(new HudModel());
+            root.RegisterCallback<GeometryChangedEvent>(TakeFont);
+        }
+
+        /// <summary>The font asset the HUD's text is measured and drawn with, once the theme's style is resolved (null before).</summary>
+        public FontAsset Font => font;
+
+        /// <summary>
+        /// After the first layout (the theme's font is resolved): the HUD draws with a font asset it holds, so it can load glyphs and
+        /// kerning before a text is measured (<see cref="Prewarm"/>). A theme that gives a font asset is used as it is; a theme that
+        /// gives a Font (the default runtime theme) gets the same asset UI Toolkit would make of it (sampling 90, padding 9, 1024 atlas,
+        /// multi-atlas), made public here. Every text is warmed before the switch re-measures it.
+        /// </summary>
+        void TakeFont(GeometryChangedEvent _)
+        {
+            if (font != null) return;
+            var rs = Root.resolvedStyle;
+            var asset = rs.unityFontDefinition.fontAsset;
+            if (asset == null)
+            {
+                var source = rs.unityFontDefinition.font != null ? rs.unityFontDefinition.font : rs.unityFont;
+                if (source == null) return;
+                if (!OwnFonts.TryGetValue(source, out asset) || asset == null)
+                {
+                    asset = FontAsset.CreateFontAsset(source, 90, 9, GlyphRenderMode.DEFAULT, 1024, 1024);
+                    if (asset == null) return;
+                    asset.isMultiAtlasTexturesEnabled = true;
+                    asset.hideFlags = HideFlags.DontSave;
+                    OwnFonts[source] = asset;
+                }
+            }
+            font = asset;
+            Root.UnregisterCallback<GeometryChangedEvent>(TakeFont);
+            Prewarm(Charset);
+            foreach (var (_, el) in texts) Prewarm(el.text);
+            var definition = FontDefinition.FromSDFFont(asset);
+            Root.style.unityFontDefinition = definition;
+            foreach (var (_, el) in texts) el.style.unityFontDefinition = definition;
         }
 
         /// <summary>Every text element of the HUD (the district label is its own box, every other one sits in its parent box); HudLayoutTests measures each against its rect.</summary>
@@ -169,7 +213,7 @@ namespace OpenCity.Hud
 
         /// <summary>
         /// A single line of text is drawn unwrapped: Unity 6.3 wrapped such lines at some panel scales (the shrink-to-fit width was the
-        /// measured width, a fraction short at the wrap pass), leaving the last word below the box. Text with line breaks wraps inside the max width.
+        /// measured width, a fraction short of the kerned line; see Prewarm), leaving the last word below the box. Text with line breaks wraps inside the max width.
         /// A line that turns out wider than the banner allows (checked after layout, since measuring a label before layout gives NaN) wraps again.
         /// </summary>
         static void FitLine(Label l)
@@ -185,7 +229,31 @@ namespace OpenCity.Hud
             if (l.resolvedStyle.whiteSpace == WhiteSpace.NoWrap && l.layout.width - 6f >= maxContent - 0.5f) l.style.whiteSpace = WhiteSpace.Normal;
         }
 
-        static void SetText(Label l, string s) { if (l.text != s) l.text = s; }
+        void SetText(Label l, string s)
+        {
+            if (l.text == s) return;
+            Prewarm(s);
+            l.text = s;
+        }
+
+        /// <summary>
+        /// Adds the text's glyphs, with their kerning, to the HUD's font atlas before the text is measured. Root cause of the U8 start
+        /// prompt wrapping ("Courier" drawn below a one-line box): in Unity 6.3 TextCore, a measure that meets a glyph not yet in the
+        /// dynamic atlas adds the glyph but only queues its font features (FontAsset.RegisterFontAssetForFontFeatureUpdate); the pair
+        /// adjustments are loaded by the next text generation. So the first layout of a new text is measured without kerning, a
+        /// fraction of a pixel narrower than the mesh then generated with kerning (291.81 against 292.02 px for the prompt at
+        /// 2560x1440), the generated line overruns its pixel-snapped box, and a wrapping label breaks it (it is not measured again while
+        /// its text is unchanged). Adding the characters with includeFontFeatures loads those pairs at once, so measure and mesh
+        /// agree. HudTextMeasureTests guards it on a cold atlas.
+        /// </summary>
+        void Prewarm(string s)
+        {
+            if (font == null || string.IsNullOrEmpty(s) || font.atlasPopulationMode == UnityEngine.TextCore.Text.AtlasPopulationMode.Static) return;
+            var known = font.characterLookupTable;
+            foreach (char c in s)
+                if (!char.IsControl(c) && !known.ContainsKey(c)) { font.TryAddCharacters(s, out _, includeFontFeatures: true); return; }
+        }
+
         static void Show(VisualElement e, bool on)
         {
             var d = on ? DisplayStyle.Flex : DisplayStyle.None;
@@ -237,8 +305,8 @@ namespace OpenCity.Hud
             label = new Label { pickingMode = PickingMode.Ignore };
             label.style.color = (Color)new Color32(0xff, 0xf0, 0xc8, 255);
             label.style.fontSize = 14; label.style.whiteSpace = WhiteSpace.Normal; label.style.unityTextAlign = TextAnchor.UpperCenter;
-            // 3 px of slack either side: the shrink-to-fit width is the text's measured width, and Unity 6.3 wraps a line that fills it
-            // exactly (the one-line "J . Start mission . Corner Courier" prompt wrapped, its last word below the box).
+            // 3 px of slack either side: the shrink-to-fit width is the text's measured width, and the first measure of new glyphs
+            // misses their kerning (Prewarm has the root cause), so the one-line prompt once wrapped "Courier" below the box.
             Zero(label); label.style.paddingTop = label.style.paddingBottom = 0; label.style.paddingLeft = label.style.paddingRight = 3;
             label.style.flexShrink = 0;
             label.style.alignSelf = Align.FlexStart; // its width is its text (not the box), so an unwrapped line too long for the banner is clamped to the full box width, which WrapIfTooWide reads

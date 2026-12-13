@@ -265,7 +265,8 @@ namespace OpenCity.Traffic
                 int impacts0 = car.Rig.Crashes.Impacts;
                 float t0 = Time.realtimeSinceStartup;
                 double gameStart = runner.SimTime;
-                double waitedS = 0, stagedAt = double.NaN, staging = Num("stage", 6), redWait = Num("redwait", 90);
+                var waited = new WaitClock();
+                double stagedAt = double.NaN, staging = Num("stage", 6), redWait = Num("redwait", 90);
                 int stage = 0;
                 string trigger = "-";
                 bool sawGreen = false;
@@ -336,9 +337,10 @@ namespace OpenCity.Traffic
                     if (!double.IsInfinity(ahead)) target = Math.Min(target, Math.Max(0, (ahead - 8) * 0.5));
 
                     bool waitingAtRed = stage == 2 && onLane && toLine < 40 && !green && speed < 0.5f;
+                    waited.Look(runner.SimTime, waitingAtRed); // the clock redLengthS is read from
+                    double waitedS = waited.Seconds;
                     if (waitingAtRed)
                     {
-                        waitedS += 2 / 120.0;
                         int behind = 0;
                         foreach (var other in runner.Traffic.Cars)
                         {
@@ -444,7 +446,8 @@ namespace OpenCity.Traffic
                 ctx.Note("drive.redTrigger", trigger);
                 ctx.Note("drive.greenSeen", greenSeen ? "true" : "false");
                 ctx.Note("drive.enteredOnRed", ranRed ? "true" : "false");
-                ctx.Note("drive.waitedAtRedS", F(waitedS));
+                ctx.Note("drive.waitedAtRedS", F(waited.Seconds));
+                ctx.Note("drive.waitedAtRedLooks", waited.Looks.ToString(inv));
                 ctx.Note("drive.redLengthS", double.IsNaN(redLength) ? "-" : F(redLength));
                 ctx.Note("drive.queuedBehindAtRed", queuedAtRed.ToString(inv));
                 ctx.Note("drive.maxSpeedMps", F(maxSpeed));
@@ -461,7 +464,7 @@ namespace OpenCity.Traffic
                 ctx.Note("drive.simCars", runner.Traffic.Count.ToString(inv));
                 if (!crossed) ctx.Fail(FailCode, $"the car never reached {junction.Id}");
                 if (ranRed) ctx.Fail(FailCode, $"the car entered {junction.Id} on a red light");
-                if (waitedS < 1) ctx.Fail(FailCode, $"the car waited {waitedS:0.0} s at a red light (at least 1 s expected; trigger {trigger})");
+                if (waited.Seconds < 1) ctx.Fail(FailCode, $"the car waited {waited.Seconds:0.0} s at a red light (at least 1 s expected; trigger {trigger})");
                 if (minBoxGap < MinBoxGap) ctx.Fail(FailCode, $"a traffic car came within {minBoxGap:0.00} m of the player car's body (at least {MinBoxGap} m expected)");
                 if (runner.ProxiesLive == 0 && proxiesMax == 0 && runner.Traffic.Count > 0) ctx.Note("drive.noProxies", "no traffic car came within 24 m of the player car on this tier");
             }

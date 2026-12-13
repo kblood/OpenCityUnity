@@ -1293,6 +1293,8 @@ Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The play
 | traffic-drive MINIMAL | 0 | 7.88 | waited 12.683 s of a 12.864 s red, entered on red: false, impacts 0, closest box gap 1.751 m | `jmxlpwuec4428` |
 | traffic-city HIGH | 0 | 7.28 | left stage `x+=Red x-=Left z+=Red z-=Red (phase x:-1 green)`; 18 cars drawn (13 far); traffic CPU mean 0.168 ms | `jmxliy8qn9d9a` |
 
+The two `waited` figures come from the old counter, which loses time in slow frames; 6.12 has it fixed.
+
 **Left arrow.** `hue * 4.0` came out of the tone mapping as cream. The emission is now a fixed lime; the arrow's median colour in the `traffic-city` shot is (198, 218, 93) against `#c6e949` (198, 233, 73).
 
 **Crowd gate: an open perf item that main already had.** `player-crowd` HIGH, 8 interleaved runs per build. All of them fail the 16.6 ms per-view gate, on main's player too, and the ranges overlap. The gate stays as it is.
@@ -1303,16 +1305,19 @@ Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The play
 | plaza-stop mainWork p50 | 8.82 (7.36-10.53) | 8.34 (6.65-11.18) |
 | plaza-stop mainWork p95 | 15.18 (12.19-20.29) | 15.67 (11.47-20.92) |
 | plaza-stop gpu p95 | 4.95 (4.43-8.14) | 4.54 (4.15-8.44) |
-| route p95 | 15.33 (13.23-29.37) | 16.30 (12.58-25.77) |
-| route main p95 | 9.61 (7.84-10.35) | 9.00 (6.88-10.49) |
-| route gpu p50 | 2.62 (2.53-2.66) | 2.61 (2.58-2.67) |
+| whole route p95 (the gate's own) | 16.18 (14.92-45.70) | 18.11 (12.98-34.28) |
+| last 1200 frames: frame p95 | 15.33 (13.23-29.37) | 16.30 (12.58-25.77) |
+| last 1200 frames: main p95 | 9.61 (7.84-10.35) | 9.00 (6.88-10.49) |
+| last 1200 frames: gpu p50 | 2.62 (2.53-2.66) | 2.61 (2.58-2.67) |
 
-**Quit crash: not reproduced.** Vireo LOW, main 4 of 6 and new 4 of 4 exit 0; 2 of main's runs timed out while two Unity builds held the CPU, and still shut down cleanly; access violations: 0 and 0. Together with the 6 + 6 runs before the merge (6.6.3) there is no sign that the new build is worse.
+*Corrected 2026-12-13 (6.12):* the last three rows were called "route"; they are the harness's 1200 measured frames at the end of the run. The gate's own route p95 (about 5,800 frames) is now the row above them. Its medians, 16.18 and 18.11 ms, do not differ significantly (exact Mann-Whitney, 8 against 8, p = 0.57).
+
+**Quit crash: not reproduced.** Vireo LOW, main 4 of 6 and new 4 of 5 exit 0; 2 of main's runs timed out while two Unity builds held the CPU, and the new build's B5 (`jmxlqomk98d25`, added 2026-12-13) timed out too; all three still shut down cleanly; access violations: 0 and 0. The two arms did not run the same workload: `--prop-replay` came with U5 polish 2, main's build ignores it, so only the new build took the street-prop hit before the wall. Together with the 6 + 6 runs before the merge (6.6.3) there is no sign that the new build is worse.
 
 **Open:**
 - **HIGH crowd route on the 3080 Ti is over its 16.6 ms gate**, on main's player as on this one (all 17 A/B runs of 2026-12-13 exit 11; main's player passed once earlier that morning at 15.30 ms; the gate is unchanged). It needs a run on a quiet PC and probably more headroom in the crowd.
 - **Player quit crash** (`0xC0000005` in `D3D12Core` / `nvwgf2umx` after `[smoke] pass`): 2 of 12 in the U5 polish 2 verify, not seen since on either build. Cause unknown.
-- **Halden traffic car, near mesh:** holes where the rear door skin and part of the tailgate should be. The U6 lane's own shots show it too; probably lost in the mesh export or decimation (not investigated).
+- ~~Halden traffic car, near mesh: holes where the rear door skin and part of the tailgate should be.~~ Closed by 6.12; the old exporter's input files were already broken.
 - `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
 - No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
 
@@ -1346,6 +1351,34 @@ Open:
 - **Frame cost was not compared** with the build before the lane; the PC was shared all day.
 - **Not run:** Mint (RX 7900 XTX) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
 - The walk on foot has hip steps of 2 to 4 cm in one frame in the first seconds after getting off or up, seen by the bikes' probe. Probably the foot IK at a kerb or the first step; not investigated.
+
+### 6.12 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)
+
+Branch `lane/traffic-look`, player IL2CPP from `180c1ae` against main's `12abf2f`. The cars are built from GameSystems `763c4ec` (branch `lane/traffic-look`, gamesystems-lod-kit 0.6.1). All player runs on the shared RTX 3080 Ti at 2560x1440. Pictures, tables and job ids: [`docs/evidence/traffic-look/`](evidence/traffic-look/README.md).
+
+| Check | Result | Numbers |
+|---|---|---|
+| No hole or missing part on any traffic car, near and far mesh, four tiers, seven views | **PASS** | Worst view loses 0.35 % of the full model, largest piece 36 cm². Before: Halden near 17.5 % and 6,264 cm², Halden far 34.3 % |
+| Signal, brake and tail lamps in their own colours, day and night, four tiers | **PASS** | By day red `#ffc7a6` -> `#f34c3c`, green `#e9fbed` -> `#4ec472`, brake `#ffaf80` -> `#f1322d`. A lit lamp is at least twice as bright as the same lamp unlit |
+| `waitedAtRedS` is the time waited | **PASS** | waited / red: HIGH 19.815 / 19.815 s, MEDIUM 25.516 / 25.516, LOW 25.298 / 25.298, MINIMAL 12.712 / 12.712 |
+| No clear slowdown | **PASS** | Old against new meshes, paired inside one run: GPU +0.03 ms on HIGH (26 cars, 71,923 -> 121,945 triangles), +0.01 MEDIUM, -0.01 LOW, +0.01 MINIMAL; with four times the cars at most +0.09 ms. Main and render thread differences are noise, draw and SetPass calls equal. `traffic-city` against main's player: frame p95 medians HIGH 7.61 -> 6.72 ms, MEDIUM 6.55 -> 6.62, LOW 5.78 -> 5.55, MINIMAL 4.02 -> 3.92 |
+| traffic-city, traffic-drive on four tiers; car-drive Mote and Halden HIGH, Vireo LOW | **PASS** | All exit 0. Entered on red: no; impacts 0; closest box gap 1.397 m |
+| Suites | **PASS** | EditMode 101 of 101, PlayMode 81 of 81, node 63 of 63, dotnet Traffic 41, CityData 8, Smoke 8, Crowd 13, all passed; GameSystems lod-kit 86 of 86 |
+
+**Where the panels went.** The GameSystems models are whole. The old exporter did not start from them but from OpenCity's `*_lod2.glb`, old decimated copies in which the Halden's rear door skins, part of its tailgate and the Mote's rims were already missing. The Blender script then drew double-sided panels from one side only, turned the Vireo's tail lamps into trim, and tore the far meshes apart with Decimate. `TrafficMeshes` and Unity lost nothing.
+
+**The fix.**
+- gamesystems-lod-kit has a new kind of level, `shell`: what can be seen from outside, as one closed mesh. `tools/traffic/export-cars.mjs` builds the six car files from the full models with it; `car-parts.json` says which material is paint, glass or lamp, and `cars.lock.json` pins the GameSystems commit and every hash. It needs Node only. `export_cars.py` and `occar.py` are gone.
+- Near meshes went from about 7,500 to 12,000 triangles, far ones from 1,000 to 2,000. The switch between them (38 m, give or take 6) is as it was.
+- **A check for lost panels.** The exporter, a dotnet test and an EditMode test compare each file with the full model in nine views. A second test takes panels away, turns them inside out and cuts slits, and the check has to fail each time.
+- **Lamps.** The signals emitted four times their colour and the brake lamps three times, which ACES turns to cream (the left arrow's fault in 6.10). Each now has an emission that lands on its colour after tone mapping. The car paint is a clear coat, 0.1 metallic instead of 0.4: a flat panel in the sun used to bloom over the brake lamp beside it on LOW.
+- **The wait.** The route added 2/120 s per decision, and it decides once a frame, so frames longer than 16.7 ms lost time: one run had 12.07 s of a 21.99 s red. `WaitClock` adds game time, the clock the red's length is read from.
+- The smoke route `traffic-look` shoots every car and lamp close up, reads the lamps' pixels (exit 7 when a colour is wrong), and with `--parts cost` measures old against new meshes inside one run.
+
+**Open:**
+- The notch in the Mote's rear bumper and the body-coloured sheet inside its front wheel arches are in the GameSystems model. The traffic cars are put right by rules in `car-parts.json`; the player's Mote still has both.
+- Far meshes are coarse when seen closer than the game shows them: jagged roof rails, a pale patch in one of the Mote's wheel arches.
+- Not run on Linux (no linux64 build was made) or on an RTX 5090.
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

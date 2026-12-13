@@ -692,3 +692,190 @@ EditMode passed 77 of 77 (`u5pedit09`), and PlayMode passed 70 of 70 (`u5pplay09
   still to do.
 - The paint reads lighter in Unity, and the items carried over from U5 are still open: skid audio, tilt guard, U5e,
   U6 and the export lag.
+
+## Polish 2: lane `u5-polish2` (2026-12-13)
+
+Lane `lane/u5-polish2` from main `6316970`. GameSystems `lane/u5p2-vehicles` takes `com.gamesystems.vehicles` from 0.5.5
+to 0.6.2. Records: `polish2/`. Every Unity run below is the IL2CPP release build on the RTX 5090, headless through
+OpenCity's `gpu-run`, with `--prop-replay` (the browser's street-prop hit replayed before the wall run, item 4). The browser
+references in `polish2/browser/` are OpenCity master's `browser-lap` records on the same machine, one per tier.
+
+### Builds and runs
+
+| Build | Lane commit | GameSystems vehicles | Runs and records |
+|---|---|---|---|
+| `win64-ef62a29e1e` | `ef62a29` | 0.6.0 (`94383d6`) | Vireo MEDIUM, wall-onset timing |
+| `win64-4ac4a95f44` | `4ac4a95` | 0.6.0 (`94383d6`) | 4 tiers x 3 cars (`p1-0.6.0/`); 7 laps Vireo MEDIUM (`laps/laps7-1-*`) |
+| `win64-a9a4325fa2` | `a9a4325` | 0.6.1 (`0e99395`) | Vireo HIGH and MEDIUM (`p2-0.6.1/`) |
+| `win64-5add7ba289` | `d452b8c` | 0.6.2 (`2211005`) | 4 tiers x 3 cars (`p3-0.6.2/`); 2 x 7 laps Vireo MEDIUM (`laps/laps7-2-*`, `laps7-3-*`) |
+
+Every run exits 0. A 20-lap job did not fit the farm's step timeout, so the long runs are 7 laps each (`car-drive --laps 7`):
+the lap and the wall run are driven 7 times with a fresh car, and every PhysX step goes into `car-drive.json`'s `repeat`.
+
+### 1. `Physics.Simulate` at wall-contact onset
+
+The reported spike: 14.58 and 14.47 ms steps on Vireo MEDIUM at ticks 9824–9825, at the onset of the wall contact.
+In vehicles 0.5.5, `VehicleRig.OnCollisionEnter/Stay` did all the contact work inside `Physics.Simulate` (Script mode
+calls them from the step): for each contact point it cast a ray into the city tile's mesh collider and opened the tile's
+mesh with `Mesh.AcquireReadOnlyMeshData` to read the triangle it hit.
+
+- **vehicles 0.6.0 (`94383d6`):** `OnCollisionEnter/Stay` only copy the contact. `AfterSimulate` reports it (the face manifold
+  and the crash estimate) after the step. Mesh colliders are read through cached `AcquireReadOnlyMeshData` views, opened once
+  per mesh and not per contact.
+- **Timing (`ae6c661`, `4ac4a95`):** each measured step records its wall time and the main thread's and the process's CPU time
+  (`CpuClock`), the time the contact reports take after the step, the touching pairs, GC count and dent work.
+  `car-drive --laps N` pools N laps.
+
+The wall-onset step (Vireo MEDIUM, tick 9823) now takes 0.62 ms, and its contact report 0.45 ms after the step.
+
+PhysX steps measured on the 5090 (`car-drive.json` `repeat`; "contact work" is the contact report after the step, which
+is no longer inside `Simulate`):
+
+| Build | Runs | Laps | Steps | `Simulate` p99 ms | `Simulate` max ms | Steps > 1 ms | Steps > 2 ms | Contact work max ms |
+|---|---|---|---|---|---|---|---|---|
+| 0.6.2 | 7 laps Vireo MEDIUM (`laps7-2`) | 7 | 71,330 | 0.36 | 1.07 | 1 | **0** | 1.21 |
+| 0.6.2 | 7 laps Vireo MEDIUM (`laps7-3`) | 7 | 71,293 | 0.36 | 0.69 | 0 | **0** | 1.12 |
+| 0.6.2 | 4 tiers x 3 cars, 1 lap each (`p3-0.6.2/`) | 12 | 121,494 | 0.21–0.38 | 0.94 | 0 | **0** | 1.99 |
+| **0.6.2, all** | | **26** | **264,117** | | **1.07** | **1** | **0** | |
+| 0.6.1 | Vireo HIGH and MEDIUM (`p2-0.6.1/`) | 2 | 20,445 | 0.41–0.53 | 1.81 | 10 | 0 | 0.42 |
+| 0.6.0 | 7 laps Vireo MEDIUM (`laps7-1`) | 7 | 71,276 | 0.35 | 1.06 | 1 | 0 | 1.22 |
+| 0.6.0 | 4 tiers x 3 cars, 1 lap each (`p1-0.6.0/`) | 12 | 121,458 | 0.21–0.64 | 2.98 | 14 | 1 | 0.96 |
+| 0.6.0 | Vireo MEDIUM, `ef62a29` | 1 | 10,225 | 0.35 | 0.62 | 0 | 0 | 0.45 |
+
+On the 0.6.2 build, 26 laps and 264,117 steps give no step above 2 ms, and one above 1 ms: 1.07 ms with a GC and dent
+work in the same tick, and 0.29 ms of main-thread CPU. Mote HIGH and MEDIUM each have one tick with 1.98–1.99 ms of contact
+work, after the step and outside `Simulate`.
+
+The single step above 2 ms (2.98 ms, 0.6.0 Vireo HIGH, tick 2646) is mid-lap, with no contact, no GC and no dent work,
+and the main thread used 1.0 ms of CPU in it: the thread was preempted.
+
+### 2. Dent shape
+
+- **Vireo HIGH/MEDIUM spike (`927f2bc`):** OpenCity's `tools/sync.mjs` splits `Bumper_Front` and `Bumper_Rear` out of the
+  GameSystems export's fused body before the game loads a car. The Unity import took the raw export, so the damage rig found
+  no bumper, and the crushed bumper corner stood out past the wing as a spike. `fetch-vehicles` now runs the same split
+  (ported unchanged into `tools/vehicles/rig/`), and `vehicles.lock.json` pins the split files. Before and after, with the
+  browser on the left: `compare/vireo-medium-bumper-split.jpg`.
+- **Sheets:** `compare/dent-<tier>.jpg` (rows Mote, Vireo, Halden; browser left, Unity right) and 1:1 crops of the crushed
+  corner in `compare/crop-<car>-<tier>.jpg`, all from the 0.6.2 runs.
+- **Mote HIGH:** the wing crush now darkens (item 3), but some light inner faces still show at the crushed wing edge, and
+  the front bumper hangs open where the browser's falls off.
+- **Cracked glass** reads much more strongly in Unity than in the browser's shots, where the cracked windshields are hard
+  to see.
+
+### 3. Crash-mark darkening
+
+`SG_CarPaint` (written by `tools/look/make-assets.mjs`) with `OpenCityCarPaint.hlsl` is URP Lit's paint plus the browser's
+`ocCrash` marks. GameSystems `DentBinding` (0.6.0) streams crumple.js's `markCrumple` marks (x is the crush facing the hit,
+y the bend) as `TexCoord3` UNorm8 x4, uploaded with the dented positions. The GLB importer gives every wear material this
+graph on every tier, and `_OC_CarPaint` carries the detail tier. In the HIGH and MEDIUM sheets the crushed metal is dark, as
+in the browser. The LOW and MINIMAL dents (8–18 cm) leave little to darken, and their corners look like the browser's.
+
+### 4. Damage parts
+
+The browser's wall run clips a street prop 2.5 s before the wall. Its front-zone damage (1.35 x 0.042–0.046) takes the Vireo's
+and Halden's front zones past the 0.26 that cracks their glass. Wall-only front zones are 0.231 / 0.252 / 0.242 (Mote,
+Vireo, Halden), below it. `PlayerCar.PropImpact` ports vehicles' `propImpact`, `tools/vehicles/lap-props.mjs` writes the
+browser's prop hits into the lap's `wall.props`, and `car-drive --prop-replay` replays them (`b4b79dc`). Unity has no prop
+colliders, so this replay stands in for them.
+
+Unity's crumple ran over three ticks where Jolt's runs in one. That was fixed in three steps:
+
+- **vehicles 0.6.0 (`94383d6`):** `CollisionEstimate` ports Jolt's `EstimateCollisionResponse`, and `CrashTracker` bounds a
+  crash's delta-v by (1 + e) x speed for a static other, as physics-jolt.js does. PhysX spreading the stop over three ticks
+  no longer crumples three times.
+- **vehicles 0.6.1 (`0e99395`):** Jolt merges a body pair's manifolds whose normals agree within 5°
+  (`mContactNormalCosMaxDeltaRotation`) before the contact listener runs, so a box edge across a wall quad's diagonal is one
+  manifold and one `EstimateCollisionResponse`. `VehicleRig` estimated each triangle on its own and summed them, so every
+  wall crash reached its delta-v cap (12.80–12.87 m/s on the 0.6.0 runs) and opened bonnets that the browser leaves shut
+  (Halden LOW and MINIMAL).
+- **vehicles 0.6.2 (`2211005`):** PhysX finds the contact about 16 mm early and lets the corner close that gap in the step,
+  so 1.5 m/s is still closing on the next tick. Estimating that again topped the crash up to its cap with a second crumple.
+  Each pair now keeps its last tick's smallest gap, and the next tick's estimate takes gap / dt off the closing velocity.
+
+Now each car's wall hit is one crumple, as in the browser. `tools/vehicles/crumple-sim.mjs` (`a9a4325`) runs the browser's
+crumple and `crushMode` offline on a slice car GLB, from a Unity record, a browser record or a hits file (records in
+`polish2/sim/`).
+
+Results, build `win64-5add7ba289` (vehicles 0.6.2), browser in brackets:
+
+| Car | Tier | Lap s (browser) | Health (browser) | Wall delta-v (browser) | Crash y (browser) | Dent cm | Parts, Unity | Parts, browser | Simulate p99 / max ms | Clean frame max ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Mote | HIGH | 72.03 (71.82) | 0.805 (0.786) | 11.95 (12.36) | 1.017 (0.989) | 63.3 | Bumper Front open, Hood off, Lamp L off, Lamp R off | Bumper Front off, Hood off, Lamp L off, Lamp R off | 0.36 / 0.69 | 11.8 |
+| Mote | MEDIUM | 72.08 (71.80) | 0.806 (0.789) | 11.94 (12.36) | 1.003 (0.989) | 56.3 | Bumper Front open, Hood off, Lamp R off | Bumper Front open, Hood off, Lamp R off | 0.36 / 0.62 | 13.3 |
+| Mote | LOW | 72.02 (71.80) | 0.806 (0.789) | 11.94 (12.36) | 1.002 (0.989) | 12.4 | Hood open, Lamp R off | Hood open, Lamp R off | 0.31 / 0.53 | 10.1 |
+| Mote | MINIMAL | 72.03 (71.80) | 0.806 (0.789) | 11.94 (12.36) | 1.003 (0.989) | 12.2 | Hood open | Hood open | 0.21 / 0.46 | 6.5 |
+| Vireo | HIGH | 72.86 (72.87) | 0.790 (0.768) | 12.28 (12.58) | 0.931 (0.810) | 74.8 | Bumper Front off, Hood off, Lamp L off, Lamp R off, Windshield cracked | Bumper Front off, Hood open, Lamp L off, Lamp R off, Windshield cracked | 0.38 / 0.94 | 113.6 |
+| Vireo | MEDIUM | 72.93 (72.80) | 0.790 (0.780) | 12.27 (12.52) | 0.924 (0.810) | 74.1 | Bumper Front off, Hood off, Lamp L off, Lamp R off, Windshield cracked | Bumper Front off, Lamp L off, Lamp R off, Windshield cracked | 0.36 / 0.83 | 11.6 |
+| Vireo | LOW | 72.83 (72.80) | 0.789 (0.780) | 12.29 (12.52) | 0.933 (0.810) | 18.0 | Hood off, Lamp R off, Windshield cracked | Lamp R off, Windshield cracked | 0.32 / 0.64 | 9.5 |
+| Vireo | MINIMAL | 72.81 (72.72) | 0.790 (0.780) | 12.27 (12.52) | 0.924 (0.810) | 9.2 | Hood off, Windshield cracked | Lamp R off, Windshield cracked | 0.22 / 0.48 | 6.7 |
+| Halden | HIGH | 74.03 (73.88) | 0.795 (0.779) | 12.26 (12.48) | 1.023 (1.079) | 28.1 | Hood off, Lamp R off, Sunroof cracked, Windshield cracked | Hood off, Lamp R off, Sunroof cracked, Windshield cracked | 0.36 / 0.69 | 14.5 |
+| Halden | MEDIUM | 73.67 (73.58) | 0.794 (0.787) | 12.29 (12.46) | 1.033 (1.079) | 19.5 | Hood open, Sunroof cracked, Windshield cracked | Hood open, Sunroof cracked, Windshield cracked | 0.36 / 0.69 | 12.3 |
+| Halden | LOW | 73.63 (73.38) | 0.794 (0.783) | 12.28 (12.49) | 1.029 (1.079) | 9.7 | Sunroof cracked, Windshield cracked | Sunroof cracked, Windshield cracked | 0.32 / 0.60 | 119.6 |
+| Halden | MINIMAL | 73.64 (73.53) | 0.794 (0.787) | 12.29 (12.46) | 1.034 (1.079) | 8.4 | Sunroof cracked, Windshield cracked | Sunroof cracked, Windshield cracked | 0.21 / 0.45 | 6.6 |
+
+- **Halden:** parts as in the browser on all four tiers, windshield and sunroof cracked included.
+- **Mote:** parts as in the browser on MEDIUM, LOW and MINIMAL. On HIGH the front bumper hangs open where the browser's comes
+  off. The wall delta-v is 11.94 m/s against the browser's 12.36.
+- **Vireo:** the windshield cracks on every tier (the coupé has no sunroof). The bonnet still comes off, where the browser's opens (HIGH) or stays shut.
+  Unity's crash point is 0.924–0.933 m up the car, the browser's (Jolt's manifold) 0.810. The bonnet sits on a knife edge
+  there: with Unity's hits moved to crash height y, `crumple-sim` gives the bonnet no crush up to y 0.915 and 0.65 crush
+  (off) from 0.92 (`sim/vireo-medium-crash-y-sweep.json`).
+- **Health:** Unity is 0.9–2.9% above the browser. The browser's crash gains 0.1–0.2 m/s of delta-v after its first tick,
+  and Unity's 0.6.2 crash stops at the first.
+
+### 5. Long frames
+
+`worstCleanFrames` now carry the frame's process and main-thread CPU time, FrameTimingManager's render-thread, GPU and
+present-wait times, and tags for frames after a crash, a parts sync or dent work (`b4b79dc`, `4ac4a95`).
+
+| Run | Frame | Main thread | Render thread | GPU | Present wait | Process CPU |
+|---|---|---|---|---|---|---|
+| Halden LOW, 0.6.2 | 119.6 ms | 3.5 ms | 0.8 ms | 0.5 ms | 118.4 ms | 397 ms |
+| Vireo HIGH, 0.6.2 | 113.6 ms | 4.5 ms | 1.0 ms | 0.9 ms | 111.3 ms | 355 ms |
+
+Neither the main thread, the render thread nor the GPU is busy. The frame waits on present while the process burns
+355–397 ms of CPU across its threads. Both frames fall in the wall run, after the run starts and before the wall-hit shot
+(Vireo HIGH 63 frames before it, Halden LOW about 2,500), and neither carries a tag. The pattern fits a driver compiling
+pipeline states on its own threads, probably for the first draws of the damaged look, but this has not been confirmed. The
+Mote LOW 133 ms frame (0.6.0) is mid-lap, with no burst. The next step is to prewarm those states (a
+`GraphicsStateCollection` traced on a damaged car). Not fixed.
+
+### Results, build `win64-5add7ba289` (`d452b8c`, vehicles 0.6.2)
+
+All 12 runs (4 tiers x 3 cars) and both 7-lap runs exit 0 on the 5090.
+
+| Check | Result |
+|---|---|
+| Lap within 5% of the browser | −0.01% to +0.39% on all 12 runs |
+| Dent ≥ 3 cm | 8.4–74.8 cm on every run |
+| Physics ≤ 2 ms per step | `Simulate` max 0.45–0.94 ms on the 12 runs, and 0.69–1.07 ms over the 14 laps of the two 7-lap runs |
+| One wall crumple per hit, as in the browser | 12 of 12 (wall delta-v 11.94–12.29 m/s; browser 12.36–12.58) |
+| Parts as in the browser | Halden 4 of 4, Mote 3 of 4, Vireo 0 of 4 (the bonnet) |
+| EditMode | 78 of 78 (`umxla5xj64167`) |
+| PlayMode | 76 of 76 (`umxla7h8r9d84`) |
+| `node --test --test-concurrency=3 tools/tests/*.test.mjs` | 36 of 36 |
+| GameSystems `GameSystems.Vehicles.Tests` (`dotnet test`, `2211005`) | 61 of 61 |
+
+### Left after polish 2
+
+- **Vireo bonnet:** Unity's crash point is 0.11 m higher than Jolt's, across the bonnet's crush edge, so the bonnet comes off
+  where the browser's opens or stays shut.
+- **Mote HIGH:** light inner faces at the crushed wing edge, and the front bumper hangs open where the browser's falls off.
+  The Mote's wall delta-v is 3% below the browser's.
+- **Street props have no physics in Unity.** `--prop-replay` replays the browser's hit, and the live game has no prop hit.
+- **Long frames** (111–118 ms of present wait with a CPU burst) in the wall run: pipeline-state prewarm is to do.
+- Unity's health is 0.9–2.9% above the browser's (no top-ups on the ticks after the first). Cracked glass reads more
+  strongly than in the browser.
+- `SG_CarPaint` and the bumper split (`tools/vehicles/rig/`) belong upstream in GameSystems. The clearcoat is not ported.
+- A faint dashed line shows along the Mote's bumper seam in the LOW crop (`compare/crop-mote_hatch-low.jpg`).
+- `unity-run` ran with `--min-free-gb=36`. C: had about 40 GB free.
+
+### Verify corrections (2026-12-13)
+
+- **Item 1, "no step above 2 ms":** holds on the 5090 runs above. On the RTX 3080 Ti (35 laps, 354,612 steps; the 5090 had lost its D3D12 device and ran on the Basic Render Driver) 68 steps took over 2 ms (max 123 ms) and 440 over 1 ms. None of them had a contact or a touching pair, and all had main-thread CPU of 0.45 ms or less, so they are host stalls on a shared PC, not the wall contact. Contact work max 2.08 ms, after the step. Whole physics ticks (`physics.tickMs`, contact work included) reach 3.0 to 3.6 ms on both machines.
+- **Item 2, dent shape:** the Vireo spike is gone. Light inner shards at the crushed corner show on Mote, Vireo and Halden HIGH, not only the Mote. Light dashed seam lines are strong on Halden MEDIUM (and the Mote at MINIMAL); they were already in the previous lane's Halden MEDIUM shot.
+- **Item 3, crash marks:** PARTIAL, not FIXED. The crush is clearly darker than on main, but at 1:1 the crushed metal stays mostly paint-coloured with highlights where the browser's is near-black (HIGH, MEDIUM).
+- **Item 4, parts:** Mote HIGH flips from run to run (the verify run detached the bumper as the browser does). Vireo crash height 0.924 to 0.953 m against the browser's 0.810.
+- **Quit crash:** the verify saw 2 of 12 players crash with an access violation in `D3D12Core.dll` / `nvwgf2umx.dll` after `[smoke] pass` (Vireo LOW, Vireo MINIMAL). A/B on the 3080 Ti before the merge, Vireo LOW `car-drive --prop-replay`, gpu-run `--local`, one run per job: main's build `win64-3c2dc0b86d` 6 of 6 exit 0, this lane's `win64-0c8e7577c8` 6 of 6 exit 0, no dump on either (jobs `jmxlgnvso56ee` ... `jmxlhbvhkeaa2`). Not reproduced and not blamed on the lane; it stays an open item.
+- **Merge:** GameSystems `lane/u5p2-vehicles` was merged into GS main (`691f28d`, after traffic 0.2.1 at `85dff71`; a one-row README conflict), and OCU main pins `691f28d` for every kit (vehicles 0.6.2, traffic 0.2.1, crowd 0.3.13).

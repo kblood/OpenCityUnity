@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "85dff7162015f2e460942cd5cd4d09cae0a6d488",
+  "commit": "691f28dec43071934725ef567b002e2d42653e40",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -99,8 +99,8 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.5.5",
-      "tag": "com.gamesystems.vehicles/v0.5.5",
+      "version": "0.6.2",
+      "tag": "com.gamesystems.vehicles/v0.6.2",
       "files": {
         "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
@@ -110,9 +110,11 @@
         "Runtime/Core/ChassisShape.cs.meta": "be10588d6ec3769314c5faecbbae978b6e22dc224457485caf0ae1cde2442fed",
         "Runtime/Core/ChassisSolver.cs": "dd51b2615dcbcbbadd3e2757d778c62bb185abe7808adc76a6bda04053645ccc",
         "Runtime/Core/ChassisSolver.cs.meta": "8873d081ddf8b2dfaefb1531bed89bae729c1c4b25f23a177c48040e2db3cf28",
-        "Runtime/Core/CrashTracker.cs": "4c6d3fad71330dca6365c0f356179fc07898cb6b37e1b65451aba41bb5e6337a",
+        "Runtime/Core/CollisionEstimate.cs": "0d9c009fe9c3926c7e9dc95ac9442c7003e4f725bd420d97ef8e8b61fc792a80",
+        "Runtime/Core/CollisionEstimate.cs.meta": "842fd2f5196dcd0d1946638c0690ee087225672f1adf6330c1ba876ba457f655",
+        "Runtime/Core/CrashTracker.cs": "dd4a96f8b573177ee0baa717ff871e703493a21affdff5d0be1f8386e4e4cf7e",
         "Runtime/Core/CrashTracker.cs.meta": "b34136752726bc6f55b2ff7809731c13adbb5c8bfebf1f9eb1576198310081fd",
-        "Runtime/Core/Crumple.cs": "61af11a9e1bcaae044ecba38f07db7b0cc6ad1894a3126b747aae4561ac3050d",
+        "Runtime/Core/Crumple.cs": "ee54a20089ff177f3c59c8ab9a1beb16a47488dcd5fabae603232ac6030e760b",
         "Runtime/Core/Crumple.cs.meta": "53d9dd6af97a94b3bc3138972a330e8c7f82ae27af011dad4d5462cce071362d",
         "Runtime/Core/CrumpleMath.cs": "bc437a5e3a160666ed04810785cf6b2f94368acd5a587849c27f240b82f526df",
         "Runtime/Core/CrumpleMath.cs.meta": "6d20f44f76f1eda0887d1cc98263f67f70a2b57d50f84ebdda9b617ef206561d",
@@ -140,6 +142,8 @@
         "Runtime/Core/VehicleChassis.cs.meta": "a0bdf2693ad3d4af12806464f623451e8d7fe568ca4cc0e9085073c0438ae8ae",
         "Runtime/Core/VehicleDamage.cs": "c76cd5b1896e916517639b9dfdbb058b899769ef9ef787c2ae5c660ee45131f3",
         "Runtime/Core/VehicleDamage.cs.meta": "750b82bc0c63aa5a6f4c472e62ecf77b566f7b254ad26c871fee45fc19552996",
+        "Runtime/Core/WearMaterial.cs": "b7e254a44910f07de3590cd1b82f7e4f44556ec947047107e7ad80495922aa9d",
+        "Runtime/Core/WearMaterial.cs.meta": "7cc8e47edd888ab59fafbf43990fa97a977b356e9aca79596bb60d83893e426b",
         "Runtime/Unity.meta": "6a228976376af08f1e632d9c3dfd815256ed7e95d750aac54cf5f3b90043064a",
         "Runtime/Unity/BreakPaint.cs": "e23abc6de72636e8f9a3c7fbbc4123d6b9fd5f576db9ab6413eb5176e9cc93bc",
         "Runtime/Unity/BreakPaint.cs.meta": "fcd43fcc4a76402384bf5892d46ad76aa3f594ef3df0bc7d514b2b72b9fb1579",
@@ -147,7 +151,7 @@
         "Runtime/Unity/CarkitVisual.cs.meta": "9a123d94cd1e8cd45620404357c1f36754ea4fde2eaf3a19cc51963f050ff61f",
         "Runtime/Unity/DamagePartsBinding.cs": "3013ddac6adb652f58ca064205a0a6f93724b59b15b4de4ac4c44a9a4e333cb6",
         "Runtime/Unity/DamagePartsBinding.cs.meta": "5b4ecd44299f7d8fb455f7245b2fb0ab3cb3db0ce524084966bcb3e34b6fecdc",
-        "Runtime/Unity/DentBinding.cs": "f33979203d520335ae72b0bba834dd2c71528ac9bfbee9fc537994dc7f9bb509",
+        "Runtime/Unity/DentBinding.cs": "47bc75c25b9818b1b4bf6f42d6cab60d050d25cdb4c71c8bd2f310f07017d249",
         "Runtime/Unity/DentBinding.cs.meta": "9a5abb7719b7502999cb985c419da49b7d90db45cbdd0b3899660b7a76913bfd",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef": "8cab51ce1b4b65aca0346d0e7b3c86bbbc3b7ce391e783ecbabf97feffb249ba",
         "Runtime/Unity/GameSystems.Vehicles.Unity.asmdef.meta": "91e2b9df9a51d89620f8cd3b2eb686daf06890f6851c641ba52a5d5ce2e2e410",
@@ -155,9 +159,9 @@
         "Runtime/Unity/JsMirror.cs.meta": "68295a3a1004ac23b0f6df6cbdecd3eb423e071375b083be60ce084f893ba4ef",
         "Runtime/Unity/PhysxVehiclePhysics.cs": "e12e463858a4682fa17a8da82e85de7a6ac61b84992a27cb644c89af18598357",
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
-        "Runtime/Unity/VehicleRig.cs": "a50dabd115adc2cf4aad9259f7134f011d56681974adba3c59808098bdd01a8f",
+        "Runtime/Unity/VehicleRig.cs": "f662b5d7fa447553b95807cf22c78db742f55b8cd5fae24777a79922d66115e1",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "fb1a5fa5da00621d62a1082637640b844963f58f340a5124d5ba7865deeba66a",
+        "package.json": "79b3169f244fe3db47aefeeaee8cb185434ab76cc6cd0eae398cd29aca833464",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     },

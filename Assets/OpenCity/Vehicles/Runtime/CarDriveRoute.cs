@@ -30,9 +30,15 @@ namespace OpenCity.Vehicles
     /// at least 3 cm; no chassis corner goes more than 2 cm past the wall's face (the face found by a ray before the run) and
     /// no PhysX contact is deeper than 2 cm. Physics time (solver + PhysX step + crash bookkeeping, per tick and per rendered frame)
     /// is logged against the 2 ms budget. The numbers go to results.json under "route" and to car-drive.json.
+    /// Repeats (lane U5 polish 2, the PhysX step spikes): --laps N drives the lap and the wall run N times, each with a fresh
+    /// car from the lap's start, screenshots on the last only; "repeat" in the JSON pools every PhysX step of all N (wall time,
+    /// the main thread's and the process's CPU time, the contact reports after the step) with the host's priority and job
+    /// object CPU cap, and lists each lap's worst step.
     /// Options after "--": --car ID (mote_hatch, vireo_coupe, halden_suv), --lap NAME, --night 0..1 (lamps on from 0.5),
-    /// --hour H, --no-wall, --interactive (no script: the player drives with keyboard or gamepad until Esc; F puts the car back on
-    /// its wheels where it is, 1/2/3 switch to Mote/Vireo/Halden, L toggles the lamps).
+    /// --hour H, --no-wall, --laps N, --prop-replay (the wall run takes the browser reference's street-prop hit first, from the
+    /// lap's wall.props, through PlayerCar.PropImpact: the Unity city's props have no physics yet), --interactive (no script:
+    /// the player drives with keyboard or gamepad until Esc; F puts the car back on its wheels where it is, 1/2/3 switch to
+    /// Mote/Vireo/Halden, L toggles the lamps).
     /// </summary>
     public static class CarDriveRoute
     {
@@ -52,6 +58,8 @@ namespace OpenCity.Vehicles
             public bool HasWall;
             public double WallFromX, WallFromZ, WallX, WallZ, WallMps = 13.4112, WallDistance;
             public string Commit, Name;
+            /// <summary>wall.props: per car id, the street prop the browser's car clips on the wall run (--prop-replay).</summary>
+            public readonly Dictionary<string, PropHit> Props = new Dictionary<string, PropHit>();
 
             public static LapData Parse(string name, string json)
             {
@@ -76,9 +84,30 @@ namespace OpenCity.Vehicles
                     lap.WallFromX = f[0]; lap.WallFromZ = f[2]; lap.WallX = at[0]; lap.WallZ = at[1];
                     lap.WallMps = Jn.Num(w, "targetMps", lap.WallMps);
                     lap.WallDistance = Jn.Num(w, "distance", 0);
+                    if (Jn.Opt(w, "props") is Dictionary<string, object> props)
+                        foreach (var kv in props)
+                        {
+                            if (!(kv.Value is Dictionary<string, object> h)) continue;
+                            lap.Props[kv.Key] = new PropHit
+                            {
+                                LocalPoint = Jn.Nums(Jn.Get(h, "localPoint")), LocalNormal = Jn.Nums(Jn.Get(h, "localNormal")),
+                                DeltaV = Jn.Num(h, "deltaV"), Damage = Jn.Num(h, "damage", 0), Source = Jn.OptStr(h, "source"),
+                            };
+                        }
                 }
                 return lap;
             }
+        }
+
+        /// <summary>
+        /// The browser's street-prop hit on the wall run (vehicles propImpact, from browser-lap.mjs's run.wall.crash.log): the
+        /// prop crash's crumple report (JS model frame point and normal, delta-v) and its health damage.
+        /// </summary>
+        sealed class PropHit
+        {
+            public double[] LocalPoint, LocalNormal;
+            public double DeltaV, Damage;
+            public string Source;
         }
 
         /// <summary>What one followRoute run did.</summary>
@@ -110,8 +139,14 @@ namespace OpenCity.Vehicles
             int originShifts;
             // wall face (Unity engine space at the time of the run) and the deepest a chassis corner went past it
             bool haveFace;
+            PropHit propReplayed;
             Vector3 facePoint, faceNormal;
             float facePenetration = -1f;
+            // --laps: screenshots on the last lap only; every lap's PhysX steps pooled
+            bool shots = true;
+            readonly List<float> allSimulate = new List<float>();
+            readonly List<(int lap, PlayerCar.TickTag tag)> allTags = new List<(int, PlayerCar.TickTag)>();
+            readonly List<string> perLap = new List<string>();
 
             public Drive(SmokeRouteContext ctx) => this.ctx = ctx;
 
@@ -202,69 +237,92 @@ namespace OpenCity.Vehicles
                     yield break;
                 }
 
-                // ---- the lap ----
-                car.Measure = true;
-                car.Rig.ResetPenetration();
-                var lapResult = new FollowResult();
-                yield return Follow(lap.Points, lap.Limit, false, lapResult, lap.Metres, shotsAt: new[] { 0.2f, 0.5f, 0.8f });
-                float lapContact = car.Rig.WorstPenetrationM;
-                double lapSeconds = lapResult.Ticks / (double)Hz;
-                double lapDistance = car.Rig.DistanceM;
-                if (!lapResult.Done) Fail($"the {carId} did not finish the lap (segment {lapResult.Segment} of {lap.Points.Count}, {(lapResult.TimedOut ? "timed out" : "stopped")})");
-                yield return Stop();
-                yield return Shot("car-lap-end");
-
-                // ---- the wall run ----
-                var wall = new FollowResult();
-                float beforeDisp = 0f;
-                if (lap.HasWall && !ctx.Flag("no-wall"))
+                int laps = Math.Max(1, (int)Float("laps", 1f));
+                _ = CpuClock.CyclesPerMs; // the cycle counter's rate, measured now rather than in a measured tick
+                FollowResult lapResult = null, wall = null;
+                float lapContact = 0f, wallContact = 0f, beforeDisp = 0f;
+                double lapSeconds = 0, lapDistance = 0, dent = 0;
+                for (int repeat = 0; repeat < laps; repeat++)
                 {
-                    Vector3 from = Ground(lap.WallFromX, lap.WallFromZ) + Vector3.up * 0.1f;
-                    double yaw = Math.Atan2(lap.WallX - lap.WallFromX, lap.WallZ - lap.WallFromZ);
-                    car.Place(from, UnityYaw(yaw));
-                    car.Rig.ContactLog.Clear(); // the wall's points only (the crash log below starts at the wall too)
-                    chase.Snap();
-                    yield return Ticks(120);
-                    beforeDisp = (float)car.Dents.MaxDisplacementM;
-                    yield return FixedShot("car-dent-before");
-                    // the wall's face on the run's line, from a ray at bumper height
-                    Vector3 at = Engine(lap.WallX, 0, lap.WallZ);
-                    Vector3 dir = at - from; dir.y = 0f; dir.Normalize();
-                    haveFace = Physics.Raycast(from + Vector3.up * 0.5f, dir, out RaycastHit face, 150f, Physics.DefaultRaycastLayers & ~(1 << PlayerCar.Layer), QueryTriggerInteraction.Ignore);
-                    if (haveFace) { facePoint = face.point; faceNormal = face.normal; facePenetration = 0f; }
+                    shots = repeat == laps - 1;
+                    haveFace = false;
+                    facePenetration = -1f;
+                    if (repeat > 0) yield return Respawn();
+                    // ---- the lap ----
+                    car.Measure = true;
                     car.Rig.ResetPenetration();
-                    // aim past the wall so the route never counts as "passed" before the car meets it
-                    Vector2 a = new Vector2((float)lap.WallX, (float)lap.WallZ), f2 = new Vector2((float)lap.WallFromX, (float)lap.WallFromZ);
-                    Vector2 beyond = a + (a - f2).normalized * 12f;
-                    yield return Follow(new List<Vector2> { beyond }, lap.WallMps, true, wall, lap.WallDistance + 12);
-                    if (!wall.Hit) Fail($"the {carId} did not hit the wall ({(wall.TimedOut ? "timed out" : "reached the end")})");
-                    Keys();
-                    yield return Ticks(30);
-                    yield return Shot("car-wall-hit");
+                    lapResult = new FollowResult();
+                    yield return Follow(lap.Points, lap.Limit, false, lapResult, lap.Metres, shotsAt: new[] { 0.2f, 0.5f, 0.8f });
+                    lapContact = car.Rig.WorstPenetrationM;
+                    lapSeconds = lapResult.Ticks / (double)Hz;
+                    lapDistance = car.Rig.DistanceM;
+                    if (!lapResult.Done) Fail($"the {carId} did not finish the lap (segment {lapResult.Segment} of {lap.Points.Count}, {(lapResult.TimedOut ? "timed out" : "stopped")})");
                     yield return Stop();
-                    yield return Ticks(60);
-                    // the crush runs on a worker and uploads over frames (DentBinding.Pump): measure until it has landed
-                    yield return DentsSettled();
-                    car.Measure = false;
-                    car.Place(from, UnityYaw(yaw));
-                    chase.Snap();
-                    yield return Ticks(60);
-                    yield return DentsSettled();
-                    yield return FixedShot("car-dent-after");
-                    chase.enabled = true;
-                    chase.Snap();
-                }
-                car.Measure = false;
-                float wallContact = car.Rig.WorstPenetrationM;
-                yield return Ticks(30);
+                    yield return Shot("car-lap-end");
 
-                double dent = car.Dents.MaxDisplacementM;
-                if (lap.HasWall && !ctx.Flag("no-wall"))
-                {
-                    if (dent < DentMinM) Fail(FormattableString.Invariant($"the wall hit dented the {carId} by {dent * 100:0.0} cm (at least {DentMinM * 100:0} cm)"));
-                    if (facePenetration > GapLimitM) Fail(FormattableString.Invariant($"a chassis corner went {facePenetration * 100:0.0} cm past the wall's face (at most {GapLimitM * 100:0} cm)"));
+                    // ---- the wall run ----
+                    wall = new FollowResult();
+                    beforeDisp = 0f;
+                    if (lap.HasWall && !ctx.Flag("no-wall"))
+                    {
+                        Vector3 from = Ground(lap.WallFromX, lap.WallFromZ) + Vector3.up * 0.1f;
+                        double yaw = Math.Atan2(lap.WallX - lap.WallFromX, lap.WallZ - lap.WallFromZ);
+                        car.Place(from, UnityYaw(yaw));
+                        car.Rig.ContactLog.Clear(); // the wall's points only (the crash log below starts at the wall too)
+                        chase.Snap();
+                        yield return Ticks(120);
+                        beforeDisp = (float)car.Dents.MaxDisplacementM;
+                        yield return FixedShot("car-dent-before");
+                        // --prop-replay: the street prop the browser's car clips about 2.5 s before the wall (the Unity city's props
+                        // have no physics yet), through the same propImpact path, before the run: its dent and zone damage come first,
+                        // as in the browser
+                        propReplayed = null;
+                        if (ctx.Flag("prop-replay") && lap.Props.TryGetValue(carId, out PropHit prop))
+                        {
+                            car.PropImpact(new GameSystems.Vehicles.Vec3(prop.LocalPoint[0], prop.LocalPoint[1], prop.LocalPoint[2]),
+                                new GameSystems.Vehicles.Vec3(prop.LocalNormal[0], prop.LocalNormal[1], prop.LocalNormal[2]), prop.DeltaV, prop.Damage);
+                            propReplayed = prop;
+                        }
+                        // the wall's face on the run's line, from a ray at bumper height
+                        Vector3 at = Engine(lap.WallX, 0, lap.WallZ);
+                        Vector3 dir = at - from; dir.y = 0f; dir.Normalize();
+                        haveFace = Physics.Raycast(from + Vector3.up * 0.5f, dir, out RaycastHit face, 150f, Physics.DefaultRaycastLayers & ~(1 << PlayerCar.Layer), QueryTriggerInteraction.Ignore);
+                        if (haveFace) { facePoint = face.point; faceNormal = face.normal; facePenetration = 0f; }
+                        car.Rig.ResetPenetration();
+                        // aim past the wall so the route never counts as "passed" before the car meets it
+                        Vector2 a = new Vector2((float)lap.WallX, (float)lap.WallZ), f2 = new Vector2((float)lap.WallFromX, (float)lap.WallFromZ);
+                        Vector2 beyond = a + (a - f2).normalized * 12f;
+                        yield return Follow(new List<Vector2> { beyond }, lap.WallMps, true, wall, lap.WallDistance + 12);
+                        if (!wall.Hit) Fail($"the {carId} did not hit the wall ({(wall.TimedOut ? "timed out" : "reached the end")})");
+                        Keys();
+                        yield return Ticks(30);
+                        yield return Shot("car-wall-hit");
+                        yield return Stop();
+                        yield return Ticks(60);
+                        // the crush runs on a worker and uploads over frames (DentBinding.Pump): measure until it has landed
+                        yield return DentsSettled();
+                        car.Measure = false;
+                        car.Place(from, UnityYaw(yaw));
+                        chase.Snap();
+                        yield return Ticks(60);
+                        yield return DentsSettled();
+                        yield return FixedShot("car-dent-after");
+                        chase.enabled = true;
+                        chase.Snap();
+                    }
+                    car.Measure = false;
+                    wallContact = car.Rig.WorstPenetrationM;
+                    yield return Ticks(30);
+
+                    dent = car.Dents.MaxDisplacementM;
+                    if (lap.HasWall && !ctx.Flag("no-wall"))
+                    {
+                        if (dent < DentMinM) Fail(FormattableString.Invariant($"the wall hit dented the {carId} by {dent * 100:0.0} cm (at least {DentMinM * 100:0} cm)"));
+                        if (facePenetration > GapLimitM) Fail(FormattableString.Invariant($"a chassis corner went {facePenetration * 100:0.0} cm past the wall's face (at most {GapLimitM * 100:0} cm)"));
+                    }
+                    if (Mathf.Max(lapContact, wallContact) > GapLimitM) Fail(FormattableString.Invariant($"a PhysX contact went {Mathf.Max(lapContact, wallContact) * 100:0.0} cm deep (at most {GapLimitM * 100:0} cm)"));
+                    Pool(repeat, lapResult, wall, lapSeconds, dent);
                 }
-                if (Mathf.Max(lapContact, wallContact) > GapLimitM) Fail(FormattableString.Invariant($"a PhysX contact went {Mathf.Max(lapContact, wallContact) * 100:0.0} cm deep (at most {GapLimitM * 100:0} cm)"));
 
                 string json = Json(lapResult, lapSeconds, lapDistance, lapContact, wall, wallContact, beforeDisp);
                 ctx.Json = json;
@@ -272,6 +330,50 @@ namespace OpenCity.Vehicles
                 ctx.Note("car", carId);
                 ctx.Note("lapSeconds", lapSeconds.ToString("F2", inv));
                 ctx.Note("dentCm", (dent * 100).ToString("F1", inv));
+            }
+
+            /// <summary>A fresh car at the lap's start (the next of --laps), settled on its springs.</summary>
+            IEnumerator Respawn()
+            {
+                bool lights = car.Lights;
+                car.enabled = false;
+                UnityEngine.Object.Destroy(car.gameObject);
+                car = PlayerCar.Spawn(carId, Ground(lap.StartX, lap.StartZ) + Vector3.up * 0.1f, UnityYaw(lap.StartYaw));
+                car.Lights = lights;
+                chase.car = car;
+                origin.focus = car.transform;
+                streamer.focus = car.transform;
+                chase.Snap();
+                yield return Ticks(180);
+            }
+
+            /// <summary>One lap's PhysX steps into the pool, and its line of the per-lap table.</summary>
+            void Pool(int repeat, FollowResult lapResult, FollowResult wall, double lapSeconds, double dent)
+            {
+                allSimulate.AddRange(car.SimulateMs);
+                foreach (var t in car.TickTags) allTags.Add((repeat, t));
+                var worst = car.TickTags.Count == 0 ? default : car.TickTags.OrderByDescending(t => t.SimulateMs).First();
+                perLap.Add(string.Format(inv, "{{\"lap\":{0},\"done\":{1},\"seconds\":{2:0.00},\"wallHit\":{3},\"crumples\":{4},\"dentCm\":{5:0.0},\"ticks\":{6},\"simulateMaxMs\":{7:0.000},\"over2Ms\":{8},\"over1Ms\":{9},\"worstTick\":{10},\"worstThreadMs\":{11:0.000},\"worstProcessMs\":{12:0.000},\"worstTouching\":{13}}}",
+                    repeat, lapResult.Done ? "true" : "false", lapSeconds, wall.Hit ? "true" : "false", car.CrashLog.Count(c => c.Crumple), dent * 100,
+                    car.SimulateMs.Count, car.SimulateMs.Count == 0 ? 0f : car.SimulateMs.Max(), car.SimulateMs.Count(x => x > 2f), car.SimulateMs.Count(x => x > 1f),
+                    worst.Tick, worst.ThreadMs, worst.ProcessMs, worst.Touching));
+            }
+
+            /// <summary>The pooled PhysX steps of every lap (--laps) and what the host does to the process.</summary>
+            string Repeat()
+            {
+                var job = CpuClock.Job();
+                var worst = allTags.OrderByDescending(t => t.tag.SimulateMs).Take(12).Select(t => string.Format(inv,
+                    "{{\"lap\":{0},\"tick\":{1},\"ms\":{2:0.000},\"threadMs\":{3:0.000},\"processMs\":{4:0.000},\"contactMs\":{5:0.000},\"contactPairs\":{6},\"touching\":{7},\"gc\":{8},\"dentWorking\":{9},\"sincePlace\":{10},\"speedMps\":{11:0.00}}}",
+                    t.lap, t.tag.Tick, t.tag.SimulateMs, t.tag.ThreadMs, t.tag.ProcessMs, t.tag.ContactMs, t.tag.ContactPairs, t.tag.Touching, t.tag.Gc,
+                    t.tag.DentWorking ? "true" : "false", t.tag.SincePlace, t.tag.SpeedMps));
+                var thread = allTags.Select(t => t.tag.ThreadMs).ToList();
+                var process = allTags.Select(t => t.tag.ProcessMs).ToList();
+                var contact = allTags.Where(t => t.tag.ContactPairs > 0).Select(t => t.tag.ContactMs).ToList();
+                return string.Format(inv, "{{\"laps\":{0},\"ticks\":{1},\"simulateMs\":{2},\"threadMs\":{3},\"processMs\":{4},\"contactMs\":{5},\"over2Ms\":{6},\"over1Ms\":{7},\"limitMs\":2,\"worst\":[{8}],\"perLap\":[{9}],\"host\":{{\"cpuClock\":{10},\"cyclesPerMs\":{11:0},\"priorityClass\":\"0x{12:x}\",\"inJob\":{13},\"jobCpuRateFlags\":{14},\"jobCpuRate\":{15},\"processors\":{16}}}}}",
+                    perLap.Count, allSimulate.Count, Stats(allSimulate), Stats(thread), Stats(process), Stats(contact), allSimulate.Count(x => x > 2f), allSimulate.Count(x => x > 1f),
+                    string.Join(",", worst), string.Join(",", perLap), CpuClock.Available ? "true" : "false", CpuClock.CyclesPerMs, CpuClock.PriorityClass(),
+                    job.inJob ? "true" : "false", job.flags, job.rate, SystemInfo.processorCount);
             }
 
             void OnShift(Vector3 delta)
@@ -415,6 +517,7 @@ namespace OpenCity.Vehicles
 
             IEnumerator Shot(string name)
             {
+                if (!shots) yield break;
                 yield return new WaitForEndOfFrame();
                 ctx.Shot(name);
                 // the capture and PNG encode run here, at the end of this frame: the next frame's dt carries them
@@ -424,6 +527,7 @@ namespace OpenCity.Vehicles
             /// <summary>The car's front three-quarter from a camera fixed to the car (the same framing before and after the hit).</summary>
             IEnumerator FixedShot(string name)
             {
+                if (!shots) yield break;
                 chase.enabled = false;
                 Vector3 dims = car.Data.DimensionsM;
                 Transform t = car.Model;
@@ -483,6 +587,17 @@ namespace OpenCity.Vehicles
                 return s[Mathf.Clamp(Mathf.CeilToInt(p * s.Count) - 1, 0, s.Count - 1)];
             }
 
+            // FrameTimingManager's view of measured frame i (U5 polish 2, the untagged long frames): the largest render-thread, GPU,
+            // present-wait and whole-frame CPU time of the frames that started in its interval, or null when none came in
+            string TimingJson(int i)
+            {
+                var t = car.TimingOf(i);
+                if (t == null) return "null";
+                var v = t.Value;
+                return string.Format(inv, "{{\"renderThreadMs\":{0:0.00},\"gpuMs\":{1:0.00},\"presentWaitMs\":{2:0.00},\"cpuFrameMs\":{3:0.00},\"frames\":{4}}}",
+                    v.render, v.gpu, v.presentWait, v.cpu, v.frames);
+            }
+
             string Stats(List<float> v) => v.Count == 0 ? "null" : string.Format(inv, "{{\"n\":{0},\"mean\":{1:0.0000},\"p50\":{2:0.0000},\"p95\":{3:0.0000},\"p99\":{4:0.0000},\"max\":{5:0.0000}}}",
                 v.Count, v.Average(), Percentile(v, 0.5f), Percentile(v, 0.95f), Percentile(v, 0.99f), v.Max());
 
@@ -539,8 +654,9 @@ namespace OpenCity.Vehicles
                 var worstClean = Enumerable.Range(0, car.FrameDtMs.Count)
                     .Where(i => { string g = i < car.FrameTags.Count ? car.FrameTags[i] : null; return g == null || !(g.Contains("shot:") || g.Contains("place")); })
                     .OrderByDescending(i => car.FrameDtMs[i]).Take(4)
-                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2}}}", i, car.FrameDtMs[i],
-                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null"));
+                    .Select(i => string.Format(inv, "{{\"frame\":{0},\"ms\":{1:0.00},\"tag\":{2},\"processCpuMs\":{3:0.00},\"mainCpuMs\":{4:0.00},\"timing\":{5}}}", i, car.FrameDtMs[i],
+                        i < car.FrameTags.Count && car.FrameTags[i] != null ? "\"" + car.FrameTags[i] + "\"" : "null",
+                        i < car.FrameCpuMs.Count ? car.FrameCpuMs[i] : 0f, i < car.FrameMainMs.Count ? car.FrameMainMs[i] : 0f, TimingJson(i)));
                 var worstTicks = car.TickTags.OrderByDescending(t => t.SimulateMs).Take(6)
                     .Select(t => string.Format(inv, "{{\"tick\":{0},\"ms\":{1:0.000},\"gc\":{2},\"dentWorking\":{3},\"sincePlace\":{4},\"contactOffsetM\":{5:0.000},\"offsetChanged\":{6},\"touching\":{7},\"speedMps\":{8:0.00}}}",
                         t.Tick, t.SimulateMs, t.Gc, t.DentWorking ? "true" : "false", t.SincePlace, t.ContactOffsetM, t.OffsetChanged ? "true" : "false", t.Touching, t.SpeedMps));
@@ -566,6 +682,12 @@ namespace OpenCity.Vehicles
                     car.CrashLog.Count(c => c.Crumple), string.Join(",", car.Rig.Damage.Zones.Select(z => z.ToString("0.0000", inv))),
                     car.Dents.CrackedPanes, car.Dents.BrokenLamps, string.Join(",", car.Dents.BrokenNames.Select(n => "\"" + n + "\"")), string.Join(",", crash),
                     string.Join(",", points));
+                // --prop-replay: the browser's street-prop hit, replayed before the wall run (null without it)
+                sb.Append(",\"propReplay\":");
+                if (propReplayed == null) sb.Append("null");
+                else sb.AppendFormat(inv, "{{\"localPoint\":[{0:0.0000},{1:0.0000},{2:0.0000}],\"localNormal\":[{3:0.0000},{4:0.0000},{5:0.0000}],\"deltaV\":{6:0.0000},\"damage\":{7:0.0000},\"source\":\"{8}\"}}",
+                    propReplayed.LocalPoint[0], propReplayed.LocalPoint[1], propReplayed.LocalPoint[2], propReplayed.LocalNormal[0], propReplayed.LocalNormal[1],
+                    propReplayed.LocalNormal[2], propReplayed.DeltaV, propReplayed.Damage, propReplayed.Source ?? "");
                 sb.AppendFormat(inv, ",\"body\":{{\"layer\":{0},\"layerName\":\"{1}\",\"paint\":\"{2}\",\"paintMaterials\":{3},\"darkLamps\":{4}}}",
                     car.gameObject.layer, LayerMask.LayerToName(car.gameObject.layer), car.Paint, car.Visual.PaintCount, car.Visual.DarkLampCount);
                 // the browser's damage rig (visuals.js stats.parts): node -> open, cracked or detached
@@ -577,6 +699,7 @@ namespace OpenCity.Vehicles
                 sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1},\"poolsOn\":{2}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false", look?.Lights?.PoolsOn ?? 0);
                 sb.AppendFormat(inv, ",\"input\":{{\"via\":\"InputSystem.QueueStateEvent\",\"keyboard\":{0}}}", keyboard != null ? "true" : "false");
                 sb.AppendFormat(inv, ",\"limits\":{{\"gapM\":{0},\"dentM\":{1},\"physicsMs\":{2}}}", GapLimitM, DentMinM, PhysicsBudgetMs);
+                sb.Append(",\"repeat\":").Append(Repeat());
                 sb.Append('}');
                 return sb.ToString();
             }

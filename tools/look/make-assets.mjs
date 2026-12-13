@@ -182,8 +182,8 @@ function shaderGraph(name, spec) {
     } else if (key === 'color') {
       node = nodeBase('VertexColorNode', key, 'Vertex Color', x, y, 0, { m_PreviewMode: 2 });
       node.m_Slots.push(slot(`${key}.out`, 0, 'Out', true, 4, 3, 'Out'));
-    } else if (key === 'pos') {
-      node = nodeBase('PositionNode', key, 'Position', x, y, 1, { m_PreviewMode: 2, m_Space: 4, m_PositionSource: 0 });
+    } else if (key === 'pos' || key === 'posOS') {
+      node = nodeBase('PositionNode', key, 'Position', x, y, 1, { m_PreviewMode: 2, m_Space: key === 'pos' ? 4 : 0, m_PositionSource: 0 });
       node.synonyms = ['location'];
       node.m_Precision = 1;
       node.m_Slots.push(slot(`${key}.out`, 0, 'Out', true, 3, 3, 'Out'));
@@ -193,18 +193,32 @@ function shaderGraph(name, spec) {
     } else if (key === 'view') {
       node = nodeBase('ViewDirectionNode', key, 'View Direction', x, y, 1, { m_PreviewMode: 2, m_Space: 2 });
       node.m_Slots.push(slot(`${key}.out`, 0, 'Out', true, 3, 3, 'Out'));
-    } else if (key.startsWith('prop:')) {
-      const ref = key.slice(5);
-      const prop = { m_SGVersion: 3, m_Type: 'UnityEditor.ShaderGraph.Internal.ColorShaderProperty', m_ObjectId: id(`property.${ref}`),
+    } else if (/^(prop|vec|tex):/.test(key)) {
+      // A material property: prop: a colour (white), vec: a vector (raw values, no colour conversion: Material.SetVector),
+      // tex: a 2D texture with its tiling and offset (default flat normal map).
+      const kind = key.slice(0, 3), ref = key.slice(key.indexOf(':') + 1);
+      const common = { m_ObjectId: id(`property.${ref}`),
         m_Guid: { m_GuidSerialized: id(`guid.${ref}`).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') }, m_Name: ref.replace(/^_/, ''),
         m_DefaultRefNameVersion: 1, m_RefNameGeneratedByDisplayName: ref.replace(/^_/, ''), m_DefaultReferenceName: ref, m_OverrideReferenceName: '',
         m_GeneratePropertyBlock: true, m_UseCustomSlotLabel: false, m_CustomSlotLabel: '', m_DismissedVersion: 0, m_Precision: 0,
-        overrideHLSLDeclaration: false, hlslDeclarationOverride: 0, m_Hidden: false, m_PerRendererData: false, m_customAttributes: [],
-        m_Value: { r: 1, g: 1, b: 1, a: 1 }, isMainColor: false, m_ColorMode: 0 };
+        overrideHLSLDeclaration: false, hlslDeclarationOverride: 0, m_Hidden: false };
+      const prop = kind === 'tex'
+        ? { m_SGVersion: 0, m_Type: 'UnityEditor.ShaderGraph.Internal.Texture2DShaderProperty', ...common,
+          m_Value: { m_SerializedTexture: '{"texture":{"instanceID":0}}', m_Guid: '' }, isMainTexture: false, useTilingAndOffset: true,
+          m_Modifiable: true, m_DefaultType: 3 }
+        : kind === 'vec'
+          ? { m_SGVersion: 1, m_Type: 'UnityEditor.ShaderGraph.Internal.Vector4ShaderProperty', ...common, m_Value: { x: 0, y: 0, z: 0, w: 0 } }
+          : { m_SGVersion: 3, m_Type: 'UnityEditor.ShaderGraph.Internal.ColorShaderProperty', ...common, m_PerRendererData: false, m_customAttributes: [],
+            m_Value: { r: 1, g: 1, b: 1, a: 1 }, isMainColor: false, m_ColorMode: 0 };
       properties.push(prop);
       node = nodeBase('PropertyNode', key, 'Property', x, y, 0, { m_Property: { m_Id: prop.m_ObjectId } });
       node.m_PreviewExpanded = true;
-      node.m_Slots.push(slot(`${key}.out`, 0, ref.replace(/^_/, ''), true, 4, 3, 'Out'));
+      if (kind === 'tex') {
+        const out = { m_SGVersion: 0, m_Type: 'UnityEditor.ShaderGraph.Texture2DMaterialSlot', m_ObjectId: id(`${key}.out`), m_Id: 0,
+          m_DisplayName: ref.replace(/^_/, ''), m_SlotType: 1, m_Hidden: false, m_ShaderOutputName: 'Out', m_StageCapability: 3, m_BareResource: false };
+        docs.push(out);
+        node.m_Slots.push({ m_Id: out.m_ObjectId });
+      } else node.m_Slots.push(slot(`${key}.out`, 0, ref.replace(/^_/, ''), true, 4, 3, 'Out'));
     } else throw new Error(`unknown input ${key}`);
     docs.push(node);
     nodes.push(node.m_ObjectId);
@@ -216,9 +230,15 @@ function shaderGraph(name, spec) {
   const fn = nodeBase('CustomFunctionNode', 'fn', `${spec.fn} (Custom Function)`, -700, -200, 1,
     { m_SourceType: 0, m_FunctionName: spec.fn, m_FunctionSource: guidOf(`${LOOK}/Shaders/${spec.source ?? 'OpenCityLook.hlsl'}`), m_FunctionBody: '' });
   fn.synonyms = ['code', 'HLSL'];
-  const dims = { uv0: 4, uv1: 4, uv2: 4, uv3: 4, color: 4, pos: 3, normal: 3, tangent: 3, view: 3 };
+  const dims = { uv0: 4, uv1: 4, uv2: 4, uv3: 4, color: 4, pos: 3, posOS: 3, normal: 3, tangent: 3, view: 3 };
   spec.inputs.forEach(([param, source], i) => {
-    fn.m_Slots.push(slot(`fn.in.${param}`, i, param, false, source.startsWith('prop:') ? 4 : dims[source]));
+    if (source.startsWith('tex:')) {
+      const t = { m_SGVersion: 0, m_Type: 'UnityEditor.ShaderGraph.Texture2DInputMaterialSlot', m_ObjectId: id(`fn.in.${param}`), m_Id: i,
+        m_DisplayName: param, m_SlotType: 0, m_Hidden: false, m_ShaderOutputName: param, m_StageCapability: 3, m_BareResource: false,
+        m_Texture: { m_SerializedTexture: '{"texture":{"instanceID":0}}', m_Guid: '' }, m_DefaultType: 3 };
+      docs.push(t);
+      fn.m_Slots.push({ m_Id: t.m_ObjectId });
+    } else fn.m_Slots.push(slot(`fn.in.${param}`, i, param, false, /^(prop|vec):/.test(source) ? 4 : dims[source]));
     edge(input(source, i), 0, fn.m_ObjectId, i);
   });
   const outBase = spec.inputs.length;
@@ -340,6 +360,12 @@ export const GRAPHS = {
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   // Street trees (tools/look/build_trees.py): bark opaque; leaves alpha-clipped cards drawn from both sides.
+  // Car body paint (lane U5 polish 2): URP Lit's paint plus the browser's crash marks from the dent binding's mark stream (uv3).
+  // The GLB importer gives every wear material of a car this graph (OpenCity.EditorTools.Vehicles.GlbImporter).
+  SG_CarPaint: { fn: 'OCCarPaint', source: 'OpenCityCarPaint.hlsl',
+    inputs: [['Marks', 'uv3'], ['PosOS', 'posOS'], ['PosWS', 'pos'], ['Uv', 'uv0'], ['Tint', 'prop:_BaseColor'], ['Finish', 'vec:_Finish'], ['Bump', 'tex:_BumpMap']],
+    outputs: [['BaseColor', 3], ['NormalTS', 3], ['Metallic', 1], ['Smoothness', 1]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   SG_TreeBark: { fn: 'OCTreeBark', inputs: [['Face', 'uv0']],
     outputs: [['BaseColor', 3], ['NormalTS', 3], ['Smoothness', 1], ['Occlusion', 1]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
@@ -453,7 +479,7 @@ for (const [name, spec] of Object.entries(GRAPHS)) {
   emit(`${LOOK}/Shaders/${name}.shadergraph`, shaderGraph(name, spec));
   emit(`${LOOK}/Shaders/${name}.shadergraph.meta`, shaderGraphMeta(`${LOOK}/Shaders/${name}.shadergraph`));
 }
-for (const include of ['OpenCityLook.hlsl', 'OpenCityCrowd.hlsl']) emit(`${LOOK}/Shaders/${include}.meta`, simpleMeta(`${LOOK}/Shaders/${include}`, 'ShaderIncludeImporter'));
+for (const include of ['OpenCityLook.hlsl', 'OpenCityCrowd.hlsl', 'OpenCityCarPaint.hlsl']) emit(`${LOOK}/Shaders/${include}.meta`, simpleMeta(`${LOOK}/Shaders/${include}`, 'ShaderIncludeImporter'));
 for (const [name, [graph, options]] of Object.entries(MATERIALS)) {
   emit(`${RES}/Materials/${name}.mat`, material(name, graph, options));
   emit(`${RES}/Materials/${name}.mat.meta`, `fileFormatVersion: 2

@@ -134,8 +134,26 @@ namespace OpenCity.Look
             Shader.SetGlobalTexture(GroupsId, value != null ? value.Texture : Texture2D.blackTexture);
         }
 
+        /// <summary>
+        /// Car paint per tier (MINIMAL, LOW, MEDIUM, HIGH), _OC_CarPaint: x the crash marks' detail octaves (vehicle-materials
+        /// tiers.js `detail`: 1 on HIGH and MEDIUM, 0 on LOW and MINIMAL, which draw the scuff streaks only).
+        /// </summary>
+        public static readonly Vector4[] CarPaintValues =
+        {
+            new Vector4(0f, 0f, 0f, 0f),
+            new Vector4(0f, 0f, 0f, 0f),
+            new Vector4(1f, 0f, 0f, 0f),
+            new Vector4(1f, 0f, 0f, 0f),
+        };
+        static readonly int CarPaintId = Shader.PropertyToID("_OC_CarPaint");
+
         /// <summary>Tier switches by tier index (QualityTiers.Names order).</summary>
-        public static void SetTier(int tier) => Shader.SetGlobalVector(TierId, TierValues[Mathf.Clamp(tier, 0, TierValues.Length - 1)]);
+        public static void SetTier(int tier)
+        {
+            tier = Mathf.Clamp(tier, 0, TierValues.Length - 1);
+            Shader.SetGlobalVector(TierId, TierValues[tier]);
+            Shader.SetGlobalVector(CarPaintId, CarPaintValues[tier]);
+        }
 
         /// <summary>Day (0) to night (1): the rooms' daylight level, lamp level and reflection share follow the browser's defaults.</summary>
         public static void SetLight(float night) => Shader.SetGlobalVector(LightId, new Vector4(night, 0.22f, 1.4f, 1f));

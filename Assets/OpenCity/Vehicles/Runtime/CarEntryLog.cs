@@ -19,10 +19,6 @@ namespace OpenCity.Vehicles
         {
             public string Take = "", Kind = "", Seat = "", Door = "";
             public float RealStart, RealSeconds = -1f;
-            /// <summary>The Animator's state time minus the code clock on the first frame (the clock is then aligned to it).</summary>
-            public float StartOffsetS;
-            /// <summary>The largest |Animator state time - code clock| after that (clip seconds).</summary>
-            public float DesyncMaxS;
             public float DoorMaxDeg;
             /// <summary>Enter only: the hips bone from the claimed seat's anchor once the idle blend is done.</summary>
             public float SeatErrM = -1f;

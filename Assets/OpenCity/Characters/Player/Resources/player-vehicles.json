@@ -1,6 +1,6 @@
 {
   "schema": "opencity-unity.player-vehicles.v1",
-  "note": "Written by tools/character/bake-vehicle-clips.mjs. Takes are in place (armature root: no travel, no yaw); the root track places the player root in the car frame. Tracks are per frame at fps (sample i at clip time i/fps; non-loop clips end on t = duration; loop clips have `frames` samples over one cycle and wrap, their FBX take also has the closing key). root: x, y, z, yaw (rad, JS sign; y holds the seat warp). door: the door fraction the bake read (the clip curve one step back, as the browser feeds it). handL/handR: wrists after HIGH IK; handLW/handRW: contact ramp; handLDoor/handRDoor: 1 while that contact anchor is door-mounted. hips: hips joint. contactsLeft/contactsRight: plant marker [t1, t2] windows / duration. endSeat: the seat the root ends in (\"\" for exits). doorId/doorNode/openAngle: the door the clip drives (\"\" for idle).",
+  "note": "Written by tools/character/bake-vehicle-clips.mjs. Takes are in place (armature root: no travel, no yaw); the root track places the player root in the car frame. Tracks are per frame at fps (sample i at clip time i/fps; non-loop clips end on t = duration; loop clips have `frames` samples over one cycle and wrap, the cached GLB take also has the closing key). root: x, y, z, yaw (rad, JS sign; y holds the seat warp). door: the door fraction the bake read (the clip curve one step back, as the browser feeds it). handL/handR: wrists after HIGH IK; handLW/handRW: contact ramp; handLDoor/handRDoor: 1 while that contact anchor is door-mounted. hips: hips joint. contactsLeft/contactsRight: plant marker [t1, t2] windows / duration. endSeat: the seat the root ends in (\"\" for exits). doorId/doorNode/openAngle: the door the clip drives (\"\" for idle).",
   "fps": 60,
   "frame": "JS car frame (see CarEntry json); root yaw in radians, JS sign",
   "sources": {
@@ -42,7 +42,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_mote_A.fbx",
       "contactsLeft": [0.0019,0.1905],
       "contactsRight": [0.3048,0.5524],
       "events": [
@@ -105,7 +104,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_mote_A.fbx",
       "contactsLeft": [0.3048,0.5524],
       "contactsRight": [0.0019,0.1905],
       "events": [
@@ -168,7 +166,6 @@
       "duration": 4,
       "speed": 1,
       "frames": 240,
-      "fbx": "Player@Vehicle_mote_B.fbx",
       "contactsLeft": [],
       "contactsRight": [],
       "events": [],
@@ -198,7 +195,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_mote_B.fbx",
       "contactsLeft": [],
       "contactsRight": [0.3721,0.6047],
       "events": [
@@ -257,7 +253,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_mote_B.fbx",
       "contactsLeft": [0.3721,0.6047],
       "contactsRight": [],
       "events": [
@@ -316,7 +311,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_vireo_A.fbx",
       "contactsLeft": [0.0019,0.1905],
       "contactsRight": [0.3048,0.5524],
       "events": [
@@ -379,7 +373,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_vireo_A.fbx",
       "contactsLeft": [0.3048,0.5524],
       "contactsRight": [0.0019,0.1905],
       "events": [
@@ -442,7 +435,6 @@
       "duration": 4,
       "speed": 1,
       "frames": 240,
-      "fbx": "Player@Vehicle_vireo_B.fbx",
       "contactsLeft": [],
       "contactsRight": [],
       "events": [],
@@ -472,7 +464,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_vireo_B.fbx",
       "contactsLeft": [],
       "contactsRight": [0.3721,0.6047],
       "events": [
@@ -531,7 +522,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_vireo_B.fbx",
       "contactsLeft": [0.3721,0.6047],
       "contactsRight": [],
       "events": [
@@ -590,7 +580,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_halden_A.fbx",
       "contactsLeft": [0.0019,0.1905],
       "contactsRight": [0.3048,0.5524],
       "events": [
@@ -653,7 +642,6 @@
       "duration": 5.25,
       "speed": 1.45,
       "frames": 316,
-      "fbx": "Player@Vehicle_halden_A.fbx",
       "contactsLeft": [0.3048,0.5524],
       "contactsRight": [0.0019,0.1905],
       "events": [
@@ -716,7 +704,6 @@
       "duration": 4,
       "speed": 1,
       "frames": 240,
-      "fbx": "Player@Vehicle_halden_B.fbx",
       "contactsLeft": [],
       "contactsRight": [],
       "events": [],
@@ -746,7 +733,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_halden_B.fbx",
       "contactsLeft": [],
       "contactsRight": [0.3721,0.6047],
       "events": [
@@ -805,7 +791,6 @@
       "duration": 4.3,
       "speed": 1.5,
       "frames": 259,
-      "fbx": "Player@Vehicle_halden_B.fbx",
       "contactsLeft": [0.3721,0.6047],
       "contactsRight": [],
       "events": [

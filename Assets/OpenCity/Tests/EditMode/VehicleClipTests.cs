@@ -1,25 +1,90 @@
-using System;
 using System.Linq;
 using NUnit.Framework;
 using OpenCity.EditorTools.Characters;
+using OpenCity.Player;
+using OpenCity.Vehicles;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Animations;
-using UnityEngine.Playables;
 using Object = UnityEngine.Object;
 
 namespace OpenCity.Tests
 {
     /// <summary>
-    /// Lane U5e: the vehicle takes keep their pose through the FBX and Humanoid path. A take is sampled on an instance of the
-    /// player prefab whose root is placed from the sidecar's root track (JS car frame -> Unity: x negated, yaw negated, car
-    /// at the origin), and the Unity Hips bone must land on the sidecar's hips sample (within 2 cm) and on the seat anchor of
-    /// the CarEntry data (within 3 cm): at seat contact of the driver enter (t = 3.05 s) and at the start of the seated idle.
+    /// Lane U5e: the vehicle takes on the player prefab through our own pose player (<see cref="VehiclePose"/>), with the player
+    /// root placed from the sidecar's root track and the car at the origin. The skeleton must come out where the browser's did:
+    /// hips and both wrists on the sidecar's tracks in every frame of all 15 takes, the hips on the seat anchors of the CarEntry
+    /// data at seat contact and in the seated idle.
     /// </summary>
     public class VehicleClipTests
     {
         const float SeatContact = 3.05f;
-        static string[] Cars() => PlayerAssetBuilder.VehicleCars;
+        static string[] Cars() => new[] { "mote", "vireo", "halden" };
+        static string[] Takes() => Cars().SelectMany(c => new[] { "enter_d", "enter_p", "idle", "exit_d", "exit_p" }.Select(k => $"veh_{c}_{k}")).ToArray();
+
+        sealed class Stage : System.IDisposable
+        {
+            public readonly GameObject Player;
+            public readonly Animator Anim;
+            public readonly VehiclePose Pose;
+
+            public Stage()
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerAssetBuilder.PrefabPath);
+                Assert.IsNotNull(prefab, PlayerAssetBuilder.PrefabPath);
+                Player = Object.Instantiate(prefab);
+                Anim = Player.GetComponentInChildren<Animator>();
+                Pose = new VehiclePose(Anim, Player.transform);
+                Assert.IsTrue(Pose.Ready, Pose.Problem);
+            }
+
+            public void Sample(VehicleClip clip, float t)
+            {
+                clip.Root(t, out Vector3 js, out float yaw);
+                Player.transform.SetPositionAndRotation(CarFrame.Point(js), CarFrame.YawRotation(yaw));
+                Pose.Apply(clip, t, null, 0f, 1f, 1f);
+            }
+
+            public Vector3 At(HumanBodyBones bone) => Anim.GetBoneTransform(bone).position;
+            public void Dispose() => Object.DestroyImmediate(Player);
+        }
+
+        static VehicleClip Clip(string take)
+        {
+            var clip = VehicleClips.Get(take);
+            Assert.IsNotNull(clip, $"player-vehicles.json has {take}");
+            return clip;
+        }
+
+        static float Time(VehicleClip clip, int frame) => clip.loop ? frame / clip.Fps : Mathf.Min(clip.duration, frame / clip.Fps);
+
+        [Test]
+        public void PoseFileMatchesTheSidecar()
+        {
+            var data = VehiclePoseData.Load();
+            Assert.IsNotNull(data, "Resources/player-vehicles-pose.bytes (tools/character/bake-vehicle-clips.mjs)");
+            Assert.AreEqual(60, data.Fps);
+            Assert.That(data.Takes.Select(t => t.Name), Is.EquivalentTo(Takes()));
+            foreach (var t in data.Takes) Assert.AreEqual(Clip(t.Name).frames, t.Frames, t.Name);
+        }
+
+        [Test]
+        public void HipsAndWristsLandOnTheBrowsersTracks([ValueSource(nameof(Takes))] string take)
+        {
+            var clip = Clip(take);
+            using var stage = new Stage();
+            float hips = 0f, left = 0f, right = 0f;
+            for (int k = 0; k < clip.frames; k++)
+            {
+                float t = Time(clip, k);
+                stage.Sample(clip, t);
+                hips = Mathf.Max(hips, Vector3.Distance(stage.At(HumanBodyBones.Hips), EntryTestData.ToUnity(clip.hips, k * 3)));
+                left = Mathf.Max(left, Vector3.Distance(stage.At(HumanBodyBones.LeftHand), EntryTestData.ToUnity(clip.handL, k * 3)));
+                right = Mathf.Max(right, Vector3.Distance(stage.At(HumanBodyBones.RightHand), EntryTestData.ToUnity(clip.handR, k * 3)));
+            }
+            TestContext.WriteLine($"{take}: hips {hips * 1000f:0.00} mm, left wrist {left * 1000f:0.00} mm, right wrist {right * 1000f:0.00} mm over {clip.frames} frames");
+            Assert.Less(hips, 0.001f, "hips (m)");
+            Assert.Less(Mathf.Max(left, right), 0.005f, "wrists (m)");
+        }
 
         [Test]
         public void EnterReachesTheSeatAtSeatContact([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_enter_d", SeatContact);
@@ -27,119 +92,73 @@ namespace OpenCity.Tests
         [Test]
         public void SeatedIdleStartsOnTheSeat([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_idle", 0f);
 
-        /// <summary>At the enter's first frame the body stands at the driver door (Unity +X) facing into the car (Unity -X):
-        /// catches a left/right mirror or a yaw sign flip between the bake, the FBX and the CarFrame conversion.</summary>
+        static void CheckHipsOnSeat(string take, float t)
+        {
+            var clip = Clip(take);
+            using var stage = new Stage();
+            stage.Sample(clip, t);
+            Vector3 seat = EntryTestData.ToUnity(EntryTestData.Car(clip.car).GetSeat(clip.seat).anchors.seat), hips = stage.At(HumanBodyBones.Hips);
+            Assert.Less(Vector3.Distance(hips, seat), 0.03f, $"{take} t={t:0.000}: hips {hips:F4} vs seat anchor {seat:F4}");
+        }
+
+        /// <summary>At the enter's first frame the body stands at the driver door (Unity +X) facing into the car (Unity -X) on
+        /// two feet: catches a left/right mirror or a yaw sign flip between the bake and the CarFrame conversion.</summary>
         [Test]
         public void EnterStartsAtTheDriverDoorFacingTheCar([ValueSource(nameof(Cars))] string car)
         {
-            var (info, clip) = LoadTake($"veh_{car}_enter_d");
-            var pose = Sample(info, clip, 0);
-            Assert.Greater(pose.Hips.x, 0.6f, $"{info.name}: starts on the driver side (Unity +X), hips {pose.Hips:F3}");
-            Vector3 right = pose.RightShoulder - pose.LeftShoulder;
-            Vector3 facing = Vector3.Cross(right, Vector3.up);
+            var clip = Clip($"veh_{car}_enter_d");
+            using var stage = new Stage();
+            stage.Sample(clip, 0f);
+            Assert.Greater(stage.At(HumanBodyBones.Hips).x, 0.6f, "starts on the driver side (Unity +X)");
+            Vector3 facing = Vector3.Cross(stage.At(HumanBodyBones.RightUpperArm) - stage.At(HumanBodyBones.LeftUpperArm), Vector3.up);
             facing.y = 0f;
-            Assert.Greater(Vector3.Dot(facing.normalized, Vector3.left), 0.7f, $"{info.name}: faces the car (Unity -X), facing {facing.normalized:F3} ({pose.Sampler})");
+            Assert.Greater(Vector3.Dot(facing.normalized, Vector3.left), 0.7f, $"faces the car (Unity -X), facing {facing.normalized:F3}");
+            float root = stage.Player.transform.position.y;
+            foreach (var foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                Assert.That(stage.At(foot).y - root, Is.InRange(0.04f, 0.16f), $"{foot} stands on the ground");
         }
 
-        static void CheckHipsOnSeat(string take, float t)
+        /// <summary>Weight 0 leaves the bones alone, half weight lands between, and the mix of two takes ends on the second.</summary>
+        [Test]
+        public void PoseBlends()
         {
-            var (info, clip) = LoadTake(take);
-            int k = Mathf.Clamp(Mathf.RoundToInt(t * 60f), 0, info.frames - 1);
-            var pose = Sample(info, clip, k);
-            var expected = EntryTestData.ToUnity(info.hips, k * 3);
-            var seat = EntryTestData.ToUnity(EntryTestData.Car(info.car).GetSeat(info.seat).anchors.seat);
-            Assert.Less(Vector3.Distance(pose.Hips, expected), 0.02f,
-                $"{take} t={k / 60f:0.000}: Unity hips {pose.Hips:F4} vs sidecar hips {expected:F4} ({pose.Sampler})");
-            Assert.Less(Vector3.Distance(pose.Hips, seat), 0.03f,
-                $"{take} t={k / 60f:0.000}: Unity hips {pose.Hips:F4} vs seat anchor {seat:F4} ({pose.Sampler})");
+            var enter = Clip("veh_mote_enter_d");
+            var idle = Clip("veh_mote_idle");
+            using var stage = new Stage();
+            Vector3 hand() => stage.At(HumanBodyBones.RightHand);
+            stage.Sample(idle, 0f);
+            Vector3 seated = hand();
+            stage.Pose.Apply(enter, 0f, null, 0f, 1f, 0f);
+            Assert.Less(Vector3.Distance(hand(), seated), 1e-5f, "weight 0");
+            stage.Pose.Apply(idle, 0f, enter, enter.duration, 1f, 1f);
+            Assert.Less(Vector3.Distance(hand(), seated), 1e-5f, "mix 1");
+            stage.Pose.Apply(idle, 0f, enter, 0f, 0.5f, 1f);
+            Vector3 mid = stage.At(HumanBodyBones.Hips);
+            stage.Pose.Apply(enter, 0f, null, 0f, 1f, 1f);
+            Vector3 a = stage.At(HumanBodyBones.Hips);
+            stage.Sample(idle, 0f);
+            Assert.Less(Vector3.Distance(mid, Vector3.Lerp(a, stage.At(HumanBodyBones.Hips), 0.5f)), 1e-4f, "mix 0.5");
         }
 
-        static (EntryTestData.SidecarClip info, AnimationClip clip) LoadTake(string take)
+        [Test]
+        public void PrefabArmsTakeHandIkWithoutARig()
         {
-            var info = EntryTestData.Clip(take);
-            Assert.IsTrue(PlayerAssetBuilder.LoadClips().TryGetValue(take, out var clip),
-                $"{take} imported from {info.fbx} (Player@Vehicle_*.fbx, tools/character/bake-vehicle-clips.mjs, then Ci.BuildPlayerAssets)");
-            Assert.IsTrue(clip.humanMotion, $"{take} is a Humanoid clip");
-            return (info, clip);
-        }
-
-        struct SampledPose
-        {
-            public Vector3 Hips, LeftShoulder, RightShoulder;
-            public string Sampler;
-        }
-
-        /// <summary>
-        /// The pose of sidecar frame <paramref name="k"/> (clip time k/60) on a fresh player prefab instance whose root sits on
-        /// the root track sample (car frame = world, the car at the origin). Sampled with a manual PlayableGraph
-        /// (AnimationClipPlayable, Evaluate); if that leaves the bones where they were, with AnimationMode, then with
-        /// AnimationClip.SampleAnimation.
-        /// </summary>
-        static SampledPose Sample(EntryTestData.SidecarClip info, AnimationClip clip, int k)
-        {
-            float t = Mathf.Min(k / 60f, clip.length);
+            // CarEntry solves the arms on the humanoid bones (LimbIK): the prefab carries only our own components
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerAssetBuilder.PrefabPath);
-            Assert.IsNotNull(prefab, PlayerAssetBuilder.PrefabPath);
-            var player = Object.Instantiate(prefab);
-            try
+            foreach (var b in prefab.GetComponentsInChildren<MonoBehaviour>(true))
             {
-                player.transform.SetPositionAndRotation(EntryTestData.ToUnity(info.root, k * 4),
-                    Quaternion.Euler(0f, EntryTestData.UnityYaw(info.root[k * 4 + 3]), 0f));
-                var anim = player.GetComponentInChildren<Animator>();
-                Assert.IsNotNull(anim, "the prefab's Animator");
-                anim.runtimeAnimatorController = null; // only the sampled clip drives the bones
-                anim.applyRootMotion = false;
-                Transform hips = Bone(anim, HumanBodyBones.Hips), left = Bone(anim, HumanBodyBones.LeftUpperArm), right = Bone(anim, HumanBodyBones.RightUpperArm);
-                Vector3 before = hips.position;
-                SampledPose Read(string sampler) => new SampledPose { Hips = hips.position, LeftShoulder = left.position, RightShoulder = right.position, Sampler = sampler };
-                bool Moved() => (hips.position - before).sqrMagnitude > 1e-8f;
-
-                var graph = PlayableGraph.Create("VehicleClipTests");
-                try
-                {
-                    graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-                    var output = AnimationPlayableOutput.Create(graph, "pose", anim);
-                    var playable = AnimationClipPlayable.Create(graph, clip);
-                    playable.SetApplyFootIK(false);
-                    playable.SetTime(t);
-                    output.SetSourcePlayable(playable);
-                    graph.Evaluate(0f);
-                    graph.Evaluate(0f);
-                    if (Moved()) return Read("PlayableGraph");
-                }
-                finally { graph.Destroy(); }
-
-                bool started = !AnimationMode.InAnimationMode();
-                if (started) AnimationMode.StartAnimationMode();
-                try
-                {
-                    AnimationMode.BeginSampling();
-                    AnimationMode.SampleAnimationClip(anim.gameObject, clip, t);
-                    AnimationMode.EndSampling();
-                    if (Moved()) return Read("AnimationMode");
-                }
-                finally { if (started) AnimationMode.StopAnimationMode(); }
-
-                clip.SampleAnimation(anim.gameObject, t);
-                Assert.IsTrue(Moved(), $"{clip.name}: no sampler moved the hips (PlayableGraph, AnimationMode, SampleAnimation)");
-                return Read("SampleAnimation");
+                Assert.IsNotNull(b, "a component whose script is missing");
+                StringAssert.StartsWith("OpenCity", b.GetType().Namespace, b.GetType().FullName);
             }
-            finally { Object.DestroyImmediate(player); }
-        }
-
-        /// <summary>A humanoid bone of the instance, through the Animator or else by the bone name Player.fbx's avatar maps.</summary>
-        static Transform Bone(Animator anim, HumanBodyBones bone)
-        {
-            Transform t = null;
-            try { t = anim.isHuman ? anim.GetBoneTransform(bone) : null; }
-            catch (Exception) { t = null; }
-            if (t != null) return t;
-            string humanName = HumanTrait.BoneName[(int)bone];
-            string boneName = ((ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath)).humanDescription.human
-                .FirstOrDefault(h => h.humanName == humanName).boneName;
-            t = anim.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == boneName);
-            Assert.IsNotNull(t, $"bone {humanName} ({boneName})");
-            return t;
+            using var stage = new Stage();
+            foreach (var arm in new[] { LimbIK.LeftArm(stage.Anim), LimbIK.RightArm(stage.Anim) })
+            {
+                Assert.IsNotNull(arm, "an arm's humanoid bones");
+                float length = Vector3.Distance(arm.Upper.position, arm.Lower.position) + Vector3.Distance(arm.Lower.position, arm.End.position);
+                Vector3 target = arm.Upper.position + stage.Anim.transform.forward * (length * 0.7f) - stage.Anim.transform.up * 0.1f;
+                arm.Solve(target, 1f);
+                Assert.Less(Vector3.Distance(arm.End.position, target), 0.001f, arm.End.name);
+            }
         }
     }
 }

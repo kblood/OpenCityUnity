@@ -92,7 +92,7 @@ namespace OpenCity.Vehicles
     }
 
     /// <summary>
-    /// One baked vehicle take (= Animator state on layer 0). Tracks are per frame at <see cref="VehicleClipSet.fps"/>: sample i
+    /// One baked vehicle take (its bones: <see cref="VehiclePoseData"/>). Tracks are per frame at <see cref="VehicleClipSet.fps"/>: sample i
     /// at clip time min(i/fps, duration) for non-loop takes (the last frame at t = duration); a loop take has
     /// <see cref="frames"/> samples over one cycle and wraps. All points are in the JS car frame.
     /// </summary>
@@ -104,7 +104,7 @@ namespace OpenCity.Vehicles
         /// (The contract's string "door" is written as doorId: "door" is the door-fraction track.)</summary>
         public string doorId, doorNode;
         public float openAngle;
-        public string source, fbx;
+        public string source;
         public bool mirrored, loop;
         public float duration, speed = 1f;
         public int frames;

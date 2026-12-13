@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using OpenCity.EditorTools.Characters;
 using OpenCity.Vehicles;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -100,7 +99,7 @@ namespace OpenCity.Tests
             var v = EntryTestData.Vehicles();
             Assert.AreEqual(EntryTestData.SidecarSchema, v.schema);
             Assert.AreEqual(60, v.fps);
-            Assert.That(v.clips.Select(c => c.name), Is.EquivalentTo(PlayerAssetBuilder.VehicleTakes), "the 15 vehicle takes");
+            Assert.AreEqual(15, v.clips.Select(c => c.name).Distinct().Count(), "the 15 vehicle takes (names: VehicleClipTests)");
             var ids = new Dictionary<string, string> { ["mote"] = "mote_hatch", ["vireo"] = "vireo_coupe", ["halden"] = "halden_suv" };
             foreach (var c in v.clips)
             {
@@ -112,7 +111,6 @@ namespace OpenCity.Tests
                 Assert.AreEqual(kind == "idle", c.loop, $"{n}: only the seated idle loops");
                 Assert.AreEqual(kind.StartsWith("enter") ? 1.45f : kind.StartsWith("exit") ? 1.5f : 1f, c.speed, 1e-4f, $"{n} speed");
                 Assert.AreEqual(kind == "idle" ? "" : kind.EndsWith("_p") ? "Door_FR" : "Door_FL", c.doorNode ?? "", $"{n} doorNode");
-                StringAssert.StartsWith(PlayerImport.VehicleClipPrefix + shortName + "_", c.fbx, $"{n} fbx");
                 Assert.Greater(c.duration, 0.5f, $"{n} duration");
                 int expected = c.loop ? (int)Math.Round(c.duration * 60.0) : (int)Math.Ceiling(c.duration * 60.0 - 1e-3) + 1;
                 Assert.AreEqual(expected, c.frames, $"{n}: frames for {c.duration} s (loop {c.loop})");
@@ -256,7 +254,7 @@ namespace OpenCity.Tests
         [Serializable]
         public sealed class SidecarClip
         {
-            public string name, car, kind, seat, endSeat, doorNode, source, fbx;
+            public string name, car, kind, seat, endSeat, doorNode, source;
             public bool loop, mirrored;
             public float duration, speed, openAngle;
             public int frames;

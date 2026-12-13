@@ -20,10 +20,12 @@
 //    approach line (the last 0.5 m runs along approachYaw), and its arrive radius 0.14 m with decel by a stop inside 0.08 m
 //    (the motor stops within a frame, so the end error is smaller than the browser's).
 //  - Clips: in place, the root driven by code from the sidecar root track (player-vehicles.json, CarFrame conversion), the
-//    player root parented to the car model; code clock t += dt*speed from the cross-fade frame (aligned once to the Animator's
-//    state time on the first frame, the desync then logged); events fire for t0 < e <= t (runner.update). Blends x tier
+//    player root parented to the car model; one code clock t += dt*speed from the cross-fade frame; events fire for
+//    t0 < e <= t (runner.update). Our own pose player (VehiclePose) writes the browser's baked bone rotations over the Animator,
+//    which keeps idling underneath: Mecanim's Humanoid retarget of the same takes put the seated hips 5 cm, the knees 7 cm and
+//    the feet up to 17 cm from the bake, so nothing in the car would be where the hands, seat and door are. Blends x tier
 //    blendScale (HIGH/MEDIUM 1, LOW 0.6, MINIMAL 0.35): walk -> enter 0.3, enter -> idle 0.35, idle -> exit 0.3,
-//    exit -> Idle 0.25. Between two vehicle takes the root is lerp(rootA, rootB, w) (yaw the short way) with Mecanim's linear w.
+//    exit -> Idle 0.25. Between two vehicle takes the root is lerp(rootA, rootB, w) (yaw the short way), w linear as Mecanim's.
 //  - Start error (warp.js with `from: actor.root`): enter only, actual root minus the take's startRoot in the car frame; x, z
 //    and yaw ease out by smoothstep over 0.45 clip-s (spec 6.1; the browser's handle marker eases xz there and keeps the yaw
 //    offset); y is held and eased out from 1.85 to 3.05 clip-s as the browser's seat marker does (the spec lists xz only; this
@@ -46,11 +48,11 @@
 //    During the exit clip PlayerCamera follows the hips (PlayerCamera.followPoint). Deviation: the on-foot camera yaw at the
 //    exit F press is the car's heading (the browser keeps the stale pre-entry cameraYaw), so the blend from the chase camera
 //    stays short; mouse look is not applied during the exit clip (the motor is off).
-//  - Hand IK: our own two-bone solver (OpenCity.Player LimbIK, no Animation Rigging), on every tier (two arms cost
+//  - Hand IK: our own two-bone solver (OpenCity.Player LimbIK; the project has no Animation Rigging), on every tier (two arms cost
 //    microseconds; HandIkMs in the log). The baked wrist tracks are the targets, handLW/handRW the weights; the hand keeps its
 //    animated rotation. Order in a frame: FloatingOrigin shifts in FixedUpdate, so before everything here; Update poses the car
 //    (PlayerCar -200), then the player root on it (-50); the Animator writes the bones (FootIK's OnAnimatorIK pass is off
-//    during the takes); this LateUpdate (-50) aligns the clock, turns the door, then solves the hands onto the door and wheel as
+//    during the takes); this LateUpdate (-50) writes the take's pose, turns the door, then solves the hands onto the door and wheel as
 //    they stand this frame; the overlap probe and the cameras (0 and later) read the final pose. The wheel is part of the body
 //    mesh and does not turn (in the browser neither), so the grips stay put.
 //  - FloatingOrigin: one Shifted handler shifts every registered car's rig, the feet and snaps both cameras.
@@ -89,6 +91,7 @@ namespace OpenCity.Vehicles
         public const string ApproachSegment = "walk-to-door";
         public const string StopMessage = "Stop the vehicle to exit.", BlockedMessage = "Both exits are blocked.";
         public const string EnterPrompt = "F  Enter";
+        public const string HandBackSegment = "leave-car";
         public const string StandState = "Idle";
         public const string Driver = "driver", Passenger = "front-passenger";
         /// <summary>Hips over the feet when standing (m), when it cannot be measured.</summary>
@@ -111,6 +114,7 @@ namespace OpenCity.Vehicles
         [Tooltip("Drive camera (default: on the main camera, added when missing)")] public CarChaseCamera chase;
         [Tooltip("Hand-over blend (default: on the main camera, added when missing)")] public CameraBlend blend;
         public FloatingOrigin origin;
+        [Tooltip("Move the feet with the floating origin (off when the scene's own route already does)")] public bool shiftFeet = true;
         /// <summary>The quality tier (MINIMAL, LOW, MEDIUM, HIGH); null or empty: the current one.</summary>
         public string tier;
         /// <summary>Read F from the devices (off: only <see cref="Press"/>).</summary>
@@ -147,6 +151,7 @@ namespace OpenCity.Vehicles
         Animator anim;
         Transform hips;
         LimbIK armL, armR;
+        VehiclePose pose;
         Transform palmL, palmR;
         float standingHips = StandingHips;
 
@@ -156,7 +161,10 @@ namespace OpenCity.Vehicles
         VehicleClip cur, prev;
         float curT, prevT, curEventT, fadeT, fadeDur;
         int clipFrame = -1;
-        bool aligned, inClips;
+        bool inClips;
+        // the last take's pose fading out over the standing player
+        VehicleClip outClip;
+        float outT, outFrom, outDur;
         CarEntryLog.ClipLog curLog, prevLog;
         // the enter take's start error (car-local, Unity axes) and yaw (degrees)
         VehicleClip warpClip;
@@ -205,6 +213,8 @@ namespace OpenCity.Vehicles
             armR = LimbIK.RightArm(anim);
             palmL = anim.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
             palmR = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            pose = new VehiclePose(anim, transform);
+            if (!pose.Ready) Debug.LogWarning($"CarEntry: no vehicle poses: {pose.Problem}");
             if (!HasHandIk) Debug.LogWarning($"CarEntry: {anim.name} has no humanoid arms; vehicle takes play without hand IK");
         }
 
@@ -277,8 +287,10 @@ namespace OpenCity.Vehicles
 
         void LateUpdate()
         {
-            if (!inClips || cur == null) { DoorWrite(); return; }
-            AlignClock();
+            if (!inClips || cur == null) { FadeOut(); DoorWrite(); return; }
+            // from the Animator's pose into the take, or from the take before it
+            if (prev != null) pose.Apply(cur, curT, prev, prevT, FadeWeight, 1f);
+            else pose.Apply(cur, curT, null, 0f, 1f, FadeWeight);
             DoorWrite();
             HandsUpdate();
             if (State == Phase.Seated && seatMeasureAt >= 0f && Time.time >= seatMeasureAt && Log.Enter != null)
@@ -288,6 +300,25 @@ namespace OpenCity.Vehicles
                     Log.Enter.SeatErrM = Vector3.Distance(hips.position, Car.Model.TransformPoint(CarFrame.Point(claimSeat.anchors.seat)));
             }
             if (measureOverlap) Probe();
+        }
+
+        /// <summary>The exit's last pose gives way to the Animator's standing one.</summary>
+        void FadeOut()
+        {
+            if (outClip == null) return;
+            float w = outDur > 0f ? 1f - Mathf.Clamp01((Time.time - outFrom) / outDur) : 0f;
+            if (w > 0f) { pose.Apply(outClip, outT, null, 0f, 1f, w); return; }
+            EndFadeOut();
+        }
+
+        void EndFadeOut()
+        {
+            if (outClip == null) return;
+            outClip = null;
+            pose.Release();
+            if (feet == null || feet.Segment != HandBackSegment) return;
+            feet.FlushStances();
+            feet.Segment = savedSegment;
         }
 
         static bool FootPressed()
@@ -349,13 +380,14 @@ namespace OpenCity.Vehicles
             var claim = data.Seat(Driver) ?? seat; // plain F claims the driver seat
             var enter = VehicleClips.Get(VehicleClips.Take(car.Data.Id, seat.id == Driver ? "enter_d" : "enter_p"));
             var idle = VehicleClips.Get(VehicleClips.Take(car.Data.Id, "idle"));
-            if (enter == null || idle == null || !HasState(enter) || !HasState(idle))
+            if (enter == null || idle == null || !HasPose(enter) || !HasPose(idle))
             {
                 Message = "No vehicle animation for this car.";
-                Debug.LogWarning($"CarEntry: {car.Data.Id}: take {(enter == null ? "enter" : idle == null ? "idle" : "state")} missing (player-vehicles.json / OpenCityPlayer controller)");
+                Debug.LogWarning($"CarEntry: {car.Data.Id}: take {(enter == null ? "enter" : idle == null ? "idle" : "pose")} missing (Resources/player-vehicles.json, player-vehicles-pose.bytes)");
                 return;
             }
             Message = null;
+            EndFadeOut();
             RestoreCollisions();
             Car = car;
             carData = data;
@@ -455,7 +487,7 @@ namespace OpenCity.Vehicles
 
         // ---------------------------------------------------------------- clips
 
-        bool HasState(VehicleClip clip) => anim != null && anim.HasState(0, Animator.StringToHash(clip.name));
+        bool HasPose(VehicleClip clip) => pose != null && pose.Has(clip);
 
         float BlendScale
         {
@@ -470,7 +502,8 @@ namespace OpenCity.Vehicles
             }
         }
 
-        float FadeWeight => prev == null || fadeDur <= 0f ? 1f : Mathf.Clamp01(fadeT / fadeDur);
+        /// <summary>How far the take has faded in, from the take before it or (entering) from the Animator's pose.</summary>
+        float FadeWeight => fadeDur <= 0f ? 1f : Mathf.Clamp01(fadeT / fadeDur);
 
         void StartClip(VehicleClip clip, float blendSeconds, bool warp)
         {
@@ -495,7 +528,6 @@ namespace OpenCity.Vehicles
             fadeT = 0f;
             fadeDur = blendSeconds * BlendScale;
             clipFrame = Time.frameCount;
-            aligned = false;
             curLog = null;
             if (clip.kind != "idle")
             {
@@ -527,7 +559,6 @@ namespace OpenCity.Vehicles
                 }
             }
             BindDoor(clip);
-            anim.CrossFadeInFixedTime(clip.name, fadeDur, 0, 0f);
             PoseRoot();
         }
 
@@ -590,46 +621,6 @@ namespace OpenCity.Vehicles
             transform.localRotation = Quaternion.Euler(0f, y, 0f);
         }
 
-        /// <summary>The first frame after a cross-fade: align the code clock to the Animator's state time (Mecanim may already
-        /// have advanced the new state by this frame's delta); after that, log how far apart they are.</summary>
-        void AlignClock()
-        {
-            if (!AnimatorTime(cur, out float at)) return;
-            float ct = cur.loop ? Mathf.Repeat(curT, cur.duration) : Mathf.Min(curT, cur.duration);
-            float off = at - ct;
-            if (cur.loop && cur.duration > 0f) off = Mathf.Repeat(off + cur.duration * 0.5f, cur.duration) - cur.duration * 0.5f;
-            if (!aligned)
-            {
-                aligned = true;
-                if (Mathf.Abs(off) < 0.25f)
-                {
-                    curT += off;
-                    curEventT = Mathf.Min(curEventT, curT);
-                    fadeT += off / Mathf.Max(0.01f, cur.speed);
-                    if (curLog != null) curLog.StartOffsetS = off;
-                }
-                return;
-            }
-            if (curLog != null && (cur.loop || curT < cur.duration)) curLog.DesyncMaxS = Mathf.Max(curLog.DesyncMaxS, Mathf.Abs(off));
-        }
-
-        bool AnimatorTime(VehicleClip clip, out float t)
-        {
-            t = 0f;
-            if (anim == null || clip.duration <= 0f) return false;
-            int hash = Animator.StringToHash(clip.name);
-            AnimatorStateInfo info = anim.GetCurrentAnimatorStateInfo(0);
-            if (anim.IsInTransition(0))
-            {
-                var next = anim.GetNextAnimatorStateInfo(0);
-                if (next.shortNameHash == hash) info = next;
-            }
-            if (info.shortNameHash != hash) return false;
-            float nt = info.normalizedTime;
-            t = clip.loop ? Mathf.Repeat(nt, 1f) * clip.duration : Mathf.Min(nt, 1f) * clip.duration;
-            return true;
-        }
-
         void EnterDone()
         {
             if (curLog != null)
@@ -666,7 +657,7 @@ namespace OpenCity.Vehicles
             }
             if (chosen == null) { Refuse(BlockedMessage); return; }
             var clip = VehicleClips.Get(VehicleClips.Take(Car.Data.Id, chosen.id == Driver ? "exit_d" : "exit_p"));
-            if (clip == null || !HasState(clip)) { Refuse("No vehicle animation for this car."); return; }
+            if (clip == null || !HasPose(clip)) { Refuse("No vehicle animation for this car."); return; }
 
             exitSeat = chosen;
             exitClip = clip;
@@ -801,6 +792,10 @@ namespace OpenCity.Vehicles
         {
             transform.SetParent(null, true);
             inClips = false;
+            outClip = cur;
+            outT = curT;
+            outFrom = Time.time;
+            outDur = BlendStand * BlendScale;
             cur = prev = null;
             curLog = prevLog = null;
             warpClip = null;
@@ -819,10 +814,10 @@ namespace OpenCity.Vehicles
             {
                 feet.ik = true;
                 feet.ResetFeet();
-                feet.Segment = savedSegment;
+                feet.Segment = outClip != null ? HandBackSegment : savedSegment;
             }
             Physics.SyncTransforms();
-            if (anim != null) anim.CrossFadeInFixedTime(StandState, BlendStand * BlendScale, 0, 0f);
+            if (anim != null) anim.Play(StandState, 0, 0f); // under the take's pose, which fades out (FadeOut)
             Car = null;
             SetPhase(Phase.OnFoot);
         }
@@ -954,7 +949,7 @@ namespace OpenCity.Vehicles
 
         // ---------------------------------------------------------------- hands
 
-        /// <summary>LateUpdate, after the door is turned: both hands onto their targets, from the Animator's pose.</summary>
+        /// <summary>LateUpdate, after the door is turned: both hands onto their targets, from the take's pose.</summary>
         void HandsUpdate()
         {
             if (!HasHandIk || Car == null || Car.Model == null) return;
@@ -978,6 +973,7 @@ namespace OpenCity.Vehicles
                 target = sum > 1e-5f ? Vector3.Lerp(from, target, weight * w / sum) : target;
                 weight = sum;
             }
+            else weight *= w; // fading in from the Animator
             arm.Solve(target, weight);
         }
 
@@ -1123,7 +1119,7 @@ namespace OpenCity.Vehicles
                 if (Cars[i] == null) { Cars.RemoveAt(i); continue; }
                 Cars[i].Shift(delta);
             }
-            if (feet != null) feet.Shift(delta);
+            if (feet != null && shiftFeet) feet.Shift(delta);
             if (follow != null) follow.Snap();
             if (chase != null) chase.Snap();
             if (blend != null) blend.Shift(delta);

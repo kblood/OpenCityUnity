@@ -5,8 +5,11 @@
 //
 //   node tools/character/bake-vehicle-clips.mjs --gamesystems=<GameSystems checkout> --opencity=<OpenCity checkout>
 //     [--glb=.cache/character/player-cc.glb] [--out=.cache/character/player-vehicles.glb]
-//     [--meta=Assets/OpenCity/Characters/Player/Resources/player-vehicles.json] [--report=<checks.json>]
+//     [--meta=Assets/OpenCity/Characters/Player/Resources/player-vehicles.json]
+//     [--pose=Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes] [--report=<checks.json>]
 //
+// The game plays the pose file with its own player (OpenCity.Vehicles VehiclePose), not through a Humanoid clip: Mecanim's
+// Humanoid path put the seated feet up to 17 cm and the hips 5 cm from the baked pose (measured on the same takes).
 // Source of truth: the code the browser runs. OpenCity's vendor.lock.json pins the GameSystems `anim-graph` (the keyed
 // vehicle actions and the action runner), `vehicle` (anchors.js) and `humanoid` extensions; this tool `git archive`s
 // exactly those into .cache/character/gs-veh-<pins> and imports them. The car anchors are GameSystems
@@ -53,14 +56,12 @@ export const TAKES = Object.freeze([
   { suffix: 'exit_d', kind: 'exit', action: 'exit', source: 'vehicle_exit', seat: 'driver', speed: 1.5 },
   { suffix: 'exit_p', kind: 'exit', action: 'exit', source: 'vehicle_exit', seat: 'front-passenger', speed: 1.5 },
 ]);
-// FBX files per car (Player@Vehicle_<short>_<letter>.fbx), each under the repo's 5 MB hook with margin (4.5 MB);
-// build_player.py --sidecar reads the grouping back from the clips' `fbx` fields.
-export const FBX_GROUPS = Object.freeze({ A: ['enter_d', 'enter_p'], B: ['idle', 'exit_d', 'exit_p'] });
 const FIXES = ['mirrorClip: marker offset/rot/pole x negated for .mirrored clips', 'plants: world, frame identity'];
 
 function args(argv) {
   const a = { glb: '.cache/character/player-cc.glb', out: '.cache/character/player-vehicles.glb',
-    meta: 'Assets/OpenCity/Characters/Player/Resources/player-vehicles.json', report: '',
+    meta: 'Assets/OpenCity/Characters/Player/Resources/player-vehicles.json',
+    pose: 'Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes', report: '',
     gamesystems: process.env.GAMESYSTEMS_DIR, opencity: process.env.OPENCITY_DIR };
   for (const w of argv) {
     const m = /^--([\w-]+)=(.*)$/.exec(w);
@@ -101,7 +102,7 @@ const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a
 /**
  * What the GLB take itself puts at `node` on frame k: FK through the glTF node tree with the take's rotation and Root
  * translation keys (rest TRS elsewhere), then the sidecar root (x, y, z, yaw). The check that the armature keys and the
- * sidecar tracks describe the same body (what the Unity VehicleClipTests check after the FBX / Humanoid import).
+ * sidecar tracks describe the same body (the Unity VehicleClipTests check the same of the pose file).
  */
 function glbJointAt(json, parentOf, keyed, node, k, root) {
   const chain = [];
@@ -117,6 +118,46 @@ function glbJointAt(json, parentOf, keyed, node, k, root) {
   }
   const y = root[3], yq = [0, Math.sin(y / 2), 0, Math.cos(y / 2)], w = qrot(yq, P);
   return [root[0] + w[0], root[1] + w[1], root[2] + w[2]];
+}
+
+/**
+ * The takes as bone rotations for our own pose player (Unity OpenCity.Vehicles VehiclePose). Per keyed joint j with the
+ * nearest keyed ancestor a, in the armature frame: D(t) = W(t) W(rest)^-1 (how far the bone has turned from its rest), and
+ * the file holds E_j = D_a^-1 D_j mirrored to Unity's axes (x, -y, -z, w). A skeleton with the same rest pose gets its local
+ * rotation back as inv(restWorld(parent)) E_j restWorld(j), whatever its bones' own axes are. Layout, little-endian:
+ * 'OCVP', u16 version 1, u16 fps, u16 joints, u16 takes; per joint its bone name (u8 length, ASCII); per take its name (u8
+ * length, ASCII), u32 frames, then frames x joints x 4 i16 (quaternion / 32767), frames as in the sidecar.
+ */
+export function poseFile(json, parentOf, jointNodes, takes) {
+  const inv = q => [-q[0], -q[1], -q[2], q[3]], rest = n => json.nodes[n].rotation ?? [0, 0, 0, 1];
+  const keyed = new Set(jointNodes);
+  const chain = n => { const c = []; for (let k = n; k != null; k = parentOf[k]) c.unshift(k); return c; };
+  const chains = new Map(jointNodes.map(n => [n, chain(n)]));
+  const ancestor = new Map(jointNodes.map(n => { let k = parentOf[n]; while (k != null && !keyed.has(k)) k = parentOf[k]; return [n, k ?? null]; }));
+  const world = (n, rot) => chains.get(n).reduce((q, k) => qmul(q, rot(k)), [0, 0, 0, 1]);
+  const restInv = new Map(jointNodes.map(n => [n, inv(world(n, rest))]));
+  const u16 = v => { const b = Buffer.alloc(2); b.writeUInt16LE(v); return b; }, u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+  const text = t => { const b = Buffer.from(t, 'ascii'); return Buffer.concat([Buffer.from([b.length]), b]); };
+  const parts = [Buffer.from('OCVP', 'ascii'), u16(1), u16(FPS), u16(jointNodes.length), u16(takes.length), ...jointNodes.map(n => text(json.nodes[n].name))];
+  for (const take of takes) {
+    const data = Buffer.alloc(take.frames * jointNodes.length * 8);
+    const last = jointNodes.map(() => null);
+    for (let f = 0, at = 0; f < take.frames; f++) {
+      const rot = k => { const r = take.rot.get(k); return r ? r.slice(f * 4, f * 4 + 4) : rest(k); };
+      const D = new Map(jointNodes.map(n => [n, qmul(world(n, rot), restInv.get(n))]));
+      jointNodes.forEach((n, i) => {
+        const a = ancestor.get(n);
+        let q = a == null ? D.get(n) : qmul(inv(D.get(a)), D.get(n));
+        const l = Math.hypot(...q), p = last[i];
+        q = q.map(v => v / l);
+        if (p && p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0) q = q.map(v => -v);
+        last[i] = q;
+        for (const v of [q[0], -q[1], -q[2], q[3]]) { data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), at); at += 2; }
+      });
+    }
+    parts.push(text(take.name), u32(take.frames), data);
+  }
+  return Buffer.concat(parts);
 }
 
 /** Mirrored clip with the marker x fix (new arrays: markers share offset/rot arrays with the unmirrored clip). */
@@ -249,9 +290,7 @@ export async function bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs }) {
   const chunks = [bin];
   const state = { length: bin.length };
   if (state.length % 4) { const p = Buffer.alloc(4 - state.length % 4); chunks.push(p); state.length += p.length; }
-  const clips = [], checks = [];
-  const fbxOf = {};
-  for (const [letter, names] of Object.entries(FBX_GROUPS)) for (const n of names) fbxOf[n] = letter;
+  const clips = [], checks = [], takesOut = [];
   for (const car of CARS) {
     const doc = anchorsDocs[car.id];
     const anchors = createVehicleAnchors(doc);
@@ -264,7 +303,6 @@ export async function bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs }) {
       const clip = mirrored ? fixMirrored(base.mirrored) : base;
       const loop = Boolean(clip.loop);
       const name = `veh_${car.short}_${take.suffix}`;
-      if (!fbxOf[take.suffix]) throw new Error(`take ${take.suffix} is in no FBX group`);
       const r = playTake({ AG, H, skel, h, fake, rec, joints, restRoot, clip, seat, doorMounted, take, loop });
       // glTF animation, as bake-clips: rotation channels on every mapped bone, the Root translation (pose.root), LINEAR 60 fps
       const times = Array.from({ length: r.keys }, (_, i) => Math.min(clip.duration, i / FPS));
@@ -288,7 +326,6 @@ export async function bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs }) {
         name, car: car.id, kind: take.kind, seat: take.seat, endSeat: take.kind === 'exit' ? '' : take.seat,
         doorId: doorPart, doorNode: doorData ? doorData.node : '', openAngle: door ? door.openAngle : 0,
         source: take.source, mirrored, loop, duration: r6(clip.duration), speed: take.speed, frames: r.frames,
-        fbx: `Player@Vehicle_${car.short}_${fbxOf[take.suffix]}.fbx`,
         contactsLeft: plantWindows(clip, 'leftFoot'), contactsRight: plantWindows(clip, 'rightFoot'),
         events: clip.events.map(e => ({ name: e.name, t: r4(e.t) })),
         startRoot: r.tracks.root.slice(0, 4),
@@ -297,6 +334,7 @@ export async function bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs }) {
       const chk = checkTake({ AG, skel, car, take, name, clip, seat, doc, doorMounted, r });
       // the GLB keys against the sidecar: hips and wrists over every frame
       const keyed = { rot: new Map(joints.map(j => [h.bones[j].index, r.q[j]])), pos: new Map([[rootBone.index, r.rootT]]) };
+      takesOut.push({ name, frames: r.frames, rot: keyed.rot });
       const glbErr = { hips: 0, leftHand: 0, rightHand: 0 };
       for (let k = 0; k < r.frames; k++) {
         const rt = r.raw.root[k];
@@ -312,7 +350,8 @@ export async function bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs }) {
   const outBin = Buffer.concat(chunks);
   json.buffers[0].byteLength = outBin.length;
   json.asset.extras = { ...(json.asset.extras ?? {}), opencityUnity: `vehicle clips baked by tools/character/bake-vehicle-clips.mjs (GameSystems ${gsCommit.slice(0, 10)})` };
-  return { glb: writeGlb(json, outBin), clips, checks, rig };
+  const pose = poseFile(json, parentOf, joints.map(j => h.bones[j].index), takesOut);
+  return { glb: writeGlb(json, outBin), clips, checks, rig, pose };
 }
 
 /** Self-checks of one take (metres, radians); numbers the lane report quotes. */
@@ -424,18 +463,20 @@ async function main() {
   const loco = JSON.parse(readFileSync(join(root, 'Assets/OpenCity/Characters/Player/player-locomotion.json'), 'utf8'));
   const glbSha = sha(readFileSync(glbPath));
   if (glbSha !== loco.sources.playerGlbSha256) throw new Error(`${a.glb} sha256 ${glbSha.slice(0, 12)} is not the body player-locomotion.json was baked from (${loco.sources.playerGlbSha256.slice(0, 12)})`);
-  const { glb, clips, checks, rig } = await bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs });
+  const { glb, clips, checks, rig, pose } = await bake({ glbPath, gs, gsCommit, anchorsDocs, entryDocs });
   const rigBlock = { legLength: r6(rig.legLength), hipHeight: r6(rig.hipHeight), height: r6(rig.height), footLength: r6(rig.footLength),
     ankleHeight: r6(rig.ankleHeight), toesHeight: r6(rig.toesHeight), hipWidth: r6(rig.hipWidth) };
   for (const [k, v] of Object.entries(loco.rig)) if (Math.abs(rigBlock[k] - v) > 1e-6) throw new Error(`rig.${k} ${rigBlock[k]} differs from player-locomotion.json ${v}`);
   const out = resolve(root, a.out);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, glb);
+  const posePath = resolve(root, a.pose);
+  writeFileSync(posePath, pose);
   const record = {
     schema: 'opencity-unity.player-vehicles.v1',
     note: 'Written by tools/character/bake-vehicle-clips.mjs. Takes are in place (armature root: no travel, no yaw); the root '
       + 'track places the player root in the car frame. Tracks are per frame at fps (sample i at clip time i/fps; non-loop clips '
-      + 'end on t = duration; loop clips have `frames` samples over one cycle and wrap, their FBX take also has the closing key). '
+      + 'end on t = duration; loop clips have `frames` samples over one cycle and wrap, the cached GLB take also has the closing key). '
       + 'root: x, y, z, yaw (rad, JS sign; y holds the seat warp). door: the door fraction the bake read (the clip curve one step '
       + 'back, as the browser feeds it). handL/handR: wrists after HIGH IK; handLW/handRW: contact ramp; handLDoor/handRDoor: 1 '
       + 'while that contact anchor is door-mounted. hips: hips joint. contactsLeft/contactsRight: plant marker [t1, t2] windows / '
@@ -465,7 +506,7 @@ async function main() {
     parts.push(`glb-vs-sidecar hips ${c.glbVsSidecarMaxM.hips} hands ${c.glbVsSidecarMaxM.leftHand}/${c.glbVsSidecarMaxM.rightHand}`);
     say(`${c.name.padEnd(18)} ${parts.join('  ')}`);
   }
-  say(`wrote ${out} (${(glb.length / 1048576).toFixed(2)} MB) and ${metaPath} (${(Buffer.byteLength(text) / 1048576).toFixed(2)} MB)`);
+  say(`wrote ${out} (${(glb.length / 1048576).toFixed(2)} MB) ${metaPath} (${(Buffer.byteLength(text) / 1048576).toFixed(2)} MB) and ${posePath} (${(pose.length / 1048576).toFixed(2)} MB)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

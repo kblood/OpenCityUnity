@@ -8,19 +8,10 @@ using UnityEngine;
 
 namespace OpenCity.Tests
 {
-    /// <summary>The player character's import (lane U7a): avatar, clips, contact curves, controller, prefab, gait math. Lane
-    /// U5e: the vehicle takes (Player@Vehicle_*.fbx, player-vehicles.json) as layer-0 states and the prefab's hand rig.</summary>
+    /// <summary>The player character's import (lane U7a): avatar, clips, contact curves, controller, prefab, gait math.</summary>
     public class PlayerAssetsTests
     {
         static PlayerLocomotionMeta Meta() => PlayerLocomotionMeta.Load() ?? throw new AssertionException("player-locomotion.json missing");
-        static PlayerVehiclesMeta Vehicles() => PlayerVehiclesMeta.Load() ?? throw new AssertionException($"{PlayerImport.VehiclesJson} missing or wrong schema (tools/character/bake-vehicle-clips.mjs)");
-
-        /// <summary>Every Player@ clip file; fails when no Player@Vehicle_*.fbx is there (lane U5e bake not run).</summary>
-        static string[] ClipFiles()
-        {
-            Assert.IsNotEmpty(PlayerAssetBuilder.VehicleClipFiles(), "Player@Vehicle_*.fbx (tools/character/bake-vehicle-clips.mjs)");
-            return PlayerAssetBuilder.ClipFiles();
-        }
 
         [Test]
         public void ContactCurveFollowsTheStanceWindows()
@@ -38,27 +29,6 @@ namespace OpenCity.Tests
             Assert.AreEqual(0.5f, l.Evaluate(0f), 1e-3, "the edge sits on the stance start");
             var idle = Meta().Find("idle");
             Assert.AreEqual(1f, PlayerImport.ContactCurve(idle.contactsLeft, idle.frames).Evaluate(0.42f), 1e-4);
-            // the loop flag defaults to the periodic curve the locomotion clips always had
-            foreach (float t in new[] { 0f, 0.05f, 0.3f, 0.59f, 0.6f, 0.75f, 0.999f, 1f })
-                Assert.AreEqual(PlayerImport.ContactCurve(walk.contactsRight, walk.frames, true).Evaluate(t), r.Evaluate(t), 1e-6, $"periodic at {t}");
-        }
-
-        [Test]
-        public void OneShotContactCurveHoldsToTheClipEnds()
-        {
-            // a vehicle take: planted from the start to 0.2, lifted, planted again from 0.6 to the end; nothing wraps
-            var c = PlayerImport.ContactCurve(new[] { 0f, 0.2f, 0.6f, 1f }, 300, false);
-            Assert.AreEqual(1f, c.Evaluate(0f), 1e-4, "planted at the first frame (no ramp before the clip)");
-            Assert.AreEqual(1f, c.Evaluate(0.1f), 1e-4);
-            Assert.AreEqual(0.5f, c.Evaluate(0.2f), 1e-3, "the edge sits on the window end");
-            Assert.AreEqual(0f, c.Evaluate(0.4f), 1e-4);
-            Assert.AreEqual(0.5f, c.Evaluate(0.6f), 1e-3, "the edge sits on the window start");
-            Assert.AreEqual(1f, c.Evaluate(1f), 1e-4, "planted at the last frame (no ramp past the clip)");
-            var late = PlayerImport.ContactCurve(new[] { 0.5f, 0.9f }, 300, false);
-            Assert.AreEqual(0f, late.Evaluate(0f), 1e-4, "a one-shot window does not wrap to the clip start");
-            Assert.AreEqual(0f, late.Evaluate(1f), 1e-4);
-            var none = PlayerImport.ContactCurve(new float[0], 300, false);
-            Assert.AreEqual(0f, none.Evaluate(0.5f), 1e-4, "no plant windows: never planted");
         }
 
         [Test]
@@ -80,7 +50,7 @@ namespace OpenCity.Tests
         [Test]
         public void AvatarsAreValidHumanoids()
         {
-            foreach (var path in new[] { PlayerImport.ModelPath }.Concat(ClipFiles()))
+            foreach (var path in new[] { PlayerImport.ModelPath, PlayerImport.Folder + "/Player@Locomotion.fbx", PlayerImport.Folder + "/Player@Idle.fbx" })
             {
                 var avatar = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
                 Assert.IsNotNull(avatar, path);
@@ -105,33 +75,13 @@ namespace OpenCity.Tests
                 Assert.AreEqual(c.duration, clip.length, 0.02f, c.name);
                 Assert.IsTrue(clip.humanMotion, c.name);
             }
-            var vehicles = Vehicles();
-            Assert.That(vehicles.clips.Select(c => c.name), Is.EquivalentTo(PlayerAssetBuilder.VehicleTakes), "player-vehicles.json takes");
-            foreach (var take in PlayerAssetBuilder.VehicleTakes)
-            {
-                var c = vehicles.Find(take);
-                Assert.IsTrue(clips.TryGetValue(take, out var clip), $"vehicle take {take} imported (from {c.fbx})");
-                bool idle = take.EndsWith("_idle", System.StringComparison.Ordinal);
-                Assert.AreEqual(idle, c.loop, $"{take}: only the seated idle loops (sidecar)");
-                Assert.AreEqual(idle, clip.isLooping, $"{take}: only the seated idle loops (import)");
-                Assert.AreEqual(c.duration, clip.length, 0.02f, take);
-                Assert.IsTrue(clip.humanMotion, take);
-            }
-            var takes = new System.Collections.Generic.List<string>();
-            foreach (var path in ClipFiles())
+            foreach (var path in new[] { PlayerImport.Folder + "/Player@Locomotion.fbx", PlayerImport.Folder + "/Player@Idle.fbx" })
                 foreach (var info in ((ModelImporter)AssetImporter.GetAtPath(path)).clipAnimations)
                 {
                     Assert.IsTrue(info.curves.Any(x => x.name == PlayerImport.ContactLeft), $"{info.name} FootL");
                     Assert.IsTrue(info.curves.Any(x => x.name == PlayerImport.ContactRight), $"{info.name} FootR");
                     Assert.IsTrue(info.lockRootPositionXZ && info.keepOriginalPositionXZ && info.lockRootRotation, $"{info.name} in place");
-                    Assert.IsTrue(info.lockRootHeightY && info.keepOriginalPositionY && info.keepOriginalOrientation, $"{info.name} in place (height, orientation)");
-                    if (PlayerImport.IsVehicleClipFile(path))
-                    {
-                        takes.Add(info.name);
-                        Assert.AreEqual(info.name.EndsWith("_idle", System.StringComparison.Ordinal), info.loopTime, $"{info.name} loop flag ({path})");
-                    }
                 }
-            Assert.That(takes, Is.EquivalentTo(PlayerAssetBuilder.VehicleTakes), "the Player@Vehicle_*.fbx takes, each once");
         }
 
         [Test]
@@ -141,42 +91,13 @@ namespace OpenCity.Tests
             Assert.IsNotNull(ac);
             Assert.IsTrue(ac.layers[0].iKPass, "IK pass for FootIK");
             var states = ac.layers[0].stateMachine.states.Select(s => s.state).ToDictionary(s => s.name);
-            Assert.That(states.Keys, Is.EquivalentTo(new[] { "Idle", "Locomotion", "Fall" }.Concat(PlayerAssetBuilder.VehicleTakes)));
+            Assert.That(states.Keys, Is.EquivalentTo(new[] { "Idle", "Locomotion", "Fall" }));
             var tree = (BlendTree)states["Locomotion"].motion;
             var meta = Meta();
             CollectionAssert.AreEqual(PlayerAssetBuilder.BlendClips, tree.children.Select(c => c.motion.name).ToArray());
             foreach (var child in tree.children) Assert.AreEqual(meta.Find(child.motion.name).speed, child.threshold, 1e-4);
             Assert.IsTrue(states["Locomotion"].speedParameterActive);
             Assert.AreEqual("LocoRate", states["Locomotion"].speedParameter);
-        }
-
-        [Test]
-        public void ControllerHasTheVehicleTakesAsCodeDrivenStates()
-        {
-            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerAssetBuilder.ControllerPath);
-            Assert.IsNotNull(ac);
-            var sm = ac.layers[0].stateMachine;
-            var states = sm.states.Select(s => s.state).ToDictionary(s => s.name);
-            var vehicles = Vehicles();
-            foreach (var take in PlayerAssetBuilder.VehicleTakes)
-            {
-                Assert.IsTrue(states.TryGetValue(take, out var state), $"layer-0 state {take}");
-                Assert.IsNotNull(state.motion, take);
-                Assert.AreEqual(take, state.motion.name, $"{take} plays its own take");
-                Assert.AreEqual(vehicles.Find(take).speed, state.speed, 1e-4, $"{take} speed from player-vehicles.json");
-                Assert.IsFalse(state.speedParameterActive, take);
-                Assert.IsTrue(state.iKOnFeet, $"{take} foot IK");
-                Assert.IsTrue(state.writeDefaultValues, $"{take} write defaults");
-                Assert.IsEmpty(state.transitions, $"{take}: no transitions, CarEntry cross-fades from code");
-            }
-            // only the Fall transition leaves AnyState, and only on !Grounded (the runtime keeps Grounded true in a vehicle take)
-            var any = sm.anyStateTransitions;
-            Assert.AreEqual(1, any.Length, "AnyState transitions");
-            Assert.AreEqual("Fall", any[0].destinationState.name);
-            Assert.AreEqual(1, any[0].conditions.Length);
-            Assert.AreEqual((AnimatorConditionMode.IfNot, "Grounded"), (any[0].conditions[0].mode, any[0].conditions[0].parameter));
-            Assert.IsFalse(sm.states.Any(s => s.state.transitions.Any(t => PlayerAssetBuilder.VehicleTakes.Contains(t.destinationState?.name))),
-                "no state transitions into a vehicle take");
         }
 
         [Test]
@@ -196,33 +117,6 @@ namespace OpenCity.Tests
             foreach (var r in prefab.GetComponentsInChildren<Renderer>())
                 foreach (var m in r.sharedMaterials)
                     StringAssert.StartsWith(PlayerImport.Folder + "/Materials/", AssetDatabase.GetAssetPath(m), r.name);
-        }
-
-        [Test]
-        public void PrefabArmsTakeHandIkWithoutARig()
-        {
-            // CarEntry solves the arms on the humanoid bones (LimbIK): the prefab carries only our own components
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerAssetBuilder.PrefabPath);
-            Assert.IsNotNull(prefab, PlayerAssetBuilder.PrefabPath);
-            foreach (var b in prefab.GetComponentsInChildren<MonoBehaviour>(true))
-            {
-                Assert.IsNotNull(b, "a component whose script is missing");
-                StringAssert.StartsWith("OpenCity", b.GetType().Namespace, b.GetType().FullName);
-            }
-            var go = Object.Instantiate(prefab);
-            try
-            {
-                var anim = go.GetComponentInChildren<Animator>();
-                foreach (var arm in new[] { LimbIK.LeftArm(anim), LimbIK.RightArm(anim) })
-                {
-                    Assert.IsNotNull(arm, "an arm's humanoid bones");
-                    float length = Vector3.Distance(arm.Upper.position, arm.Lower.position) + Vector3.Distance(arm.Lower.position, arm.End.position);
-                    Vector3 target = arm.Upper.position + anim.transform.forward * (length * 0.7f) - anim.transform.up * 0.1f;
-                    arm.Solve(target, 1f);
-                    Assert.Less(Vector3.Distance(arm.End.position, target), 0.001f, arm.End.name);
-                }
-            }
-            finally { Object.DestroyImmediate(go); }
         }
 
         [Test]

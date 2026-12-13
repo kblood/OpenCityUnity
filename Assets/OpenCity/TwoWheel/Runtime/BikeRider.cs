@@ -28,7 +28,7 @@ namespace OpenCity.TwoWheel
         public float MountSeconds = 1.0f;
         [Tooltip("Maximum bone speed relative to a parked bike while mounting or dismounting, in m/s.")]
         public float MaxBoneSpeed = 2.85f;
-        public float HandOverSeconds = 0.25f, FootDownBlendSeconds = 0.35f, LieSeconds = 1.0f, GetUpSeconds = 1.05f;
+        public float HandOverSeconds = 0.25f, FootDownBlendSeconds = 0.3f, LieSeconds = 1.0f, GetUpSeconds = 1.05f;
         [Tooltip("Hip-joint midpoint above the seat hard point, m.")]
         public float SeatToHip = 0.09f;
         [Tooltip("The rider leaves the bike with its velocity plus this toss (up, forward), m/s.")]

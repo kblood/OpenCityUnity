@@ -114,8 +114,14 @@ floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` wit
 Driving (U5): `--smoke car-drive -- --car mote_hatch|vireo_coupe|halden_suv [--night 1]` drives the downtown lap and a 30 mph
 wall run with real keys and writes `car-drive.json` (lap time, contact depth, dent, physics ms). To drive yourself, run a
 windowed player with `-- --smoke car-drive --interactive [--car ID]`: W/A/S/D or arrows (or a gamepad: triggers, left
-stick), Space handbrake, R reverse, C look back, mouse or right stick orbits, F puts the car back on its wheels (the
-temporary spawn key; U5e brings real entry), 1/2/3 switch cars, L toggles the lamps, Esc ends.
+stick), Space handbrake, R reverse, C look back, mouse or right stick orbits, F puts the car back on its wheels, 1/2/3
+switch cars, L toggles the lamps, Esc ends.
+
+Getting in and out (U5e): `--smoke car-entry -- [--cars mote_hatch,vireo_coupe,halden_suv] [--passes driver,passenger,live]
+[--no-seq]` walks the player to each car, gets in with F, drives, and gets out, at both doors and with blocked doors; it
+writes `car-entry.json` (body against car overlap, foot slide, hand, seat and camera errors) and the stills and frame
+sequences. `-- --interactive` hands you the player: W/A/S/D and the mouse, F at a door gets in, F at standstill gets out.
+`--smoke mission-drive` plays Corner Courier with the drive leg: J, walk to the parked car, F, drive to the drop, F.
 
 `unity-run` snapshots the checkout (uncommitted work included) to a local ref, takes one of 2 slots
 (`C:/UnitySlots/s1..s2`, FIFO), checks the snapshot out there with `Library/` kept warm, runs the editor, and copies

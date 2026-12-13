@@ -243,9 +243,11 @@ namespace OpenCity.Tests
             yield return Seconds(0.5f);
             Assert.IsTrue(motor.Grounded);
             // back to it (the walk with keys is the smoke routes'); F lifts it and gets on
+            probe.measure = false; // the test's teleport and the drop after it are no pops
             motor.Teleport(bike.transform.position + new Vector3(-1.5f, 0.05f, -0.5f), 0f);
             yield return Seconds(0.4f);
-            probe.Forget(); // the test's teleport and the drop after it are no pops
+            probe.measure = true;
+            probe.Forget();
             yield return Tap(Key.F);
             yield return Until(() => entry.State == BikeEntry.Phase.Riding, 12f, $"get on again ({entry.State}, {entry.Problem})");
             yield return Seconds(1f);

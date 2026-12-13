@@ -152,6 +152,9 @@ namespace OpenCity.TwoWheel.Ride
         public float WorstTyreM { get; private set; }
         public float WorstTyreLeanRad { get; private set; }
         public float WorstTyreHoverM { get; private set; }
+        /// <summary>The same where the ground is even under the whole tyre (no kerb within its radius): what the eye can judge.</summary>
+        public float WorstTyreEvenM { get; private set; }
+        public float WorstTyreEvenHoverM { get; private set; }
         public int ContactsSeen { get; private set; }
 
         struct NodeRef { public Transform T; public Pose Rest; public TwoWheelNode Node; }
@@ -986,7 +989,7 @@ namespace OpenCity.TwoWheel.Ride
 
         public void ResetContacts()
         {
-            WorstContactM = WorstTyreM = WorstTyreHoverM = 0f;
+            WorstContactM = WorstTyreM = WorstTyreHoverM = WorstTyreEvenM = WorstTyreEvenHoverM = 0f;
             WorstTyreLeanRad = 0f;
             WorstContactWith = "";
             ContactsSeen = 0;
@@ -1029,6 +1032,14 @@ namespace OpenCity.TwoWheel.Ride
             Tyre(wheelR, Data.RearRadiusM, Data.RearCrownM, Rig.Output.Rear.Grounded);
         }
 
+        /// <summary>Whether the ground <paramref name="ahead"/> of the hub lies on the plane the ray under it hit.</summary>
+        bool Even(Vector3 hub, in RaycastHit under, float ahead)
+        {
+            Vector3 at = hub + Vector3.ProjectOnPlane(Model.forward, Vector3.up).normalized * ahead + Vector3.up * 0.5f;
+            return Physics.Raycast(at, Vector3.down, out RaycastHit hit, Mathf.Abs(ahead) + 1.5f, GroundMask, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(Vector3.Dot(hit.point - under.point, under.normal)) < 0.01f;
+        }
+
         void Tyre(Transform wheel, float radius, float crown, bool grounded)
         {
             if (wheel == null || !grounded) return;
@@ -1041,6 +1052,9 @@ namespace OpenCity.TwoWheel.Ride
             float gap = Vector3.Dot(lowest - hit.point, n);
             if (-gap > WorstTyreM) { WorstTyreM = -gap; WorstTyreLeanRad = (float)Rig.Output.LeanRad; }
             if (gap > WorstTyreHoverM) WorstTyreHoverM = gap;
+            if (!Even(hub, hit, radius) || !Even(hub, hit, -radius)) return;
+            WorstTyreEvenM = Mathf.Max(WorstTyreEvenM, -gap);
+            WorstTyreEvenHoverM = Mathf.Max(WorstTyreEvenHoverM, gap);
         }
 
         // ---- IBeamSource: the motorcycle's head lamp borrows a pooled spot light (CityLight.UpdateBeams), as PlayerCar ----

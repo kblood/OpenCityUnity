@@ -310,11 +310,13 @@ namespace OpenCity.TwoWheel.Ride
                 yield return rig.Seconds(0.12f);
                 yield return rig.Shot($"{prefix}-crash-1");
                 for (int i = 2; i <= 4; i++) { yield return rig.Seconds(i == 4 ? 1.3f : 0.3f); yield return rig.Shot($"{prefix}-crash-{i}"); }
+                yield return rig.SideShot($"{prefix}-rider-lying", new Vector3(1.9f, 0.75f, 1.3f), new Vector3(0f, 0.15f, 0f), 45f, true);
                 yield return rig.Until(() => rig.Entry.State == BikeEntry.Phase.OnFoot, 12f, "get up after the crash");
                 recoverSeconds = Time.time - crashedAt;
                 throwDistance = Vector3.Distance(thrownFrom, rig.Motor.transform.position);
                 for (int i = 0; i < 20; i++) { pastFace = Mathf.Max(pastFace, BikeRouteRig.PastFace(bike, facePoint, faceNormal)); yield return null; }
                 yield return rig.Shot($"{prefix}-got-up");
+                yield return rig.SideShot($"{prefix}-bike-lying", new Vector3(0f, 2.4f, -3.2f), new Vector3(0f, 0.2f, 0f));
                 origin.Shifted -= OnShift;
                 if (Vector3.Dot(rig.Motor.transform.position - facePoint, faceNormal) < -0.05f && Mathf.Abs(rig.Motor.transform.position.y - facePoint.y) < 3f)
                     rig.Fail("the rider ended up behind the wall");

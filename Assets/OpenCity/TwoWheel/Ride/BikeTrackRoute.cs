@@ -298,7 +298,7 @@ namespace OpenCity.TwoWheel.Ride
                     yield return rig.Tap(Key.F);
                     yield return rig.Until(() => rig.Entry.State == BikeEntry.Phase.OnFoot, 6f, "get off");
                 }
-                rig.CheckRider();
+                rig.CheckRider(kerbs: false);
                 if (bike.WorstContactM > BikeRouteRig.ContactLimitM) rig.Fail(FormattableString.Invariant($"{id}: a contact went {bike.WorstContactM * 100:0.0} cm deep ({bike.WorstContactWith})"));
                 results.Add(string.Format(BikeRouteRig.Inv,
                     "{{\"id\":{0},\"topKmh\":{1:0.00},\"to100S\":{2},\"runSeconds\":{3:0.0},\"brakeFromMps\":{4:0.00},\"brakeMetres\":{5:0.0},\"brakeSeconds\":{6:0.00},\"circles\":[{7}],\"crashMps\":{8:0.00},\"pastFaceM\":{9},\"recoverSeconds\":{10},\"originShifts\":{11},\"rider\":{12},\"phases\":{13},\"bike\":{14}}}",

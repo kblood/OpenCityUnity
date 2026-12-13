@@ -109,10 +109,12 @@ namespace OpenCity.Tests
             yield return null;
         }
 
-        void CheckRider()
+        void CheckRider(bool kerbs = false)
         {
             Line($"hand {probe.HandM * 100:0.00} cm, foot {probe.FootM * 100:0.00} cm, planted {probe.PlantedM * 100:0.00} cm, pop {probe.PopM * 100:0.00} cm ({probe.PopAt}), limbs {probe.LimbPopM * 100:0.00} cm ({probe.LimbPopAt}), thrown {probe.CrashPopM * 100:0.00} cm ({probe.CrashPopAt}), bars {probe.BarRate:0.0} rad/s, {probe.BarStepRad * Mathf.Rad2Deg:0.0} deg, {probe.RidingFrames} frames");
             Assert.Greater(probe.RidingFrames, 60);
+            Line($"tyres on even ground {bike.WorstTyreEvenM * 100:0.00} cm in, {bike.WorstTyreEvenHoverM * 100:0.00} cm over; at a kerb {bike.WorstTyreM * 100:0.0}, {bike.WorstTyreHoverM * 100:0.0} cm");
+            if (!kerbs) Assert.LessOrEqual(Mathf.Max(bike.WorstTyreEvenM, bike.WorstTyreEvenHoverM), 0.02f, "a tyre in or over even ground");
             Assert.AreEqual(0, probe.BadNumbers, "NaN");
             Assert.LessOrEqual(probe.HandM, 0.02f, "hand off the grip");
             Assert.LessOrEqual(probe.FootM, 0.02f, "foot off the pedal");
@@ -484,7 +486,7 @@ namespace OpenCity.Tests
             Assert.IsFalse(bike.Crashed, bike.CrashCause.ToString());
             Assert.Greater(end, 0f, "it never got over the kerb");
             Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
-            CheckRider();
+            CheckRider(kerbs: true);
         }
 
         /// <summary>A 16 cm kerb up and down again, as onto and off a sidewalk: the wheels roll over it, no box touches it.</summary>
@@ -518,7 +520,7 @@ namespace OpenCity.Tests
             Assert.LessOrEqual(bike.WorstContactM, 0.02f, "into " + bike.WorstContactWith);
             Assert.Less(highest, 0.45f, "the kerb is a ramp");
             Pad(0f, 0f);
-            CheckRider();
+            CheckRider(kerbs: true);
         }
 
         /// <summary>A jump counts once and at its own size, whatever the lengths of the frames round it.</summary>

@@ -7,6 +7,7 @@ using OpenCity.Player;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using UnityEngine.Animations.Rigging;
 
 namespace OpenCity.EditorTools.Characters
 {
@@ -18,6 +19,11 @@ namespace OpenCity.EditorTools.Characters
     ///    speeds they were made for, playback rate from the LocoRate parameter) and Fall (AnyState when not Grounded); IK pass on;
     ///  - Resources/OpenCityPlayer.prefab: the CharacterController + PlayerMotor root (gait table from player-locomotion.json)
     ///    with the model, its Animator and FootIK under it.
+    /// Lane U5e (car entry and exit) adds the vehicle takes of every Player@Vehicle_*.fbx (tools/character/bake-vehicle-clips.mjs,
+    /// metadata in Resources/player-vehicles.json): one controller state per take on layer 0, and an Animation Rigging hand rig
+    /// on the model (RigBuilder, child VehicleRig with a Rig at weight 0, HandL/HandR TwoBoneIKConstraints with Target and Hint
+    /// children) that the runtime (OpenCity.Vehicles CarEntry) finds by name. Without the vehicle files or the sidecar the build
+    /// logs it and goes on without those states (PlayerAssetsTests and VehicleClipTests then fail).
     /// Run by Ci.BuildPlayerAssets, which also copies Assets/OpenCity/Characters/ (with .meta files) to
     /// test-results/player-assets/ so a lane can commit what the editor made.
     /// </summary>
@@ -29,16 +35,44 @@ namespace OpenCity.EditorTools.Characters
         public const string PrefabPath = Folder + "/Resources/" + PlayerRoute.PrefabResource + ".prefab";
         public static readonly string[] BlendClips = { "walk_slow", "walk", "jog", "sprint" };
 
+        /// <summary>Lane U5e: the vehicle takes, veh_&lt;car&gt;_&lt;kind&gt; per car short name (mote_hatch, vireo_coupe,
+        /// halden_suv) and kind, each a layer-0 state of that name.</summary>
+        public static readonly string[] VehicleCars = { "mote", "vireo", "halden" };
+        public static readonly string[] VehicleKinds = { "enter_d", "enter_p", "idle", "exit_d", "exit_p" };
+        public static readonly string[] VehicleTakes = VehicleCars.SelectMany(c => VehicleKinds.Select(k => $"veh_{c}_{k}")).ToArray();
+
+        /// <summary>The hand rig's object names under the Animator's GameObject ("Model"); the runtime finds them by name.</summary>
+        public const string VehicleRigName = "VehicleRig", HandLName = "HandL", HandRName = "HandR", TargetName = "Target", HintName = "Hint";
+
+        /// <summary>The locomotion clip files (lane U7a).</summary>
+        public static readonly string[] LocomotionClipFiles = { Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" };
+
+        /// <summary>Every Player@Vehicle_*.fbx on disk (imported or not), in ordinal order.</summary>
+        public static string[] VehicleClipFiles()
+        {
+            string dir = Path.GetFullPath(Folder);
+            if (!Directory.Exists(dir)) return Array.Empty<string>();
+            return Directory.GetFiles(dir, PlayerImport.VehicleClipPrefix + "*.fbx")
+                .Select(f => Folder + "/" + Path.GetFileName(f))
+                .Where(PlayerImport.IsVehicleClipFile)
+                .OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        }
+
+        /// <summary>All Player@ clip files: locomotion first, then the vehicle files.</summary>
+        public static string[] ClipFiles() => LocomotionClipFiles.Concat(VehicleClipFiles()).ToArray();
+
         public static string Build(bool export)
         {
             var log = new StringBuilder();
-            foreach (var fbx in new[] { PlayerImport.ModelPath, Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+            // The vehicle clip files import after the sidecar exists (PlayerImport reads it for their loop flags and contacts).
+            foreach (var fbx in new[] { PlayerImport.ModelPath }.Concat(ClipFiles()))
                 AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceUpdate);
             var meta = PlayerLocomotionMeta.Load() ?? throw new Exception($"{PlayerImport.LocomotionJson} missing or wrong schema");
+            var vehicles = PlayerVehiclesMeta.Load();
             BuildMaterials(MaterialsJson, PlayerImport.ModelPath, Folder + "/Materials", Folder + "/Textures", log);
             var clips = LoadClips();
             log.AppendLine($"clips: {string.Join(", ", clips.Values.Select(c => $"{c.name} {c.length:0.000}s loop={c.isLooping} human={c.humanMotion}"))}");
-            var controller = BuildController(meta, clips);
+            var controller = BuildController(meta, clips, vehicles, log);
             BuildPrefab(meta, controller, log);
             AssetDatabase.SaveAssets();
             CheckAvatar(log);
@@ -108,17 +142,16 @@ namespace OpenCity.EditorTools.Characters
         public static Dictionary<string, AnimationClip> LoadClips()
         {
             var clips = new Dictionary<string, AnimationClip>();
-            foreach (var path in new[] { Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+            foreach (var path in ClipFiles())
                 foreach (var c in AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>())
                     if (!c.name.StartsWith("__preview__", StringComparison.Ordinal)) clips[c.name] = c;
             return clips;
         }
 
-        static AnimatorController BuildController(PlayerLocomotionMeta meta, Dictionary<string, AnimationClip> clips)
+        static AnimatorController BuildController(PlayerLocomotionMeta meta, Dictionary<string, AnimationClip> clips, PlayerVehiclesMeta vehicles, StringBuilder log)
         {
             AnimationClip Clip(string n) => clips.TryGetValue(n, out var c) ? c : throw new Exception($"clip {n} not imported (have {string.Join(", ", clips.Keys)})");
-            AssetDatabase.DeleteAsset(ControllerPath);
-            var ac = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            var ac = EmptyController();
             ac.AddParameter(new AnimatorControllerParameter { name = "Speed", type = AnimatorControllerParameterType.Float, defaultFloat = 0f });
             ac.AddParameter(new AnimatorControllerParameter { name = "LocoRate", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
             ac.AddParameter(new AnimatorControllerParameter { name = "Grounded", type = AnimatorControllerParameterType.Bool, defaultBool = true });
@@ -175,8 +208,70 @@ namespace OpenCity.EditorTools.Characters
             var landMoving = T(fall, loco, 0.12f);
             landMoving.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
             landMoving.AddCondition(AnimatorConditionMode.Greater, PlayerMotor.IdleBelow, "Speed");
+            AddVehicleStates(sm, clips, vehicles, log);
             EditorUtility.SetDirty(ac);
             return ac;
+        }
+
+        /// <summary>
+        /// The controller asset, emptied: rebuilt in place when it exists so it keeps its GUID (the crowd casts' prefabs,
+        /// CrowdCastBuilder, reference it too), else created. Same shape as a new one: no parameters, one empty "Base Layer".
+        /// </summary>
+        static AnimatorController EmptyController()
+        {
+            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            if (ac == null)
+            {
+                AssetDatabase.DeleteAsset(ControllerPath);
+                return AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            }
+            ac.layers = Array.Empty<AnimatorControllerLayer>();
+            ac.parameters = Array.Empty<AnimatorControllerParameter>();
+            foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(ControllerPath))
+                if (sub != null && sub != ac && !(sub is AnimatorController)) UnityEngine.Object.DestroyImmediate(sub, true);
+            ac.AddLayer("Base Layer");
+            return ac;
+        }
+
+        /// <summary>
+        /// Lane U5e: one layer-0 state per vehicle take in player-vehicles.json (sidecar order), named as the take, playback
+        /// speed from the sidecar, foot IK on, write defaults on, no transitions: CarEntry cross-fades into and out of them from
+        /// code (CrossFadeInFixedTime). AnyState -> Fall stays as it is (condition: !Grounded); the runtime keeps Grounded true
+        /// while a vehicle take plays (motor disabled, Animator Grounded = true at clip start), so Fall cannot interrupt one.
+        /// A take the sidecar lists that no Player@Vehicle_*.fbx carries, or a missing sidecar, is logged and skipped.
+        /// </summary>
+        static void AddVehicleStates(AnimatorStateMachine sm, Dictionary<string, AnimationClip> clips, PlayerVehiclesMeta vehicles, StringBuilder log)
+        {
+            if (vehicles?.clips == null || vehicles.clips.Length == 0)
+            {
+                string msg = $"vehicle takes: {PlayerImport.VehiclesJson} missing or wrong schema, no vehicle states ({VehicleClipFiles().Length} Player@Vehicle_*.fbx)";
+                Debug.LogWarning("[player] " + msg);
+                log.AppendLine(msg);
+                return;
+            }
+            var added = new List<string>();
+            int i = 0;
+            foreach (var info in vehicles.clips)
+            {
+                if (string.IsNullOrEmpty(info.name)) continue;
+                if (!clips.TryGetValue(info.name, out var clip))
+                {
+                    string msg = $"vehicle take {info.name} ({info.fbx}) not imported, no state";
+                    Debug.LogWarning("[player] " + msg);
+                    log.AppendLine(msg);
+                    continue;
+                }
+                var state = sm.AddState(info.name, new Vector3(820 + (i % 5) * 240, (i / 5) * 70, 0));
+                state.motion = clip;
+                state.speed = info.speed > 0f ? info.speed : 1f;
+                state.iKOnFeet = true;
+                state.writeDefaultValues = true;
+                added.Add($"{info.name}@{state.speed:0.###}");
+                i++;
+            }
+            var missing = VehicleTakes.Where(t => vehicles.Find(t) == null).ToList();
+            if (missing.Count > 0) log.AppendLine($"vehicle takes missing from the sidecar: {string.Join(", ", missing)}");
+            log.AppendLine($"vehicle states ({added.Count}): {string.Join(", ", added)}");
         }
 
         // ---- prefab -----------------------------------------------------------------------------------------------------
@@ -204,6 +299,7 @@ namespace OpenCity.EditorTools.Characters
                 anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 anim.updateMode = AnimatorUpdateMode.Normal;
                 model.AddComponent<FootIK>();
+                AddVehicleRig(model, log);
                 Directory.CreateDirectory(Path.GetDirectoryName(PrefabPath));
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
                 if (!ok) throw new Exception($"could not save {PrefabPath}");
@@ -212,9 +308,65 @@ namespace OpenCity.EditorTools.Characters
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        /// <summary>
+        /// Lane U5e hand IK for the car entry (Animation Rigging): a RigBuilder on the Animator's GameObject whose one layer is
+        /// the child VehicleRig (Rig, weight 0), with children HandL and HandR, each a TwoBoneIKConstraint from the upper arm
+        /// over the lower arm to the hand (humanoid bones of Player.fbx), target its child Target (position weight 1, rotation
+        /// weight 0), hint its child Hint (weight 1), constraint weight 0. CarEntry moves the targets and hints and raises the
+        /// weights during the vehicle takes; at weight 0 the rig changes no bone.
+        /// </summary>
+        static void AddVehicleRig(GameObject model, StringBuilder log)
+        {
+            var human = ((ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath)).humanDescription.human ?? Array.Empty<HumanBone>();
+            var all = model.GetComponentsInChildren<Transform>(true);
+            Transform Bone(HumanBodyBones b)
+            {
+                string humanName = HumanTrait.BoneName[(int)b];
+                string boneName = human.FirstOrDefault(h => h.humanName == humanName).boneName;
+                var t = string.IsNullOrEmpty(boneName) ? null : all.FirstOrDefault(x => x.name == boneName);
+                return t != null ? t : throw new Exception($"Player.fbx: no {humanName} bone for the vehicle hand rig");
+            }
+            var builder = model.AddComponent<RigBuilder>();
+            var rigGo = new GameObject(VehicleRigName);
+            rigGo.transform.SetParent(model.transform, false);
+            var rig = rigGo.AddComponent<Rig>();
+            rig.weight = 0f;
+            builder.layers = new List<RigLayer> { new RigLayer(rig, true) };
+            var arms = new[]
+            {
+                (name: HandLName, upper: HumanBodyBones.LeftUpperArm, lower: HumanBodyBones.LeftLowerArm, hand: HumanBodyBones.LeftHand),
+                (name: HandRName, upper: HumanBodyBones.RightUpperArm, lower: HumanBodyBones.RightLowerArm, hand: HumanBodyBones.RightHand),
+            };
+            foreach (var arm in arms)
+            {
+                Transform upper = Bone(arm.upper), lower = Bone(arm.lower), hand = Bone(arm.hand);
+                var go = new GameObject(arm.name);
+                go.transform.SetParent(rigGo.transform, false);
+                var target = new GameObject(TargetName).transform;
+                target.SetParent(go.transform, false);
+                target.SetPositionAndRotation(hand.position, hand.rotation);
+                var hint = new GameObject(HintName).transform;
+                hint.SetParent(go.transform, false);
+                hint.position = lower.position - model.transform.forward * 0.3f; // behind the elbow; CarEntry moves it each frame
+                var c = go.AddComponent<TwoBoneIKConstraint>();
+                c.data.root = upper;
+                c.data.mid = lower;
+                c.data.tip = hand;
+                c.data.target = target;
+                c.data.hint = hint;
+                c.data.targetPositionWeight = 1f;
+                c.data.targetRotationWeight = 0f;
+                c.data.hintWeight = 1f;
+                c.data.maintainTargetPositionOffset = false;
+                c.data.maintainTargetRotationOffset = false;
+                c.weight = 0f;
+                log.AppendLine($"hand rig {VehicleRigName}/{arm.name}: {upper.name} > {lower.name} > {hand.name}");
+            }
+        }
+
         static void CheckAvatar(StringBuilder log)
         {
-            foreach (var path in new[] { PlayerImport.ModelPath, Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" })
+            foreach (var path in new[] { PlayerImport.ModelPath }.Concat(ClipFiles()))
             {
                 var avatar = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
                 var importer = (ModelImporter)AssetImporter.GetAtPath(path);

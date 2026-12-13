@@ -119,11 +119,13 @@ namespace OpenCity.EditorTools.Characters
             var meta = PlayerVehiclesMeta.Load();
             var defaults = importer.defaultClipAnimations;
             if (defaults == null || defaults.Length == 0) return;
+            if (meta == null) Debug.LogWarning($"[player] {importer.assetPath}: {VehiclesJson} missing or wrong schema, vehicle takes import without contact curves");
             var clips = new List<ModelImporterClipAnimation>();
             foreach (var take in defaults)
             {
                 string name = CleanTakeName(take.takeName);
                 var info = meta?.Find(name);
+                if (meta != null && info == null) Debug.LogWarning($"[player] {importer.assetPath}: take {name} is not in {VehiclesJson}");
                 bool loop = info?.loop ?? name.EndsWith("_idle", StringComparison.Ordinal);
                 var c = take;
                 c.name = name;

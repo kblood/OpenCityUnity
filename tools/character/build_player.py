@@ -4,6 +4,13 @@
 #       --glb .cache/character/player-anim.glb --out Assets/OpenCity/Characters/Player \
 #       [--renders .cache/character/render]
 #
+# Vehicle clips (lane U5e): the takes of .cache/character/player-vehicles.glb (tools/character/bake-vehicle-clips.mjs) go
+# to the armature-only files its sidecar names (each clip's `fbx`, Player@Vehicle_<car>_<letter>.fbx); Player.fbx,
+# Player@Locomotion.fbx and Player@Idle.fbx are not written:
+#   blender --factory-startup -b --python tools/character/build_player.py -- \
+#       --glb .cache/character/player-vehicles.glb --out Assets/OpenCity/Characters/Player \
+#       --sidecar Assets/OpenCity/Characters/Player/Resources/player-vehicles.json --no-mesh
+#
 # Run it through OpenCity's scripts/gpu-run.mjs (Blender is a GPU job on this project). Units are metres; the FBX uses
 # Blender's default FBX axes (-Z forward, Y up), so a glTF character facing +Z faces +Z in Unity too. Writes Player.fbx
 # (skinned meshes + armature, no takes) and one armature-only FBX per clip group (Player@Locomotion.fbx, Player@Idle.fbx;
@@ -11,6 +18,7 @@
 # planted-foot drift metric need the exact keys). Materials keep their glTF names; textures are not embedded (the Unity
 # importer builds URP materials from player-materials.json, written by tools/character/extract-textures.mjs).
 import argparse
+import json
 import os
 import sys
 
@@ -28,7 +36,33 @@ def args():
     p.add_argument('--renders', default='')
     p.add_argument('--name', default='Player', help='FBX base name (Player, or Cast<n> for a crowd cast)')
     p.add_argument('--mesh-only', action='store_true', help='only <name>.fbx (a crowd cast: it plays the player clips through its Humanoid avatar)')
-    return p.parse_args(argv)
+    p.add_argument('--sidecar', default='', help='player-vehicles.json: export the FBX groups its clips name (`fbx`) instead of the locomotion groups')
+    p.add_argument('--no-mesh', action='store_true', help='do not write <name>.fbx (required with --sidecar, so Player.fbx is never rewritten)')
+    a = p.parse_args(argv)
+    if a.sidecar and not a.no_mesh:
+        p.error('--sidecar needs --no-mesh (a vehicle run must not rewrite Player.fbx)')
+    if a.mesh_only and a.no_mesh:
+        p.error('--mesh-only and --no-mesh exclude each other')
+    return a
+
+
+def sidecar_groups(path, name):
+    """{group: [take, ...]} from a player-vehicles.json: each clip's `fbx` is <name>@<group>.fbx (clip order kept)."""
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    if doc.get('schema') != 'opencity-unity.player-vehicles.v1':
+        raise SystemExit(f'{path}: not an opencity-unity.player-vehicles.v1 sidecar')
+    groups = {}
+    prefix = f'{name}@'
+    for clip in doc['clips']:
+        fbx = clip['fbx']
+        if not fbx.startswith(prefix) or not fbx.endswith('.fbx'):
+            raise SystemExit(f'clip {clip["name"]}: fbx {fbx} is not {prefix}<group>.fbx')
+        group = fbx[len(prefix):-len('.fbx')]
+        if group in GROUPS:
+            raise SystemExit(f'clip {clip["name"]}: the sidecar may not name {fbx}')
+        groups.setdefault(group, []).append(clip['name'])
+    return groups
 
 
 def log(msg):
@@ -79,13 +113,20 @@ def main():
     arm.animation_data.action = None
     for t in list(arm.animation_data.nla_tracks):
         arm.animation_data.nla_tracks.remove(t)
-    select([arm] + meshes)
-    path = os.path.join(out, f'{a.name}.fbx')
-    bpy.ops.export_scene.fbx(filepath=path, object_types={'ARMATURE', 'MESH'}, use_mesh_modifiers=False,
-                             mesh_smooth_type='FACE', use_tspace=False, bake_anim=False, **common)
-    log(f'wrote {path} ({os.path.getsize(path) / 1048576:.2f} MB)')
+    if not a.no_mesh:
+        select([arm] + meshes)
+        path = os.path.join(out, f'{a.name}.fbx')
+        bpy.ops.export_scene.fbx(filepath=path, object_types={'ARMATURE', 'MESH'}, use_mesh_modifiers=False,
+                                 mesh_smooth_type='FACE', use_tspace=False, bake_anim=False, **common)
+        log(f'wrote {path} ({os.path.getsize(path) / 1048576:.2f} MB)')
 
-    for group, names in ({} if a.mesh_only else GROUPS).items():
+    groups = sidecar_groups(os.path.abspath(a.sidecar), a.name) if a.sidecar else ({} if a.mesh_only else GROUPS)
+    if a.sidecar:
+        extra = sorted(set(clip_names) - {n for names in groups.values() for n in names})
+        if extra:
+            raise SystemExit(f'GLB takes the sidecar does not name (stale bake?): {extra}')
+        log(f'groups from {a.sidecar}: {groups}')
+    for group, names in groups.items():
         missing = [n for n in names if n not in clip_names]
         if missing:
             raise SystemExit(f'clips missing from the GLB: {missing}')
@@ -109,7 +150,7 @@ def main():
     for t in list(arm.animation_data.nla_tracks):
         arm.animation_data.nla_tracks.remove(t)
 
-    if a.renders and not a.mesh_only:
+    if a.renders and not a.mesh_only and not a.sidecar:
         render_checks(os.path.abspath(a.renders), arm, meshes)
 
 

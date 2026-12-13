@@ -66,6 +66,9 @@ namespace OpenCity.Vehicles
         public string Quality { get; private set; }
 
         public bool AcceptInput = true;
+        /// <summary>Lane U5e (CarEntry): held parked (no throttle, full brake, handbrake, first gear) whatever the input says,
+        /// while the player walks to the door, climbs in or out.</summary>
+        public bool Parked;
         public bool Running = true;
         public bool Lights;
         public DrivingIntent Intent { get; private set; }
@@ -188,7 +191,7 @@ namespace OpenCity.Vehicles
             int ticks = 0;
             while (accumulator >= Step)
             {
-                Controls = DrivingControls.From(Intent, Rig.SignedSpeed);
+                Controls = Parked ? new VehicleControls(0, 1, 0, 1, true) : DrivingControls.From(Intent, Rig.SignedSpeed);
                 long t0 = Stopwatch.GetTimestamp();
                 Rig.Step(Controls, Running, 1, Step);
                 long t1 = Stopwatch.GetTimestamp();

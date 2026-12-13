@@ -11,6 +11,8 @@
   ],
   "runs": [
     {
+      "job": "jmxkyw59468cd",
+      "note": "U8 follow-up reshoot (2026-12-13)",
       "tier": "HIGH",
       "shots": [
         {
@@ -81,7 +83,7 @@
             0.17131876468658447,
             87.76325225830078
           ],
-          "hudText": "Take the envelope to the courier drop. · 151s"
+          "hudText": "Take the envelope to the courier drop. · 152s"
         },
         {
           "name": "hud-08-passed",
@@ -98,6 +100,7 @@
       "problems": []
     },
     {
+      "job": "jmxk0led556c5",
       "tier": "MEDIUM",
       "shots": [
         {
@@ -185,6 +188,7 @@
       "problems": []
     },
     {
+      "job": "jmxk0led556c5",
       "tier": "LOW",
       "shots": [
         {
@@ -272,6 +276,7 @@
       "problems": []
     },
     {
+      "job": "jmxk0led556c5",
       "tier": "MINIMAL",
       "shots": [
         {

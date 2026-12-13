@@ -1130,6 +1130,31 @@ Tests: PlayMode `HudLayoutTests` 12 of 12 (job `u8fixplay14`), EditMode pass (`u
 
 - Also: `docs/MISSIONS.md` written (VehicleLeg reference), `tools/minimap-base.mjs` regenerates `minimap-base.png.bytes` byte-identical, `tools/mission-districts.mjs` generates `districts.json`.
 
+**U8 follow-up (build `6da1b15509`, lane/u8-follow, 2026-12-13)**
+
+Evidence: [`docs/evidence/u8/README.md`](evidence/u8/README.md#u8-follow-up-build-6da1b15509-laneu8-follow-2026-12-13). Unity shots and sheets are this reshoot; browser HIGH reshot (job `jmxkyw59468cd`), other browser tiers from `jmxk0led556c5`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Smoke camera yaw π at hud-02/03/04; hud-06 at the browser's spot | **PASS on 4 tiers** | hud-02/03/04 at 310.25/272.75 yaw 3.141 (browser 310.25/272.68, π); hud-06 at 366.67/122.41 yaw 1.595 (browser 366.60/122.19), 0.23 m off; hud-05 0.01 m, hud-07 0.65 m off |
+| 1b | hud-08 at the browser's spot | **PARTIAL** | 455.58/21.57 vs 455.48/20.00, 1.57 m short (the walk to the drop has a 3.5 s timeout); framing still matches |
+| 2 | Root cause of the "Courier" wrap, with a test that fails on the old code | **PASS** | TextCore queues kerning for new glyphs until the next generation, so the first measure is 291.81 px and the mesh 292.017 px in a 292 px box. Fix: HudView owns its FontAsset and prewarms with `TryAddCharacters(..., includeFontFeatures: true)`. `HudTextMeasureTests` fails on `928f024` (`u8fmut928`, 2 lines at 5 sizes) and on main's U8 fix (`u8fmutmain`), passes here (`u8fmeasure4`, `u8fplay1`) |
+| 3 | District tool with the OpenCity pin | **PASS** | `tools/mission-districts.mjs` falls back from pin `6a3255b9` to a sibling working tree or `origin/master` (names since `7edc1aa5`), or takes `--opencity`, `--ref` or `--fetch`; `tools/tests/mission-districts.test.mjs` |
+| 4 | Corner Courier end to end, 4 tiers | **PASS** | jobs HIGH `jmxl44yyt1c97`, MEDIUM `jmxl4nshzcfa1`, LOW `jmxl4bjflf9fc`, MINIMAL `jmxl4fqxn3b23` (RTX 5090): $115, 85.5–85.6 s, 9 HUD elements, 0 overlaps, 0 text overflows, "Ledger Heights", exit 0 |
+| 5 | Tests | **PASS** | EditMode 78 of 78 (`u8fedit1`), PlayMode 81 of 81 (`u8fplay1`), node 38 of 38 |
+
+| Tier | Frame p50 / p95 | GPU p50 |
+|---|---|---|
+| HIGH | 1.57 / 2.14 ms | 0.72 ms |
+| MEDIUM | 1.56 / 2.34 ms | 0.49 ms |
+| LOW | 1.74 / 3.16 ms | 0.34 ms |
+| MINIMAL | 1.00 / 1.37 ms | 0.24 ms |
+
+Open:
+- hud-08 is 1.57 m short of the drop.
+- The idea that the Ledger Heights label's pre-warm hid the wrap in an earlier mutation run is not tested.
+- The old browser MINIMAL hud-08 shot has no banner (capture timing); reshoot it with the next browser run.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

@@ -4,6 +4,7 @@ their way, the offsets stay small and smooth.
 """
 
 from cars import *
+from scipy.ndimage import gaussian_filter1d
 
 T = lambda a: torch.tensor(np.asarray(a), dtype=torch.float32)
 
@@ -95,6 +96,7 @@ class Take:
         s.root = np.array(s.c["root"]).reshape(-1, 4)
         s.idx = np.unique(np.r_[np.arange(0, s.F, step), s.F - 1])
         s.P0, s.Q0 = fk(name)
+        s.snaps = s.unsnap()
         dur = (s.F - 1) / FPS
         n = max(4, int(round(dur / knot)))
         k = 3
@@ -102,6 +104,47 @@ class Take:
         t = np.clip(np.arange(s.F) / FPS, 0, dur - 1e-9)
         s.Bs = np.asarray(BSpline.design_matrix(t, kn, k).todense())
         s.K = s.Bs.shape[1]
+
+    def unsnap(s, limit=0.12):
+        """the bake's arms jump 25 to 50 cm from one frame to the next where its hand IK lets go or takes hold: turn them across"""
+        out = {}
+        for sd in "lr":
+            J = [IDX[j + "_" + sd] for j in ("clavicle", "upperarm", "lowerarm", "hand")]
+            v = np.maximum(*(np.linalg.norm(np.diff(s.P0[:, k], axis=0), axis=1) for k in J[2:]))
+            k = np.flatnonzero(v > limit)
+            if not len(k):
+                continue
+            wins = []
+            for i in k:
+                if wins and i - wins[-1][1] <= 10:
+                    wins[-1][1] = i
+                else:
+                    wins.append([i, i])
+            out[sd] = []
+            for a, b in wins:
+                a = max(0, a - 6)
+                b = min(s.F - 1, b + 7)
+                u = np.linspace(0, 1, b - a + 1)[:, None]
+                for j in J:
+                    p, q = s.lq[a, j], s.lq[b, j]
+                    q = q * (-1 if p @ q < 0 else 1)
+                    om = np.arccos(np.clip(p @ q, -1, 1))
+                    so = max(np.sin(om), 1e-6)
+                    s.lq[a : b + 1, j] = p * (1 - u) + q * u if om < 1e-3 else (np.sin((1 - u) * om) * p + np.sin(u * om) * q) / so
+                    lo, hi = max(0, a - 5), min(s.F, b + 6)
+                    z = s.lq[lo:hi, j].copy()
+                    z *= np.r_[1, np.cumprod(np.where((z[1:] * z[:-1]).sum(-1) < 0, -1, 1))][:, None]
+                    g = gaussian_filter1d(z, 2, axis=0, mode="nearest")
+                    e = np.clip(np.minimum(np.arange(len(z)), np.arange(len(z))[::-1]) / 4, 0, 1)[:, None]
+                    z = z * (1 - e) + g * e
+                    s.lq[lo:hi, j] = z / np.linalg.norm(z, axis=-1, keepdims=True)
+                out[sd].append((a / FPS, b / FPS))
+        if out:
+            s.K = 1
+            s.BsT = torch.zeros(s.F, 1)
+            P, Q, _ = s.fk(torch.zeros(1, 3 + 3 * len(FREE)), np.arange(s.F))
+            s.P0, s.Q0 = P.numpy().astype(float), Q.numpy().astype(float)
+        return out
 
     def move(s, hips=None, feet={}):
         """shift the whole body (ramp) and the footfalls (in step with each foot's own travel, so planted feet stay put)"""
@@ -175,7 +218,7 @@ class Take:
                     :, 0
                 ]
                 p = np.where(d[:, None], q, p)
-            for u, v in getattr(s, "drop", {}).get(side, []):
+            for u, v in list(getattr(s, "drop", {}).get(side, [])) + s.snaps.get(side, []):
                 t = np.arange(s.F) / FPS
                 w = w * np.clip(np.maximum((u - t) / 0.12 + 1, (t - v) / 0.12 + 1), 0, 1)
             out[side] = (p if getattr(s, "held", None) is None else s.held[side], w)
@@ -265,8 +308,16 @@ def solve(
             g = 1.0 if it < iters[0] else max(hold_g, 1 - (it - iters[0]) / (iters[1] * 0.7))
             for j, (gp, gw) in guide.items():
                 L = L + g * (T(gw[ix]) * ((P[:, IDX[j]] - T(gp[ix])) ** 2).sum(-1)).mean() * 400
+        if polish:
+            # an arm or a leg takes its time
+            for j in ("lowerarm_l", "lowerarm_r", "hand_l", "hand_r"):
+                L = L + (torch.relu((P[1:, IDX[j]] - P[:-1, IDX[j]]).norm(dim=-1) - 0.085) ** 2).mean() * 20000
         if col:
             X = sph(P, Q)
+            f = s.door[ix]
+            if polish:
+                X = torch.cat([X, (X[1:] + X[:-1]) / 2])
+                f = np.r_[f, (f[1:] + f[:-1]) / 2]  # the game draws poses between the frames
             if it % (2 if polish else 3) == 0 or near is None:
                 xn = X.detach().numpy().astype(float)
                 near = []
@@ -275,7 +326,7 @@ def solve(
                     n = (xn - q) / np.maximum(d, 1e-6)[..., None]
                     near.append((T(q), T(n), torch.tensor(d < 9)))
             for q, n, ok in near:
-                rr = sr * (0.25 + 0.75 * grow) + margin * grow
+                rr = (torch.cat([sr, (sr[1:] + sr[:-1]) / 2]) if polish else sr) * (0.25 + 0.75 * grow) + margin * grow
                 pen = torch.relu(rr - ((X - q) * n).sum(-1)) * ok
                 L = L + (pen**2).sum(-1).mean() * wcol * (30.0 if polish else 1 + 5 * max(0.0, min(1.0, (it - 0.45 * N) / (0.35 * N))))
         opt.zero_grad()

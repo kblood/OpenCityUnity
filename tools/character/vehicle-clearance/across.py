@@ -31,6 +31,7 @@ def seated(c):
 class Over(Take):
     def __init__(s, c, kind):
         s.car0 = c
+        s.snaps = {}
         s.name = f"veh_{c}_{kind}_over"
         base = CL[f"veh_{c}_{kind}_p"]
         d = pickle.load(open(WORK + f"veh_{c}_{kind}_p.pkl", "rb"))

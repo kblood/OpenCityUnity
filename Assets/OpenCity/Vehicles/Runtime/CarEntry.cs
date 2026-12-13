@@ -85,7 +85,10 @@ namespace OpenCity.Vehicles
         public const float WalkSpeed = 1.55f, SlowRadius = 1.1f, SlowFloor = 0.15f, ArriveRadius = 0.08f, DoneRadius = 0.2f, DoneSpeed = 0.3f;
         public const float WalkTimeout = 8f, ApproachSkip = 0.4f, LeadIn = 0.5f;
         public const float BlendIn = 0.3f, BlendSeat = 0.35f, BlendOut = 0.3f, BlendStand = 0.25f;
-        public const float StartEase = 0.45f, SeatEaseFrom = 1.85f, SeatEaseTo = 3.05f;
+        /// <summary>Into the climb over the console (a passenger-side exit). It begins on the idle's own first frame, and half an
+        /// idle, half a climb lifts the head into the roof.</summary>
+        public const float BlendClimb = 0.12f;
+        public const float StartEase = 0.45f, SeatEaseFrom = 1.85f, SeatEaseTo = 3.05f, MaxLift = 0.05f;
         public const float ExitRadius = 0.34f, ExitInside = 0.65f, LandingRadius = 0.2f, NearFloor = 0.75f, ExitProtection = 0.65f;
         public static readonly float[] ExitHeights = { 0.2f, 0.87f, 1.53f };
         public const float FloorUp = 0.65f, FloorDown = 1.6f, FloorNormalY = 0.65f, ColumnFrom = 0.06f, ColumnTo = 1.81f;
@@ -173,7 +176,7 @@ namespace OpenCity.Vehicles
         // the enter take's start error (car-local, Unity axes) and yaw (degrees)
         VehicleClip warpClip;
         Vector3 warpPos;
-        float warpYaw;
+        float warpYaw, warpLift;
 
         Vector3 approachLocal;
         float approachYawLocal, approachTime;
@@ -556,6 +559,10 @@ namespace OpenCity.Vehicles
                 }
                 warpPos = transform.localPosition - start;
                 warpYaw = Mathf.DeltaAngle(startYaw, transform.localEulerAngles.y);
+                // the walking capsule floats its skin (2 cm) over the ground: that part goes at once, only a kerb waits for the seat
+                int ground = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask;
+                warpLift = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out RaycastHit under, 0.3f + MaxLift, ground, QueryTriggerInteraction.Ignore)
+                    ? Mathf.Clamp(transform.position.y - under.point.y, 0f, MaxLift) : 0f;
                 if (curLog != null)
                 {
                     curLog.StartErr = warpPos;
@@ -607,7 +614,7 @@ namespace OpenCity.Vehicles
             float k = 1f - Smooth(0f, StartEase, t), ky = 1f - Smooth(SeatEaseFrom, SeatEaseTo, t);
             local.x += warpPos.x * k;
             local.z += warpPos.z * k;
-            local.y += warpPos.y * ky;
+            local.y += warpLift * k + (warpPos.y - warpLift) * ky;
             yaw += warpYaw * k;
         }
 
@@ -685,7 +692,7 @@ namespace OpenCity.Vehicles
                 follow.Snap();
             }
             BeginBlend(PlayerCamera.Fov, BlendWatch.Exit);
-            StartClip(clip, BlendOut, false);
+            StartClip(clip, string.IsNullOrEmpty(clip.startSeat) ? BlendOut : BlendClimb, false);
             SetPhase(Phase.Exiting);
         }
 

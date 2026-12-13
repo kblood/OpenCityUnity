@@ -25,7 +25,7 @@ Real Input System keyboard and mouse events only: W and mouse-look along the com
 
 ## Notes
 
-- Corner Courier is an on-foot mission, so it has no drive leg. The other three missions need a car; `NoVehicleLeg` still refuses them. The leg interface (`IMissionVehicleLeg`) is the plug for U5's `PlayerCar` plus U5e's enter and exit; not wired in this lane.
+- Corner Courier is an on-foot mission, so it has no drive leg. The other three missions need a car; `NoVehicleLeg` refused them in this lane. U5e wired the leg (`CarVehicleLeg`) and drives one end to end: SLICE_PLAN §6.11.
 - The first Windows build with `--dev` hung in the shader compiler (IPC protocol errors) and was stopped at 90 minutes; the release build took 32 minutes.
 
 ## U8 fix (build `b307afb094`, lane/u8-fix)

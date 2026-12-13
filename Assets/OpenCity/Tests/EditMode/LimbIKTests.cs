@@ -163,6 +163,19 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void AnEndOnItsTargetLeavesANearlyStraightLimbAlone()
+        {
+            var ik = new LimbIK(upper, lower, end);
+            ik.Solve(end.position, 0f); // remembers the elbow bent one way
+            Pose(-18f); // now a nearly straight arm, its elbow a little the other way
+            Vector3 elbow = lower.position, hand = end.position;
+            ik.Solve(hand, 1f);
+            AssertWhole("held");
+            Assert.Less(Vector3.Distance(elbow, lower.position), 1e-3f, "the elbow stays with the animation");
+            Assert.Less(Vector3.Distance(hand, end.position), 1e-3f);
+        }
+
+        [Test]
         public void WeightBlendsFromTheAnimatedPose()
         {
             var ik = new LimbIK(upper, lower, end);

@@ -98,7 +98,7 @@ namespace OpenCity.Player
             float dist = Mathf.Clamp(wanted, min, max);
             OutOfReach = dist != wanted;
 
-            Vector3 bend = Bend(dir, animated, pole.HasValue ? pole.Value - a : (Vector3?)null, la + lb);
+            Vector3 bend = Bend(dir, animated, pole.HasValue ? pole.Value - a : (Vector3?)null, la + lb, Vector3.Distance(c, target));
             Remember(bend);
 
             // law of cosines: the mid joint on the bend side of the reach line
@@ -129,14 +129,16 @@ namespace OpenCity.Player
             ErrorM = Vector3.Distance(End.position, target);
         }
 
-        /// <summary>The unit bend direction, square to <paramref name="dir"/>.</summary>
-        Vector3 Bend(Vector3 dir, Vector3 animated, Vector3? pole, float length)
+        /// <summary>The unit bend direction, square to <paramref name="dir"/>. The end moving by <paramref name="move"/>: the less, the
+        /// more the animated bend is kept, however weak (an end already on its target leaves the limb alone).</summary>
+        Vector3 Bend(Vector3 dir, Vector3 animated, Vector3? pole, float length, float move)
         {
             Vector3 p = Vector3.ProjectOnPlane(pole ?? animated, dir);
             Vector3 last = remembers ? Vector3.ProjectOnPlane(ToWorld(memory), dir) : Vector3.zero;
             bool hasLast = last.sqrMagnitude > 1e-8f;
             if (hasLast) last.Normalize();
             float trust = Mathf.Clamp01(p.magnitude / (WeakPole * length));
+            if (!pole.HasValue) trust = Mathf.Max(trust, 1f - move / (WeakPole * length));
             Vector3 bend = p.sqrMagnitude > 1e-12f ? p.normalized : Vector3.zero;
             if (hasLast && trust < 1f) bend = bend * trust + last * (1f - trust);
             bend = Vector3.ProjectOnPlane(bend, dir);

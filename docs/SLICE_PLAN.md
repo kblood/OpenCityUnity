@@ -1167,7 +1167,7 @@ Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release b
 | 2 | No two UI Toolkit rects intersect at 1080p and 1440p (PlayMode) | **PASS** | `HudLayoutTests` 6 of 6, also at 720p, 2560x1080 and 4K; the smoke's staged all-HUD state has 9 elements and 0 overlaps on every tier |
 | 3 | Shots against the browser | **PASS** | `sheets/compare-<tier>.jpg`, browser job `jmxk0led556c5` |
 | 4 | EditMode and compile | **PASS** | 68 of 68 |
-| 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
+| 5 | Drive leg with the real U5 car | **Done later, in U5e** | `CarVehicleLeg` replaced `NoVehicleLeg`; the `mission-drive` smoke enters, drives and leaves the car with real input (§6.11) |
 
 **U8 fix (build `b307afb094`, lane/u8-fix)**
 

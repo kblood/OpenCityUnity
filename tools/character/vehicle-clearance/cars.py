@@ -252,6 +252,12 @@ def report(name, P, Q, f, surf):
     w = np.full((len(P), len(SB)), -1.0)
     for d, q in surf.near(x, f, True):
         w = np.maximum(w, SR - d)
+    if len(P) > 1:
+        # and half way to the next frame, where the game's poses lie too
+        m = np.full((len(P) - 1, len(SB)), -1.0)
+        for d, q in surf.near((x[1:] + x[:-1]) / 2, (f[1:] + f[:-1]) / 2, True):
+            m = np.maximum(m, SR - d)
+        w[:-1] = np.maximum(w[:-1], m)
     return w
 
 

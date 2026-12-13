@@ -188,7 +188,8 @@ namespace OpenCity.Vehicles
             var prefab = CarCatalog.Model(id);
             if (prefab == null) throw new System.ArgumentException($"no Resources/CarModels/{id} model in the build (tools/fetch-vehicles.mjs, GlbImporter)");
             physics ??= new PhysxVehiclePhysics();
-            var go = new GameObject("Car " + id);
+            // with its body: the rig's "GetComponent ?? AddComponent" never adds one in the editor (a missing component is not a C# null there)
+            var go = new GameObject("Car " + id, typeof(Rigidbody));
             var car = go.AddComponent<PlayerCar>();
             car.Data = data;
             car.Quality = quality;

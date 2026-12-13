@@ -276,7 +276,9 @@ namespace OpenCity.MissionCars
 
             IEnumerator HudCheck(string where)
             {
-                yield return null;
+                // The end of the frame, when the panel is laid out and drawn. A coroutine resumes after Update, which has just set the
+                // next position text: while driving, the check then measured that text against the box of the text before it.
+                yield return new WaitForEndOfFrame();
                 var overlaps = MissionRoute.Overlaps(host.Panel.View);
                 var overflows = host.Panel.View.TextOverflows();
                 if (overlaps.Count > 0) ctx.Fail(HudFailCode, $"HUD elements overlap {where}: " + string.Join("; ", overlaps));

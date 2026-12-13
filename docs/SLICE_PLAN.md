@@ -1271,6 +1271,51 @@ Note on the browser: on its real-scale poles (real-props.js realSignalPoles) `dx
 
 Still open: check 2 as written (the 35-near-car soak) and a keyboard-driven free traffic camera. GS `lane/u6-traffic-021` (`631d472`, tag `com.gamesystems.traffic/v0.2.1`) was branched from `e8c4b1e`, not from the GS commit OCU main pins. On 2026-12-13 it was merged into GS main (`85dff71`, a one-row conflict in `unity/README.md`), and OCU main pins `85dff71` for every kit: traffic 0.2.1 with main's vehicles 0.5.5 and crowd 0.3.13 (the lane's own lock had vehicles 0.4.1).
 
+### 6.10 Merge record: U6, U5 polish 2 and the U8 follow-up on main (2026-12-13)
+
+Evidence: [`docs/evidence/merge-1213/`](evidence/merge-1213/README.md). The player is IL2CPP from `12abf2f`, kits at GameSystems main `691f28d`. All player runs on the RTX 3080 Ti, which other programs shared.
+
+| Check | Result |
+|---|---|
+| node tools tests | 38 of 38 |
+| dotnet Traffic / CityData / Smoke | 19 of 19 / 8 of 8 / 8 of 8 |
+| dotnet Crowd, `-c Release` (the documented way) | 13 of 13 (`m1213fdncrowdrel`) |
+| dotnet Crowd, Debug, beside the IL2CPP build | 12 of 13: the HIGH soak's crowd CPU was 5.70 ms against its 3 ms wall-clock limit (`m1213fdncrowd`). The crowd kit is byte-identical to main's |
+| EditMode (`m1213fedit`) | 80 of 80 |
+| PlayMode (`m1213fplay`) | 81 of 81 |
+| IL2CPP `Ci.BuildWindows` (`m1213fbuild`) | exit 0, `win64-12abf2f271.zip`, 192.2 MB |
+
+| Smoke | Exit | Frame p95 ms | Result | Job |
+|---|---|---|---|---|
+| car-drive Mote HIGH | 0 | 9.59 | lap 71.98 s, deepest dent 63.6 cm | `jmxlpotdl44bb` |
+| mission-city HIGH | 0 | 11.79 | Corner Courier passed, $115, 85.8 s of 160 s, HUD overlaps 0 | `jmxlosekqfb9a` |
+| traffic-drive HIGH | 0 | 7.22 | waited 31.5 s of a 32.325 s red, entered on red: false, impacts 0, closest box gap 1.397 m | `jmxlpoyfh5fdf` |
+| traffic-drive MINIMAL | 0 | 7.88 | waited 12.683 s of a 12.864 s red, entered on red: false, impacts 0, closest box gap 1.751 m | `jmxlpwuec4428` |
+| traffic-city HIGH | 0 | 7.28 | left stage `x+=Red x-=Left z+=Red z-=Red (phase x:-1 green)`; 18 cars drawn (13 far); traffic CPU mean 0.168 ms | `jmxliy8qn9d9a` |
+
+**Left arrow.** `hue * 4.0` came out of the tone mapping as cream. The emission is now a fixed lime; the arrow's median colour in the `traffic-city` shot is (198, 218, 93) against `#c6e949` (198, 233, 73).
+
+**Crowd gate: an open perf item that main already had.** `player-crowd` HIGH, 8 interleaved runs per build. All of them fail the 16.6 ms per-view gate, on main's player too, and the ranges overlap. The gate stays as it is.
+
+| ms, median (range) of 8 runs | main `3c2dc0b` | new `12abf2f` |
+|---|---|---|
+| plaza-stop p95 | 20.32 (14.39-35.56) | 18.43 (14.02-38.87) |
+| plaza-stop mainWork p50 | 8.82 (7.36-10.53) | 8.34 (6.65-11.18) |
+| plaza-stop mainWork p95 | 15.18 (12.19-20.29) | 15.67 (11.47-20.92) |
+| plaza-stop gpu p95 | 4.95 (4.43-8.14) | 4.54 (4.15-8.44) |
+| route p95 | 15.33 (13.23-29.37) | 16.30 (12.58-25.77) |
+| route main p95 | 9.61 (7.84-10.35) | 9.00 (6.88-10.49) |
+| route gpu p50 | 2.62 (2.53-2.66) | 2.61 (2.58-2.67) |
+
+**Quit crash: not reproduced.** Vireo LOW, main 4 of 6 and new 4 of 4 exit 0; 2 of main's runs timed out while two Unity builds held the CPU, and still shut down cleanly; access violations: 0 and 0. Together with the 6 + 6 runs before the merge (6.6.3) there is no sign that the new build is worse.
+
+**Open:**
+- **HIGH crowd route on the 3080 Ti is over its 16.6 ms gate**, on main's player as on this one (all 17 A/B runs of 2026-12-13 exit 11; main's player passed once earlier that morning at 15.30 ms; the gate is unchanged). It needs a run on a quiet PC and probably more headroom in the crowd.
+- **Player quit crash** (`0xC0000005` in `D3D12Core` / `nvwgf2umx` after `[smoke] pass`): 2 of 12 in the U5 polish 2 verify, not seen since on either build. Cause unknown.
+- **Halden traffic car, near mesh:** holes where the rear door skin and part of the tailgate should be. The U6 lane's own shots show it too; probably lost in the mesh export or decimation (not investigated).
+- `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
+- No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

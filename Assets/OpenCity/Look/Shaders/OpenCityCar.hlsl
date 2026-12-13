@@ -43,13 +43,13 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     }
     else if (part == 1) { BaseColor = float3(0.012, 0.013, 0.015); Smoothness = 0.35; }
     else if (part == 2) { BaseColor = float3(0.018, 0.026, 0.034); Metallic = 0.1; Smoothness = 0.94; }
-    else if (part == 3) { BaseColor = float3(0.5, 0.5, 0.48); Smoothness = 0.9; Emission = float3(1.0, 0.9, 0.7) * 2.6 * night; }
+    else if (part == 3) { BaseColor = float3(0.2, 0.215, 0.235); Metallic = 0.6; Smoothness = 0.92; Emission = float3(1.0, 0.9, 0.7) * 2.6 * night; } // a clear lens on a reflector: grey by day, or it vanishes on white paint
     else if (part == 4)
     {
         bool braking = ((data >> 7) & 1u) != 0u;
         BaseColor = float3(0.12, 0.005, 0.005) * (braking ? 0.3 : 1.0);
         Smoothness = 0.85;
-        Emission = OC_LAMP_TAIL * night + (braking ? OC_LAMP_BRAKE : float3(0.0, 0.0, 0.0));
+        Emission = braking ? OC_LAMP_BRAKE : OC_LAMP_TAIL * night; // not the sum: 1.3 of red comes out of the tone mapping orange
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }
     else if (part == 10) { BaseColor = float3(0.55, 0.56, 0.57); Metallic = 1.0; Smoothness = 0.7; }

@@ -1,9 +1,9 @@
 {
  "comment": "Written by tools/traffic/export-cars.mjs: the traffic car meshes and what they were built from.",
  "repo": "https://github.com/kblood/GameSystems.git",
- "commit": "9c246ca69a023ff0258a99272aae61d1f971df37",
+ "commit": "a2d8e4495951ea2b07d77691b11478e960fd366c",
  "kit": "0.6.1",
- "parts": "3a344fb4d5b7eca9cc7d79c8fbc145fefae38c4b965904370218b949bf22a2d0",
+ "parts": "7df2fb9ed1974059a5fdc98ed1a4edca6cb6ff2b1999c87cfb415f5ca2e2b50a",
  "cars": {
   "halden_suv": {
    "source": "export/vehicles/halden_suv.glb",
@@ -11,10 +11,10 @@
    "triangles": 155722,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/halden_suv.near.bytes": {
-     "sha256": "5b204db6987f12364c2b193948369766ab03634ad944a2236952108abfb2a702",
-     "bytes": 429295,
-     "triangles": 11973,
-     "vertices": 14297,
+     "sha256": "e4bb71b933c35d9715ac6d8f79357b24df462ebcc52b28e63b4bc5645331b7a5",
+     "bytes": 430107,
+     "triangles": 11975,
+     "vertices": 14329,
      "lostPct": 0.21,
      "largestCm2": 36,
      "throughCm2": 0
@@ -40,12 +40,12 @@
    "triangles": 138790,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.near.bytes": {
-     "sha256": "3a370e49db9e1a5397f332480813dcb7ebddd331bb7e76832fe4d093727e0783",
-     "bytes": 396526,
+     "sha256": "e1b432de2d1291fdf536fcbe69e2077d9ec52d63387df91cc7f2594fab4ed001",
+     "bytes": 400276,
      "triangles": 11999,
-     "vertices": 12980,
-     "lostPct": 0.29,
-     "largestCm2": 12,
+     "vertices": 13130,
+     "lostPct": 0.3,
+     "largestCm2": 16,
      "throughCm2": 4
     },
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/mote_hatch.far.bytes": {
@@ -69,11 +69,11 @@
    "triangles": 135781,
    "files": {
     "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/vireo_coupe.near.bytes": {
-     "sha256": "6eaa7dbeaa40a3c084e1709cef2193aafb9e942636f8c982d43767dc694e808c",
-     "bytes": 361795,
-     "triangles": 11998,
-     "vertices": 11591,
-     "lostPct": 0.29,
+     "sha256": "481b96f2469829d92dc8bac1f131c966b819f7173d2067ade67095869c30bc36",
+     "bytes": 368501,
+     "triangles": 11999,
+     "vertices": 11859,
+     "lostPct": 0.28,
      "largestCm2": 32,
      "throughCm2": 0
     },

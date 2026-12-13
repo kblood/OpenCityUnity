@@ -7,7 +7,8 @@
    "wheels": {
     "segments": 24,
     "bands": 4,
-    "rimTriangles": 280
+    "rimTriangles": 360,
+    "hubM": 0.045
    }
   },
   {

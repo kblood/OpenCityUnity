@@ -1327,7 +1327,7 @@ Branch `lane/traffic-look`, player IL2CPP from `180c1ae` against main's `12abf2f
 
 | Check | Result | Numbers |
 |---|---|---|
-| No hole or missing part on any traffic car, near and far mesh, four tiers, eight views | **PASS** | Worst view loses 0.35 % of the full model, largest piece 36 cm². Before: Halden near 17.5 % and 6,264 cm², Halden far 34.3 % |
+| No hole or missing part on any traffic car, near and far mesh, four tiers, seven views | **PASS** | Worst view loses 0.35 % of the full model, largest piece 36 cm². Before: Halden near 17.5 % and 6,264 cm², Halden far 34.3 % |
 | Signal, brake and tail lamps in their own colours, day and night, four tiers | **PASS** | By day red `#ffc7a6` -> `#f34c3c`, green `#e9fbed` -> `#4ec472`, brake `#ffaf80` -> `#f1322d`. A lit lamp is at least twice as bright as the same lamp unlit |
 | `waitedAtRedS` is the time waited | **PASS** | waited / red: HIGH 19.815 / 19.815 s, MEDIUM 25.516 / 25.516, LOW 25.298 / 25.298, MINIMAL 12.712 / 12.712 |
 | No clear slowdown | **PASS** | Old against new meshes, paired inside one run: GPU +0.03 ms on HIGH (26 cars, 71,923 -> 121,945 triangles), +0.01 MEDIUM, -0.01 LOW, +0.01 MINIMAL; with four times the cars at most +0.09 ms. Main and render thread differences are noise, draw and SetPass calls equal. `traffic-city` against main's player: frame p95 medians HIGH 7.61 -> 6.72 ms, MEDIUM 6.55 -> 6.62, LOW 5.78 -> 5.55, MINIMAL 4.02 -> 3.92 |

@@ -114,7 +114,7 @@ City smoke routes (player, through gpu-run like any smoke): `--smoke city-street
 floating-origin rebase; exit 8 on a jump over 1 mm). Each writes `city.json` with the tile load times.
 
 Traffic: `--smoke traffic-city` (a signalled junction), `--smoke traffic-drive` (a real-key drive that waits at a red), and
-`--smoke traffic-look`, which shoots every traffic car (near and far mesh, eight views) and every signal lamp close up and
+`--smoke traffic-look`, which shoots every traffic car (near and far mesh, seven views) and every signal lamp close up and
 exits 7 when a lamp's pixels are off its colour. `--night 1 --hour 22` for the night, `--parts cars,lamps,cost` to pick parts
 (`cost` pairs the shipped meshes with those in `--cost-dir`), `--cars-dir` to shoot other car files.
 

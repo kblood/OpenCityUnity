@@ -47,6 +47,43 @@ namespace OpenCity.Vehicles
         public string ProbeFit = "";
         public readonly List<string> Messages = new List<string>();
 
+        /// <summary>One hand's hold on one thing during one kind of take, over the frames where it should be firmly on it.</summary>
+        public sealed class HandLog
+        {
+            public string Clip = "", Hand = "", Contact = "";
+            public int Frames, OutOfReach;
+            /// <summary>The wrist from its target: the worst and the clip time of it, and the sum for the mean.</summary>
+            public float MaxErrM, MaxErrT, SumErrM;
+            /// <summary>The palm (middle knuckle) from the car's own handle point or wheel rim (-1: nothing to measure against).</summary>
+            public float MaxPalmM = -1f;
+        }
+        public readonly List<HandLog> Hands = new List<HandLog>();
+        /// <summary>The two arms' solve time (ms): frames, sum and worst.</summary>
+        public int HandIkFrames;
+        public double HandIkMs, HandIkMaxMs;
+
+        public void AddHandIk(double ms)
+        {
+            HandIkFrames++;
+            HandIkMs += ms;
+            if (ms > HandIkMaxMs) HandIkMaxMs = ms;
+        }
+
+        public void AddHand(string clip, string hand, string contact, float t, float errM, bool outOfReach, float palmM)
+        {
+            HandLog log = null;
+            foreach (var h in Hands) if (h.Clip == clip && h.Hand == hand && h.Contact == contact) { log = h; break; }
+            if (log == null) Hands.Add(log = new HandLog { Clip = clip, Hand = hand, Contact = contact });
+            log.Frames++;
+            log.SumErrM += errM;
+            if (outOfReach) log.OutOfReach++;
+            if (errM > log.MaxErrM) { log.MaxErrM = errM; log.MaxErrT = t; }
+            if (palmM > log.MaxPalmM) log.MaxPalmM = palmM;
+        }
+
+        /// <summary>The worst wrist error of any hold (m).</summary>
+        public float HandMaxErrM { get { float m = 0f; foreach (var h in Hands) m = System.Math.Max(m, h.MaxErrM); return m; } }
+
         /// <summary>A new entry starts: everything from the last one is forgotten.</summary>
         public void Begin(string carId)
         {
@@ -60,6 +97,9 @@ namespace OpenCity.Vehicles
             CameraMaxStepDeg = 0f;
             ProbeFit = "";
             Messages.Clear();
+            Hands.Clear();
+            HandIkFrames = 0;
+            HandIkMs = HandIkMaxMs = 0;
         }
     }
 }

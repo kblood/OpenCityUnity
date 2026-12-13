@@ -46,8 +46,13 @@
 //    During the exit clip PlayerCamera follows the hips (PlayerCamera.followPoint). Deviation: the on-foot camera yaw at the
 //    exit F press is the car's heading (the browser keeps the stale pre-entry cameraYaw), so the blend from the chase camera
 //    stays short; mouse look is not applied during the exit clip (the motor is off).
-//  - Hand IK (Unity only, Animation Rigging, HIGH and MEDIUM): VehicleRig/HandL|HandR targets from the sidecar hand tracks,
-//    weights from handLW/handRW; rig weight 1 only during vehicle takes. Missing rig: a warning, no hand IK.
+//  - Hand IK: our own two-bone solver (OpenCity.Player LimbIK, no Animation Rigging), on every tier (two arms cost
+//    microseconds; HandIkMs in the log). The baked wrist tracks are the targets, handLW/handRW the weights; the hand keeps its
+//    animated rotation. Order in a frame: FloatingOrigin shifts in FixedUpdate, so before everything here; Update poses the car
+//    (PlayerCar -200), then the player root on it (-50); the Animator writes the bones (FootIK's OnAnimatorIK pass is off
+//    during the takes); this LateUpdate (-50) aligns the clock, turns the door, then solves the hands onto the door and wheel as
+//    they stand this frame; the overlap probe and the cameras (0 and later) read the final pose. The wheel is part of the body
+//    mesh and does not turn (in the browser neither), so the grips stay put.
 //  - FloatingOrigin: one Shifted handler shifts every registered car's rig, the feet and snaps both cameras.
 //  - Not ported: Shift+F passenger seat, rear seats, tipped-car escape exits, carjacking, interrupt before seat_contact.
 
@@ -57,7 +62,6 @@ using OpenCity.City;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.Animations.Rigging;
 using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
@@ -87,8 +91,6 @@ namespace OpenCity.Vehicles
         public const string EnterPrompt = "F  Enter";
         public const string StandState = "Idle";
         public const string Driver = "driver", Passenger = "front-passenger";
-        /// <summary>The hand rig PlayerAssetBuilder puts under the Animator (lane U5e part B).</summary>
-        public const string RigName = "VehicleRig", HandLName = "HandL", HandRName = "HandR";
         /// <summary>Hips over the feet when standing (m), when it cannot be measured.</summary>
         public const float StandingHips = 0.94f;
 
@@ -136,17 +138,16 @@ namespace OpenCity.Vehicles
         public Vector3 ExitFloor => Car != null && Car.Model != null ? Car.Model.TransformPoint(exitFloorLocal) : exitFloorLocal;
         /// <summary>The open fraction the drive gives the door (0 when no door is driven).</summary>
         public float DoorFraction => door != null ? Mathf.Max(door.F, door.DamageF) : 0f;
-        public bool HandRigFound => handRig != null;
+        /// <summary>The arms were found, so the hands are held on the handle and the wheel.</summary>
+        public bool HasHandIk => armL != null && armR != null;
         public string Tier => string.IsNullOrEmpty(tier) ? QualityTiers.Current : tier;
 
         PlayerMotor motor;
         FootIK feet;
         Animator anim;
         Transform hips;
-        Rig handRig;
-        TwoBoneIKConstraint handL, handR;
-        Transform upperL, lowerL, wristL, upperR, lowerR, wristR;
-        bool rigLooked;
+        LimbIK armL, armR;
+        Transform palmL, palmR;
         float standingHips = StandingHips;
 
         CarEntryCar carData;
@@ -198,7 +199,13 @@ namespace OpenCity.Vehicles
             motor = GetComponent<PlayerMotor>();
             feet = GetComponentInChildren<FootIK>();
             anim = motor != null && motor.Animator != null ? motor.Animator : GetComponentInChildren<Animator>();
-            if (anim != null && anim.isHuman) hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            if (anim == null || !anim.isHuman) return;
+            hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            armL = LimbIK.LeftArm(anim);
+            armR = LimbIK.RightArm(anim);
+            palmL = anim.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            palmR = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            if (!HasHandIk) Debug.LogWarning($"CarEntry: {anim.name} has no humanoid arms; vehicle takes play without hand IK");
         }
 
         void Start()
@@ -222,7 +229,6 @@ namespace OpenCity.Vehicles
             }
             if (origin == null) origin = FloatingOrigin.Active != null ? FloatingOrigin.Active : FindAnyObjectByType<FloatingOrigin>();
             if (origin != null) origin.Shifted += OnShifted;
-            FindRig();
         }
 
         void OnDestroy()
@@ -266,7 +272,6 @@ namespace OpenCity.Vehicles
                     break;
             }
             if (dt > 0f) DoorUpdate(dt);
-            HandsUpdate();
             WatchBlend();
         }
 
@@ -275,6 +280,7 @@ namespace OpenCity.Vehicles
             if (!inClips || cur == null) { DoorWrite(); return; }
             AlignClock();
             DoorWrite();
+            HandsUpdate();
             if (State == Phase.Seated && seatMeasureAt >= 0f && Time.time >= seatMeasureAt && Log.Enter != null)
             {
                 seatMeasureAt = -1f;
@@ -463,8 +469,6 @@ namespace OpenCity.Vehicles
                 }
             }
         }
-
-        bool HandIkTier => Tier == "HIGH" || Tier == "MEDIUM";
 
         float FadeWeight => prev == null || fadeDur <= 0f ? 1f : Mathf.Clamp01(fadeT / fadeDur);
 
@@ -802,7 +806,8 @@ namespace OpenCity.Vehicles
             warpClip = null;
             curT = prevT = 0f;
             seatMeasureAt = -1f;
-            if (handRig != null) handRig.weight = 0f;
+            armL?.Reset();
+            armR?.Reset();
             if (motor != null)
             {
                 motor.enabled = true;
@@ -947,66 +952,84 @@ namespace OpenCity.Vehicles
             door = null;
         }
 
-        // ---------------------------------------------------------------- hands (Animation Rigging)
+        // ---------------------------------------------------------------- hands
 
-        void FindRig()
-        {
-            if (rigLooked || anim == null) return;
-            rigLooked = true;
-            var rigT = anim.transform.Find(RigName);
-            handRig = rigT != null ? rigT.GetComponent<Rig>() : null;
-            Transform l = rigT != null ? rigT.Find(HandLName) : null, r = rigT != null ? rigT.Find(HandRName) : null;
-            handL = l != null ? l.GetComponent<TwoBoneIKConstraint>() : null;
-            handR = r != null ? r.GetComponent<TwoBoneIKConstraint>() : null;
-            if (handRig == null || handL == null || handR == null || handL.data.target == null || handR.data.target == null)
-            {
-                Debug.LogWarning($"CarEntry: no hand rig ({RigName}/{HandLName}|{HandRName} with TwoBoneIKConstraint targets) under {anim.name}; vehicle takes play without hand IK");
-                handRig = null;
-                return;
-            }
-            if (anim.isHuman)
-            {
-                upperL = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
-                lowerL = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
-                wristL = anim.GetBoneTransform(HumanBodyBones.LeftHand);
-                upperR = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
-                lowerR = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
-                wristR = anim.GetBoneTransform(HumanBodyBones.RightHand);
-            }
-            handRig.weight = 0f;
-            handL.weight = handR.weight = 0f;
-        }
-
+        /// <summary>LateUpdate, after the door is turned: both hands onto their targets, from the Animator's pose.</summary>
         void HandsUpdate()
         {
-            if (handRig == null) return;
-            bool on = inClips && cur != null && Car != null && HandIkTier;
-            handRig.weight = on ? 1f : 0f;
-            if (!on)
-            {
-                handL.weight = handR.weight = 0f;
-                return;
-            }
-            float w = FadeWeight;
-            Hand(cur, curT, true, out Vector3 l, out float wl);
-            Hand(cur, curT, false, out Vector3 r, out float wr);
-            if (prev != null && w < 1f)
-            {
-                Hand(prev, prevT, true, out Vector3 pl, out float pwl);
-                Hand(prev, prevT, false, out Vector3 pr, out float pwr);
-                l = Vector3.Lerp(pl, l, w); wl = Mathf.Lerp(pwl, wl, w);
-                r = Vector3.Lerp(pr, r, w); wr = Mathf.Lerp(pwr, wr, w);
-            }
-            handL.data.target.position = l;
-            handR.data.target.position = r;
-            handL.weight = wl;
-            handR.weight = wr;
-            Hint(handL.data.hint, upperL, lowerL, wristL);
-            Hint(handR.data.hint, upperR, lowerR, wristR);
+            if (!HasHandIk || Car == null || Car.Model == null) return;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            SolveHand(armL, true, out float wl, out bool doorL);
+            SolveHand(armR, false, out float wr, out bool doorR);
+            Log.AddHandIk((System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            MeasureHand(armL, palmL, true, wl, doorL);
+            MeasureHand(armR, palmR, false, wr, doorR);
         }
 
-        void Hand(VehicleClip clip, float t, bool left, out Vector3 world, out float weight)
+        void SolveHand(LimbIK arm, bool left, out float weight, out bool onDoor)
         {
+            float w = FadeWeight;
+            Hand(cur, curT, left, out Vector3 target, out weight, out onDoor);
+            if (prev != null && w < 1f)
+            {
+                Hand(prev, prevT, left, out Vector3 from, out float fromWeight, out _);
+                // a take that does not hold anything has no say in where the hand goes, only in how much
+                float sum = fromWeight * (1f - w) + weight * w;
+                target = sum > 1e-5f ? Vector3.Lerp(from, target, weight * w / sum) : target;
+                weight = sum;
+            }
+            arm.Solve(target, weight);
+        }
+
+        /// <summary>A hand that should be holding on (weight 1, no cross-fade): how far the wrist is from its target, and the
+        /// palm from the real thing (the car's handle, inner handle or wheel rim as they stand).</summary>
+        void MeasureHand(LimbIK arm, Transform palm, bool left, float weight, bool onDoor)
+        {
+            if (weight < 0.999f || FadeWeight < 1f) return;
+            string contact = Contact(onDoor);
+            float gap = -1f;
+            if (palm != null)
+            {
+                Vector3 p = Car.Model.InverseTransformPoint(palm.position);
+                var seat = (cur.IsEnter ? entrySeat : cur.IsExit ? exitSeat : claimSeat)?.anchors;
+                if (contact == HandWheel) gap = RimDistance(p, claimSeat?.anchors?.wheel);
+                else if (contact == HandHandle) gap = DoorPointDistance(p, seat?.handle);
+                else if (contact == HandInner) gap = DoorPointDistance(p, seat?.innerHandle);
+            }
+            Log.AddHand(cur.kind, left ? "L" : "R", contact, curT, arm.ErrorM, arm.OutOfReach, gap);
+        }
+
+        public const string HandHandle = "handle", HandInner = "inner-handle", HandWheel = "wheel", HandFrame = "door-frame", HandPush = "door-push";
+
+        /// <summary>What a full-weight hand contact holds: the takes go handle, roof edge, inner handle, wheel (enter) and wheel,
+        /// inner handle, roof edge, push the door (exit).</summary>
+        string Contact(bool onDoor)
+        {
+            if (cur.IsIdle) return HandWheel;
+            float seat = cur.EventTime("seat_contact", 3.05f), stand = cur.EventTime("stand", 2.5f), foot = cur.EventTime("foot_out", 1.6f);
+            if (cur.IsEnter) return onDoor ? (curT < seat ? HandHandle : HandInner) : (curT < seat ? HandFrame : HandWheel);
+            return onDoor ? (curT < stand ? HandInner : HandPush) : (curT < foot - 0.1f ? HandWheel : HandFrame);
+        }
+
+        float DoorPointDistance(Vector3 p, float[] js)
+        {
+            if (js == null || js.Length < 3 || door == null) return -1f;
+            float degrees = -door.OpenAngle * Mathf.Max(door.F, door.DamageF) * Mathf.Rad2Deg;
+            return Vector3.Distance(p, door.Hinge + Quaternion.AngleAxis(degrees, Vector3.up) * (CarFrame.Point(js) - door.Hinge));
+        }
+
+        /// <summary>From a car-local point to the steering wheel's rim (anchors.js wheelGrip: the circle leans back by tilt).</summary>
+        static float RimDistance(Vector3 p, CarEntryWheel wheel)
+        {
+            if (wheel?.center == null || wheel.center.Length < 3 || wheel.radius <= 0f) return -1f;
+            Vector3 c = CarFrame.Point(wheel.center), n = new Vector3(0f, Mathf.Sin(wheel.tilt), Mathf.Cos(wheel.tilt));
+            Vector3 flat = Vector3.ProjectOnPlane(p - c, n);
+            return flat.sqrMagnitude < 1e-8f ? wheel.radius : Vector3.Distance(p, c + flat.normalized * wheel.radius);
+        }
+
+        void Hand(VehicleClip clip, float t, bool left, out Vector3 world, out float weight, out bool onDoor)
+        {
+            onDoor = false;
             float[] track = left ? clip.handL : clip.handR;
             if (track == null || track.Length < 3)
             {
@@ -1018,20 +1041,13 @@ namespace OpenCity.Vehicles
             weight = Mathf.Clamp01(clip.Float(left ? clip.handLW : clip.handRW, t));
             if (door != null && clip.doorNode == door.Node && clip.Step(left ? clip.handLDoor : clip.handRDoor, t) > 0.5f)
             {
+                onDoor = true;
                 // on the door: follow the door's actual opening, not the baked one (anchors.js door-mounted anchors)
                 float baked = clip.Float(clip.door, t), actual = Mathf.Max(door.F, door.DamageF);
                 float degrees = -door.OpenAngle * (actual - baked) * Mathf.Rad2Deg;
                 local = door.Hinge + Quaternion.AngleAxis(degrees, Vector3.up) * (local - door.Hinge);
             }
             world = Car.Model.TransformPoint(local);
-        }
-
-        static void Hint(Transform hint, Transform upper, Transform lower, Transform wrist)
-        {
-            if (hint == null || upper == null || lower == null || wrist == null) return;
-            Vector3 bend = lower.position - (upper.position + wrist.position) * 0.5f;
-            if (bend.sqrMagnitude < 1e-6f) return;
-            hint.position = lower.position + bend.normalized * 0.3f;
         }
 
         // ---------------------------------------------------------------- measures

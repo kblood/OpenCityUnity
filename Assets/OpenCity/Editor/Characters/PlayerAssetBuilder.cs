@@ -7,7 +7,6 @@ using OpenCity.Player;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
-using UnityEngine.Animations.Rigging;
 
 namespace OpenCity.EditorTools.Characters
 {
@@ -20,9 +19,8 @@ namespace OpenCity.EditorTools.Characters
     ///  - Resources/OpenCityPlayer.prefab: the CharacterController + PlayerMotor root (gait table from player-locomotion.json)
     ///    with the model, its Animator and FootIK under it.
     /// Lane U5e (car entry and exit) adds the vehicle takes of every Player@Vehicle_*.fbx (tools/character/bake-vehicle-clips.mjs,
-    /// metadata in Resources/player-vehicles.json): one controller state per take on layer 0, and an Animation Rigging hand rig
-    /// on the model (RigBuilder, child VehicleRig with a Rig at weight 0, HandL/HandR TwoBoneIKConstraints with Target and Hint
-    /// children) that the runtime (OpenCity.Vehicles CarEntry) finds by name. Without the vehicle files or the sidecar the build
+    /// metadata in Resources/player-vehicles.json): one controller state per take on layer 0. The hands need nothing in the
+    /// prefab: CarEntry solves the arms itself (LimbIK on the Animator's humanoid bones). Without the vehicle files or the sidecar the build
     /// logs it and goes on without those states (PlayerAssetsTests and VehicleClipTests then fail).
     /// Run by Ci.BuildPlayerAssets, which also copies Assets/OpenCity/Characters/ (with .meta files) to
     /// test-results/player-assets/ so a lane can commit what the editor made.
@@ -40,9 +38,6 @@ namespace OpenCity.EditorTools.Characters
         public static readonly string[] VehicleCars = { "mote", "vireo", "halden" };
         public static readonly string[] VehicleKinds = { "enter_d", "enter_p", "idle", "exit_d", "exit_p" };
         public static readonly string[] VehicleTakes = VehicleCars.SelectMany(c => VehicleKinds.Select(k => $"veh_{c}_{k}")).ToArray();
-
-        /// <summary>The hand rig's object names under the Animator's GameObject ("Model"); the runtime finds them by name.</summary>
-        public const string VehicleRigName = "VehicleRig", HandLName = "HandL", HandRName = "HandR", TargetName = "Target", HintName = "Hint";
 
         /// <summary>The locomotion clip files (lane U7a).</summary>
         public static readonly string[] LocomotionClipFiles = { Folder + "/Player@Locomotion.fbx", Folder + "/Player@Idle.fbx" };
@@ -299,69 +294,12 @@ namespace OpenCity.EditorTools.Characters
                 anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 anim.updateMode = AnimatorUpdateMode.Normal;
                 model.AddComponent<FootIK>();
-                AddVehicleRig(model, log);
                 Directory.CreateDirectory(Path.GetDirectoryName(PrefabPath));
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
                 if (!ok) throw new Exception($"could not save {PrefabPath}");
                 log.AppendLine($"prefab {PrefabPath}: gaits {string.Join(", ", motor.gaits.gaits.Select(g => $"{g.clip}@{g.speed:0.000}"))}");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
-        }
-
-        /// <summary>
-        /// Lane U5e hand IK for the car entry (Animation Rigging): a RigBuilder on the Animator's GameObject whose one layer is
-        /// the child VehicleRig (Rig, weight 0), with children HandL and HandR, each a TwoBoneIKConstraint from the upper arm
-        /// over the lower arm to the hand (humanoid bones of Player.fbx), target its child Target (position weight 1, rotation
-        /// weight 0), hint its child Hint (weight 1), constraint weight 0. CarEntry moves the targets and hints and raises the
-        /// weights during the vehicle takes; at weight 0 the rig changes no bone.
-        /// </summary>
-        static void AddVehicleRig(GameObject model, StringBuilder log)
-        {
-            var human = ((ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath)).humanDescription.human ?? Array.Empty<HumanBone>();
-            var all = model.GetComponentsInChildren<Transform>(true);
-            Transform Bone(HumanBodyBones b)
-            {
-                string humanName = HumanTrait.BoneName[(int)b];
-                string boneName = human.FirstOrDefault(h => h.humanName == humanName).boneName;
-                var t = string.IsNullOrEmpty(boneName) ? null : all.FirstOrDefault(x => x.name == boneName);
-                return t != null ? t : throw new Exception($"Player.fbx: no {humanName} bone for the vehicle hand rig");
-            }
-            var builder = model.AddComponent<RigBuilder>();
-            var rigGo = new GameObject(VehicleRigName);
-            rigGo.transform.SetParent(model.transform, false);
-            var rig = rigGo.AddComponent<Rig>();
-            rig.weight = 0f;
-            builder.layers = new List<RigLayer> { new RigLayer(rig, true) };
-            var arms = new[]
-            {
-                (name: HandLName, upper: HumanBodyBones.LeftUpperArm, lower: HumanBodyBones.LeftLowerArm, hand: HumanBodyBones.LeftHand),
-                (name: HandRName, upper: HumanBodyBones.RightUpperArm, lower: HumanBodyBones.RightLowerArm, hand: HumanBodyBones.RightHand),
-            };
-            foreach (var arm in arms)
-            {
-                Transform upper = Bone(arm.upper), lower = Bone(arm.lower), hand = Bone(arm.hand);
-                var go = new GameObject(arm.name);
-                go.transform.SetParent(rigGo.transform, false);
-                var target = new GameObject(TargetName).transform;
-                target.SetParent(go.transform, false);
-                target.SetPositionAndRotation(hand.position, hand.rotation);
-                var hint = new GameObject(HintName).transform;
-                hint.SetParent(go.transform, false);
-                hint.position = lower.position - model.transform.forward * 0.3f; // behind the elbow; CarEntry moves it each frame
-                var c = go.AddComponent<TwoBoneIKConstraint>();
-                c.data.root = upper;
-                c.data.mid = lower;
-                c.data.tip = hand;
-                c.data.target = target;
-                c.data.hint = hint;
-                c.data.targetPositionWeight = 1f;
-                c.data.targetRotationWeight = 0f;
-                c.data.hintWeight = 1f;
-                c.data.maintainTargetPositionOffset = false;
-                c.data.maintainTargetRotationOffset = false;
-                c.weight = 0f;
-                log.AppendLine($"hand rig {VehicleRigName}/{arm.name}: {upper.name} > {lower.name} > {hand.name}");
-            }
         }
 
         static void CheckAvatar(StringBuilder log)

@@ -44,14 +44,23 @@ namespace OpenCity.Vehicles
 
         static PhysxVehiclePhysics physics;
         // Physics runs in Script mode while any player car is enabled; the mode from before the first comes back after the last.
-        static int clockOwners;
         static SimulationMode savedMode;
+        /// <summary>
+        /// The enabled player cars. They share one clock (lane U5e: several parked cars the player can get into): the first of them
+        /// to update in a frame runs the frame's ticks for all, each tick every car's solver, one Physics.Simulate, every car's
+        /// crash bookkeeping. With one car that is the same order, timing and numbers as before.
+        /// </summary>
+        static readonly List<PlayerCar> active = new List<PlayerCar>();
+        static double accumulator;
+        static int steppedFrame = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             physics = null;
-            clockOwners = 0;
+            active.Clear();
+            accumulator = 0;
+            steppedFrame = -1;
         }
 
         public CarCatalog.CarData Data { get; private set; }
@@ -75,7 +84,11 @@ namespace OpenCity.Vehicles
         public VehicleControls Controls { get; private set; }
 
         readonly DrivingInput input = new DrivingInput();
-        double accumulator;
+        // this frame's ticks, for this car's Update
+        double frameMs;
+        int ticks;
+        int offsetChangesBefore;
+        bool dentsWorking;
         AudioSource engine;
         int previousGear;
         float shiftUntil;
@@ -220,7 +233,7 @@ namespace OpenCity.Vehicles
         public void Place(Vector3 root, Quaternion rotation)
         {
             Rig.Place(root, rotation);
-            accumulator = 0;
+            if (active.Count <= 1) accumulator = 0; // others keep the shared clock's phase
             Model.SetPositionAndRotation(root, rotation);
             placedTick = Rig.Ticks;
             MarkFrame("place");
@@ -231,17 +244,19 @@ namespace OpenCity.Vehicles
 
         void OnEnable()
         {
-            if (clockOwners++ == 0)
+            if (!active.Contains(this)) active.Add(this);
+            if (active.Count == 1)
             {
                 savedMode = Physics.simulationMode;
                 Physics.simulationMode = SimulationMode.Script;
+                accumulator = 0;
             }
             CityLight.BeamSources.Add(this);
         }
 
         void OnDisable()
         {
-            if (--clockOwners == 0) Physics.simulationMode = savedMode;
+            if (active.Remove(this) && active.Count == 0) Physics.simulationMode = savedMode;
             CityLight.BeamSources.Remove(this);
         }
 
@@ -250,52 +265,74 @@ namespace OpenCity.Vehicles
             if (Model != null) Destroy(Model.gameObject);
         }
 
-        void Update()
+        /// <summary>The frame's input and ticks for every enabled car, once a frame (the first car's Update calls it).</summary>
+        static void StepAll()
         {
-            if (Rig == null) return;
-            float dt = Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
-            Intent = AcceptInput ? input.Read(Time.unscaledDeltaTime) : default;
-            if (Intent.ToggleLights) Lights = !Lights;
-            accumulator += dt;
-            double frameMs = 0;
-            int ticks = 0;
+            if (steppedFrame == Time.frameCount) return;
+            steppedFrame = Time.frameCount;
+            bool measure = false;
+            foreach (var car in active)
+            {
+                car.frameMs = 0;
+                car.ticks = 0;
+                if (car.Rig == null) continue;
+                car.Intent = car.AcceptInput ? car.input.Read(Time.unscaledDeltaTime) : default;
+                if (car.Intent.ToggleLights) car.Lights = !car.Lights;
+                measure |= car.Measure;
+            }
+            accumulator += Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
             while (accumulator >= Step)
             {
-                Controls = Parked ? new VehicleControls(0, 1, 0, 1, true) : DrivingControls.From(Intent, Rig.SignedSpeed);
-                int offsetChanges = Rig.ContactOffsetChanges;
-                Rig.RecordContacts = Measure;
                 long t0 = Stopwatch.GetTimestamp();
-                Rig.Step(Controls, Running, 1, Step);
-                bool working = Dents != null && Dents.Working;
+                foreach (var car in active)
+                {
+                    if (car.Rig == null) continue;
+                    car.Controls = car.Parked ? new VehicleControls(0, 1, 0, 1, true) : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
+                    car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
+                    car.Rig.RecordContacts = car.Measure;
+                    car.Rig.Step(car.Controls, car.Running, 1, Step);
+                    car.dentsWorking = car.Dents != null && car.Dents.Working;
+                }
                 int gc0 = System.GC.CollectionCount(0);
-                ulong thread0 = Measure ? CpuClock.Thread() : 0, process0 = Measure ? CpuClock.Process() : 0;
+                ulong thread0 = measure ? CpuClock.Thread() : 0, process0 = measure ? CpuClock.Process() : 0;
                 long t1 = Stopwatch.GetTimestamp();
                 Physics.Simulate((float)Step);
                 long t2 = Stopwatch.GetTimestamp();
-                ulong thread1 = Measure ? CpuClock.Thread() : 0, process1 = Measure ? CpuClock.Process() : 0;
+                ulong thread1 = measure ? CpuClock.Thread() : 0, process1 = measure ? CpuClock.Process() : 0;
                 int gc = System.GC.CollectionCount(0) - gc0;
-                Rig.AfterSimulate(Step);
+                foreach (var car in active) if (car.Rig != null) car.Rig.AfterSimulate(Step);
                 long t3 = Stopwatch.GetTimestamp();
-                float tick = Ms(t3 - t0);
-                frameMs += tick;
-                ticks++;
-                if (Measure)
+                float tick = Ms(t3 - t0), simulate = Ms(t2 - t1);
+                foreach (var car in active)
                 {
-                    float simulate = Ms(t2 - t1);
-                    TickMs.Add(tick);
-                    SimulateMs.Add(simulate);
-                    TickTags.Add(new TickTag
-                    {
-                        SimulateMs = simulate, Tick = Rig.Ticks, SincePlace = Rig.Ticks - placedTick, Gc = gc,
-                        DentWorking = working || (Dents != null && Dents.Working), OffsetChanged = Rig.ContactOffsetChanges != offsetChanges,
-                        ContactOffsetM = Rig.ContactOffset, Touching = Rig.Touching, SpeedMps = Rig.Body.linearVelocity.magnitude,
-                        ThreadMs = CpuClock.Ms(thread1 - thread0), ProcessMs = CpuClock.Ms(process1 - process0),
-                        ContactMs = (float)Rig.LastContactMs, ContactPairs = Rig.LastContactPairs,
-                    });
+                    if (car.Rig == null) continue;
+                    car.frameMs += tick;
+                    car.ticks++;
+                    if (car.Measure) car.MeasureTick(tick, simulate, gc, CpuClock.Ms(thread1 - thread0), CpuClock.Ms(process1 - process0));
+                    car.Crumple();
                 }
-                Crumple();
                 accumulator -= Step;
             }
+        }
+
+        void MeasureTick(float tick, float simulate, int gc, float threadMs, float processMs)
+        {
+            TickMs.Add(tick);
+            SimulateMs.Add(simulate);
+            TickTags.Add(new TickTag
+            {
+                SimulateMs = simulate, Tick = Rig.Ticks, SincePlace = Rig.Ticks - placedTick, Gc = gc,
+                DentWorking = dentsWorking || (Dents != null && Dents.Working), OffsetChanged = Rig.ContactOffsetChanges != offsetChangesBefore,
+                ContactOffsetM = Rig.ContactOffset, Touching = Rig.Touching, SpeedMps = Rig.Body.linearVelocity.magnitude,
+                ThreadMs = threadMs, ProcessMs = processMs,
+                ContactMs = (float)Rig.LastContactMs, ContactPairs = Rig.LastContactPairs,
+            });
+        }
+
+        void Update()
+        {
+            if (Rig == null) return;
+            StepAll();
             float dentMs = 0f;
             if (Dents != null)
             {

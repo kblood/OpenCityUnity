@@ -5,7 +5,6 @@ using OpenCity.Player;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
-using UnityEngine.Animations.Rigging;
 
 namespace OpenCity.Tests
 {
@@ -200,43 +199,30 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void PrefabHasTheVehicleHandRig()
+        public void PrefabArmsTakeHandIkWithoutARig()
         {
+            // CarEntry solves the arms on the humanoid bones (LimbIK): the prefab carries only our own components
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerAssetBuilder.PrefabPath);
             Assert.IsNotNull(prefab, PlayerAssetBuilder.PrefabPath);
-            var anim = prefab.GetComponentInChildren<Animator>();
-            var builder = anim.GetComponent<RigBuilder>();
-            Assert.IsNotNull(builder, "RigBuilder on the Animator's GameObject");
-            var rigT = anim.transform.Find(PlayerAssetBuilder.VehicleRigName);
-            Assert.IsNotNull(rigT, $"child {PlayerAssetBuilder.VehicleRigName}");
-            var rig = rigT.GetComponent<Rig>();
-            Assert.IsNotNull(rig, "Rig");
-            Assert.AreEqual(0f, rig.weight, "the rig is off outside the vehicle takes");
-            Assert.AreEqual(1, builder.layers.Count, "one rig layer");
-            Assert.AreSame(rig, builder.layers[0].rig, "the layer is VehicleRig");
-            Assert.IsTrue(builder.layers[0].active);
-            var human = ((ModelImporter)AssetImporter.GetAtPath(PlayerImport.ModelPath)).humanDescription.human;
-            string BoneName(HumanBodyBones b) => human.FirstOrDefault(h => h.humanName == HumanTrait.BoneName[(int)b]).boneName;
-            foreach (var (name, upper, lower, hand) in new[]
-                     {
-                         (PlayerAssetBuilder.HandLName, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand),
-                         (PlayerAssetBuilder.HandRName, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand),
-                     })
+            foreach (var b in prefab.GetComponentsInChildren<MonoBehaviour>(true))
             {
-                var t = rigT.Find(name);
-                Assert.IsNotNull(t, $"{PlayerAssetBuilder.VehicleRigName}/{name}");
-                var c = t.GetComponent<TwoBoneIKConstraint>();
-                Assert.IsNotNull(c, $"{name} TwoBoneIKConstraint");
-                Assert.AreEqual(0f, c.weight, $"{name} constraint weight");
-                var d = c.data;
-                Assert.AreEqual((BoneName(upper), BoneName(lower), BoneName(hand)), (d.root?.name, d.mid?.name, d.tip?.name), $"{name} bones");
-                Assert.AreSame(t.Find(PlayerAssetBuilder.TargetName), d.target, $"{name} target = child {PlayerAssetBuilder.TargetName}");
-                Assert.AreSame(t.Find(PlayerAssetBuilder.HintName), d.hint, $"{name} hint = child {PlayerAssetBuilder.HintName}");
-                Assert.IsNotNull(d.target, $"{name} target");
-                Assert.IsNotNull(d.hint, $"{name} hint");
-                Assert.AreEqual((1f, 0f, 1f), (d.targetPositionWeight, d.targetRotationWeight, d.hintWeight), $"{name} weights");
-                Assert.IsFalse(d.maintainTargetPositionOffset || d.maintainTargetRotationOffset, $"{name} no maintained offsets");
+                Assert.IsNotNull(b, "a component whose script is missing");
+                StringAssert.StartsWith("OpenCity", b.GetType().Namespace, b.GetType().FullName);
             }
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponentInChildren<Animator>();
+                foreach (var arm in new[] { LimbIK.LeftArm(anim), LimbIK.RightArm(anim) })
+                {
+                    Assert.IsNotNull(arm, "an arm's humanoid bones");
+                    float length = Vector3.Distance(arm.Upper.position, arm.Lower.position) + Vector3.Distance(arm.Lower.position, arm.End.position);
+                    Vector3 target = arm.Upper.position + anim.transform.forward * (length * 0.7f) - anim.transform.up * 0.1f;
+                    arm.Solve(target, 1f);
+                    Assert.Less(Vector3.Distance(arm.End.position, target), 0.001f, arm.End.name);
+                }
+            }
+            finally { Object.DestroyImmediate(go); }
         }
 
         [Test]

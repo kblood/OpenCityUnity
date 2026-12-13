@@ -202,9 +202,11 @@ namespace OpenCity.TwoWheel.Ride
         {
             Pad(0f);
             Keys(Key.S);
-            yield return Until(() => Bike.Crashed || Mathf.Abs(Speed) < 0.15f, seconds, "stop");
+            // held on at a standstill S walks the bike back, and a long frame can step over the moment it stands
+            yield return Until(() => Bike.Crashed || Speed < 0.15f, seconds, "stop");
             Keys(Key.Space);
             yield return Seconds(0.5f);
+            if (!Bike.Crashed) yield return Until(() => Mathf.Abs(Speed) < 0.15f, 2f, "stand with the brake on");
             Keys();
         }
 

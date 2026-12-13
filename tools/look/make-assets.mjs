@@ -350,6 +350,10 @@ export const GRAPHS = {
   SG_Sign: { fn: 'OCSign', inputs: [['Face', 'uv0'], ['Rect', 'uv1'], ['Glow', 'uv2'], ['PosWS', 'pos'], ['NormalWS', 'normal']],
     outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
     blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
+  // Traffic cars and signal faces (lane U6): the part id in the vertex colour, the paint and the lit lamps in the Renderer Shader User
+  // Value, in its own include (OpenCityCar.hlsl), so a car change recompiles no look shader.
+  SG_Car: { fn: 'OCCar', source: 'OpenCityCar.hlsl', inputs: [['Part', 'color']], outputs: [['BaseColor', 3], ['Metallic', 1], ['Smoothness', 1], ['Emission', 3]],
+    blocks: ['BaseColor', 'NormalTS', 'Metallic', 'Smoothness', 'Emission', 'Occlusion'] },
   // Mid and far crowd figures (lane U7b, OpenCity.Crowd.CrowdFar): flat part colours per instance and part from the
   // _OC_CrowdTints buffer (every figure's tints, written once a frame; the draw's first figure in _OC_CrowdBase), in its own
   // include (OpenCityCrowd.hlsl), so a change to it recompiles no look shader.
@@ -423,7 +427,7 @@ const lin = c => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.
 const hexLinear = (hex, a = 1) => [...[0, 2, 4].map(i => +lin(parseInt(hex.slice(i, i + 2), 16)).toFixed(4)), a];
 export const MATERIALS = {
   Wall: ['SG_FacadeWall'], Glass: ['SG_FacadeGlass'], ClearGlass: ['SG_ClearGlass'], Ground: ['SG_Ground'], Painted: ['SG_Painted'],
-  Sign: ['SG_Sign'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
+  Sign: ['SG_Sign'], Car: ['SG_Car'], Pool: ['SG_Pool'], TreeBark: ['SG_TreeBark'], TreeLeaves: ['SG_TreeLeaves', { colors: { _Tint: [1, 1, 1, 1] } }],
   CrowdFigure: ['SG_CrowdFigure'],
   MarkingWhite: ['SG_RoadMarking', { colors: { _Tint: hexLinear('e4dfcb', 0.92) } }],
   MarkingYellow: ['SG_RoadMarking', { colors: { _Tint: hexLinear('deba64', 0.92) } }],

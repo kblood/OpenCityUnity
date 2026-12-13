@@ -1130,6 +1130,63 @@ Tests: PlayMode `HudLayoutTests` 12 of 12 (job `u8fixplay14`), EditMode pass (`u
 
 - Also: `docs/MISSIONS.md` written (VehicleLeg reference), `tools/minimap-base.mjs` regenerates `minimap-base.png.bytes` byte-identical, `tools/mission-districts.mjs` generates `districts.json`.
 
+### 6.9 U6 acceptance record: traffic in Unity (2026-12-12)
+
+Branch `lane/u6`. GameSystems `com.gamesystems.traffic/v0.2.0` (`TrafficRun`, `SignalFaces`; GS main `2cacd4b`), unchanged in the follow-up; follow-up 2 (protected left, below) pins `com.gamesystems.traffic/v0.2.1` (`631d472`, GS branch `lane/u6-traffic-021`). Evidence in `docs/evidence/u6/` (README there). Two builds, both IL2CPP release, on the RTX 5090 farm runner at 2560x1440:
+- `93a56f2`: the headless sim and soak runs (`traffic-sim`), the 35-car and night city shots. The sim code is unchanged since.
+- `80d166b` (follow-up after the first verify failed): the city shots on 4 tiers and the player drive on 4 tiers.
+
+| # | Check | Result | Numbers |
+|---|---|---|---|
+| 1 | Junction entries and conflicts per seed within 2% of JS | **PASS** | 12 tier x seed runs (240 s), identical to JS: HIGH 154/8, 146/3, 145/5 (entries/conflicts); MEDIUM 122/6, 117/5, 112/4; LOW 52/0, 56/0, 49/2; MINIMAL 2/0, 0/0, 0/0. Red-light runs 0/0, stuck 0/0, recoveries equal |
+| 2 | 10-minute soak with 35 near cars | **NOT MET as written** | seed 1704, 600 s: 35 cars in total, of them at most 15 in the near band. Entries 438/438, conflicts 29/29, red-light runs 0 (JS 0), stuck cars 0, longest standstill 49 s (JS 49 s). The tier budget (35 cars on HIGH at density 1.35) and the near band radius set the near count; 35 near cars was not run |
+| 3 | CPU <= 1.5 ms | **PASS** | traffic tick mean/max ms (`93a56f2`): HIGH 0.039/0.715, MEDIUM 0.041/0.635, LOW 0.027/0.328, MINIMAL 0.011/0.138, HIGH 35 cars 0.045/0.871. Rendered city (`80d166b`), traffic CPU max ms: HIGH 0.60, MEDIUM 0.42, LOW 0.90, MINIMAL 2.23 (one frame; mean 0.023) |
+| 4 | Tier shots show the far band | **PASS** | `80d166b` junction camera, cars drawn (far) at the first shot: HIGH 17 (12), MEDIUM 11 (7), LOW 6 (3), MINIMAL 4 (2). Signals between the two shots: HIGH x=Red z=Left -> x=Red z=Red, MEDIUM x=Red z=Green -> x=Green z=Red, LOW x=Green z=Red -> x=Red z=Green, MINIMAL x=Red z=Red -> x=Left z=Red |
+| 5 | Player drive through the junction, real keyboard input (`traffic-drive`) | **PASS** | All 4 tiers, Mote, junction `j:152.24:252.679`, lane group x. Waited at the red: HIGH 16.8 s, MEDIUM 21.1 s, LOW 9.6 s, MINIMAL 2.5 s; entered on red: no on any tier. Cars queued behind at the red: 4, 4, 3, 2. Closest traffic car to the player car's body (oriented footprints): 1.40, 1.40, 1.40, 1.75 m (check >= 0.5 m); centre to centre 3.35 m at the least. Impacts 0 on every tier. Hold after the exit, until a car stops behind: queued 2, 3, 2, 1, the nearest 6.02 m behind (centres) |
+
+How the follow-up fixed the failed verify:
+- **LOW white blob by day.** The cause was a NaN, not car glass. The decimated far car meshes had triangles drawn with zero vertex normals: Mote far had 18 of them, 0.095 m² in all. URP normalises the normal per pixel, and normalize(0) is a NaN. The bloom prefilter's clamp turned that NaN into 65472, which spread over half the screen, while the NaN pixel itself tonemapped to the black centre. MEDIUM and HIGH did not show it because STP drops NaN pixels. MINIMAL did not show it because it had no cars.
+- **Blob fix at the source.** `tools/traffic/occar.py` repairs the OCCAR1 files: it drops the triangles without area, rebuilds zero normals from the face normals, and normalises short normals. `export_cars.py` runs it, `TrafficMeshes` repairs at load too, and a dotnet test checks every car mesh. Far triangles are now 1004, 948 and 1004, down from 1100.
+- **Blob safety net.** Stop NaN is on for the LOW and MINIMAL cameras (`TierVolume`), and LOW's bloom clamp is 256. The glass smoothness cap from the first attempt is reverted. No LOW, MINIMAL or other-tier shot of `80d166b` has a blob: pure-white pixels are 0.000-0.018 % of each frame.
+- **MINIMAL junction without cars.** The live runner called a 60 m disc round the camera "visible", and MINIMAL's outer band is 56 m, so after the first spawns it never spawned again. It now uses the browser's camera rule (`life.js` createVisibility): within 8 m, or inside the horizontal FOV + 0.23 rad. MINIMAL now shows 5 cars, 4 of them drawn.
+- **Signal group.** The drive route reads the signal group from the connector edge (`connector.Group`), as the sim does, not from the lane.
+- **Red-light wait.** The drive stages 30 m before the line until the lane's green ends, so it reaches the line on red and waits. A car-following rule keeps it 8 m (centres) behind traffic ahead. Rear-facing shots from ahead of the car show the queue at the red (`drive-<tier>-line-rear`) and in the hold (`drive-<tier>-hold`).
+- **Vehicle layer.** The traffic proxy colliders are on layer 8 "Vehicle", the player car's layer from main; there is no separate proxy layer. The player's wheel and impact rays skip that layer. The first verify counted 6 impacts on HIGH and 16 on MEDIUM, most likely those rays hitting the proxies on their old layer; now there are 0.
+- **Shader include.** `OCCar` moved to its own include, `OpenCityCar.hlsl`, as the crowd's did. `OpenCityLook.hlsl` is main's again, so a car change no longer recompiles all 106 look shaders.
+
+Honest notes:
+- "Stuck 0" is the stuck-monitor count. The sim does run gridlock recoveries (HIGH seed 20261210: 3; soak: 3), the same count as JS.
+- The observer is the signalled junction nearest the spawn. The spawn itself gave degenerate MINIMAL runs.
+- The soak is the headless `TrafficRun` on the player build, not 10 minutes of rendered frames.
+- The far meshes drop some lamp parts.
+- MINIMAL's red wait is short (2.5 s): the side street's green there is at its minimum.
+- The 35-car and night city shots are from `93a56f2`, before the mesh repair. Both are HIGH, where STP had hidden the NaN.
+
+Open:
+- Check 2 as written (35 near cars).
+- No keyboard-driven free traffic camera; the city route uses a fixed harness camera.
+
+**Follow-up 2: protected left (2026-12-12, build `9360a50`, evidence [`docs/evidence/u6/leftfix/`](evidence/u6/README.md#follow-up-2-protected-left-build-9360a50)).** The verify found one must-fix: a protected left lit the whole axis, so the held approach saw a full green. `SignalFaces.For(phase, axis)` returned Left for either direction on the axis, `CarCatalog.PackLamp` mapped Left to the green lamp, and `SignalHeads` lit faces per axis. The browser (life-view.js drawSignals) shows the left colour `#c6e949` only on the pole whose direction matches `${axis}:${dx+dz}`, red on every other pole.
+
+The fix:
+- **Per approach.** GameSystems `com.gamesystems.traffic` 0.2.1 adds `SignalFaces.For(phase, axis, sign)`. A left group `axis:s` (TrafficGraph names it by the entry lane's direction of travel) lights only the approach travelling `s`. The opposite approach stays red, also through the left's clearance. `SignalHeads` groups its faces by approach (axis and `-Facing`, `SignalHeadLayout.Approach`).
+- **Arrow lamp.** The board gets a fourth section with a left arrow (part 9, user-value bit 3), in the browser's left colour (linear `#c6e949`). Left no longer packs to the green bit.
+- **Tests.** dotnet `ProtectedLeftLightsOnlyTheFacesTheTurningLaneSees` covers all 128 left groups of the export: the group sign equals the entry lane's direction, 4 arrow faces per left look back against it, and every other face is red. EditMode `SignalHeadsTests` builds the real faces and checks that each of the 4 lefts lights only its approach, with the arrow face's transform looking against the turning cars; it also checks the clearance and the through stage. EditMode 78/78 (unity-run `u6leftedit1`); GS traffic tests 34/34; OCU traffic dotnet 19/19.
+- **traffic-city** runs on to the junction's protected left and shoots it from the turning approach (`left-turning`) and the held one (`left-held`). It exits 7 if the turning approach is not on the arrow (or its amber) or the held approach is not red.
+- **MINIMAL red wait.** `traffic-drive` now stages at the line (`--stage 6`, was 30 m back), so the car waits through the whole red. `drive.redLengthS` is the red the controller gave the group. The browser reference is `tools/traffic/red-reference.mjs` -> `docs/evidence/u6/js-red-reference.json`: the JS signal at this junction, without a player car, over 3 seeds x 240 s. JS reds of group x: HIGH 19.0-40.8 s, MEDIUM 24.0-39.7 s, LOW 20.1-36.1 s. On MINIMAL the JS signal rests on x: one red of 8.6 s in the three runs, because the cross street rarely calls.
+
+| Check | Result | Numbers (IL2CPP `9360a50`, RTX 5090 farm runner, 2560x1440, gpu-run jobs `jmxkxpaq8f377` ... `jmxky18cjb53d`) |
+|---|---|---|
+| Protected left lights only the turning approach (city shots, 4 tiers + HIGH night) | **PASS** | Left stage reached after 0.5 / 11.25 / 6.25 / 0 s (HIGH / MEDIUM / LOW / MINIMAL), groups x:-1, x:1, z:-1, x:1; night x:-1. In every left shot the lamps were exactly the turning approach = Left and the other three = Red (e.g. HIGH `x+=Red x-=Left z+=Red z-=Red`). The shots show the arrow on the 4 faces of the turning approach and red on the held approach. No exit 7 |
+| Junction shot lamps | **PASS** | First shot: HIGH `z-=Left`, others red (the arrow faces the camera's approach); MEDIUM z green; LOW x green; MINIMAL all red. Cars drawn (far): 18 (13), 11 (6), 5 (3), 4 (1); night 17 (12) |
+| Player drive waits the red (real keyboard input) | **PASS** | Waited at the red / red the controller gave: HIGH 32.3 / 32.5 s, MEDIUM 29.3 / 29.5 s, LOW 20.0 / 20.2 s, MINIMAL 20.0 / 20.1 s (was 2.5 s). Entered on red: no on every tier. Queued behind at the red: 4, 4, 2, 2. Closest box gap 1.40, 1.40, 1.40, 1.75 m. Impacts 0 |
+| MINIMAL red vs the browser | **PARTIAL** | Unity MINIMAL now waits the whole red (20.1 s), which is inside the JS red range of the other tiers (19-41 s). The JS MINIMAL run gives one red of 8.6 s in 720 s, so there is no like-for-like MINIMAL sample. The red length is set by the cross street's calls, and the drive's MINIMAL has the player-observer's cars on it |
+| Blob check | **PASS** | Pure-white pixels at most 0.004 % in any of the 58 shots |
+
+Note on the browser: on its real-scale poles (real-props.js realSignalPoles) `dx = -sx`, `dz = -sz`, so `dx + dz` is -2, 0 or 2 and never matches a left group `x:±1`. The browser's real city therefore shows every pole red during a protected left; only its legacy grid poles (one per direction) light the left colour. Unity follows the rule's intent, which is the arrow on the turning approach and red on the held one.
+
+Still open: check 2 as written (the 35-near-car soak) and a keyboard-driven free traffic camera. GS `lane/u6-traffic-021` (`631d472`, tag `com.gamesystems.traffic/v0.2.1`) was branched from `e8c4b1e`, not from the GS commit OCU main pins. On 2026-12-13 it was merged into GS main (`85dff71`, a one-row conflict in `unity/README.md`), and OCU main pins `85dff71` for every kit: traffic 0.2.1 with main's vehicles 0.5.5 and crowd 0.3.13 (the lane's own lock had vehicles 0.4.1).
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

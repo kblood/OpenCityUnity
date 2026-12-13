@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-free tests of lane U6 (traffic in Unity): the export's lane graph loader, the signal faces' placement against the export's
+       own signal poles, the car mesh files, and the GameSystems.Traffic library on the export's lane graph against the JS reference
+       (docs/evidence/u6/js-reference.json from tools/traffic/traffic-reference.mjs). Sources: the game's CityData and Traffic Core
+       folders plus the fetched GameSystems.Traffic kit (kits.lock.json); the data is the pinned city export. Run it with:
+       node tools/unity-run.mjs [double dash] dotnet test tools/dotnet/OpenCity.Traffic.Tests/OpenCity.Traffic.Tests.csproj -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RollForward>Major</RollForward>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/OpenCity/Runtime/CityData/*.cs" LinkBase="Game/CityData" />
+    <Compile Include="../../../Assets/OpenCity/Traffic/Runtime/Core/*.cs" LinkBase="Game/Traffic" />
+    <Compile Include="../../../Packages/com.gamesystems.traffic/Runtime/Core/*.cs" LinkBase="Kits/Traffic" />
+    <Compile Include="../../../Packages/com.gamesystems.core/Runtime/Core/*.cs" LinkBase="Kits/Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

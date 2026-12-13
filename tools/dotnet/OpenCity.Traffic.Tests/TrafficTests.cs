@@ -190,6 +190,37 @@ namespace OpenCity.Traffic.Tests
             }
         }
 
+        /// <summary>The wait at a red is the red's length less the time the car still rolled, whatever the frame rate. The driver decides
+        /// once per frame with at least two 120 Hz steps in it; counting two steps per decision (the old rule) loses the rest.</summary>
+        [TestCase(120.0), TestCase(60.0), TestCase(45.0), TestCase(33.0), TestCase(20.0)]
+        public void TheWaitAtARedIsTimeNotDecisions(double fps)
+        {
+            const double redFrom = 3.2, stoodFrom = 5.0, redTo = 25.19;
+            var clock = new WaitClock();
+            double fixedSteps = 0, frame = 1 / fps;
+            long decided = -2;
+            for (double now = 0; now < 40; now += frame)
+            {
+                long steps = (long)Math.Floor(now * 120 + 1e-6);
+                if (steps - decided < 2) continue;
+                decided = steps;
+                bool waiting = now >= stoodFrom && now >= redFrom && now < redTo;
+                clock.Look(now, waiting);
+                if (waiting) fixedSteps += 2 / 120.0;
+            }
+            TestContext.Progress.WriteLine($"{fps} fps: {clock.Seconds:0.00} s, two steps a decision {fixedSteps:0.00} s, true {redTo - stoodFrom:0.00} s");
+            Assert.That(clock.Seconds, Is.EqualTo(redTo - stoodFrom).Within(Math.Max(frame, 2 / 120.0) + 1e-6));
+            if (fps < 50) Assert.That(fixedSteps, Is.LessThan(0.8 * (redTo - stoodFrom)), "the old rule undercounts below 60 fps");
+        }
+
+        [Test]
+        public void TheWaitClockAddsSeparateWaitsAndIgnoresTheRest()
+        {
+            var clock = new WaitClock();
+            foreach (var (now, waiting) in new[] { (0.0, false), (1.0, true), (1.5, true), (2.0, false), (9.0, false), (10.0, true), (10.25, false), (10.25, true), (10.0, true) }) clock.Look(now, waiting);
+            Assert.That(clock.Seconds, Is.EqualTo(1.25).Within(1e-9));
+        }
+
         [Test]
         public void CatalogIsDeterministicAndCoversTheModels()
         {

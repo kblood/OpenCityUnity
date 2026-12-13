@@ -30,6 +30,7 @@
 //      lane's Builds/<name>-<sha10>.zip (gitignored), and writes test-results/unity-run/<job>.json (timings, slot,
 //      warm or cold Library, exit code).
 // Options:
+//   --project=<dir>        external Unity project: hold a normal slot ticket, run in this directory, leave sN untouched.
 //   --lane=<name>          names the job (default: branch or folder)
 //   --job=<id>             the job id (default: a new one); the record is test-results/unity-run/<id>.json. The GPU farm
 //                          passes its own job id so it can find the record and the build.
@@ -56,10 +57,10 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
-  cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { syncLocked } from './locked-content.mjs';
@@ -594,11 +595,200 @@ export function seedSlot({ slotsRoot, target, from = null, minFree = 50, simulat
   }
 }
 
+const busyProject = message => Object.assign(new Error(message), { code: 'PROJECT_BUSY' });
+const unc = path => /^(?:\\\\|\/\/)/.test(path);
+const nativePath = path => {
+  let native = realpathSync.native(resolve(path));
+  if (native.startsWith('\\\\?\\') && /^[A-Za-z]:[\\/]/.test(native.slice(4))) native = native.slice(4);
+  if (unc(native)) throw new Error('UNC paths are refused, including resolved directory links');
+  return native;
+};
+const sameNativePath = (a, b) => {
+  const normalize = path => process.platform === 'win32' ? nativePath(path).toLowerCase() : nativePath(path);
+  return normalize(a) === normalize(b);
+};
+
+/** Native Windows paths AND filesystem identities cover 8.3, subst and local directory links. */
+function outsideSlots(path, slotsRoot) {
+  const dir = nativePath(path), slots = nativePath(slotsRoot);
+  const key = path => { const s = statSync(path, { bigint: true }); return `${s.dev}:${s.ino}`; };
+  const forbidden = [slots, ...[1, 2, 3].map(n => join(slots, `s${n}`)).filter(existsSync)].map(key);
+  let parent = dir;
+  for (;;) {
+    if (forbidden.includes(key(parent))) throw new Error('--project and its linked folders must be outside the shared slots root');
+    const next = dirname(parent); if (next === parent) break; parent = next;
+  }
+  const normalize = p => process.platform === 'win32' ? p.toLowerCase() : p;
+  const rel = relative(normalize(slots), normalize(dir));
+  if (!rel || (!rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && rel !== '..' && !isAbsolute(rel)))
+    throw new Error('--project must be outside the shared slots root');
+  return dir;
+}
+
+export function externalProjectPath(project, slotsRoot) {
+  if (typeof project !== 'string' || !project.trim()) throw new Error('--project needs a Unity project directory');
+  if (unc(project) || unc(slotsRoot)) throw new Error('--project and --slots-root must use local paths; UNC paths are refused');
+  const dir = outsideSlots(project, slotsRoot);
+  for (const child of ['Library', 'Assets', 'Packages', 'ProjectSettings', 'UserSettings', 'Logs', 'Temp', 'Builds', 'test-results'])
+    if (existsSync(join(dir, child))) outsideSlots(join(dir, child), slotsRoot);
+  for (const file of ['Assets', 'Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt']) {
+    if (!existsSync(join(dir, file))) throw new Error(`--project is missing ${file}`);
+  }
+  if (existsSync(join(dir, 'Temp', 'UnityLockfile'))) throw busyProject('--project already has a Unity editor lock');
+  return dir;
+}
+
+/** A normal FIFO slot lease for an external project; never opens or changes s1..sN. */
+export async function withExternalProjectSlot({ project, slotsRoot, slots, id, prefer = null, onWait = null, removeLock = unlinkSync }, run) {
+  const dir = externalProjectPath(project, slotsRoot);
+  const sem = new SlotSemaphore({ lockDir: join(slotsRoot, '.locks'), slots });
+  const slot = await sem.acquire(id, { prefer, onWait });
+  const token = randomUUID(), lock = join(dir, '.unity-run-external.lock');
+  let owned = false;
+  try {
+    externalProjectPath(dir, slotsRoot);
+    // Two different slots must not run the same external project concurrently.
+    if (existsSync(lock)) {
+      const owner = readJson(lock);
+      const state = Number.isInteger(owner?.pid) && owner.pid > 0 && !alive(owner.pid) ? 'stale' : 'active or malformed';
+      throw busyProject(`--project already has an external job lock (${state}); inspect it before removing it`);
+    }
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, token, job: id }), { flag: 'wx' });
+    owned = true;
+    // The project may have become busy while this caller waited in the slot queue.
+    if (existsSync(join(dir, 'Temp', 'UnityLockfile'))) throw busyProject('--project already has a Unity editor lock');
+    return await run({ slot, project: dir, sem });
+  } finally {
+    try { if (owned && readJson(lock)?.token === token) removeLock(lock); }
+    catch (error) { throw new Error(`external project lock cleanup failed: ${error.message}`); }
+    finally { sem.release(slot); }
+  }
+}
+
+export async function externalUnityRun({ project, root, slotsRoot, slots, job, id, lane, exe, options, free }, dependencies = {}) {
+  const signalBus = dependencies.signalBus ?? process;
+  const record = { job: id, lane, mode: 'external-project', project, launcher: LAUNCHER_VERSION,
+    command: [...job.unity, ...(job.methodArgs.length ? ['--', ...job.methodArgs] : [])], freeGb: Math.round(free) };
+  const home = join(root, 'test-results', 'unity-run');
+  const writeRecord = () => { mkdirSync(home, { recursive: true }); writeFileSync(join(home, `${id}.json`), JSON.stringify(record, null, 2)); };
+  const requested = Date.now();
+  let code = 3;
+  try {
+    code = await withExternalProjectSlot({ project, slotsRoot, slots, id,
+      prefer: options['prefer-slot'] === undefined ? null : Number(options['prefer-slot']),
+      removeLock: dependencies.removeProjectLock ?? unlinkSync,
+      onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO; external project)`) }, async ({ slot, project: dir, sem }) => {
+      record.slot = `s${slot}`; record.waitedS = Math.round((Date.now() - requested) / 1000);
+      record.warmLibrary = existsSync(join(dir, 'Library', 'ArtifactDB'));
+      const out = join(dir, 'test-results', 'unity-run', id);
+      // Reusing a job id must not copy stale logs/XML. Refuse linked output directories.
+      if (existsSync(out)) {
+        const expected = join(nativePath(dirname(out)), id);
+        const actual = nativePath(out);
+        if ((process.platform === 'win32' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)
+          || !resolve(out).startsWith(resolve(dir) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('linked or escaping external job output directory');
+        rmSync(out, { recursive: true, force: true });
+      }
+      mkdirSync(out, { recursive: true });
+      const homeOut = join(home, id);
+      if (existsSync(homeOut) && !sameNativePath(out, homeOut)) {
+        const expected = join(nativePath(home), id), actual = nativePath(homeOut);
+        if ((process.platform === 'win32' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)
+          || !resolve(homeOut).startsWith(resolve(home) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('linked or escaping home job output directory');
+        rmSync(homeOut, { recursive: true, force: true });
+      }
+      const unityLock = join(dir, 'Temp', 'UnityLockfile');
+      let lockAbsentAtStart = false;
+      const outputIssue = (stage, error) => {
+        (record.outputErrors ??= []).push({ stage, error: error.message });
+        say(`external project ${stage} failed (editor exit preserved): ${error.message}`);
+      };
+      const args = ['-batchmode', '-nographics', '-projectPath', dir, '-logFile', join(out, 'editor.log'),
+        '-upmLogFile', join(out, 'upm.log'), ...job.unity];
+      if (job.kind === 'tests') args.push('-testResults', join(out, 'results.xml')); else args.push('-quit');
+      if (job.methodArgs.length) args.push('--', ...job.methodArgs);
+      const pidFile = join(tmpdir(), `unity-run-${id}.pid`);
+      let child = null;
+      const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
+      const stop = signal => { record.signal = signal; killTree(child?.pid); };
+      const handlers = new Map(signals.map(signal => [signal, () => stop(signal)]));
+      for (const [signal, handler] of handlers) signalBus.on(signal, handler);
+      const started = Date.now();
+      let editorCode = 3;
+      try {
+        const [file, fileArgs, env, where] = (dependencies.editorLaunch ?? editorLaunch)(exe, args, { pidFile });
+        await (dependencies.stagger ?? (() => sem.stagger()))();
+        if (record.signal) throw new Error(`cancelled before editor start (${record.signal})`);
+        if (existsSync(unityLock)) throw busyProject('--project acquired a Unity editor lock while waiting to launch');
+        lockAbsentAtStart = true;
+        say(`slot s${slot} leased; external project ${dir} (${where}); s${slot} checkout untouched`);
+        child = spawn(file, fileArgs, { cwd: dir, stdio: 'ignore', windowsHide: true,
+          detached: process.platform !== 'win32', env: { ...process.env, ...env } });
+        record.launcherPid = child.pid; record.desktop = where;
+        if (where !== 'private desktop') record.unityPid = child.pid;
+        dependencies.onStarted?.(child.pid);
+        writeFileSync(join(sem.slotDir(slot), 'owner.json'), JSON.stringify({ pid: process.pid, unityPid: child.pid, job: id, time: Date.now() }));
+        writeRecord();
+        const timeoutMin = Number(options['timeout-min'] ?? defaultTimeoutMin(job, { warm: record.warmLibrary }));
+        const timer = setTimeout(() => { record.timedOut = true; killTree(child?.pid); }, timeoutMin * 60_000);
+        try {
+          editorCode = await new Promise(done => {
+            child.once('error', error => { record.error = error.message; done(127); });
+            child.once('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
+          });
+          record.editorExitCode = editorCode;
+          return record.timedOut ? 124 : record.signal ? 130 : editorCode;
+        } finally { clearTimeout(timer); }
+      } finally {
+        record.editorS = Math.round((Date.now() - started) / 100) / 10;
+        try { record.unityPid = Number(readFileSync(pidFile, 'utf8')); } catch { /* never started */ }
+        rmSync(pidFile, { force: true });
+        for (const [signal, handler] of handlers) signalBus.off(signal, handler);
+        if (lockAbsentAtStart && record.unityPid > 0 && !alive(record.unityPid) && existsSync(unityLock)) {
+          try { (dependencies.removeUnityLock ?? unlinkSync)(unityLock); record.removedOwnUnityLock = true; }
+          catch (error) { outputIssue('UnityLockfile cleanup', error); }
+        }
+        // Copy only THIS job's output, not stale output from the external project.
+        try {
+          mkdirSync(join(home, id), { recursive: true });
+          if (!sameNativePath(out, join(home, id))) (dependencies.copyOutput ?? cpSync)(out, join(home, id), { recursive: true });
+        } catch (error) {
+          outputIssue('output copy', error);
+          // A failed bulk copy should not prevent the individual diagnostic logs reaching home.
+          for (const name of ['editor.log', 'upm.log', 'results.xml']) try {
+            if (existsSync(join(out, name))) cpSync(join(out, name), join(home, id, name));
+          } catch (fallbackError) { outputIssue('diagnostic copy', fallbackError); }
+        }
+        const outArg = job.methodArgs.indexOf('--out');
+        const buildRel = outArg >= 0 ? job.methodArgs[outArg + 1] : job.methodArgs.find(a => a.startsWith('--out='))?.slice(6);
+        if (editorCode === 0 && !record.timedOut && !record.signal && buildRel && /^Builds\//.test(buildRel) && existsSync(join(dir, buildRel))) {
+          try {
+            const zipDir = join(root, 'Builds'); mkdirSync(zipDir, { recursive: true });
+            const zip = join(zipDir, `${basename(buildRel)}-${id}.zip`);
+            const result = (dependencies.zipPlayer ?? zipPlayer)(join(dir, buildRel), zip);
+            if (result.status !== 0) throw new Error(`could not zip external build (tar exit ${result.status})`);
+            record.build = { dir: buildRel, zip, name: basename(zip), zipBytes: statSync(zip).size, playerBytes: result.playerBytes };
+          } catch (error) { outputIssue('build zip', error); }
+        }
+      }
+    });
+  } catch (error) {
+    code = error.code === 'PROJECT_BUSY' ? 2 : record.timedOut ? 124 : record.signal ? 130 : record.editorExitCode ?? 3;
+    record.error = error.message; say(`external project failed: ${error.message}`);
+  }
+  finally { record.exitCode = code; record.totalS = Math.round((Date.now() - requested) / 100) / 10; writeRecord(); }
+  say(`job ${id} exit ${code}; record test-results/unity-run/${id}.json`);
+  return code;
+}
+
 export async function unityRun(command, { root, options = {} }) {
   let job;
   try { job = normalizeUnityArgs(command); }
   catch (error) { say(`refused: ${error.message}`); return 2; }
   const slotsRoot = resolve(options['slots-root'] ?? process.env.UNITY_SLOTS_ROOT ?? (process.platform === 'win32' ? 'C:/UnitySlots' : join(process.env.HOME, 'UnitySlots')));
+  if (options.project !== undefined && (unc(String(options.project)) || unc(slotsRoot))) {
+    say('refused: --project and --slots-root must use local paths; UNC paths are refused'); return 2;
+  }
   const slots = Math.min(3, Math.max(1, Number(options.slots ?? process.env.UNITY_RUN_SLOTS ?? machineSlots(slotsRoot))));
   const minFree = Number(options['min-free-gb'] ?? process.env.UNITY_RUN_MIN_FREE_GB ?? 50);
   mkdirSync(slotsRoot, { recursive: true });
@@ -607,7 +797,15 @@ export async function unityRun(command, { root, options = {} }) {
     say(`refused: ${free.toFixed(1)} GB free at ${slotsRoot}, under the ${minFree} GB guard${options['simulate-free-gb'] ? ' (simulated)' : ''}`);
     return 2;
   }
-  const exe = unityExe(root);
+  let external = null;
+  try {
+    if (options.project !== undefined) {
+      if (job.kind === 'dotnet') throw new Error('--project applies to editor jobs, not dotnet');
+      external = externalProjectPath(options.project, slotsRoot);
+      if (!(freeGb(external, options['simulate-free-gb']) >= minFree)) throw new Error('--project volume is under the free-space guard');
+    }
+  } catch (error) { say(`refused: ${error.message}`); return 2; }
+  const exe = unityExe(external ?? root);
   if (job.kind !== 'dotnet' && !existsSync(exe)) { say(`refused: no Unity editor at ${exe} (set UNITY_EDITOR)`); return 2; }
   if (job.kind !== 'dotnet') {
     try { editorLaunch(exe, []); } catch (error) { say(`refused: ${error.message}`); return 2; }
@@ -615,7 +813,7 @@ export async function unityRun(command, { root, options = {} }) {
     // when its last fetch is older than 5 min, and its marker compared (tools/launcher-version.mjs).
     const stale = checkLauncher({ here: HERE, root, fetch: !options['dry-run'] });
     if (stale) { say(stale); return 2; }
-    try { ensureSlotGuard(slotsRoot, { slots }); } catch (error) { say(`warning: slot guard not installed: ${error.message.split('\n')[0]}`); }
+    if (!external) try { ensureSlotGuard(slotsRoot, { slots }); } catch (error) { say(`warning: slot guard not installed: ${error.message.split('\n')[0]}`); }
   }
 
   const lane = String(options.lane ?? (() => {
@@ -623,6 +821,10 @@ export async function unityRun(command, { root, options = {} }) {
   })()).replace(/[^\w.-]+/g, '-').slice(0, 40) || 'lane';
   if (options.job !== undefined && !/^[a-z0-9]{6,32}$/.test(String(options.job))) { say(`refused: --job=${options.job} (6-32 of [a-z0-9])`); return 2; }
   const id = options.job ? String(options.job) : `u${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
+  if (external) {
+    if (options['dry-run']) { say(`dry run: lease a normal slot; run ${exe} ${job.unity.join(' ')} in ${external}; shared slot checkouts untouched`); return 0; }
+    return externalUnityRun({ project: external, root, slotsRoot, slots, job, id, lane, exe, options, free });
+  }
   const jobName = `${lane}-${id}`;
   const lockDir = join(slotsRoot, '.locks'); // machine-wide, never per lane (OPENCITY_LOCK_ROOT differs between lanes)
   const sem = new SlotSemaphore({ lockDir, slots });
@@ -810,7 +1012,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       process.exitCode = code;
     }
   } else if (!command.length) {
-    console.error('usage: node tools/unity-run.mjs [--lane=x] [--slots=3] [--prefer-slot=n] [--min-free-gb=50] [--dry-run] -- -runTests -testPlatform EditMode | -executeMethod OpenCity.EditorTools.Ci.<Name> [-- args]\n'
+    console.error('usage: node tools/unity-run.mjs [--project=<dir>] [--lane=x] [--slots=3] [--prefer-slot=n] [--min-free-gb=50] [--dry-run] -- -runTests -testPlatform EditMode | -executeMethod OpenCity.EditorTools.Ci.<Name> [-- args]\n'
       + '       node tools/unity-run.mjs --seed-slot=<n> [--from=<m>]   (seed a slot warm from an unlocked warm slot)');
     process.exitCode = 2;
   } else {

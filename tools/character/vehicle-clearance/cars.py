@@ -171,7 +171,7 @@ class Surf:
     def grid(s):
         """nearest surface sample per 2 cm cell, static and door (door in its closed frame)"""
         side = -1 if s.door.endswith("L") or not s.door else 1
-        s.lo = np.array([-2.3 if side < 0 else -0.6, -0.1, -1.3])
+        s.lo = np.array([-1.45 if s.door == "over" else -2.3 if side < 0 else -0.6, -0.1, -1.3])
         s.n = np.array([145, 110, 135])
         fn = WORK + f'grid-{s.c}-{s.door or "none"}.npz'
         if os.path.exists(fn):

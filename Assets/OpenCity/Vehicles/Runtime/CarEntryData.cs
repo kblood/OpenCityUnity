@@ -99,7 +99,10 @@ namespace OpenCity.Vehicles
     [Serializable]
     public sealed class VehicleClip
     {
-        public string name, car, kind, seat, endSeat;
+        public string name, car, kind;
+        /// <summary>The seat whose door the take uses. The passenger side's takes climb over the console: enter_p goes on to
+        /// <see cref="endSeat"/> "driver", exit_p comes from <see cref="startSeat"/> "driver".</summary>
+        public string seat, startSeat, endSeat;
         /// <summary>The door this take opens (vehicle.json part id, "" for the idle) and its node and signed open angle.
         /// (The contract's string "door" is written as doorId: "door" is the door-fraction track.)</summary>
         public string doorId, doorNode;

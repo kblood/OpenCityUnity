@@ -73,7 +73,7 @@ HINGE = {
     for up, lo, en in (("upperarm", "lowerarm", "hand"), ("thigh", "calf", "foot"))
 }
 OUT = dict(
-    enter=dict(mote_hatch=0.028, vireo_coupe=0.012, halden_suv=0.012), exit=dict(mote_hatch=0.033, vireo_coupe=0.024, halden_suv=0.034)
+    enter=dict(mote_hatch=0.028, vireo_coupe=0.012, halden_suv=0.012), exit=dict(mote_hatch=0.04, vireo_coupe=0.024, halden_suv=0.046)
 )
 
 
@@ -178,7 +178,7 @@ class Take:
             for u, v in getattr(s, "drop", {}).get(side, []):
                 t = np.arange(s.F) / FPS
                 w = w * np.clip(np.maximum((u - t) / 0.12 + 1, (t - v) / 0.12 + 1), 0, 1)
-            out[side] = (p, w)
+            out[side] = (p if getattr(s, "held", None) is None else s.held[side], w)
         return out
 
 
@@ -227,7 +227,7 @@ def solve(
     seat = np.clip((tt - 3.45) / 0.3 if enter else (1.35 - tt) / 0.3, 0, 1)
     e = ends[1] if enter else ends[0]
     sy = float(s.P0[-1 if enter else 0, IDX["pelvis"], 1] + (0 if e is None else e[1]))
-    sw = T(seat)
+    sw = T(seat * (s.c["kind"] != "over"))
     near = None
     t0 = time.time()
     for it in range(N):
@@ -258,7 +258,7 @@ def solve(
             sn = (torch.cross(u, l, dim=-1) * a).sum(-1) / (u.norm(dim=-1) * l.norm(dim=-1))
             L = L + (torch.relu(0.05 - sn) ** 2).mean() * 200 * (1.0)
         for e, k in ((ends[0], 0), (ends[1], -1)):
-            L = L + ((o[k] - (0 if e is None else T(e))) ** 2 * reg).sum() * 2.0
+            L = L + ((o[k] - (0 if e is None else T(e))) ** 2 * reg).sum() * getattr(s, "endw", 2.0)
         hy = P[:, IDX["pelvis"], 1] - sy
         L = L + (sw * (torch.relu(-0.012 - hy) ** 2 + torch.relu(hy - 0.035) ** 2)).mean() * 6000
         if guide is not None:

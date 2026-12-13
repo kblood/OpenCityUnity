@@ -24,7 +24,7 @@ def depth(i):
 ORDER = sorted([i for i in range(54)], key=depth)
 REST_T = np.array([J["nodes"][i].get("translation", [0, 0, 0]) for i in range(54)], float)
 REST_Q = np.array([J["nodes"][i].get("rotation", [0, 0, 0, 1]) for i in range(54)], float)
-META = json.load(open(CACHE + "player-vehicles.raw.json", encoding="utf-8"))
+META = json.load(open(OCU + ".cache/character/player-vehicles.raw.json", encoding="utf-8"))
 CL = {c["name"]: c for c in META["clips"]}
 CARS = ("mote_hatch", "vireo_coupe", "halden_suv")
 BONES = {

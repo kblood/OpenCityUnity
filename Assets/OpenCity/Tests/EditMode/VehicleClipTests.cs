@@ -94,6 +94,38 @@ namespace OpenCity.Tests
             CheckHipsOnSeat(clip.name, clip.duration, 0.03f);
         }
 
+        /// <summary>The passenger side: onto its own seat, then over the console into the driver's, in the idle's first pose (no
+        /// slide through the car in the cross-fade); the exit starts there.</summary>
+        [Test]
+        public void PassengerTakesMeetTheDriverIdle([ValueSource(nameof(Cars))] string car)
+        {
+            CheckHipsOnSeat($"veh_{car}_enter_p", Clip($"veh_{car}_enter_p").EventTime("seat_contact"), 0.1f);
+            using var stage = new Stage();
+            var enter = Clip($"veh_{car}_enter_p");
+            var exit = Clip($"veh_{car}_exit_p");
+            Assert.AreEqual("driver", enter.endSeat);
+            Assert.AreEqual("driver", exit.startSeat);
+            stage.Sample(Clip($"veh_{car}_idle"), 0f);
+            var bones = new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg };
+            var idle = bones.Select(b => stage.At(b)).ToArray();
+            foreach (var (clip, t) in new[] { (enter, enter.duration), (exit, 0f) })
+            {
+                stage.Sample(clip, t);
+                for (int i = 0; i < bones.Length; i++) Assert.Less(Vector3.Distance(stage.At(bones[i]), idle[i]), 0.01f, $"{clip.name} t={t:0.00}: {bones[i]} against the idle's first frame");
+            }
+        }
+
+        /// <summary>The hand-back keeps the take's last place only within NearFloor of the seat's exit point; further off the player
+        /// would be moved.</summary>
+        [Test]
+        public void ExitEndsByTheExitPoint([ValueSource(nameof(Cars))] string car, [Values("exit_d", "exit_p")] string kind)
+        {
+            var clip = Clip($"veh_{car}_{kind}");
+            clip.Root(clip.duration, out Vector3 js, out _);
+            var exit = CarEntryData.Car(clip.car).Seat(clip.seat).exit;
+            Assert.Less(new Vector2(js.x - exit[0], js.z - exit[2]).magnitude, CarEntry.NearFloor, $"{clip.name} ends at {js:F3}");
+        }
+
         [Test]
         public void SeatedIdleStartsOnTheSeat([ValueSource(nameof(Cars))] string car) => CheckHipsOnSeat($"veh_{car}_idle", 0f, 0.03f);
 

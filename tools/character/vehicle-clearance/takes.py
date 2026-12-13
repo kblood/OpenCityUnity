@@ -31,7 +31,7 @@ EDIT = {
     ),
     ("mote", "exit"): dict(
         step=dict(l=(2.23, 2.55, [(2.31, -0.8, 0.47, 0.03), (2.37, -0.97, 0.4, 0.11), (2.43, -1.0, 0.2, 0.15)])),
-        move=dict(hips=[(2.5, 3.1, (-0.2, 0, -0.12))], feet=dict(r=[(2.5, 3.3, (-0.2, 0, -0.12))], l=[(2.5, 3.1, (-0.2, 0, -0.12))])),
+        move=dict(hips=[(2.5, 3.1, (-0.24, 0, -0.12))], feet=dict(r=[(2.5, 3.3, (-0.24, 0, -0.12))], l=[(2.5, 3.1, (-0.24, 0, -0.12))])),
     ),
     ("vireo", "exit"): dict(
         move=dict(hips=[(2.5, 3.1, (-0.13, 0, -0.06))], feet=dict(r=[(2.5, 3.3, (-0.13, 0, -0.06))], l=[(2.5, 3.1, (-0.13, 0, -0.06))]))
@@ -271,6 +271,23 @@ def go(c, kind, side="d", iters=(250, 700), **k):
     s.idx = np.arange(s.F)
     solve(s, None, (1, 500), x0=s.x, ends=e, polish=True, lr=0.004)
     s.w = summary(s)
+    H0 = s.hands()
+    for again in range(4):
+        # a hand pressed between its target and the sheet metal: hold it where it came to rest (until one is 1.5 cm off), and let the body follow
+        if s.w.max() < 0.002:
+            break
+        s.held = {h: s.P[:, IDX["hand_" + h]].copy() for h in "lr"}
+        solve(s, None, (1, 400), x0=s.x, ends=e, polish=True, lr=0.003)
+        s.w = summary(s)
+        far = max(float((np.linalg.norm(s.P[:, IDX["hand_" + h]] - H0[h][0], axis=1) * (H0[h][1] > 0.99)).max()) for h in "lr")
+        print("   hands from the handle, frame, wheel: max", round(far * 100, 1), "cm")
+        if far > 0.015:
+            break
+    if s.w.max() > 0.005:
+        # what is left is a moment, a hand leaving the handle: longer, with more air
+        s.held = {h: s.P[:, IDX["hand_" + h]].copy() for h in "lr"}
+        solve(s, None, (1, 900), x0=s.x, ends=e, polish=True, lr=0.004, margin=0.009)
+        s.w = summary(s)
     pickle.dump(dict(x=s.x, root=s.root, H=s.hands(), door=s.door, P=s.P, Q=s.Q), open(WORK + f"{s.name}.pkl", "wb"))
     return s
 
@@ -286,7 +303,7 @@ def idles():
 
 
 def every(jobs=3):
-    """all 15 takes: the idles, the driver side, then the passenger side after it (about 45 minutes)"""
+    """all 15 takes: the idles, the driver side, then the passenger side after it, then the climbs over the console (about an hour)"""
     me = [sys.executable, __file__]
     subprocess.run(me + ["idle"], check=True)
     for side in "dp":
@@ -299,6 +316,9 @@ def every(jobs=3):
             p = run.pop(0)
             if p.wait():
                 raise SystemExit(f"failed: {p.args}")
+    for c in CFG:
+        for k in ("enter", "exit"):
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "across.py"), c, k], check=True)
 
 
 if __name__ == "__main__":

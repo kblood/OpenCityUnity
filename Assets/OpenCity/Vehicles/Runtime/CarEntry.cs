@@ -7,8 +7,9 @@
 //  - Candidate (browser `nearby`): the nearest driver or front-passenger seats.json `entry` point within entryRange 2.45 m (3D,
 //    from the feet), of a car whose centre is within 2.45 + 2.55 m (xz), stopped (|v| <= 0.5 m/s, |w| <= 0.6 rad/s) and upright
 //    (up.y >= 0.75), with a clear line from feet + 0.66 m to entry + 0.66 m against city and vehicle colliders, the car's own
-//    body NOT ignored (a far-side door does not qualify). Plain F at the passenger door claims the driver seat (enter_p, then
-//    the enter -> idle blend slides across). Prompt "F  Enter".
+//    body NOT ignored (a far-side door does not qualify). Plain F at the passenger door claims the driver seat. The
+//    browser slides the seated body through the console; here enter_p ends with a climb over it into the driver's seat and
+//    exit_p starts with the way back (tools/character/vehicle-clearance/across.py). Prompt "F  Enter".
 //  - At the F press: engine on (Running), the car held PARKED (throttle 0, brake 1, steer 0, gear 1, handbrake) until seated,
 //    its input off. Seated: Parked off, input on. Exit F: Parked on, input off, engine off (core.stop).
 //  - Walk to the door (approach.js, walk 1.55 m/s, wanted speed min(walk, walk*sqrt(d/1.1) + 0.15), done when within 0.2 m

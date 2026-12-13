@@ -42,7 +42,7 @@ namespace OpenCity.Vehicles
     {
         public const string Name = "car-entry";
         public const int FailCode = 10;
-        public const float OverlapLimitM = CarOverlapProbe.LimitM, SlideLimitM = 0.05f, HandLimitM = 0.02f, SeatLimitM = 0.03f;
+        public const float OverlapLimitM = CarOverlapProbe.LimitM, SlideLimitM = 0.05f, HandLimitM = 0.02f, SeatLimitM = 0.03f, HandBackLimitM = 0.05f;
         /// <summary>The camera in a hand-over: at most this fast (a cut moves metres in one frame: hundreds of m/s).</summary>
         public const float CameraMpsLimit = 25f, CameraDegPerSLimit = 400f;
         public const int SequenceFrames = 45;
@@ -528,6 +528,8 @@ namespace OpenCity.Vehicles
                 }
                 if (log.Enter != null && (log.Enter.SeatErrM < 0f || log.Enter.SeatErrM > SeatLimitM))
                     Fail(FormattableString.Invariant($"{where}: seated {log.Enter.SeatErrM * 100:0.0} cm off the seat (at most {SeatLimitM * 100:0} cm)"));
+                if (log.Exit != null && log.Exit.Done && log.Exit.HandBackErrM > HandBackLimitM)
+                    Fail(FormattableString.Invariant($"{where}: {log.Exit.Take} ends {log.Exit.HandBackErrM * 100:0.0} cm from where the player is stood (at most {HandBackLimitM * 100:0} cm)"));
                 if (log.Hands.Count == 0) Fail($"{where}: no hand contact was measured");
                 foreach (var h in log.Hands)
                     if (h.MaxErrM > HandLimitM) Fail(FormattableString.Invariant($"{where}: {h.Clip} {h.Hand} hand {h.MaxErrM * 100:0.0} cm off the {h.Contact} at {h.MaxErrT:0.00} s (at most {HandLimitM * 100:0} cm)"));

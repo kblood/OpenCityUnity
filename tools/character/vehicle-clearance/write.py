@@ -81,6 +81,33 @@ def num(a, d=4):
     return [int(x) if x == int(x) else x for x in (round(float(v), d) + 0.0 for v in np.asarray(a).ravel())]
 
 
+def across(c, P, Q, root, fps):
+    """the passenger side's takes go on to (enter) or come from (exit) the driver's seat: across.py's climb over the console"""
+    o = pickle.load(open(WORK + f"{c['name'][:-2]}_over.pkl", "rb"))
+    enter = c["kind"] == "enter"
+    n = len(o["P"]) - 1
+    F = len(P)
+    cut = slice(1, None) if enter else slice(0, -1)
+    join = lambda a, b: np.concatenate([a, b[cut]] if enter else [b[cut], a])
+    pad = lambda a, v: num(np.r_[a, v] if enter else np.r_[v, a])
+    ramp = np.clip((np.arange(n) - (n - 13)) / 12, 0, 1) if enter else np.clip((12 - np.arange(n)) / 12, 0, 1)
+    c["door"] = pad(c["door"], np.zeros(n))
+    for h in ("handL", "handR"):
+        c[h + "W"] = pad(c[h + "W"], ramp)
+        c[h + "Door"] = pad(c[h + "Door"], np.zeros(n))
+    old, c["frames"], c["duration"] = c["duration"], F + n, round(c["duration"] + n / fps, 4)
+    late = 0 if enter else n / fps
+    for k in ("contactsLeft", "contactsRight"):
+        c[k] = [round((v * old + late) / c["duration"], 4) for v in c[k]]
+    for e in c["events"]:
+        e["t"] = round(e["t"] + late, 4) if e["name"] != "done" else c["duration"]
+    if enter:
+        c["endSeat"] = "driver"
+    else:
+        c["startSeat"] = "driver"
+    return join(P, o["P"]), join(Q, o["Q"]), join(np.array(root), o["root"])
+
+
 def main():
     raw = json.load(open(RAW + "player-vehicles.raw.json", encoding="utf-8"))
     fps, J, T = readpose(open(RAW + "player-vehicles-pose.raw.bytes", "rb").read())
@@ -109,6 +136,8 @@ def main():
                 for v in c["events"]:
                     if v["name"] == "seat_contact":
                         v["t"] = round(float(far) / fps, 2)
+        if c["kind"] != "idle" and c["name"].endswith("_p"):
+            P, Q, root = across(c, P, Q, root, fps)
         c["root"] = num(root)
         c["startRoot"] = num(root[0])
         c["hips"] = num(P[:, IDX["pelvis"]])

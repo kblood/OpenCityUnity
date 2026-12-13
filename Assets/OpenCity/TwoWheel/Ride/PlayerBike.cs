@@ -473,6 +473,7 @@ namespace OpenCity.TwoWheel.Ride
         public void Lift(Vector3 player)
         {
             if (!Fallen) return;
+            if (guard != null) guard.enabled = false;
             var from = new Pose(Model.position, Model.rotation);
             Vector3 at = Body.position;
             if (Ground(at + Vector3.up * 1.5f, out RaycastHit hit)) at.y = hit.point.y;
@@ -482,6 +483,54 @@ namespace OpenCity.TwoWheel.Ride
             liftStarted = Time.time;
             Lifting = true;
             Model.SetPositionAndRotation(from.position, from.rotation);
+        }
+
+        BoxCollider guard;
+
+        /// <summary>
+        /// Keeps the player from stepping up onto the fallen bike, whose boxes lie lower than the controller's step: a box round
+        /// them, as high as his chest, that only his layer meets. It waits until he is clear of it, and goes when the bike is
+        /// picked up. Called every frame by the player's <see cref="BikeEntry"/>.
+        /// </summary>
+        public void GuardFallen(CharacterController player)
+        {
+            if (!Fallen || player == null)
+            {
+                if (guard != null && guard.enabled) guard.enabled = false;
+                return;
+            }
+            Quaternion yaw = Upright(Body.rotation), inverse = Quaternion.Inverse(yaw);
+            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+            foreach (var box in Colliders)
+            {
+                if (!box.enabled) continue;
+                Vector3 h = box.size * 0.5f;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = box.center + new Vector3((i & 1) == 0 ? -h.x : h.x, (i & 2) == 0 ? -h.y : h.y, (i & 4) == 0 ? -h.z : h.z);
+                    Vector3 p = inverse * (Body.position + Body.rotation * (Quaternion.Inverse(transform.rotation) * (box.transform.TransformPoint(corner) - transform.position)));
+                    min = Vector3.Min(min, p);
+                    max = Vector3.Max(max, p);
+                }
+            }
+            max.y = min.y + 1.2f;
+            Vector3 size = max - min, middle = (min + max) * 0.5f;
+            if (guard == null)
+            {
+                var go = new GameObject(name + " fallen guard") { layer = 2 }; // Ignore Raycast: no ray of the game meets it
+                guard = go.AddComponent<BoxCollider>();
+                guard.enabled = false;
+            }
+            if (!guard.enabled)
+            {
+                Vector3 to = inverse * player.transform.position - middle;
+                float off = new Vector2(Mathf.Max(0f, Mathf.Abs(to.x) - size.x * 0.5f), Mathf.Max(0f, Mathf.Abs(to.z) - size.z * 0.5f)).magnitude;
+                if (off < player.radius + player.skinWidth + 0.02f) return;
+            }
+            guard.excludeLayers = ~(1 << player.gameObject.layer);
+            guard.transform.SetPositionAndRotation(yaw * middle, yaw);
+            guard.size = size;
+            guard.enabled = true;
         }
 
         /// <summary>The place a bike is set up at: where it lies, or drawn aside (up to 1.2 m) when it would stand up into
@@ -662,6 +711,7 @@ namespace OpenCity.TwoWheel.Ride
             ReleaseClock();
             Seam?.Detach(this);
             if (Model != null) Destroy(Model.gameObject);
+            if (guard != null) Destroy(guard.gameObject);
         }
 
         void Update()

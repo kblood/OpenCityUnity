@@ -98,6 +98,7 @@ namespace OpenCity.TwoWheel.Ride
             }
             float dt = Time.deltaTime;
             stateTime += dt;
+            foreach (var bike in PlayerBike.All) bike.GuardFallen(Motor.Controller);
             bool f = press || Pressed();
             press = false;
             switch (State)

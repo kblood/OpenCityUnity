@@ -247,11 +247,20 @@ namespace OpenCity.Tests
             Assert.IsTrue(motor.Grounded);
             // back to it (the walk with keys is the smoke routes'); F lifts it and gets on
             probe.measure = false; // the test's teleport and the drop after it are no pops
-            // (at 400: so near that the bike would stand up into the player)
-            motor.Teleport(bike.transform.position + new Vector3(rate > 60 ? 0.4f : -1.5f, 0.05f, -0.5f), 0f);
+            // (at 400: so near that the bike would stand up into the player; at 60 he walks up to it and leans on it: no climbing)
+            motor.Teleport(bike.transform.position + new Vector3(rate > 60 ? 0.4f : -2.4f, 0.05f, -0.5f), rate > 60 ? 0f : 90f);
             yield return Seconds(0.4f);
             probe.measure = true;
             probe.Forget();
+            if (rate == 60)
+            {
+                float ground = motor.transform.position.y, climbed = 0f;
+                Keys(Key.W);
+                for (int i = 0; i < 120; i++) { yield return null; climbed = Mathf.Max(climbed, motor.transform.position.y - ground); }
+                Keys();
+                Line($"{id}: walked against it to {motor.transform.position - bike.transform.position}, {climbed * 100:0} cm up, pop {probe.PopM * 100:0.0} cm ({probe.PopAt})");
+                Assert.Less(climbed, 0.05f, "the player climbs the fallen bike");
+            }
             yield return Tap(Key.F);
             yield return Until(() => entry.State == BikeEntry.Phase.Riding, 12f, $"get on again ({entry.State}, {entry.Problem})");
             yield return Seconds(1f);

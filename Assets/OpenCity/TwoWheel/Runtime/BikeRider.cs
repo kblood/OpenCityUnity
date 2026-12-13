@@ -186,6 +186,7 @@ namespace OpenCity.TwoWheel
             handSnapshot = instant ? null : Skeleton.Capture();
             if (!instant) transitionPrevious = Skeleton.Capture();
             TakeOver();
+            cueLean = cueHip = 0f;
             FootDownWeight = Input.State == RiderState.FootDown ? 1f : 0f;
             if (instant)
             {
@@ -233,6 +234,7 @@ namespace OpenCity.TwoWheel
             crashFromLocal = ToLocal(last, bodyPos, bodyRot);
             settleTimer = 0f;
             bikeSolid = bikeBlocks = false;
+            cueLean = cueHip = 0f;
             SetPhase(Phase.Crashing);
             Crashed?.Invoke(this);
             return true;
@@ -303,6 +305,7 @@ namespace OpenCity.TwoWheel
             float fdWant = Input.State == RiderState.FootDown ? 1f : 0f;
             FootDownWeight = Mathf.MoveTowards(FootDownWeight, fdWant, dt / Mathf.Max(0.01f, FootDownBlendSeconds));
 
+            Cues(dt);
             PoseTargets t;
             bool transitioning = Current != Phase.Riding;
             if (!transitioning) t = Seated(Ease(FootDownWeight), true);
@@ -412,24 +415,35 @@ namespace OpenCity.TwoWheel
 
         const float PedalContact = 0.016f, PegContact = 0.018f, PegContactBack = 0.04f;
 
+        float cueLean, cueHip;
+
+        /// <summary>What the rider does about the bike's pitch, the throttle and the brakes: eased (0.1 s), for a wheelie begins
+        /// and ends from one tick to the next.</summary>
+        void Cues(float dt)
+        {
+            bool trick = Input.State == RiderState.Wheelie || Input.State == RiderState.Stoppie;
+            float lean = Input.PitchRad * (trick ? 0.6f : 0.3f)                  // weight forward on a wheelie, back on a stoppie
+                + 0.05f * Mathf.Clamp01(Input.Throttle) - 0.04f * Mathf.Clamp01(Input.Brake);
+            float hip = Input.State == RiderState.Wheelie ? 0.02f : Input.State == RiderState.Stoppie ? -0.025f : 0f;
+            float k = 1f - Mathf.Exp(-dt / 0.1f);
+            cueLean += (lean - cueLean) * k;
+            cueHip += (hip - cueHip) * k;
+        }
+
         PoseTargets Seated(float footDownW, bool withCues)
         {
             var s = Spec;
             Quaternion B = Bike.rotation;
             Vector3 up = B * Vector3.up, fwd = B * Vector3.forward, right = B * Vector3.right;
             float lean = Input.LeanRad, speed = Mathf.Abs(Input.SpeedMps);
-            float pitch = withCues ? Input.PitchRad : 0f;
             bool pedal = s.Pedals;
             float torsoLean = s.TorsoLeanRad;
             float hipFwd = pedal ? 0.03f : 0.02f;
 
             if (withCues)
             {
-                bool trick = Input.State == RiderState.Wheelie || Input.State == RiderState.Stoppie;
-                torsoLean += pitch * (trick ? 0.6f : 0.3f);                     // weight forward on a wheelie, back on a stoppie
-                torsoLean += 0.05f * Mathf.Clamp01(Input.Throttle) - 0.04f * Mathf.Clamp01(Input.Brake);
-                if (Input.State == RiderState.Wheelie) hipFwd += 0.02f;
-                if (Input.State == RiderState.Stoppie) hipFwd -= 0.025f;
+                torsoLean += cueLean;
+                hipFwd += cueHip;
             }
             float tilt = torsoLean * (pedal ? 0.45f : 0.35f);
             var t = new PoseTargets

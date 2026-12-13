@@ -257,11 +257,32 @@ namespace OpenCity.TwoWheel.Ride
         /// bike, down to the tread once it lies on them.</summary>
         void WheelBoxes(float bottom)
         {
-            float rf = Data.FrontRadiusM, rr = Data.RearRadiusM;
-            wheelBoxF.center = new Vector3(0f, (bottom + 2f * rf) * 0.5f, Data.FrontAxle.z);
-            wheelBoxF.size = new Vector3(Data.FrontTyreWidthM, 2f * rf - bottom, 2f * rf);
-            wheelBoxR.center = new Vector3(0f, (bottom + 2f * rr) * 0.5f, Data.RearAxle.z);
-            wheelBoxR.size = new Vector3(Data.RearTyreWidthM, 2f * rr - bottom, 2f * rr);
+            WheelBox(wheelBoxF, Data.FrontAxle.z, Data.FrontRadiusM, Data.FrontTyreWidthM, bottom);
+            WheelBox(wheelBoxR, Data.RearAxle.z, Data.RearRadiusM, Data.RearTyreWidthM, bottom);
+        }
+
+        static void WheelBox(BoxCollider box, float z, float radius, float width, float bottom)
+        {
+            box.center = new Vector3(0f, (bottom + 2f * radius) * 0.5f, z);
+            box.size = new Vector3(width, 2f * radius - bottom, 2f * radius);
+        }
+
+        /// <summary>The wheels' boxes for the crash: down to the tread, or as far as the ground lets them (the bike dives on its
+        /// springs and the box has corners the wheel has not), so PhysX has nothing to push out of the ground.</summary>
+        void WheelBoxesToGround()
+        {
+            for (int w = 0; w < 2; w++)
+            {
+                bool front = w == 0;
+                float z = front ? Data.FrontAxle.z : Data.RearAxle.z, r = front ? Data.FrontRadiusM : Data.RearRadiusM;
+                float x = (front ? Data.FrontTyreWidthM : Data.RearTyreWidthM) * 0.5f, bottom = 0.01f;
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 corner = Body.position + Body.rotation * new Vector3((i & 1) == 0 ? -x : x, 0.01f, z + ((i & 2) == 0 ? -r : r));
+                    if (Ground(corner + Vector3.up * 0.4f, out RaycastHit hit)) bottom = Mathf.Max(bottom, 0.015f + hit.point.y - corner.y);
+                }
+                WheelBox(front ? wheelBoxF : wheelBoxR, z, r, 2f * x, Mathf.Min(bottom, BoxClearanceM));
+            }
         }
 
         void Slip(bool slip)
@@ -871,6 +892,7 @@ namespace OpenCity.TwoWheel.Ride
             Laden(false);
             lastContactOffset = 0.01f;
             foreach (var box in Colliders) box.contactOffset = lastContactOffset;
+            WheelBoxesToGround();
             Physics.SyncTransforms();
             previousBody = currentBody = new Pose(Body.position, rolled);
             Audio?.Silence();

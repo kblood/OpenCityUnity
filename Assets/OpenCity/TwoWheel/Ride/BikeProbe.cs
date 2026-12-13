@@ -36,7 +36,8 @@ namespace OpenCity.TwoWheel.Ride
         string heldAt;
         public readonly List<float> Hand = new List<float>(), Foot = new List<float>();
 
-        Vector3 lastHips, lastVelocity;
+        Vector3 lastHips, lastVelocity, lastBike, lastBikeVelocity;
+        float lastDt;
         int history;
 
         FloatingOrigin origin;
@@ -54,7 +55,11 @@ namespace OpenCity.TwoWheel.Ride
         }
 
         // the floating origin moves the whole world between two frames: that is no pop
-        void OnShift(Vector3 delta) => lastHips += delta;
+        void OnShift(Vector3 delta)
+        {
+            lastHips += delta;
+            lastBike += delta;
+        }
 
         void LateUpdate()
         {
@@ -72,7 +77,7 @@ namespace OpenCity.TwoWheel.Ride
             float dt = Mathf.Max(1e-4f, Time.deltaTime);
             if (history >= 1)
             {
-                Vector3 v = (hips - lastHips) / dt;
+                Vector3 v = (hips - lastHips) / dt, b = (bike.Model.position - lastBike) / dt;
                 if (history >= 2)
                 {
                     // a change of speed up to 60 m/s^2 (the crash, the throw) is motion; the rest is a pop
@@ -81,12 +86,16 @@ namespace OpenCity.TwoWheel.Ride
                     else
                     {
                         Judge(Time.time - ImpactSeconds);
-                        if (pop > Mathf.Max(popM, heldPop)) { heldPop = pop; heldTime = Time.time; heldAt = $"{rider.Current} at {rider.PhaseTime:0.00} s"; }
+                        if (pop > Mathf.Max(popM, heldPop)) { heldPop = pop; heldTime = Time.time; heldAt = string.Format(CultureInfo.InvariantCulture,
+                            "{0} at {1:0.00} s, {2:0.0} then {3:0.0} ms, hips {4} then {5} m/s, bike {6} then {7} m/s", rider.Current, rider.PhaseTime, lastDt * 1000f, dt * 1000f, Text(lastVelocity), Text(v), Text(lastBikeVelocity), Text(b)); }
                     }
                 }
                 lastVelocity = v;
+                lastBikeVelocity = b;
+                lastDt = dt;
             }
             lastHips = hips;
+            lastBike = bike.Model.position;
             history++;
             if (rider.Current != BikeRider.Phase.Riding || bike.Crashed) return;
             RidingFrames++;
@@ -112,6 +121,8 @@ namespace OpenCity.TwoWheel.Ride
 
         /// <summary>The sole's contact point (ball, or arch over a peg) to the middle of the pedal's or peg's top face.</summary>
         static float OnPeg(BikeRider rider, bool left) => Vector3.Distance(rider.SolePoint(left), rider.FootTarget(left));
+
+        static string Text(Vector3 v) => string.Format(CultureInfo.InvariantCulture, "({0:0.0} {1:0.0} {2:0.0})", v.x, v.y, v.z);
 
         static bool Bad(Vector3 v) => !float.IsFinite(v.x) || !float.IsFinite(v.y) || !float.IsFinite(v.z);
 

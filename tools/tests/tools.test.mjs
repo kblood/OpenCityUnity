@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, defaultTimeoutMin, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { EDITOR_BACKGROUND_SCRIPT, PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, defaultTimeoutMin, editorAffinity, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
 import { readFileSync } from 'node:fs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
@@ -43,7 +43,8 @@ test("unity-run: the editor starts on a private desktop on Windows, never on the
   const [file, fileArgs, env, where] = editorLaunch(exe, args, { platform: 'win32', env: {}, pidFile: 'C:/t/u.pid', exists: () => true });
   assert.equal(file, 'powershell.exe');
   assert.equal(where, 'private desktop');
-  assert.equal(fileArgs.at(-1), PRIVATE_DESKTOP_SCRIPT);
+  assert.equal(fileArgs.at(-1), EDITOR_BACKGROUND_SCRIPT);
+  assert.match(readFileSync(EDITOR_BACKGROUND_SCRIPT, 'utf8'), /private-desktop\.ps1/);
   assert.deepEqual(JSON.parse(env.OPENCITY_DESKTOP_ARGV), [exe, ...args]);
   assert.equal(env.OPENCITY_DESKTOP_BREAKAWAY, '1', 'the shared licensing client must outlive the run');
   assert.equal(env.OPENCITY_DESKTOP_PIDFILE, 'C:/t/u.pid');
@@ -55,6 +56,26 @@ test("unity-run: the editor starts on a private desktop on Windows, never on the
   const text = readFileSync(PRIVATE_DESKTOP_SCRIPT, 'utf8');
   assert.match(text, /OPENCITY_DESKTOP_BREAKAWAY/);
   assert.match(text, /lpDesktop/);
+});
+
+test('unity-run: the editor leaves a quarter of the CPU threads free, and a child of its launcher inherits that', t => {
+  assert.equal(editorAffinity({}, 16), '4095');
+  assert.equal(editorAffinity({ UNITY_RUN_CPU_THREADS: '4' }, 16), '15');
+  assert.equal(editorAffinity({ UNITY_RUN_CPU_THREADS: '0' }, 16), '');
+  assert.equal(editorAffinity({ UNITY_RUN_CPU_THREADS: '16' }, 16), '');
+  assert.equal(editorAffinity({}, 1), '');
+  assert.equal(editorAffinity({}, 128), '');
+  if (process.platform !== 'win32') return t.skip('Windows only');
+  // The grandchild plays the editor: it writes its own limits to a file and exits 7.
+  const dir = mkdtempSync(join(tmpdir(), 'ocu-background-'));
+  try {
+    const out = join(dir, 'limits.txt');
+    const ps = `$p=[Diagnostics.Process]::GetCurrentProcess(); [IO.File]::WriteAllText('${out}', "$($p.PriorityClass) $($p.ProcessorAffinity)"); exit 7`;
+    const [file, args, env] = editorLaunch('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { UNITY_RUN_CPU_THREADS: '1' } });
+    const run = spawnSync(file, args, { env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true, timeout: 120000 });
+    assert.equal(run.status, 7, run.stderr);
+    assert.equal(readFileSync(out, 'utf8'), `BelowNormal ${editorAffinity({ UNITY_RUN_CPU_THREADS: '1' }) || 1}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('unity-run free-space guard refuses under the limit (simulated)', async () => {

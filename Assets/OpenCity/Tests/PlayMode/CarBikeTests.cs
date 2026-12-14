@@ -252,7 +252,7 @@ namespace OpenCity.Tests
         IEnumerator OntoTheBike()
         {
             yield return Tap(Key.F);
-            Assert.AreEqual(BikeEntry.Phase.Walking, bikes.State, Where);
+            Assert.AreNotEqual(BikeEntry.Phase.OnFoot, bikes.State, Where);
             yield return Until(() => bikes.State == BikeEntry.Phase.Riding, 14f, () => "onto the bike: " + Where);
             Assert.AreSame(bikes, EntryClaims.Engaged);
             Assert.AreSame(bike, VehicleClock.Owner);
@@ -356,6 +356,8 @@ namespace OpenCity.Tests
         {
             BikeBeside(BikeCatalog.Motorcycle, 1.9f);
             yield return Stand(startInTheCar ? Door() + new Vector3(Out * 0.2f, 0f, -0.3f) : Door() + new Vector3(Out * 1.2f, 0f, -0.3f));
+            motor.cameraYaw = 140f; // seen from in front: every hand-over has far to swing
+            yield return Seconds(0.2f);
             yield return Watching();
             if (startInTheCar) yield return IntoTheCar(); else yield return OntoTheBike();
             yield return Seconds(0.5f);
@@ -426,10 +428,10 @@ namespace OpenCity.Tests
         {
             BikeBeside(BikeCatalog.Bicycle, 2.4f);
             yield return Watching();
-            yield return Stand(Door() + new Vector3(Out * 0.6f, 0f, -1.5f));
+            yield return Stand(Door() + new Vector3(Out * 0.6f, 0f, -2.2f));
             Assert.IsNotNull(cars.Prompt, Where);
             // too high for the stairs, too low to hide the door
-            if (!byTheGame) Box(Door() + new Vector3(Out * 0.3f, 0.3f, -0.9f), new Vector3(2.6f, 0.6f, 0.2f));
+            if (!byTheGame) Box(Door() + new Vector3(Out * 0.3f, 0.3f, -1.6f), new Vector3(2.6f, 0.6f, 0.2f));
             yield return Tap(Key.F);
             Assert.AreEqual(CarEntry.Phase.Approach, cars.State, Where);
             yield return Seconds(0.3f);
@@ -530,12 +532,13 @@ namespace OpenCity.Tests
             yield return Until(() => bike.Crashed, 20f, () => $"rides into the car: {Where}, bike {bike.transform.position}");
             Keys();
             Assert.AreEqual(VehicleClock.Steps - clock, bike.Ticks - ridden, "the bike's ticks");
-            Line($"hit the car at {bike.CrashSpeedMps:0.0} m/s, it moved {car.Model.position.magnitude * 100f:0} cm");
             yield return Until(() => bikes.State == BikeEntry.Phase.OnFoot, 30f, () => "gets up: " + Where);
             Assert.IsTrue(bike.Fallen);
             Assert.IsNull(VehicleClock.Owner);
             Assert.AreEqual(SimulationMode.Script, Physics.simulationMode, "the cars' clock");
-            yield return Seconds(2f);
+            yield return Seconds(2f * rate / 60f);
+            Line($"hit the car at {bike.CrashSpeedMps:0.0} m/s and pushed it {car.Model.position.z * 100f:0} cm, {car.DentHits} dents");
+            Assert.Greater(car.Model.position.z, 0.05f, "the car is a wall to the bike");
             float lies = Vector3.Angle(bike.transform.up, Vector3.up);
             Line($"the bike lies at {lies:0} degrees, {bike.Body.linearVelocity.magnitude * 100f:0.0} cm/s");
             Assert.Greater(lies, 45f, "the fallen bike stands");

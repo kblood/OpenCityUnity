@@ -24,8 +24,8 @@ namespace OpenCity.Vehicles
         public static object Owner { get; private set; }
         /// <summary>Every physics step this clock ran.</summary>
         public static long Steps { get; private set; }
-        /// <summary>How far the frame is past its last tick, in ticks: what models are interpolated by.</summary>
-        public static float Alpha { get; internal set; }
+        /// <summary>How far the frame is past its last tick, in ticks: what the cars' models are interpolated by. Whoever runs the ticks sets it.</summary>
+        public static float Alpha { get; set; }
         /// <summary>Before every physics step, whoever runs it: forces on bodies that have no clock of their own (a fallen bike).</summary>
         public static event Action Stepping;
 

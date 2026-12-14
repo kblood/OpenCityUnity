@@ -259,10 +259,10 @@ namespace OpenCity.TwoWheel.Ride
             : "{" + string.Join(",", Entry.Rider.Jumps.Select(j => Quote(j.Key.ToString()) + ":" + Quote(j.Value.ToString()))) + "}";
 
         public string BikeJson() => string.Format(Inv,
-            "{{\"id\":{0},\"tier\":{1},\"layer\":{2},\"ticks\":{3},\"distanceM\":{4:0.0},\"maxLeanRad\":{5:0.000},\"contactDepthM\":{6:0.0000},\"contactWith\":{7},\"contacts\":{8},\"tyreDepthM\":{9:0.0000},\"tyreDepthAtLeanRad\":{10:0.000},\"tyreHoverM\":{11:0.0000},\"crashed\":{12},\"crashCause\":{13},\"crashMps\":{14:0.00},\"tickMs\":{15},\"simulateMs\":{16},\"frameMs\":{17},\"frameDtMs\":{18},\"tyreEvenDepthM\":{19:0.0000},\"tyreEvenHoverM\":{20:0.0000},\"tyreEvenAt\":{21}}}",
+            "{{\"id\":{0},\"tier\":{1},\"layer\":{2},\"ticks\":{3},\"distanceM\":{4:0.0},\"maxLeanRad\":{5:0.000},\"contactDepthM\":{6:0.0000},\"contactWith\":{7},\"contacts\":{8},\"tyreDepthM\":{9:0.0000},\"tyreDepthAtLeanRad\":{10:0.000},\"tyreHoverM\":{11:0.0000},\"crashed\":{12},\"crashCause\":{13},\"crashMps\":{14:0.00},\"tickMs\":{15},\"simulateMs\":{16},\"frameMs\":{17},\"frameDtMs\":{18},\"tyreEvenDepthM\":{19:0.0000},\"tyreEvenHoverM\":{20:0.0000},\"tyreEvenAt\":{21},\"tyreCrashM\":{22:0.0000}}}",
             Quote(Bike.Data.Id), Quote(QualityTiers.Current), Bike.gameObject.layer, Bike.Ticks, Bike.DistanceM, Bike.MaxAbsLeanRad, Bike.WorstContactM, Quote(Bike.WorstContactWith), Bike.ContactsSeen,
             Bike.WorstTyreM, Bike.WorstTyreLeanRad, Bike.WorstTyreHoverM, Bike.EverCrashed ? "true" : "false", Quote(Bike.CrashCause.ToString()), Bike.CrashSpeedMps,
-            Stats(Bike.TickMs), Stats(Bike.SimulateMs), Stats(Bike.FrameMs), Stats(Bike.FrameDtMs), Bike.WorstTyreEvenM, Bike.WorstTyreEvenHoverM, Quote(Bike.WorstTyreEvenAt));
+            Stats(Bike.TickMs), Stats(Bike.SimulateMs), Stats(Bike.FrameMs), Stats(Bike.FrameDtMs), Bike.WorstTyreEvenM, Bike.WorstTyreEvenHoverM, Quote(Bike.WorstTyreEvenAt), Bike.WorstTyreCrashM);
 
         /// <summary>The acceptance limits every ride is held to.</summary>
         public void CheckRider(bool kerbs = true)

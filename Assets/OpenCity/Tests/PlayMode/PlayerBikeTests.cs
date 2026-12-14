@@ -382,24 +382,31 @@ namespace OpenCity.Tests
             yield return Part("leans right", 0.6f, 0, 2f);
             yield return Part("brakes leaning", 0.3f, -1, 8f, () => bike.Output.SpeedMps < 0.5);
             CheckRider();
-            // and up to the wall itself: the last tick before the crash is still the rider's
-            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 6.1f } : new[] { 13.5f, 25.7f, 31.8f })
+            // and up to the wall itself: the last tick before the crash is still the rider's. Where in a tick it arrives (the sixths)
+            // decides how many ticks the stop takes
+            var runs = id == BikeCatalog.Bicycle ? new[] { (6.1f, 0f, 0) }
+                : new[] { (13.5f, 0f, 0), (25.7f, 0f, 0), (44f, 0f, 0), (31.8f, 0.3f, 0), (31.8f, 0.3f, 1), (31.8f, 0.3f, 2), (31.8f, 0.3f, 3), (31.8f, 0.3f, 4), (31.8f, 0.3f, 5) };
+            foreach ((float speed, float stick, int sixth) in runs)
             {
                 bike.Place(new Vector3(0f, 0f, -900f), Quaternion.identity, speed);
                 probe.Forget();
                 if (wall != null) Object.DestroyImmediate(wall);
                 wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 wall.transform.localScale = new Vector3(14f, 3f, 0.4f);
-                wall.transform.position = new Vector3(0f, 1.5f, -900f + speed * 2f);
+                wall.transform.position = new Vector3(0f, 1.5f, -900f + speed * (2f + sixth / 720f));
+                wall.transform.rotation = Quaternion.Euler(0f, stick * 30f, 0f); // and not square on
                 Physics.SyncTransforms();
-                Pad(0.02f, 1f);
-                for (int i = 0; i < 60 * 5 && !bike.Crashed; i++) yield return null;
+                for (int i = 0; i < 60 * 5 && !bike.Crashed; i++)
+                {
+                    Pad(stick == 0f ? 0.02f : (i / 25 & 1) == 0 ? stick : -stick, 1f); // straight, or weaving
+                    yield return null;
+                }
                 Pad(0f, 0f);
                 Assert.IsTrue(bike.Crashed);
                 float now = Mathf.Max(bike.WorstTyreEvenM, bike.WorstTyreEvenHoverM);
-                Line($"{id}, the wall at {bike.CrashSpeedMps:0.0} m/s: {now * 100:0.00} cm, {bike.WorstTyreEvenAt}");
+                Line($"{id}, the wall at {bike.CrashSpeedMps:0.0} m/s, lean {bike.Rig.Output.LeanRad:0.00}, {sixth}/6 tick: {now * 100:0.00} cm, {bike.WorstTyreCrashM * 100:0.00} at the stop, {bike.WorstTyreEvenAt}");
                 Assert.LessOrEqual(now, 0.02f, "a tyre in or over even ground");
-                if (id == BikeCatalog.Bicycle || speed > 30f) break;
+                if (id == BikeCatalog.Bicycle || sixth == 5) break;
                 yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f, "up");
                 yield return null;
                 Object.Destroy(bike.gameObject);

@@ -156,7 +156,15 @@ namespace OpenCity.TwoWheel.Ride
         public float WorstTyreEvenM { get; private set; }
         public float WorstTyreEvenHoverM { get; private set; }
         public string WorstTyreEvenAt { get; private set; } = "";
+        /// <summary>The same in the ticks a wall stopped the bike in: part of the crash, not of the ride (0 = no worse than the ride).</summary>
+        public float WorstTyreCrashM { get; private set; }
         public int ContactsSeen { get; private set; }
+
+        // the core calls a crash in the tick after the hit, and the hit itself can take two ticks: the tyres' worst from before it
+        (float depth, float lean, float hover, float even, float evenHover, string evenAt) tyresBeforeHit;
+        bool struck;
+        long hitTick = long.MinValue / 2;
+        const int HitTicks = 6;
 
         struct NodeRef { public Transform T; public Pose Rest; public TwoWheelNode Node; }
 
@@ -856,6 +864,7 @@ namespace OpenCity.TwoWheel.Ride
                 ScaleContactOffset();
                 arrival[Ticks % ArrivalTicks] = Body.linearVelocity;
                 t1 = Stopwatch.GetTimestamp();
+                struck = false;
                 Physics.Simulate((float)Step);
                 t2 = Stopwatch.GetTimestamp();
                 Rig.AfterSimulate();
@@ -886,7 +895,11 @@ namespace OpenCity.TwoWheel.Ride
             {
                 float lean = Mathf.Abs((float)Rig.Output.LeanRad);
                 if (lean > MaxAbsLeanRad) MaxAbsLeanRad = lean;
-                // the tick the wall stops it in is the crash's: its body is already thrown about, not ridden
+                if (struck && Ticks - hitTick > HitTicks)
+                {
+                    hitTick = Ticks;
+                    tyresBeforeHit = (WorstTyreM, WorstTyreLeanRad, WorstTyreHoverM, WorstTyreEvenM, WorstTyreEvenHoverM, WorstTyreEvenAt);
+                }
                 if (Measure && Rig.Output.State != RiderState.Crashed) TrackTyres();
                 if (Rig.Output.State == RiderState.Crashed) BeginCrash();
             }
@@ -940,6 +953,12 @@ namespace OpenCity.TwoWheel.Ride
             EverCrashed = true;
             CrashTime = Time.time;
             CrashCause = Rig.Output.CrashCause;
+            if (CrashCause == TwoWheelCrashCause.Impact && Ticks - hitTick <= HitTicks)
+            {
+                float now = Mathf.Max(WorstTyreEvenM, WorstTyreEvenHoverM);
+                WorstTyreCrashM = now > Mathf.Max(tyresBeforeHit.even, tyresBeforeHit.evenHover) ? now : 0f;
+                (WorstTyreM, WorstTyreLeanRad, WorstTyreHoverM, WorstTyreEvenM, WorstTyreEvenHoverM, WorstTyreEvenAt) = tyresBeforeHit;
+            }
             Vector3 velocity = Body.linearVelocity;
             // into a wall: the rider flies on with what the bike arrived with, not with what the wall has left of it
             if (CrashCause == TwoWheelCrashCause.Impact)
@@ -1015,7 +1034,7 @@ namespace OpenCity.TwoWheel.Ride
 
         public void ResetContacts()
         {
-            WorstContactM = WorstTyreM = WorstTyreHoverM = WorstTyreEvenM = WorstTyreEvenHoverM = 0f;
+            WorstContactM = WorstTyreM = WorstTyreHoverM = WorstTyreEvenM = WorstTyreEvenHoverM = WorstTyreCrashM = 0f;
             WorstTyreLeanRad = 0f;
             WorstContactWith = WorstTyreEvenAt = "";
             ContactsSeen = 0;
@@ -1031,6 +1050,9 @@ namespace OpenCity.TwoWheel.Ride
         void TrackContacts(Collision collision)
         {
             if (!Measure) return;
+            Vector3 push = collision.impulse;
+            push.y = 0f;
+            struck |= push.sqrMagnitude > Body.mass * Body.mass; // pushed sideways by more than 1 m/s: no road does that
             int n = collision.GetContacts(contacts);
             for (int i = 0; i < n; i++)
             {

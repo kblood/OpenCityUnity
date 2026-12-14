@@ -60,3 +60,4 @@ Thumbs.db
 !/tools/dotnet/**/*.csproj
 /tools/dotnet/**/bin/
 /tools/dotnet/**/obj/
+__pycache__/

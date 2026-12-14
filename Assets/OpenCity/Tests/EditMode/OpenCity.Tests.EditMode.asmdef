@@ -10,6 +10,7 @@
         "OpenCity.CityData",
         "OpenCity.Hud",
         "OpenCity.Missions",
+        "OpenCity.MissionCars",
         "GameSystems.Missions",
         "GameSystems.Core",
         "GameSystems.Weather",

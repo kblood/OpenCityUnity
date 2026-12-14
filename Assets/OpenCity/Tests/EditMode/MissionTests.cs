@@ -163,7 +163,7 @@ namespace OpenCity.Tests
 
         sealed class FakeLeg : IMissionVehicleLeg
         {
-            public bool Available => true;
+            public string Refusal(MissionDefinition m) => null;
             public bool Began, Ended, DrivingNow;
             public double Speed = 5;
             public JsPoint Car;
@@ -172,6 +172,7 @@ namespace OpenCity.Tests
             public WorldTarget Target() => new WorldTarget { Id = "vehicle", Position = new WorldPoint(Car.X, Car.Y, Car.Z) };
             public WorldDriving Driving() => DrivingNow ? new WorldDriving { Id = "vehicle", Speed = Speed } : null;
             public VehicleFacts Facts() => new VehicleFacts { Health = 1 };
+            public VehicleHud Hud() => new VehicleHud { Gear = "2", Heading = 1.5 };
         }
 
         [Test]

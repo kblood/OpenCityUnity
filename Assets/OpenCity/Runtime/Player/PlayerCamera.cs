@@ -18,6 +18,10 @@ namespace OpenCity.Player
         public PlayerMotor target;
         public LayerMask obstacles = ~(1 << 2);
         public float pivotYRate = 14f;
+        /// <summary>Lane U5e: follow this transform instead of the target's feet (the hips while climbing out of a car), as feet
+        /// <see cref="followPointHeight"/> below it; null follows the target.</summary>
+        public Transform followPoint;
+        public float followPointHeight;
 
         float distance = -1f, pivotY;
         bool hasPivot;
@@ -30,7 +34,7 @@ namespace OpenCity.Player
         {
             if (target == null) return;
             float dt = Time.deltaTime;
-            Vector3 feet = target.transform.position;
+            Vector3 feet = followPoint != null ? followPoint.position - Vector3.up * followPointHeight : target.transform.position;
             pivotY = hasPivot ? Mathf.Lerp(pivotY, feet.y, 1f - Mathf.Exp(-pivotYRate * dt)) : feet.y;
             hasPivot = true;
             Vector3 pivot = new Vector3(feet.x, pivotY + PivotHeight, feet.z);

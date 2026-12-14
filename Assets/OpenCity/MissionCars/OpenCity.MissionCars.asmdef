@@ -1,0 +1,27 @@
+{
+    "name": "OpenCity.MissionCars",
+    "rootNamespace": "OpenCity.MissionCars",
+    "references": [
+        "OpenCity.Runtime",
+        "OpenCity.CityData",
+        "OpenCity.Hud",
+        "OpenCity.Missions",
+        "OpenCity.Vehicles",
+        "OpenCity.Traffic",
+        "OpenCity.TrafficCore",
+        "GameSystems.Missions",
+        "GameSystems.Traffic",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

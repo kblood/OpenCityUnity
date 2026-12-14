@@ -25,8 +25,8 @@ namespace OpenCity.Hud
 
         public readonly VisualElement Root;
         public readonly Minimap Minimap = new Minimap();
-        readonly Label fps, quality, position, speed, gear, mission, report, district;
-        readonly VisualElement telemetry, drive, missionBox, reportBox;
+        readonly Label fps, quality, position, speed, gear, mission, report, district, vehicle;
+        readonly VisualElement telemetry, drive, missionBox, reportBox, vehicleBox;
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
         readonly List<(string name, TextElement element)> texts = new List<(string, TextElement)>();
         /// <summary>The HUD's own dynamic SDF font asset of the theme's font, one per font (shared by every HUD), see <see cref="Prewarm"/>.</summary>
@@ -69,6 +69,15 @@ namespace OpenCity.Hud
             lower.Add(missionBox);
             root.Add(lower);
 
+            // Under it: the car line (door prompt or the car's message).
+            var car = new VisualElement { name = "vehicle-prompt-row", pickingMode = PickingMode.Ignore };
+            car.style.position = Position.Absolute;
+            car.style.left = 0; car.style.right = 0; car.style.bottom = Length.Percent(14);
+            car.style.alignItems = Align.Center;
+            vehicleBox = Banner("vehicle-prompt", 6f, 12f, out vehicle);
+            car.Add(vehicleBox);
+            root.Add(car);
+
             // Top, 16% down: the result banner.
             var upper = new VisualElement { name = "mission-report-row", pickingMode = PickingMode.Ignore };
             upper.style.position = Position.Absolute;
@@ -98,6 +107,7 @@ namespace OpenCity.Hud
             foreach (var e in drive.Children()) rects.Add((e.name, e));
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
+            rects.Add(("vehicle-prompt", vehicleBox));
             rects.Add(("district-label", district));
             rects.Add(("minimap", Minimap));
             foreach (var e in telemetry.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
@@ -106,6 +116,7 @@ namespace OpenCity.Hud
             foreach (var e in drive.Children()) texts.Add((e.name, (TextElement)e[1]));
             texts.Add(("mission-hud", mission));
             texts.Add(("mission-report", report));
+            texts.Add(("vehicle-prompt", vehicle));
             texts.Add(("district-label", district));
             Apply(new HudModel());
             root.RegisterCallback<GeometryChangedEvent>(TakeFont);
@@ -202,6 +213,9 @@ namespace OpenCity.Hud
             SetText(mission, text);
             FitLine(mission);
             Show(missionBox, text.Length > 0);
+            SetText(vehicle, m.VehiclePrompt ?? "");
+            FitLine(vehicle);
+            Show(vehicleBox, !string.IsNullOrEmpty(m.VehiclePrompt));
             SetText(report, m.Report ?? "");
             FitLine(report);
             Show(reportBox, !string.IsNullOrEmpty(m.Report));

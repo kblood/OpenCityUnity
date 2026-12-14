@@ -1,0 +1,403 @@
+{
+  "schema": "opencity-unity.car-entry.v1",
+  "id": "mote_hatch",
+  "frame": "glTF car frame: +Z forward, +Y up, ground y=0, driver door at -X. Unity car-local = (-x, y, z); Unity yaw deg = -yaw * Rad2Deg.",
+  "source": {
+    "repo": "kblood/GameSystems",
+    "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+    "files": [
+      "export/vehicles/mote_hatch.anchors.json",
+      "export/vehicles/mote_hatch.seats.json",
+      "export/vehicles/mote_hatch.vehicle.json"
+    ],
+    "licence": "MIT"
+  },
+  "entryRange": 2.45,
+  "doorMounted": [
+    "handle",
+    "innerHandle"
+  ],
+  "doors": [
+    {
+      "id": "door_fl",
+      "node": "Door_FL",
+      "pivot": [
+        -0.8,
+        0.62,
+        0.855
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngle": 1.15,
+      "openSeconds": 1
+    },
+    {
+      "id": "door_fr",
+      "node": "Door_FR",
+      "pivot": [
+        0.8,
+        0.62,
+        0.855
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngle": -1.15,
+      "openSeconds": 1
+    }
+  ],
+  "seats": [
+    {
+      "id": "driver",
+      "role": "driver",
+      "door": "door_fl",
+      "node": "Door_FL",
+      "side": -1,
+      "position": [
+        -0.36,
+        0.54,
+        -0.08
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.4,
+        0,
+        0.3
+      ],
+      "exit": [
+        -1.75,
+        0,
+        0.3
+      ],
+      "anchors": {
+        "handle": [
+          -0.835,
+          0.878,
+          -0.317
+        ],
+        "innerHandle": [
+          -0.71,
+          0.763,
+          0.3
+        ],
+        "sill": [
+          -0.72,
+          0.294,
+          -0.03
+        ],
+        "floor": [
+          -0.38,
+          0.29,
+          0.42
+        ],
+        "seat": [
+          -0.36,
+          0.61,
+          -0.08
+        ],
+        "roofEdge": [
+          -0.75,
+          1.383,
+          0.04
+        ],
+        "approach": [
+          -1.2,
+          0,
+          -0.717
+        ],
+        "approachYaw": 1.5707963267948966,
+        "exitPoint": [
+          -1.06,
+          0,
+          -0.01
+        ],
+        "hinge": [
+          -0.8,
+          0.62,
+          0.855
+        ],
+        "hingeAxis": [
+          0,
+          1,
+          0
+        ],
+        "openAngle": 1.15,
+        "pedals": [
+          -0.36,
+          0.37,
+          0.7
+        ],
+        "wheel": {
+          "center": [
+            -0.36,
+            0.88,
+            0.34
+          ],
+          "radius": 0.18,
+          "tilt": 0.4
+        }
+      }
+    },
+    {
+      "id": "front-passenger",
+      "role": "passenger",
+      "door": "door_fr",
+      "node": "Door_FR",
+      "side": 1,
+      "position": [
+        0.36,
+        0.54,
+        -0.08
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.4,
+        0,
+        0.3
+      ],
+      "exit": [
+        1.75,
+        0,
+        0.3
+      ],
+      "anchors": {
+        "handle": [
+          0.835,
+          0.878,
+          -0.317
+        ],
+        "innerHandle": [
+          0.71,
+          0.763,
+          0.3
+        ],
+        "sill": [
+          0.72,
+          0.294,
+          -0.03
+        ],
+        "floor": [
+          0.38,
+          0.29,
+          0.42
+        ],
+        "seat": [
+          0.36,
+          0.61,
+          -0.08
+        ],
+        "roofEdge": [
+          0.75,
+          1.383,
+          0.04
+        ],
+        "approach": [
+          1.2,
+          0,
+          -0.717
+        ],
+        "approachYaw": -1.5707963267948966,
+        "exitPoint": [
+          1.06,
+          0,
+          -0.01
+        ],
+        "hinge": [
+          0.8,
+          0.62,
+          0.855
+        ],
+        "hingeAxis": [
+          0,
+          1,
+          0
+        ],
+        "openAngle": -1.15,
+        "pedals": [
+          0.36,
+          0.37,
+          0.7
+        ]
+      }
+    },
+    {
+      "id": "rear-left",
+      "role": "rear",
+      "door": "door_fl",
+      "node": "Door_FL",
+      "side": -1,
+      "position": [
+        -0.37,
+        0.55,
+        -0.86
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.4,
+        0,
+        0.02
+      ],
+      "exit": [
+        -1.75,
+        0,
+        0.02
+      ],
+      "anchors": {
+        "handle": [
+          -0.835,
+          0.878,
+          -0.317
+        ],
+        "innerHandle": [
+          -0.71,
+          0.763,
+          -0.48
+        ],
+        "sill": [
+          -0.72,
+          0.294,
+          -0.81
+        ],
+        "floor": [
+          -0.39,
+          0.3,
+          -0.36
+        ],
+        "seat": [
+          -0.37,
+          0.62,
+          -0.86
+        ],
+        "roofEdge": [
+          -0.75,
+          1.383,
+          -0.74
+        ],
+        "approach": [
+          -1.2,
+          0,
+          -0.717
+        ],
+        "approachYaw": 1.5707963267948966,
+        "exitPoint": [
+          -1.06,
+          0,
+          -0.79
+        ],
+        "hinge": [
+          -0.8,
+          0.62,
+          0.855
+        ],
+        "hingeAxis": [
+          0,
+          1,
+          0
+        ],
+        "openAngle": 1.15
+      }
+    },
+    {
+      "id": "rear-right",
+      "role": "rear",
+      "door": "door_fr",
+      "node": "Door_FR",
+      "side": 1,
+      "position": [
+        0.37,
+        0.55,
+        -0.86
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.4,
+        0,
+        0.02
+      ],
+      "exit": [
+        1.75,
+        0,
+        0.02
+      ],
+      "anchors": {
+        "handle": [
+          0.835,
+          0.878,
+          -0.317
+        ],
+        "innerHandle": [
+          0.71,
+          0.763,
+          -0.48
+        ],
+        "sill": [
+          0.72,
+          0.294,
+          -0.81
+        ],
+        "floor": [
+          0.39,
+          0.3,
+          -0.36
+        ],
+        "seat": [
+          0.37,
+          0.62,
+          -0.86
+        ],
+        "roofEdge": [
+          0.75,
+          1.383,
+          -0.74
+        ],
+        "approach": [
+          1.2,
+          0,
+          -0.717
+        ],
+        "approachYaw": -1.5707963267948966,
+        "exitPoint": [
+          1.06,
+          0,
+          -0.79
+        ],
+        "hinge": [
+          0.8,
+          0.62,
+          0.855
+        ],
+        "hingeAxis": [
+          0,
+          1,
+          0
+        ],
+        "openAngle": -1.15
+      }
+    }
+  ]
+}

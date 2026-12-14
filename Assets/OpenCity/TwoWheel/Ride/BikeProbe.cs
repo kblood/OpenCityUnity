@@ -167,13 +167,13 @@ namespace OpenCity.TwoWheel.Ride
         {
             if (!rider.OnBike || bike.Crashed || rider.Bike == null) { limbHistory = 0; return; }
             var s = rider.Skeleton;
-            double bar = bike.Output.SteerRad;
+            // the bars as this frame shows them (between two ticks), not the last tick's: a frame can hold a tick more than its own time
+            double bar = rider.Input.SteerRad;
             if (limbHistory >= 1)
             {
                 float step = Mathf.Abs((float)(bar - lastBar));
                 BarStepRad = Mathf.Max(BarStepRad, step);
-                // by the clock's whole ticks: a short frame may show one tick more than its own time
-                if (bike.Ridden) BarRate = Mathf.Max(BarRate, step / Mathf.Max(dt, (float)PlayerBike.Step));
+                if (bike.Ridden) BarRate = Mathf.Max(BarRate, step / dt);
             }
             lastBar = bar;
             for (int i = 0; i < 5; i++)

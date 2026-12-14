@@ -276,8 +276,9 @@ namespace OpenCity.Tests
         /// <summary>The steering held while pulling away, backing up, riding off again and stopping: the bars change hands from the
         /// arms to the balance at walking pace, and hands and bars go there, they do not jump.</summary>
         [UnityTest]
-        public IEnumerator TheBarsNeverJumpAtWalkingPace([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(false, true)] bool gamepad)
+        public IEnumerator TheBarsNeverJumpAtWalkingPace([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(false, true)] bool gamepad, [Values(60, 90)] int rate)
         {
+            Time.captureFramerate = rate; // 90: frames of one and of two physics ticks in turn
             bike = PlayerBike.Spawn(id, At, Quaternion.identity);
             probe.bike = bike;
             Assert.IsTrue(entry.MountNow(bike), entry.Problem);
@@ -416,6 +417,53 @@ namespace OpenCity.Tests
                 Assert.IsTrue(entry.MountNow(bike), entry.Problem);
                 bike.Measure = true;
             }
+        }
+
+        /// <summary>Pulling away the foot leaves the road, the kerb or the gutter 16 cm under the bike for its pedal or peg without a
+        /// jerk: its speed against the bike changes by at most 1.2 m/s within 10 ms. Looked at every 2 ms, so it holds at any frame
+        /// rate: at 200 frames/s the heel's drop of 4.5 m/s was a step of 2 cm, in a 14 ms frame of the city 5.4 cm.</summary>
+        [UnityTest]
+        public IEnumerator TheFootLeavesTheRoadWithoutAJerk([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(-0.1f, 0.01f, 0.06f, 0.2f)] float inside)
+        {
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "Sidewalk";
+            wall.transform.localScale = new Vector3(12f, 0.16f, 80f);
+            wall.transform.position = At + new Vector3(6f, 0.08f, 30f);
+            Physics.SyncTransforms();
+            Vector3 from = At + new Vector3(3f, 0.16f, 0f);
+            var heading = Quaternion.Euler(0f, -25f, 0f);
+            bike = PlayerBike.Spawn(id, from, heading);
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+            Transform foot = null;
+            foreach (var t in entry.Rider.Bike.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("HP_FootDown")) foot = t;
+            bike.Place(new Vector3(At.x - (foot.position.x - bike.transform.position.x) + inside, from.y, 0f), heading, 0); // the foot this far inside the kerb
+            yield return Seconds(1.5f);
+            const int rate = 500, window = 5;
+            Time.captureFramerate = rate;
+            var speeds = new List<Vector3>();
+            Vector3 last = default;
+            float worst = 0f;
+            string at = "";
+            bool left = entry.Rider.Spec.FootDownLeft, up = false;
+            for (int i = 0; i < rate * 0.8f; i++)
+            {
+                Pad(-0.5f, 1f);
+                yield return null;
+                var rider = entry.Rider;
+                Vector3 p = rider.Bike.InverseTransformPoint((left ? rider.Skeleton.LegL : rider.Skeleton.LegR).C.position);
+                if (i > 0) speeds.Add((p - last) * rate);
+                last = p;
+                up |= rider.FootDownWeight <= 0f;
+                int n = speeds.Count;
+                if (n <= window) continue;
+                float change = (speeds[n - 1] - speeds[n - 1 - window]).magnitude;
+                if (change > worst) { worst = change; at = FormattableString.Invariant($"at {i * 1000 / rate} ms, weight {rider.FootDownWeight:0.00}, {speeds[n - 1 - window]} then {speeds[n - 1]} m/s"); }
+            }
+            Pad(0f, 0f);
+            Line($"{id}, foot {inside * 100:0} cm inside the kerb: {worst:0.00} m/s in 10 ms {at}");
+            Assert.IsTrue(up, "the foot never came up");
+            Assert.LessOrEqual(worst, 1.2f, at);
         }
 
         /// <summary>Pulling away from beside the kerb's edge the ground under the foot that is just coming up falls away by 16 cm (or

@@ -305,8 +305,8 @@ namespace OpenCity.TwoWheel
             }
         }
 
-        float footDownRate, footGroundY = float.NaN, frameSeconds;
-        const float FootOverKerbMps = 2f;
+        float footDownRate, footGroundY = float.NaN, footGroundRate, frameSeconds;
+        const float FootOverKerbMps = 2f, FootOverKerbMps2 = 40f;
 
         /// <summary>The foot between the pedal (0) and the road (1) speeds up over the first half of its way and slows down over the
         /// second. It has a speed of its own, so it turns round in mid-air when the bike stops again just after it crept off; a
@@ -527,18 +527,38 @@ namespace OpenCity.TwoWheel
                 bool left = s.FootDownLeft;
                 var ground = PlantedFoot(left, hpFootDown.position, fwd);
                 // Over a kerb's edge the ground under the foot falls away or rises by 16 cm between two frames: the foot goes there.
-                if (float.IsNaN(footGroundY) || Mathf.Abs(ground.Point.y - footGroundY) > 0.4f) footGroundY = ground.Point.y;
-                else footGroundY = Mathf.MoveTowards(footGroundY, ground.Point.y, FootOverKerbMps * frameSeconds);
-                ground.Point.y = footGroundY;
+                ground.Point.y = FootGround(ground.Point.y);
+                // The heel and the hips are set for the foot on the road, then the whole leg goes there and back by the one weight:
+                // reaching for the foot on its way let go of the road in one frame (the heel dropped at 4.5 m/s).
+                Vector3 hips = ReachPlanted(t, left, ref ground, 1f, t.FootContactBack);
                 ref Effector foot = ref left ? ref t.FootL : ref t.FootR;
                 float lift = Mathf.Sin(Mathf.PI * footDownW) * 0.08f;
                 var blended = Effector.Lerp(foot, ground, footDownW);
                 blended.Point += Vector3.up * lift;
                 foot = blended;
-                ReachPlanted(ref t, left, footDownW, t.FootContactBack);
+                t.HipMid += hips * footDownW;
             }
             else footGroundY = float.NaN;
             return t;
+        }
+
+        /// <summary>The height of the road under the coming or going foot: over a kerb's edge it moves there with a speed of its own.
+        /// A foot on its way up does not follow the road down.</summary>
+        float FootGround(float to)
+        {
+            if (float.IsNaN(footGroundY) || Mathf.Abs(to - footGroundY) > 0.4f) { footGroundRate = 0f; return footGroundY = to; }
+            if (Input.State != RiderState.FootDown) to = Mathf.Max(to, footGroundY);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(frameSeconds * 240f));
+            float h = frameSeconds / steps;
+            for (int i = 0; i < steps && h > 0f; i++)
+            {
+                float off = to - footGroundY;
+                if (Mathf.Abs(off) < 0.002f && Mathf.Abs(footGroundRate) <= 2f * FootOverKerbMps2 * h) { footGroundY = to; footGroundRate = 0f; break; }
+                float speed = Mathf.Sign(off) * Mathf.Min(FootOverKerbMps, Mathf.Max(0f, Mathf.Sqrt(2f * FootOverKerbMps2 * Mathf.Abs(off)) - 0.5f * FootOverKerbMps2 * h));
+                footGroundRate = Mathf.MoveTowards(footGroundRate, speed, FootOverKerbMps2 * h);
+                footGroundY += footGroundRate * h;
+            }
+            return footGroundY;
         }
 
         Effector Grip(Vector3 at, Vector3 bf, Vector3 bu, Vector3 outward)
@@ -601,26 +621,26 @@ namespace OpenCity.TwoWheel
         /// <summary>A planted foot the leg cannot reach: raise the heel (up to 40 degrees, about the ball), then move the
         /// hips towards it (up to 15 cm, by the blend weight). The heel comes up in step with what is missing: searching for the
         /// least angle that reaches put it at 40 degrees at once where no angle did (6 cm in a frame, pulling away).</summary>
-        void ReachPlanted(ref PoseTargets t, bool left, float w, float contactBack)
+        /// <returns>What the hips must move (m).</returns>
+        Vector3 ReachPlanted(in PoseTargets t, bool left, ref Effector foot, float w, float contactBack)
         {
             var leg = left ? Skeleton.LegL : Skeleton.LegR;
-            Effector foot = left ? t.FootL : t.FootR;
             Vector3 hip = t.HipMid + t.Pelvis * (left ? Skeleton.HipJointL : Skeleton.HipJointR);
             float reach = leg.Reach * 0.985f;
-            const float maxDeg = 40f;
-            float missing = Gap(foot, 0f);
-            if (missing <= 0f) return;
-            const float least = 0.04f;
-            float saves = missing - Gap(foot, maxDeg);
-            float deg = maxDeg * Mathf.Clamp01(missing / Mathf.Max(saves, least)) * Mathf.Clamp01(saves / least);
+            const float maxDeg = 40f, least = 0.04f;
+            float missing = Gap(foot, 0f), saves = missing - Gap(foot, maxDeg);
+            // both start a little before the leg is stretched and the heel ends softly: at full speed at once it jumped as well
+            float raise = Soft(missing, 0.015f);
+            if (raise <= 0f) return Vector3.zero;
+            float deg = maxDeg * (1f - Soft(1f - raise / Mathf.Max(saves, least), 0.25f)) * Mathf.Clamp01(saves / least);
             foot.Frame = foot.Frame * Quaternion.AngleAxis(deg * w, Vector3.right);
-            float gap = Gap(foot, 0f);
-            if (gap > 0f)
-            {
-                Vector3 ankle = Skeleton.AnkleFor(left, foot.Point, foot.Frame, contactBack);
-                t.HipMid += (ankle - hip).normalized * Mathf.Min(gap, 0.15f) * w;
-            }
-            if (left) t.FootL = foot; else t.FootR = foot;
+            float gap = Soft(Gap(foot, 0f), 0.005f);
+            if (gap <= 0f) return Vector3.zero;
+            Vector3 ankle = Skeleton.AnkleFor(left, foot.Point, foot.Frame, contactBack);
+            return (ankle - hip).normalized * (Mathf.Min(gap, 0.15f) * w);
+
+            // 0 below -m, x above m, a parabola between them
+            static float Soft(float x, float m) => x <= -m ? 0f : x >= m ? x : (x + m) * (x + m) / (4f * m);
 
             float Gap(in Effector f, float raise) =>
                 Vector3.Distance(hip, Skeleton.AnkleFor(left, f.Point, f.Frame * Quaternion.AngleAxis(raise, Vector3.right), contactBack)) - reach;
@@ -664,7 +684,13 @@ namespace OpenCity.TwoWheel
             else { t.FootR = support; t.FootL = swing; }
 
             float reach = Ease((u - 0.05f) / 0.25f) * Ease((1f - u) / 0.25f);
-            if (reach > 0f) ReachPlanted(ref t, supportLeft, reach, t.FootContactBack);
+            if (reach > 0f)
+            {
+                support = supportLeft ? t.FootL : t.FootR;
+                Vector3 hips = ReachPlanted(t, supportLeft, ref support, reach, t.FootContactBack);
+                if (supportLeft) t.FootL = support; else t.FootR = support;
+                t.HipMid += hips;
+            }
             return t;
         }
 

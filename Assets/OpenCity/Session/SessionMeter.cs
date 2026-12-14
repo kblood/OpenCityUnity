@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using GameSystems.Traffic;
+using OpenCity.City;
+using OpenCity.Look;
+using OpenCity.Smoke;
+using OpenCity.Traffic;
+using OpenCity.Vehicles;
+using Unity.Profiling;
+using UnityEngine;
+
+namespace OpenCity.Session
+{
+    /// <summary>
+    /// What the session smokes record every frame: frame, main-thread, render-thread and GPU times per phase, memory, errors and exceptions
+    /// in the log, the traffic's footprints against the player's vehicle, traffic cars that stand too long, and the city's
+    /// tiles near the player that were not there yet.
+    /// </summary>
+    [DefaultExecutionOrder(3000)]
+    public sealed class SessionMeter : MonoBehaviour
+    {
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        /// <summary>A traffic car that has not moved 2 m in this long (s) is stuck (a long red and its queue are well under it).</summary>
+        public const double StuckSeconds = 150;
+        /// <summary>Tiles whose bounds come within this of the player must be there (m).</summary>
+        public const float StreamMetres = 200f;
+
+        public sealed class Times { public readonly List<double> Frame = new List<double>(), Main = new List<double>(), Render = new List<double>(), Gpu = new List<double>(); }
+
+        public PlaySession Session;
+        public string Phase { get; private set; } = "start";
+        public readonly List<string> Order = new List<string>();
+        public readonly Dictionary<string, Times> Phases = new Dictionary<string, Times>();
+        public readonly List<string> Errors = new List<string>(), Stuck = new List<string>(), Overlaps = new List<string>(), Late = new List<string>();
+        public int ErrorCount, ExceptionCount, WarningCount, OverlapFrames, LateFrames, BadFrames;
+        public double MinGapM = double.PositiveInfinity, LongestStandS, WorstLateM = double.PositiveInfinity;
+        public double MemoryStartMb, MemoryPeakMb, GcStartMb, GcPeakMb;
+        public int CarsMin = int.MaxValue, CarsMax, PeopleMin = int.MaxValue, PeopleMax;
+
+        readonly FrameTiming[] timing = new FrameTiming[1];
+        ulong lastStamp;
+        ProfilerRecorder memory, gc;
+        readonly Dictionary<string, (double x, double z, double since)> stood = new Dictionary<string, (double, double, double)>();
+        readonly List<string> gone = new List<string>();
+        bool skip;
+
+        public static SessionMeter Create(PlaySession session)
+        {
+            var meter = session.gameObject.AddComponent<SessionMeter>();
+            meter.Session = session;
+            return meter;
+        }
+
+        void Awake()
+        {
+            memory = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "System Used Memory");
+            gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Used Memory");
+            Application.logMessageReceived += OnLog;
+        }
+
+        void OnDestroy()
+        {
+            Application.logMessageReceived -= OnLog;
+            memory.Dispose();
+            gc.Dispose();
+        }
+
+        void OnLog(string text, string trace, LogType type)
+        {
+            if (type == LogType.Warning) { WarningCount++; return; }
+            if (type == LogType.Log) return;
+            if (type == LogType.Exception) ExceptionCount++; else ErrorCount++;
+            if (Errors.Count < 8) Errors.Add(type + ": " + text.Split('\n')[0]);
+        }
+
+        public void Begin(string phase)
+        {
+            Phase = phase;
+            skip = true; // the frame that ends here belongs to the phase before
+            if (!Phases.ContainsKey(phase)) { Phases[phase] = new Times(); Order.Add(phase); }
+        }
+
+        /// <summary>The next frame is not the game's (a screenshot was read back and written).</summary>
+        public void Skip() => skip = true;
+
+        void Update()
+        {
+            if (!Phases.TryGetValue(Phase, out var times)) Begin(Phase);
+            times = Phases[Phase];
+            FrameTimingManager.CaptureFrameTimings();
+            bool fresh = FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].frameStartTimestamp != lastStamp;
+            if (fresh) lastStamp = timing[0].frameStartTimestamp;
+            if (skip) { skip = false; return; }
+            times.Frame.Add(Time.unscaledDeltaTime * 1000.0);
+            if (fresh)
+            {
+                times.Main.Add(timing[0].cpuMainThreadFrameTime);
+                times.Render.Add(timing[0].cpuRenderThreadFrameTime);
+                times.Gpu.Add(timing[0].gpuFrameTime);
+            }
+            double mb = memory.LastValue / 1048576.0, gcMb = gc.LastValue / 1048576.0;
+            if (MemoryStartMb <= 0) { MemoryStartMb = mb; GcStartMb = gcMb; }
+            MemoryPeakMb = Math.Max(MemoryPeakMb, mb);
+            GcPeakMb = Math.Max(GcPeakMb, gcMb);
+            if (!Session.Ready || Time.timeScale <= 0f) return;
+            Check();
+        }
+
+        void Check()
+        {
+            Vector3 at = Session.Motor.transform.position;
+            if (!float.IsFinite(at.x + at.y + at.z) || at.y < -5f) BadFrames++;
+            var runner = Session.Runner;
+            CarsMin = Math.Min(CarsMin, runner.Traffic.Count);
+            CarsMax = Math.Max(CarsMax, runner.Traffic.Count);
+            if (Session.Crowd != null && Session.Crowd.Running && !Session.Crowd.Paused) { PeopleMin = Math.Min(PeopleMin, Session.Crowd.Visible); PeopleMax = Math.Max(PeopleMax, Session.Crowd.Visible); }
+
+            // the player's vehicle against the traffic, footprint to footprint
+            Transform mine = Session.Car != null ? Session.Car.Model : Session.Bike != null ? Session.Bike.transform : null;
+            if (mine != null)
+            {
+                Vector2 js = Session.City.Js(mine.position);
+                double yaw = CitySetup.JsYaw(mine), length = Session.Car != null ? Session.Car.Data.DimensionsM.z : 2.1, width = Session.Car != null ? Session.Car.Data.DimensionsM.x : 0.7;
+                foreach (var car in runner.Traffic.Cars)
+                {
+                    double dx = car.Pose.X - js.x, dz = car.Pose.Z - js.y;
+                    if (dx * dx + dz * dz > 400) continue;
+                    double gap = BoxGap(js.x, js.y, yaw, length, width, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM);
+                    MinGapM = Math.Min(MinGapM, gap);
+                    if (gap > -0.15) continue;
+                    OverlapFrames++;
+                    if (Overlaps.Count < 6) Overlaps.Add(string.Format(Inv, "{0}: {1} {2:0.00} m into the player's vehicle at JS ({3:0.0}, {4:0.0})", Phase, car.Id, -gap, js.x, js.y));
+                }
+            }
+
+            double now = runner.SimTime;
+            gone.Clear();
+            foreach (string id in stood.Keys) gone.Add(id);
+            foreach (var car in runner.Traffic.Cars)
+            {
+                gone.Remove(car.Id);
+                if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now); continue; }
+                double stands = now - s.since;
+                LongestStandS = Math.Max(LongestStandS, stands);
+                if (stands < StuckSeconds) continue;
+                stood[car.Id] = (car.Pose.X, car.Pose.Z, now);
+                Stuck.Add(string.Format(Inv, "{0} on {1} at JS ({2:0.0}, {3:0.0}) stood {4:0} s", car.Id, car.Edge, car.Pose.X, car.Pose.Z, stands));
+            }
+            foreach (string id in gone) stood.Remove(id);
+
+            var streamer = Session.City.Streamer;
+            if (!streamer.streamInUpdate) return;
+            streamer.JsFocus(out double fx, out double fz);
+            foreach (var tile in Session.City.Manifest.tiles)
+            {
+                double d = CityManifest.Distance(tile, fx, fz);
+                if (d > StreamMetres || (streamer.States.TryGetValue(tile.key, out var state) && state.Loaded)) continue;
+                LateFrames++;
+                if (d < WorstLateM) { WorstLateM = d; if (Late.Count < 6) Late.Add(string.Format(Inv, "{0}: tile {1} not loaded at {2:0} m", Phase, tile.key, d)); }
+            }
+        }
+
+        /// <summary>The separation of two boxes on the ground (m; negative = the depth they overlap by), the largest over their four axes.</summary>
+        public static double BoxGap(double ax, double az, double ayaw, double al, double aw, double bx, double bz, double byaw, double bl, double bw)
+        {
+            double worst = double.NegativeInfinity, dx = bx - ax, dz = bz - az;
+            void Axis(double nx, double nz)
+            {
+                double Reach(double yaw, double l, double w) => Math.Abs(Math.Sin(yaw) * nx + Math.Cos(yaw) * nz) * l / 2 + Math.Abs(Math.Cos(yaw) * nx - Math.Sin(yaw) * nz) * w / 2;
+                worst = Math.Max(worst, Math.Abs(dx * nx + dz * nz) - Reach(ayaw, al, aw) - Reach(byaw, bl, bw));
+            }
+            Axis(Math.Sin(ayaw), Math.Cos(ayaw));
+            Axis(Math.Cos(ayaw), -Math.Sin(ayaw));
+            Axis(Math.Sin(byaw), Math.Cos(byaw));
+            Axis(Math.Cos(byaw), -Math.Sin(byaw));
+            return worst;
+        }
+
+        public static string Stats(List<double> v)
+        {
+            if (v.Count == 0) return "null";
+            var s = FrameStats.Summarize(v);
+            return string.Format(Inv, "{{\"n\":{0},\"mean\":{1:0.00},\"p50\":{2:0.00},\"p95\":{3:0.00},\"p99\":{4:0.00},\"max\":{5:0.0},\"over33\":{6},\"over100\":{7}}}", s.Count, s.Mean, s.P50, s.P95, s.P99, s.Max, s.Over33Ms, s.Over100Ms);
+        }
+
+        static string List(IEnumerable<string> items) => "[" + string.Join(",", items.Select(OpenCity.TwoWheel.Ride.BikeRouteRig.Quote)) + "]";
+        static string N(double v) => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.##", Inv);
+
+        public string Json()
+        {
+            var b = new StringBuilder("{\"phases\":{");
+            b.Append(string.Join(",", Order.Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
+            b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
+            b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
+            b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));
+            b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck));
+            b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"honks\":").Append(Session.Runner.Honks);
+            b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
+            b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);
+            b.Append(",\"worstLoadMs\":").Append(N(Session.City.Streamer.LoadTimes.Count == 0 ? 0 : Session.City.Streamer.LoadTimes.Max(t => t.ms))).Append(",\"originShifts\":").Append(Session.OriginShifts);
+            b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append('}');
+            return b.ToString();
+        }
+    }
+}

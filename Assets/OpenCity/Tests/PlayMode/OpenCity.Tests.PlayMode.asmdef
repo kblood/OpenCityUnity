@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
         "OpenCity.CityData",
+        "OpenCity.MissionCars",
         "OpenCity.Hud",
         "OpenCity.Vehicles",
         "OpenCity.Missions",

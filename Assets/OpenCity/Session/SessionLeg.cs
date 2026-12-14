@@ -1,0 +1,66 @@
+using System;
+using GameSystems.Missions;
+using OpenCity.City;
+using OpenCity.Missions;
+using OpenCity.MissionCars;
+using OpenCity.Player;
+using OpenCity.TwoWheel.Ride;
+using OpenCity.Vehicles;
+using UnityEngine;
+
+namespace OpenCity.Session
+{
+    /// <summary>The missions' view of everything the player can drive: the cars (<see cref="CarVehicleLeg"/>), and the bikes beside them, which
+    /// count as driving (the speedometer, the turning map, "in a vehicle") and get the same prompt line the cars have.</summary>
+    public sealed class SessionLeg : IMissionVehicleLeg
+    {
+        public const string RidePrompt = "F  Ride", LiftPrompt = "F  Pick up and ride";
+        /// <summary>Why F did nothing stays up this long (s), as the cars' messages do.</summary>
+        public const float MessageSeconds = CarVehicleLeg.MessageSeconds;
+
+        public readonly CarVehicleLeg Cars;
+        readonly CarEntry carEntry;
+        readonly BikeEntry bikes;
+
+        public SessionLeg(CarEntry cars, BikeEntry bikes, FloatingOrigin origin)
+        {
+            Cars = new CarVehicleLeg(cars, origin);
+            carEntry = cars;
+            this.bikes = bikes != null ? bikes : throw new ArgumentNullException(nameof(bikes));
+        }
+
+        PlayerBike Ridden => bikes != null && bikes.State == BikeEntry.Phase.Riding ? bikes.Bike : null;
+
+        public string Refusal(MissionDefinition mission) => Cars.Refusal(mission);
+        public void BeginMission(MissionDefinition mission, JsPoint at) => Cars.BeginMission(mission, at);
+        public void EndMission() => Cars.EndMission();
+        public WorldTarget Target() => Cars.Target();
+        public VehicleFacts Facts() => Cars.Facts();
+
+        public WorldDriving Driving()
+        {
+            var bike = Ridden;
+            return bike != null ? new WorldDriving { Id = bike.Data.Id, Speed = bike.Output.SignedSpeedMps } : Cars.Driving();
+        }
+
+        public VehicleHud Hud()
+        {
+            var bike = Ridden;
+            if (bike != null)
+            {
+                return new VehicleHud
+                {
+                    Gear = bike.Output.Gear.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Heading = Mathf.Atan2(-bike.transform.forward.x, bike.transform.forward.z),
+                };
+            }
+            var hud = Cars.Hud();
+            if (bikes != null && bikes.State == BikeEntry.Phase.OnFoot && EntryClaims.Wins(bikes))
+            {
+                var near = bikes.Nearest(out _);
+                if (near != null) hud.Prompt = near.Fallen ? LiftPrompt : RidePrompt;
+            }
+            return hud;
+        }
+    }
+}

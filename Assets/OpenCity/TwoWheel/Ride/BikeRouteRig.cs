@@ -17,7 +17,7 @@ namespace OpenCity.TwoWheel.Ride
     /// What the two bike routes (bike-ride in the city, bike-track on the proving ground) share: a keyboard, mouse and gamepad fed
     /// with real Input System state events, the player prefab, waits on the bike's physics ticks, shots and the numbers.
     /// </summary>
-    sealed class BikeRouteRig
+    public sealed class BikeRouteRig
     {
         public const int FailCode = 10;
         public const float ContactLimitM = 0.02f, RiderLimitM = 0.02f, PopLimitM = 0.05f;
@@ -26,6 +26,8 @@ namespace OpenCity.TwoWheel.Ride
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public readonly SmokeRouteContext Ctx;
+        /// <summary>The name in front of its log lines.</summary>
+        public string Tag = "two-wheel";
         public PlayerMotor Motor;
         public FootIK Feet;
         public BikeEntry Entry;
@@ -43,7 +45,7 @@ namespace OpenCity.TwoWheel.Ride
 
         public void Fail(string problem)
         {
-            Debug.LogWarning("[two-wheel] " + problem);
+            Debug.LogWarning($"[{Tag}] {problem}");
             Steps.Add("FAIL " + problem);
             Ctx.Fail(FailCode, problem);
         }

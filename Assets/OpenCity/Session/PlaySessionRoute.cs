@@ -166,7 +166,7 @@ namespace OpenCity.Session
                 yield return rig.WalkTo(Js(295.6, 291), 0.8f, 20f);
                 yield return Shot("02-walk");
                 float walked = (Me - from).magnitude;
-                if (walked < 6f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 8.5"));
+                if (walked < 11f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 13"));
                 yield return Pause(s, rig, ctx, "play-03-paused");
                 meter.Skip();
             }
@@ -423,10 +423,11 @@ namespace OpenCity.Session
             {
                 int frames = (int)rig.Float("costs-frames", 240f);
                 void Traffic(bool on) { s.Runner.DrawCars = on; s.Street.enabled = on; } // its sim stops two frames later, once the cars are hidden
+                var bikes = PlayerBike.All.ToList(); // a switched off one leaves the list
                 void Vehicles(bool on)
                 {
                     foreach (var c in s.Cars) { c.enabled = on; c.Model.gameObject.SetActive(on); }
-                    foreach (var b in PlayerBike.All) b.gameObject.SetActive(on);
+                    foreach (var b in bikes) b.gameObject.SetActive(on);
                 }
                 void Hud(bool on) { s.Missions.Panel.gameObject.SetActive(on); s.Missions.enabled = on; }
                 var parts = new (string name, Action<bool> on)[] { ("crowd", on => s.Crowd.Pause(!on)), ("traffic", Traffic), ("vehicles", Vehicles), ("hud-missions", Hud) };

@@ -143,6 +143,9 @@ namespace OpenCity.Traffic
             public bool Visible;
         }
 
+        /// <summary>The timing of the signals (set before <see cref="Begin"/>; null: the kit's own).</summary>
+        public ActuatedOptions SignalTiming;
+
         public bool Begin(LaneGraph graph, long seed, Quality quality)
         {
             Graph = graph;
@@ -151,7 +154,7 @@ namespace OpenCity.Traffic
             Traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = "actuated", Adapter = adapter,
+                SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;

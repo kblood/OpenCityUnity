@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using OpenCity.City;
 using OpenCity.Crowd;
+using OpenCity.CrowdData;
 using OpenCity.Look;
 using OpenCity.Missions;
 using OpenCity.MissionCars;
@@ -59,8 +60,8 @@ namespace OpenCity.Session
             new Place("mote_hatch", 298.65, 295, 0),
         };
 
-        /// <summary>The sidewalk beside the cars, looking along them to the bikes; the second is the player routes' spot, for when something stands in the first.</summary>
-        public static readonly Place[] Starts = { new Place("kerb", 295.6, 299.5, Math.PI), new Place("spawn", 295.598, 277.679, Math.PI) };
+        /// <summary>The sidewalk beside the first car, looking along the row to the crossing (the player routes' spot); the second is for when something stands in the first.</summary>
+        public static readonly Place[] Starts = { new Place("spawn", 295.598, 277.679, Math.PI), new Place("kerb", 295.6, 290, Math.PI) };
 
         /// <summary>Tiles load within this of the player and go beyond the second (m). The far skyline is gone past it, so it is
         /// further out than the streamer's own default; a motorcycle at 40 m/s still has 10 s of city loaded ahead.</summary>
@@ -206,6 +207,7 @@ namespace OpenCity.Session
             Runner.ProxyFocus = Motor.transform;
             Runner.View = City.Cam;
             Runner.Record = false;
+            Runner.SignalTiming = StreetJunctions.CrowdSignals;
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
             Roads = Runner.Traffic.Network;
             Street = Runner.gameObject.AddComponent<StreetLife>();

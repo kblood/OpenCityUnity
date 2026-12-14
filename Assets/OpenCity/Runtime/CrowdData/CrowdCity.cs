@@ -157,6 +157,33 @@ namespace OpenCity.CrowdData
         /// <summary>The capsule radius the crowd's bodies keep (and the audits check: two of them apart, one from a solid).</summary>
         public const double BodyRadius = 0.25;
 
+        /// <summary>How long (s) a walker on a crossing is held up before it turns back, and one that is more than half way over.</summary>
+        public const double TurnBackAfter = 2.5, TurnBackLate = 6;
+
+        /// <summary>
+        /// Two streams that meet head on fill a crossing's strip and would stand there for good, and the traffic with them (the kit's
+        /// walkers turn back on a pavement, never on a crossing). A walker held up on the carriageway turns round and walks off with the
+        /// stream it met: those who have just stepped out first. After <see cref="CrowdSim.Tick"/>, on its thread; returns how many.
+        /// </summary>
+        public int TurnBackJams(CrowdSim sim)
+        {
+            int turned = 0;
+            foreach (var a in sim.Visible)
+            {
+                if (a.Dead || !a.OnCrossing || a.BodyBlocked < TurnBackAfter || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
+                double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
+                if (left < a.Edge.Length / 2 && a.BodyBlocked < TurnBackLate || !OnRoad(a.X, a.Z)) continue;
+                a.Edge = a.Edge.Twin;
+                a.Goal = a.Edge.To;
+                a.Route.Clear();
+                a.Escape.Clear();
+                a.IdleUntil = 0;
+                a.BodyBlocked = 0;
+                turned++;
+            }
+            return turned;
+        }
+
         /// <summary>
         /// Walkers with bodies on this street: they stand only off the carriageway (0.3 m from it) and clear of solids, never cut
         /// over it off their walk strip (to a spot, onto a line: they keep 5 cm short of the kerb), and stand
@@ -166,6 +193,7 @@ namespace OpenCity.CrowdData
         public BodyOptions Bodies() => new BodyOptions
         {
             Radius = BodyRadius,
+            CrossKeepRight = 0.6, Portal = 0.6, // two files that pass without touching, through an opening as wide at the kerb
             Standable = (x, y, z) => !OnRoad(x, z, -0.3),
             Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
             GroundAt = GroundAt,

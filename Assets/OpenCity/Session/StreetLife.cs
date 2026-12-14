@@ -16,7 +16,7 @@ namespace OpenCity.Session
     /// <summary>
     /// What the systems of a session know of each other, as the browser's life.js wires them, once a frame before the traffic's tick:
     ///  - the traffic gets the player's car or bike, the player on foot, the standing vehicles and the walkers on the carriageway as
-    ///    obstacles, and waits at the line while walkers are on a junction's crossing;
+    ///    obstacles, and waits at the line while a walker is on the crossing in its way (<see cref="StreetJunctions"/>);
     ///  - the walkers get the traffic's own walk signals and junctions, the player's vehicle (they clear its way) and the standing
     ///    vehicles as solids;
     ///  - a traffic car the player runs into stops for a moment, and one that rolls onto the player on foot pushes him aside.
@@ -26,10 +26,6 @@ namespace OpenCity.Session
     {
         /// <summary>The walkers' picture of the junctions is this old at most (s), as their own signals were (CrowdDirector).</summary>
         const double JunctionPeriod = 0.1;
-        /// <summary>Junctions further from the player than this are nobody's (m): the crowd is drawn and simulated nearer.</summary>
-        const double JunctionRange = 320;
-        /// <summary>A car held at a crossing this long (s) gets a gap this long (s): nobody new steps out. A busy sidewalk could otherwise hold an unsignalled junction for ever.</summary>
-        public const double HeldLimit = 4, GapSeconds = 5;
         /// <summary>A traffic car the player hit holds still this long (s; life.js).</summary>
         const double HitHold = 2.4;
         const float BikeLengthM = 2.1f, BikeWidthM = 0.8f;
@@ -38,17 +34,15 @@ namespace OpenCity.Session
         /// <summary>Times a traffic car ended up against the player on foot and pushed him; and crashes of the player's vehicle with one.</summary>
         public int FootPushes { get; private set; }
         public int TrafficHits { get; private set; }
-        public int Gaps { get; private set; }
+        public int Gaps => junctions.Gaps;
 
         sealed class Standing { public Vector2 At; public float Yaw, Y; public bool Seen; public string Id; }
         readonly Dictionary<Component, Standing> standing = new Dictionary<Component, Standing>();
         readonly List<Component> left = new List<Component>();
         readonly Dictionary<int, string> walkerIds = new Dictionary<int, string>();
         readonly HashSet<int> walkersNow = new HashSet<int>(), walkersSet = new HashSet<int>();
-        readonly HashSet<string> crossings = new HashSet<string>(StringComparer.Ordinal);
-        readonly Dictionary<string, double> heldSince = new Dictionary<string, double>(StringComparer.Ordinal), gapUntil = new Dictionary<string, double>(StringComparer.Ordinal);
-        readonly HashSet<string> heldNow = new HashSet<string>(StringComparer.Ordinal);
-        readonly List<string> scratch = new List<string>();
+        readonly List<StreetJunctions.Walker> crossing = new List<StreetJunctions.Walker>();
+        readonly StreetJunctions junctions = new StreetJunctions();
         CrowdDirector.StreetWalker[] seenWalkers;
         CrowdDirector seenCrowd;
         double nextJunctions;
@@ -166,21 +160,21 @@ namespace OpenCity.Session
 
         void Walkers()
         {
-            Runner.Crossing ??= id => crossings.Contains(id);
+            Runner.Crossing ??= id => junctions.Crossed.Contains(id);
             var crowd = Session.Crowd;
             var walkers = crowd != null ? crowd.OnStreet : Array.Empty<CrowdDirector.StreetWalker>();
             if (ReferenceEquals(walkers, seenWalkers) && crowd == seenCrowd) return;
             seenWalkers = walkers;
             seenCrowd = crowd;
             walkersNow.Clear();
-            crossings.Clear();
+            crossing.Clear();
             foreach (var w in walkers)
             {
                 if (!walkerIds.TryGetValue(w.Slot, out string id)) walkerIds[w.Slot] = id = "walker:" + w.Slot;
                 walkersNow.Add(w.Slot);
                 walkersSet.Add(w.Slot);
                 Runner.SetAgent(id, "pedestrian", w.X, w.Z, w.Yaw, w.Speed, 0.5);
-                if (w.Crossing != null) crossings.Add(w.Crossing);
+                if (w.Crossing != null) crossing.Add(new StreetJunctions.Walker { Crossing = w.Crossing, X = w.X, Z = w.Z, Moving = w.Speed > 0.3 });
             }
             walkersSet.RemoveWhere(slot =>
             {
@@ -197,40 +191,10 @@ namespace OpenCity.Session
             var crowd = Session.Crowd;
             if (crowd == null || crowd.City == null) return;
             var traffic = Runner.Traffic;
-            var net = traffic.Network;
-            double now = Runner.SimTime;
             while (crowd.City.Signals.PedestrianCalls.TryDequeue(out string called)) traffic.CallPedestrian(called);
 
-            var states = new JunctionStates();
             Runner.Observer(out double ox, out double oz);
-            foreach (var junction in net.Intersections.Values)
-            {
-                if (junction.Mode != "signal" || Math.Abs(junction.X - ox) > JunctionRange || Math.Abs(junction.Z - oz) > JunctionRange) continue;
-                if (traffic.Phase(junction.Id) is SignalState phase) states.Walk[junction.Id] = phase.Pedestrian;
-            }
-            heldNow.Clear();
-            foreach (var car in traffic.Cars)
-            {
-                var edge = net.Edge(car.Edge);
-                if (edge == null) continue;
-                if (!edge.IsLane) { if (edge.Intersection != null) states.Busy.Add(edge.Intersection); continue; }
-                if (car.Committed != null && net.Edge(car.Committed)?.Intersection is string into) states.Committed.Add(into);
-                if (car.Speed > 0.5 || edge.Length - car.S > 9 || edge.Next.Count == 0) continue;
-                if (net.Edge(edge.Next[0])?.Intersection is string ahead && crossings.Contains(ahead)) heldNow.Add(ahead);
-            }
-            foreach (string id in heldNow) if (!heldSince.ContainsKey(id)) heldSince[id] = now;
-            scratch.Clear();
-            foreach (var kv in heldSince)
-            {
-                if (!heldNow.Contains(kv.Key)) { scratch.Add(kv.Key); continue; }
-                if (now - kv.Value < HeldLimit) continue;
-                gapUntil[kv.Key] = now + GapSeconds;
-                Gaps++;
-                scratch.Add(kv.Key);
-            }
-            foreach (string id in scratch) heldSince.Remove(id);
-            foreach (var kv in gapUntil) if (kv.Value > now) states.Yield.Add(kv.Key);
-            crowd.City.Signals.Shared = states;
+            crowd.City.Signals.Shared = junctions.Read(traffic, crossing, Runner.SimTime, ox, oz);
         }
 
         // ---- contact ----

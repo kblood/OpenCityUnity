@@ -629,6 +629,7 @@ namespace OpenCity.Crowd
                 nextSignals = now + 0.1;
             }
             Sim.Tick(now, x, y, z, true);
+            City.TurnBackJams(Sim);
             if (vehicle.Active) ClearTheWay(vehicle, now);
             var visible = Sim.Visible;
             onStreet.Clear();

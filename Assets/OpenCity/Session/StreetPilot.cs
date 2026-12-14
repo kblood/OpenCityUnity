@@ -121,7 +121,7 @@ namespace OpenCity.Session
             }
             Limit(Before(Left - 0.2f, 0.3f), "end");
 
-            // the next junction: its own green, and nobody crossing the way
+            // the next junction: its own green, and no car crossing the way (walkers in it are in the gap below)
             foreach (var stop in stops)
             {
                 float to = stop.At - At - halfLength - 1.2f;
@@ -191,7 +191,6 @@ namespace OpenCity.Session
         string Barred(Stop stop, float to, float speed)
         {
             var traffic = session.Runner.Traffic;
-            if (to < 25f && session.Runner.Crossing != null && session.Runner.Crossing(stop.Junction.Id)) return "walkers";
             if (traffic.Phase(stop.Junction.Id) is SignalState phase && phase.Green != stop.Turn.Group)
             {
                 // too late to stop in comfort for a light that has just changed

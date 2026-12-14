@@ -58,6 +58,13 @@ namespace OpenCity.Vehicles
             Blends++;
         }
 
+        /// <summary>Drops the hand-over where it stands: another one (a bike's) takes the camera on from the pose it shows now.</summary>
+        public void Stop()
+        {
+            started = -1f;
+            hasLast = false;
+        }
+
         public void ResetMeasures()
         {
             MaxStepDeg = 0f;

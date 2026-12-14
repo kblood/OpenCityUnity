@@ -1,6 +1,7 @@
 using System;
 using OpenCity.City;
 using OpenCity.Player;
+using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,7 +16,7 @@ namespace OpenCity.TwoWheel.Ride
     ///
     /// It also hands the camera between PlayerCamera and BikeChaseCamera (blended) and passes the floating origin's shifts to the bikes and
     /// the rider. The player's root moves with the bike, so whatever follows the player (origin, streamer, crowd) needs no change.
-    /// CarEntry is untouched; what it has to add is in <see cref="EntryClaims"/>.
+    /// Cars: <see cref="CarEntry"/> is the other side of <see cref="EntryClaims"/>.
     /// </summary>
     [DefaultExecutionOrder(-180)] // after the bikes' Update (-190, this frame's BikeIntent), before the motor's
     public sealed class BikeEntry : MonoBehaviour
@@ -245,6 +246,21 @@ namespace OpenCity.TwoWheel.Ride
             Motor.Intent = new PlayerIntent { Move = new Vector2(local.x, local.z), Speed = speed, Look = look };
         }
 
+        static readonly Collider[] Near = new Collider[16];
+        static readonly RaycastHit[] Between = new RaycastHit[16];
+
+        /// <summary>Something other than the bike (a wall, a car beside it) stands at <paramref name="corner"/> or on the line to it.</summary>
+        bool Shut(Vector3 middle, Vector3 corner)
+        {
+            const int Solid = Physics.DefaultRaycastLayers;
+            int n = Physics.OverlapSphereNonAlloc(corner, PlayerMotor.Radius, Near, Solid, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (!Near[i].transform.IsChildOf(Bike.transform)) return true;
+            Vector3 d = corner - middle;
+            n = Physics.RaycastNonAlloc(middle, d.normalized, Between, d.magnitude, Solid, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (!Between[i].transform.IsChildOf(Bike.transform)) return true;
+            return false;
+        }
+
         /// <summary>The next point of the shortest way to the entry point round the bike (its corners), both in engine space.</summary>
         Vector3 Waypoint(Vector3 entry, out float way)
         {
@@ -263,11 +279,7 @@ namespace OpenCity.TwoWheel.Ride
             Span<bool> shut = stackalloc bool[4];
             Vector3 middle = o + Vector3.up * 0.9f;
             for (int i = 0; i < 4; i++)
-            {
-                Vector3 c = middle + yaw * new Vector3(corners[i].x, 0f, corners[i].y);
-                shut[i] = Physics.CheckSphere(c, PlayerMotor.Radius, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore)
-                    || Physics.Linecast(middle, c, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore);
-            }
+                shut[i] = Shut(middle, middle + yaw * new Vector3(corners[i].x, 0f, corners[i].y));
             float least = float.PositiveInfinity;
             Vector2 next = e;
             for (int i = 0; i < 4; i++)
@@ -448,6 +460,7 @@ namespace OpenCity.TwoWheel.Ride
         void StartBlend(float seconds, bool moving)
         {
             if (cam == null) return;
+            if (cam.TryGetComponent(out CameraBlend cars)) cars.Stop(); // a hand-over from a car still easing: this one goes on from where it is
             fromPosition = cam.transform.position - (moving ? anchor : Vector3.zero);
             fromRotation = cam.transform.rotation;
             fromFov = cam.fieldOfView;
@@ -472,6 +485,7 @@ namespace OpenCity.TwoWheel.Ride
         {
             anchor = transform.position;
             if (State == Phase.Riding || State == Phase.Mounting || (State == Phase.Thrown && Motor.enabled == false)) heldYaw = Motor.cameraYaw;
+            if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) blend = 1f; // another vehicle has the camera
             if (cam == null || blend >= 1f) return;
             blend = Mathf.Min(1f, blend + Time.deltaTime / blendSeconds);
             float e = blend * blend * (3f - 2f * blend);

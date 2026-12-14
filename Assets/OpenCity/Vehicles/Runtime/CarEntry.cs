@@ -4,6 +4,9 @@
 // GameSystems approach.js, as read in the lane's r1 report), and where Unity differs.
 //  - Input: F (or gamepad West) tapped, read through the Input System; on foot Keyboard.current.fKey.wasPressedThisFrame, seated
 //    PlayerCar.Intent.Enter (DrivingInput maps F). F is ignored while walking to the door or playing a clip (no queue, no cancel).
+//    Which vehicle gets the press is EntryClaims' (cars and bikes): on foot this offers its door every frame and takes F (and shows
+//    the prompt) only while that is the nearest offer; from the F press until the player stands again it is engaged, so F in or at
+//    a car never reaches a bike, and while a bike has the player there is no candidate here.
 //  - Candidate (browser `nearby`): the nearest driver or front-passenger seats.json `entry` point within entryRange 2.45 m (3D,
 //    from the feet), of a car whose centre is within 2.45 + 2.55 m (xz), stopped (|v| <= 0.5 m/s, |w| <= 0.6 rad/s) and upright
 //    (up.y >= 0.75), with a clear line from feet + 0.66 m to entry + 0.66 m against city and vehicle colliders, the car's own
@@ -88,6 +91,9 @@ namespace OpenCity.Vehicles
         public const float EntryRange = 2.45f, CoarseExtra = 2.55f, StopSpeed = 0.5f, StopSpin = 0.6f, UprightY = 0.75f, SightLift = 0.66f;
         public const float WalkSpeed = 1.55f, SlowPerM = 1.25f, SlowFloor = 0.18f, ArriveRadius = 0.025f, DoneRadius = 0.2f, DoneSpeed = 0.05f;
         public const float WalkTimeout = 8f, ApproachSkip = 0.05f;
+        /// <summary>The walk is called off when it makes no headway for this long (s), or times out, farther than this from the
+        /// door (m): something (a bike, another car) is in the way. Nearer, the take starts from there.</summary>
+        public const float NoHeadwayAfter = 2f, GiveUpBeyond = 0.5f;
         /// <summary>The way to the door: out from the door by up to ApproachOut while still ApproachOutFrom along the car (so the
         /// last steps go towards the car), never nearer to the car's side than WalkClear until WalkClearUntil before the door;
         /// the walker looks LookAhead down that line.</summary>
@@ -112,7 +118,7 @@ namespace OpenCity.Vehicles
         public static readonly float[] ExitHeights = { 0.2f, 0.87f, 1.53f };
         public const float FloorUp = 0.65f, FloorDown = 1.6f, FloorNormalY = 0.65f, ColumnFrom = 0.06f, ColumnTo = 1.81f;
         public const string ApproachSegment = "walk-to-door";
-        public const string StopMessage = "Stop the vehicle to exit.", BlockedMessage = "Both exits are blocked.";
+        public const string StopMessage = "Stop the vehicle to exit.", BlockedMessage = "Both exits are blocked.", InTheWayMessage = "Something is in the way.";
         public const string EnterPrompt = "F  Enter";
         public const string HandBackSegment = "leave-car";
         public const string StandState = "Idle";
@@ -199,7 +205,7 @@ namespace OpenCity.Vehicles
         float warpYaw, warpLift;
 
         Vector3 approachLocal;
-        float approachYawLocal, approachTime, facingTime = -1f, facingFrom, stillArms, stuckFor;
+        float approachYawLocal, approachTime, facingTime = -1f, facingFrom, stillArms, stuckFor, noHeadway;
         VehicleCarShape shape;
         bool savedReadDevices = true;
         string savedSegment = "";
@@ -272,6 +278,7 @@ namespace OpenCity.Vehicles
 
         void OnDestroy()
         {
+            EntryClaims.Release(this);
             if (origin != null) origin.Shifted -= OnShifted;
             RestoreCollisions();
             foreach (var p in probes.Values) p.Dispose();
@@ -295,9 +302,13 @@ namespace OpenCity.Vehicles
             {
                 case Phase.OnFoot:
                 {
-                    bool found = Candidate(out var car, out var data, out var seat);
-                    Prompt = found ? EnterPrompt : null;
-                    if (found && (press || (readKeys && FootPressed()))) BeginEntry(car, data, seat);
+                    Prompt = null;
+                    if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
+                    if (!Candidate(out var car, out var data, out var seat, out float metres)) break;
+                    EntryClaims.Offer(this, metres);
+                    if (!EntryClaims.Wins(this)) break;
+                    Prompt = EnterPrompt;
+                    if (press || (readKeys && FootPressed())) BeginEntry(car, data, seat);
                     break;
                 }
                 case Phase.Approach:
@@ -387,10 +398,13 @@ namespace OpenCity.Vehicles
         // ---------------------------------------------------------------- candidate (browser `nearby`)
 
         /// <summary>The nearest enterable door: the car, its data and the seat whose entry point is in range.</summary>
-        public bool Candidate(out PlayerCar best, out CarEntryCar bestData, out CarEntrySeat bestSeat)
+        public bool Candidate(out PlayerCar best, out CarEntryCar bestData, out CarEntrySeat bestSeat) => Candidate(out best, out bestData, out bestSeat, out _);
+
+        /// <summary>As above, with how far that door's entry point is from the feet (m).</summary>
+        public bool Candidate(out PlayerCar best, out CarEntryCar bestData, out CarEntrySeat bestSeat, out float bestDistance)
         {
             best = null; bestData = null; bestSeat = null;
-            float bestDistance = float.MaxValue;
+            bestDistance = float.MaxValue;
             Vector3 feetAt = transform.position;
             for (int i = Cars.Count - 1; i >= 0; i--)
             {
@@ -435,6 +449,7 @@ namespace OpenCity.Vehicles
                 Debug.LogWarning($"CarEntry: {car.Data.Id}: take {(enter == null ? "enter" : idle == null ? "idle" : "pose")} missing (Resources/player-vehicles.json, player-vehicles-pose.bytes)");
                 return;
             }
+            if (!EntryClaims.Engage(this)) return;
             Message = null;
             EndFadeOut();
             RestoreCollisions();
@@ -473,7 +488,7 @@ namespace OpenCity.Vehicles
             approachYawLocal = CarFrame.Yaw(seat.anchors.approachYaw);
             approachTime = 0f;
             facingTime = -1f;
-            stillArms = stuckFor = 0f;
+            stillArms = stuckFor = noHeadway = 0f;
             shape = VehicleClips.Set?.Car(car.Data.Id);
             savedReadDevices = motor.readDevices;
             motor.readDevices = false;
@@ -508,6 +523,13 @@ namespace OpenCity.Vehicles
             float dist = toA.magnitude;
             bool timedOut = approachTime > WalkTimeout;
             stuckFor = dist < DoneRadius && motor.PlanarSpeed < DoneSpeed ? stuckFor + dt : 0f;
+            noHeadway = motor.PlanarSpeed < DoneSpeed ? noHeadway + dt : 0f;
+            if (dist > GiveUpBeyond && (timedOut || noHeadway > NoHeadwayAfter))
+            {
+                Cancel();
+                Refuse(InTheWayMessage);
+                return;
+            }
             if (dist < ArriveRadius || stuckFor > StuckAfter || timedOut)
             {
                 motor.Intent = default;
@@ -922,6 +944,7 @@ namespace OpenCity.Vehicles
             Physics.SyncTransforms();
             if (anim != null) anim.Play(StandState, 0, 0f); // under the take's pose, which fades out (FadeOut)
             Car = null;
+            EntryClaims.Release(this);
             SetPhase(Phase.OnFoot);
         }
 
@@ -944,6 +967,7 @@ namespace OpenCity.Vehicles
                 feet.FlushStances();
                 feet.Segment = savedSegment;
                 Car = null;
+                EntryClaims.Release(this);
                 SetPhase(Phase.OnFoot);
             }
             else
@@ -961,6 +985,7 @@ namespace OpenCity.Vehicles
                 follow.followPoint = null;
                 follow.enabled = true;
                 follow.Snap();
+                BeginBlend(PlayerCamera.Fov, BlendWatch.None); // the follow camera does not write the field of view itself
             }
         }
 

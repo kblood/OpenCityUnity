@@ -27,14 +27,12 @@ namespace OpenCity.TwoWheel.Ride
     /// roll every tick, so the body stays upright and the lean is the model's (TwoWheelRig.ModelPose). Body and model are on
     /// <see cref="PhysicsLayers.Vehicle"/>.
     ///
-    /// Clock rule (one physics clock, never two): a ridden bike owns the 120 Hz scripted clock exactly as PlayerCar does
-    /// (SimulationMode.Script; per tick Rig.Tick, Physics.Simulate(1/120), Rig.AfterSimulate; catch-up capped at 0.25 s a frame;
-    /// the model interpolated between the last two ticks). At most one bike owns it (a static owner). A PlayerCar steps physics
-    /// itself while it is enabled, so for the ride every standing PlayerCar is put to sleep (component off, body kinematic, engine
-    /// sound paused) and woken when the bike gives the clock back; mounting is refused while a car is moving or while physics is
-    /// in Script mode under some other owner. A parked bike is kinematic, owns no clock and is posed once on its stand; a bike that
-    /// fell and was left lies as a plain dynamic body simulated by whoever owns physics. Releasing the clock restores the mode
-    /// from before.
+    /// Clock rule (one physics clock, never two): a ridden bike owns the 120 Hz <see cref="VehicleClock"/> it shares with the cars
+    /// (per tick Rig.Tick, one Physics.Simulate(1/120) with the standing cars' solvers, Rig.AfterSimulate; catch-up capped at
+    /// 0.25 s a frame; the model interpolated between the last two ticks). One bike owns it at a time; the cars have it back when
+    /// the rider is off. Mounting is refused while somebody outside that clock steps physics from a script. A parked bike is
+    /// kinematic, owns no clock and is posed once on its stand; a bike that fell and was left lies as a plain dynamic body
+    /// simulated by whoever steps physics.
     ///
     /// Getting on and off: the bike stays leaned on its stand while the rider swings on, then comes upright and the stand folds
     /// (<see cref="StandSeconds"/>); getting off is the reverse, the brakes held, and the bike parks when the rider is clear. A
@@ -63,28 +61,21 @@ namespace OpenCity.TwoWheel.Ride
         const int ArrivalTicks = 12;
         /// <summary>The bike between its stand and upright, and from its side back onto its stand.</summary>
         public const float StandSeconds = 0.4f, LiftSeconds = 0.9f;
-        /// <summary>A car faster than this (m/s) is not put to sleep; the mount is refused.</summary>
-        public const float CarStillMps = 0.5f;
         /// <summary>Wheel rays and the ground under a parked bike: every default layer but the vehicles'.</summary>
         public static int GroundMask => Physics.DefaultRaycastLayers & ~(1 << Layer);
 
         static PhysxVehiclePhysics physics;
-        static PlayerBike clockOwner;
-        static SimulationMode savedMode;
         static readonly List<PlayerBike> all = new List<PlayerBike>();
-        static readonly List<(PlayerCar car, bool kinematic, List<AudioSource> sounds)> asleep = new List<(PlayerCar, bool, List<AudioSource>)>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             physics = null;
-            clockOwner = null;
             all.Clear();
-            asleep.Clear();
         }
 
         public static IReadOnlyList<PlayerBike> All => all;
-        public static PlayerBike ClockOwner => clockOwner;
+        public static PlayerBike ClockOwner => VehicleClock.Owner as PlayerBike;
 
         public BikeData Data { get; private set; }
         public TwoWheelRig Rig { get; private set; }
@@ -181,7 +172,7 @@ namespace OpenCity.TwoWheel.Ride
         TwoWheelOutput previousOut, currentOut;
         Vector3 lastPosition;
         float lastContactOffset = -1f, fallSide = 1f;
-        int carCheckFrame;
+        int steppedFrame = -1;
         readonly Vector3[] arrival = new Vector3[ArrivalTicks];
         Pose liftFrom;
         float liftStarted;
@@ -407,69 +398,16 @@ namespace OpenCity.TwoWheel.Ride
 
         // ---------------------------------------------------------------- clock
 
-        /// <summary>Puts every enabled PlayerCar to sleep for the ride; false (and nothing changed) when one is moving, unless
-        /// <paramref name="always"/> (a car spawned mid-ride must not step physics a second time).</summary>
-        static bool SleepCars(out string problem, bool always = false)
-        {
-            problem = null;
-            var cars = FindObjectsByType<PlayerCar>(FindObjectsSortMode.None);
-            foreach (var car in cars)
-                if (!always && car.isActiveAndEnabled && car.Rig != null && car.Rig.Body.linearVelocity.magnitude > CarStillMps)
-                {
-                    problem = "a PlayerCar is moving and owns the physics clock";
-                    return false;
-                }
-            foreach (var car in cars)
-            {
-                if (!car.isActiveAndEnabled) continue;
-                car.enabled = false; // gives its clock back
-                var body = car.Rig != null ? car.Rig.Body : null;
-                var sounds = new List<AudioSource>();
-                if (car.Model != null)
-                    foreach (var a in car.Model.GetComponentsInChildren<AudioSource>()) if (a.isPlaying) { a.Pause(); sounds.Add(a); }
-                asleep.Add((car, body != null && body.isKinematic, sounds));
-                if (body != null) body.isKinematic = true;
-            }
-            return true;
-        }
-
-        static void WakeCars()
-        {
-            foreach (var (car, kinematic, sounds) in asleep)
-            {
-                if (car == null || !car.gameObject.scene.isLoaded) continue;
-                if (car.Rig != null && car.Rig.Body != null) car.Rig.Body.isKinematic = kinematic;
-                car.enabled = true;
-                foreach (var a in sounds) if (a != null) a.UnPause();
-            }
-            asleep.Clear();
-        }
-
         bool TakeClock()
         {
-            if (clockOwner == this) return true;
-            if (clockOwner != null) { Problem = $"the {clockOwner.Data.Id} already owns the physics clock"; return false; }
-            if (!SleepCars(out string problem)) { Problem = problem; return false; }
-            if (Physics.simulationMode == SimulationMode.Script)
-            {
-                WakeCars();
-                Problem = "physics is already in Script mode under another owner";
-                return false;
-            }
-            savedMode = Physics.simulationMode;
-            Physics.simulationMode = SimulationMode.Script;
-            clockOwner = this;
+            if (ClockOwner == this) return true;
+            if (VehicleClock.Foreign) { Problem = "physics is already in Script mode under another owner"; return false; }
+            if (!VehicleClock.Take(this)) { Problem = $"the {(ClockOwner != null ? ClockOwner.Data.Id : "rider")} already owns the physics clock"; return false; }
             accumulator = 0;
             return true;
         }
 
-        void ReleaseClock()
-        {
-            if (clockOwner != this) return;
-            Physics.simulationMode = savedMode;
-            clockOwner = null;
-            WakeCars();
-        }
+        void ReleaseClock() => VehicleClock.Release(this, steppedFrame == Time.frameCount);
 
         // ---------------------------------------------------------------- states
 
@@ -770,14 +708,16 @@ namespace OpenCity.TwoWheel.Ride
         void OnEnable()
         {
             all.Add(this);
+            VehicleClock.Stepping += ToppleFallen;
             CityLight.BeamSources.Add(this);
         }
 
         void OnDisable()
         {
             all.Remove(this);
+            VehicleClock.Stepping -= ToppleFallen;
             CityLight.BeamSources.Remove(this);
-            ReleaseClock();
+            VehicleClock.Release(this, true); // nothing steps physics from a teardown
         }
 
         void OnDestroy()
@@ -802,7 +742,6 @@ namespace OpenCity.TwoWheel.Ride
                 }
                 return;
             }
-            if (++carCheckFrame % 15 == 0) SleepCars(out _, always: true);
             if (Dismounting && !Seam.Busy) { ParkHere(); return; }
             bool busy = Seam != null && Seam.Busy && !Crashed;
             OnStand = Mathf.MoveTowards(OnStand, busy ? 1f : 0f, Time.deltaTime / StandSeconds);
@@ -824,6 +763,8 @@ namespace OpenCity.TwoWheel.Ride
                 ticks++;
                 accumulator -= Step;
             }
+            steppedFrame = Time.frameCount;
+            VehicleClock.Alpha = (float)(accumulator / Step);
             if (Measure) FrameDtMs.Add(Time.unscaledDeltaTime * 1000f);
             if (Measure && ticks > 0)
             {
@@ -845,7 +786,6 @@ namespace OpenCity.TwoWheel.Ride
                 Ridden = false;
                 Fallen = true;
                 ReleaseClock();
-                Body.interpolation = RigidbodyInterpolation.Interpolate;
             }
         }
 
@@ -865,7 +805,7 @@ namespace OpenCity.TwoWheel.Ride
                 arrival[Ticks % ArrivalTicks] = Body.linearVelocity;
                 t1 = Stopwatch.GetTimestamp();
                 struck = false;
-                Physics.Simulate((float)Step);
+                VehicleClock.Simulate();
                 t2 = Stopwatch.GetTimestamp();
                 Rig.AfterSimulate();
                 previousOut = currentOut;
@@ -875,7 +815,7 @@ namespace OpenCity.TwoWheel.Ride
             {
                 Topple();
                 t1 = Stopwatch.GetTimestamp();
-                Physics.Simulate((float)Step);
+                VehicleClock.Simulate();
                 t2 = Stopwatch.GetTimestamp();
             }
             previousBody = currentBody;
@@ -926,10 +866,19 @@ namespace OpenCity.TwoWheel.Ride
             Body.AddTorque(Body.rotation * Vector3.forward * (fallSide * Body.mass * (9.81f * half + 1f)), ForceMode.Force);
         }
 
-        // left lying, physics runs on its own clock again
+        // left lying, whoever steps physics: the engine itself, or the clock of the cars and the other bikes, once a step
         void FixedUpdate()
         {
-            if (Fallen && clockOwner != this) Topple();
+            if (Physics.simulationMode != SimulationMode.Script) ToppleFallen();
+        }
+
+        void ToppleFallen()
+        {
+            if (!Fallen) return;
+            // between the engine's fixed steps the pose is interpolated; on the vehicles' clock it is that of the last tick
+            var smooth = Physics.simulationMode == SimulationMode.Script ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
+            if (Body.interpolation != smooth) Body.interpolation = smooth;
+            Topple();
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);

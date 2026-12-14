@@ -14,7 +14,6 @@
         "Unity.InputSystem",
         "OpenCity.TwoWheel",
         "OpenCity.TwoWheel.Ride",
-        "OpenCity.Vehicles",
         "GameSystems.TwoWheel",
         "GameSystems.TwoWheel.Unity",
         "GameSystems.Vehicles",

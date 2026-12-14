@@ -15,7 +15,7 @@ namespace OpenCity.Vehicles
     ///
     /// Timestep (SLICE_PLAN §3 Vehicles): the whole PhysX scene steps at 120 Hz, the browser's FIXED_STEP (1/120) and the
     /// solver's own step, so every tick is one solver tick and one PhysX step, as in the browser's Jolt loop (no sub-stepping, no
-    /// second clock). While a car is driven, physics runs in <see cref="SimulationMode.Script"/>: this component owns the clock and
+    /// second clock). While there is a car, physics runs in <see cref="SimulationMode.Script"/> on the shared <see cref="VehicleClock"/>:
     /// each tick calls the solver (forces for the coming step), Physics.Simulate(1/120), then the crash bookkeeping, so the
     /// order matches the browser's (solver, step, read back) and the cost of the PhysX step is measured on its own. Catch-up is
     /// capped at 0.25 s a frame (the browser's cap). The model is interpolated between the last two ticks. Measured on the
@@ -43,16 +43,16 @@ namespace OpenCity.Vehicles
         public const float Friction = 0.65f;
 
         static PhysxVehiclePhysics physics;
-        // Physics runs in Script mode while any player car is enabled; the mode from before the first comes back after the last.
-        static SimulationMode savedMode;
         /// <summary>
         /// The enabled player cars. They share one clock (lane U5e: several parked cars the player can get into): the first of them
         /// to update in a frame runs the frame's ticks for all, each tick every car's solver, one Physics.Simulate, every car's
-        /// crash bookkeeping. With one car that is the same order, timing and numbers as before.
+        /// crash bookkeeping. With one car that is the same order, timing and numbers as before. While a bike is ridden it runs the
+        /// ticks (<see cref="VehicleClock.Owner"/>) and the cars stand braked in them.
         /// </summary>
         static readonly List<PlayerCar> active = new List<PlayerCar>();
         static double accumulator;
         static int steppedFrame = -1;
+        static readonly VehicleControls Held = new VehicleControls(0, 1, 0, 1, true);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -246,18 +246,15 @@ namespace OpenCity.Vehicles
         void OnEnable()
         {
             if (!active.Contains(this)) active.Add(this);
-            if (active.Count == 1)
-            {
-                savedMode = Physics.simulationMode;
-                Physics.simulationMode = SimulationMode.Script;
-                accumulator = 0;
-            }
+            if (active.Count == 1) accumulator = 0;
+            VehicleClock.Join(this);
             CityLight.BeamSources.Add(this);
         }
 
         void OnDisable()
         {
-            if (active.Remove(this) && active.Count == 0) Physics.simulationMode = savedMode;
+            active.Remove(this);
+            VehicleClock.Leave(this);
             CityLight.BeamSources.Remove(this);
         }
 
@@ -271,16 +268,18 @@ namespace OpenCity.Vehicles
         {
             if (steppedFrame == Time.frameCount) return;
             steppedFrame = Time.frameCount;
+            bool held = VehicleClock.Owner != null; // a ridden bike runs this frame's ticks
             bool measure = false;
             foreach (var car in active)
             {
                 car.frameMs = 0;
                 car.ticks = 0;
                 if (car.Rig == null) continue;
-                car.Intent = car.AcceptInput ? car.input.Read(Time.unscaledDeltaTime) : default;
+                car.Intent = car.AcceptInput && !held ? car.input.Read(Time.unscaledDeltaTime) : default;
                 if (car.Intent.ToggleLights) car.Lights = !car.Lights;
                 measure |= car.Measure;
             }
+            if (held) return;
             accumulator += Mathf.Min(Time.deltaTime, MaxCatchUpSeconds);
             while (accumulator >= Step)
             {
@@ -288,7 +287,7 @@ namespace OpenCity.Vehicles
                 foreach (var car in active)
                 {
                     if (car.Rig == null) continue;
-                    car.Controls = car.Parked ? new VehicleControls(0, 1, 0, 1, true) : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
+                    car.Controls = car.Parked ? Held : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
                     car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
                     car.Rig.RecordContacts = car.Measure;
                     car.Rig.Step(car.Controls, car.Running, 1, Step);
@@ -297,7 +296,7 @@ namespace OpenCity.Vehicles
                 int gc0 = System.GC.CollectionCount(0);
                 ulong thread0 = measure ? CpuClock.Thread() : 0, process0 = measure ? CpuClock.Process() : 0;
                 long t1 = Stopwatch.GetTimestamp();
-                Physics.Simulate((float)Step);
+                VehicleClock.Simulate();
                 long t2 = Stopwatch.GetTimestamp();
                 ulong thread1 = measure ? CpuClock.Thread() : 0, process1 = measure ? CpuClock.Process() : 0;
                 int gc = System.GC.CollectionCount(0) - gc0;
@@ -313,6 +312,38 @@ namespace OpenCity.Vehicles
                     car.Crumple();
                 }
                 accumulator -= Step;
+            }
+            VehicleClock.Alpha = (float)(accumulator / Step);
+        }
+
+        /// <summary>The cars' ticks of this frame after all: the bike that owned the clock parked without running any.</summary>
+        internal static void StepFrame()
+        {
+            if (active.Count == 0) return;
+            steppedFrame = -1;
+            StepAll();
+        }
+
+        /// <summary>One tick of every car while a bike runs the clock: standing, full brake and handbrake, whatever they were doing.</summary>
+        internal static void SolveStanding()
+        {
+            foreach (var car in active)
+            {
+                if (car.Rig == null) continue;
+                car.Controls = Held;
+                car.Rig.RecordContacts = false;
+                car.Rig.Step(Held, car.Running, 1, Step);
+            }
+        }
+
+        /// <summary>The crash bookkeeping of that tick (the bike may have hit a car).</summary>
+        internal static void ReadStanding()
+        {
+            foreach (var car in active)
+            {
+                if (car.Rig == null) continue;
+                car.Rig.AfterSimulate(Step);
+                car.Crumple();
             }
         }
 
@@ -373,7 +404,7 @@ namespace OpenCity.Vehicles
                 FrameTicks.Add(ticks);
             }
 
-            Rig.ModelPose((float)(accumulator / Step), out Vector3 position, out Quaternion rotation);
+            Rig.ModelPose(VehicleClock.Alpha, out Vector3 position, out Quaternion rotation);
             Model.SetPositionAndRotation(position, rotation);
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
             Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));

@@ -539,6 +539,8 @@ namespace OpenCity.Vehicles
                     data.renderShadows = true;
                     data.volumeLayerMask = main.volumeLayerMask;
                 }
+                // a close-up of an outstretched hand sees nothing of the bounds the skin has at rest, and it was culled
+                foreach (var skin in motor.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.updateWhenOffscreen = true;
                 still = new RenderTexture(960, 1200, 24, RenderTextureFormat.ARGB32) { name = "EntryStill" };
                 small = new RenderTexture(480, 600, 24, RenderTextureFormat.ARGB32) { name = "EntrySequence" };
                 stillTex = new Texture2D(960, 1200, TextureFormat.RGB24, false);
@@ -564,7 +566,11 @@ namespace OpenCity.Vehicles
                 float out_ = Mathf.Sign(at.x) * (hold.what == CarEntry.HandInner ? -1f : 1f);
                 Vector3 eye = model.TransformPoint(at + new Vector3(out_ * 0.42f, 0.22f, 0.34f));
                 rig.SetPositionAndRotation(eye, Quaternion.LookRotation(hand.position - eye, Vector3.up));
+                // inside, the seat and the wheel stand before the hand: cut them away
+                float near = side.nearClipPlane;
+                if (hold.what == CarEntry.HandInner) side.nearClipPlane = 0.68f * Vector3.Distance(eye, hand.position);
                 Grab(small, smallTex, $"hand-{tag}-{label}-{hold.what}.jpg");
+                side.nearClipPlane = near;
                 rig.SetPositionAndRotation(position, rotation);
             }
 

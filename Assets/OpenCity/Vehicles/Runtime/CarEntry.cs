@@ -48,7 +48,8 @@
 //    point; facing the actor's yaw; PlayerMotor.Teleport (cameraYaw = yaw, as player.js teleport), FootIK reset, cross-fade
 //    to Idle. EXIT_TIME 0.65 s protection: the capsule ignores the car's colliders for 0.65 s after the hand-back.
 //  - Camera: the browser cuts (to the chase camera at the entry F press, to the on-foot camera at the exit F press, again at
-//    the hand-back). Unity hands over at the same moments through CameraBlend (0.8 s smoothstep of pose and field of view).
+//    the hand-back). Unity hands over at the same moments through CameraBlend (0.8 s smoothstep of pose and field of view,
+//    up to 2 s when the camera has to go round the car).
 //    During the exit clip PlayerCamera follows the hips (PlayerCamera.followPoint). Deviation: the on-foot camera yaw at the
 //    exit F press is the car's heading (the browser keeps the stale pre-entry cameraYaw), so the blend from the chase camera
 //    stays short; mouse look is not applied during the exit clip (the motor is off).
@@ -1203,7 +1204,7 @@ namespace OpenCity.Vehicles
         void BeginBlend(float? fov, BlendWatch what)
         {
             if (blend == null) return;
-            blend.Begin(fov);
+            blend.Begin(fov, Car != null ? Car.Model : null);
             watch = what;
         }
 

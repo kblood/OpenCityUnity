@@ -168,11 +168,24 @@ namespace OpenCity.Session
             foreach (var car in traffic.Cars) if (car.Edge == inFront.Edge && car.S > first.S) first = car;
             if (first.Speed > 0.5) return "queue: moves";
             if (edge.Length - first.S > 14) return "queue: stands in the street";
-            var turn = first.Committed != null ? session.Roads.Edge(first.Committed) : null;
+            var turn = first.Route.Count > 1 ? session.Roads.Edge(first.Route[1]) : null;
             string at = turn != null ? turn.Intersection : null;
-            if (at == null) return "queue: no turn";
+            if (at == null) return "queue: no way";
             if (traffic.Phase(at) is SignalState phase && phase.Green != turn.Group) return "queue: red";
-            return session.Runner.Crossing != null && session.Runner.Crossing(at) ? "queue: walkers" : "queue: green";
+            if (session.Runner.Crossing != null && session.Runner.Crossing(at)) return "queue: walkers on the crossing";
+            double sin = Math.Sin(first.Pose.Yaw), cos = Math.Cos(first.Pose.Yaw);
+            foreach (var w in session.Crowd.OnStreet)
+            {
+                double dx = w.X - first.Pose.X, dz = w.Z - first.Pose.Z, front = dx * sin + dz * cos;
+                if (front > 0 && front < 19 && Math.Abs(dx * cos - dz * sin) < 1.15) return "queue: green, walker " + (w.Crossing != null ? "on a crossing" : "on the street") + " ahead";
+            }
+            foreach (var car in traffic.Cars)
+            {
+                var on = session.Roads.Edge(car.Edge);
+                if (on != null && !on.IsLane && on.Intersection == at) return on.Outgoing == turn.Outgoing ? "queue: green, car in its turn" : "queue: green, car in the junction";
+                if (car.Edge == turn.Outgoing && car.S < 10) return "queue: green, no room beyond";
+            }
+            return "queue: green";
         }
 
         string Barred(Stop stop, float to, float speed)

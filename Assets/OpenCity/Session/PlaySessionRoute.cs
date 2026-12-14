@@ -24,7 +24,7 @@ namespace OpenCity.Session
     /// cost of each system: windows at the start spot with one of them off.
     /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
-    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -237,7 +237,7 @@ namespace OpenCity.Session
                     rig.Set(Key.S, !halt && speed > pilot.WantMps + 0.9f);
                     rig.Set(Key.Space, halt);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
-                    if (Time.time - movedAt > 100f) Fail($"the {car.Data.Id} stood 100 s ({pilot.Why}, {pilot.Left:0} m to go)");
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the {car.Data.Id} stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go)");
                     else if (pilot.OffLaneM > 6f) Fail($"the {car.Data.Id} is {pilot.OffLaneM:0.0} m off its way");
                     else if (car.Rig.Crashes.Impacts > before)
                     {
@@ -324,7 +324,7 @@ namespace OpenCity.Session
                 string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
-                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = 15f, CornerMps = 6f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
+                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 6f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
                 string leg = South;
                 double s0 = pull + 16;
                 foreach (string next in by.Append(North))
@@ -359,7 +359,7 @@ namespace OpenCity.Session
                     else rig.Pad(rig.StickFor(pilot.Error, pilot.LookAhead, speed), over < 0f ? Mathf.Clamp(-over * 0.35f, 0.12f, 0.7f) : 0f, over > 0.6f ? Mathf.Clamp(over * 0.3f, 0.1f, 0.8f) : 0f);
                     if (shots < 6 && pilot.At > whole * (0.08f + 0.16f * shots)) yield return Shot("11-ride-" + ++shots);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
-                    if (Time.time - movedAt > 100f) Fail($"the motorcycle stood 100 s ({pilot.Why}, {pilot.Left:0} m to go)");
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go)");
                     else if (pilot.OffLaneM > 6f) Fail($"the motorcycle is {pilot.OffLaneM:0.0} m off its way");
                 }
                 rode = (float)bike.DistanceM - start;

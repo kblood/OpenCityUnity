@@ -157,22 +157,36 @@ namespace OpenCity.CrowdData
         /// <summary>The capsule radius the crowd's bodies keep (and the audits check: two of them apart, one from a solid).</summary>
         public const double BodyRadius = 0.25;
 
-        /// <summary>How long (s) a walker on a crossing is held up before it turns back, and one that is more than half way over.</summary>
-        public const double TurnBackAfter = 2.5, TurnBackLate = 6;
+        /// <summary>How long (s) a walker on a crossing gets no further (by <see cref="Headway"/> metres) before it turns back, and one that is more than half way over.</summary>
+        public const double TurnBackAfter = 2.5, TurnBackLate = 5, Headway = 0.4;
+
+        private struct Pace { public WalkLink Edge; public double Left, Since; }
+        private readonly Dictionary<CrowdActor, Pace> crossers = new Dictionary<CrowdActor, Pace>();
+        private double turnedAt;
+        private readonly List<CrowdActor> over = new List<CrowdActor>();
 
         /// <summary>
         /// Two streams that meet head on fill a crossing's strip and would stand there for good, and the traffic with them (the kit's
-        /// walkers turn back on a pavement, never on a crossing). A walker held up on the carriageway turns round and walks off with the
-        /// stream it met: those who have just stepped out first. After <see cref="CrowdSim.Tick"/>, on its thread; returns how many.
+        /// walkers turn back on a pavement, never on a crossing; on the arterials a dozen come from each side). A walker who gets no
+        /// further on the carriageway turns round and walks off with the stream it met: those who have just stepped out first. After
+        /// <see cref="CrowdSim.Tick"/>, on its thread; returns how many.
         /// </summary>
         public int TurnBackJams(CrowdSim sim)
         {
             int turned = 0;
+            double now = sim.Now;
+            if (now - turnedAt > 0.5) crossers.Clear(); // the crowd stood still meanwhile
+            turnedAt = now;
+            over.Clear();
+            foreach (var kv in crossers) if (kv.Key.Edge != kv.Value.Edge || !kv.Key.OnCrossing) over.Add(kv.Key);
+            foreach (var a in over) crossers.Remove(a);
             foreach (var a in sim.Visible)
             {
-                if (a.Dead || !a.OnCrossing || a.BodyBlocked < TurnBackAfter || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
+                if (a.Dead || !a.OnCrossing || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
                 double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
-                if (left < a.Edge.Length / 2 && a.BodyBlocked < TurnBackLate || !OnRoad(a.X, a.Z)) continue;
+                if (!crossers.TryGetValue(a, out var pace) || left < pace.Left - Headway) { crossers[a] = new Pace { Edge = a.Edge, Left = left, Since = now }; continue; }
+                if (now - pace.Since < (left < a.Edge.Length / 2 ? TurnBackLate : TurnBackAfter) || !OnRoad(a.X, a.Z)) continue;
+                crossers.Remove(a);
                 a.Edge = a.Edge.Twin;
                 a.Goal = a.Edge.To;
                 a.Route.Clear();

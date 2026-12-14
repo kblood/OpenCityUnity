@@ -25,11 +25,14 @@ namespace OpenCity.Crowd.Tests
             public override bool? Visible(TrafficPose pose) => Math.Sqrt((pose.X - X) * (pose.X - X) + (pose.Z - Z) * (pose.Z - Z)) < 60;
         }
 
-        [TestCase("MINIMAL")]
-        [TestCase("HIGH")]
-        public void NoCarStandsForEver(string name)
+        [TestCase("MINIMAL", 295.6, 277.7, 120)]
+        [TestCase("HIGH", 295.6, 277.7, 120)]
+        // the arterials round the district, four lanes and a median to cross; two of their junctions are 21 m apart with room for one car
+        // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
+        [TestCase("HIGH", 4, 150, 150)]
+        [TestCase("HIGH", 510, 8, 150)]
+        public void NoCarStandsForEver(string name, double X, double Z, double limit)
         {
-            const double X = 295.6, Z = 277.7;
             var data = CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false);
             var city = CrowdCity.Load(data);
             var tier = CrowdTier.For(name);
@@ -96,10 +99,10 @@ namespace OpenCity.Crowd.Tests
                         string.Join(", ", crowd.Visible.Where(a => a.Edge != null && a.Edge.IsCrossing && a.Edge.Crossing == at).Select(a => $"{a.Index} {a.Mode} at ({a.X:0.0}, {a.Z:0.0}) {a.GroundSpeed:0.0} m/s").Take(6)));
                 }
             }
-            TestContext.Progress.WriteLine($"{name}: {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s, {junctions.Gaps} gaps, {turned} turned back, {city.Signals.Calls} calls");
+            TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s, {junctions.Gaps} gaps, {turned} turned back, {city.Signals.Calls} calls");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
-            Assert.That(longest, Is.LessThan(120), "a car stood this long (s)");
+            Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
         }
 
         static LaneGraph Graph() => CityLaneGraph.Parse(File.ReadAllText(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~", "graph.json")));

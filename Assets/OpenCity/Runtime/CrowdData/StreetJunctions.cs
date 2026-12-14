@@ -15,10 +15,14 @@ namespace OpenCity.CrowdData
     {
         /// <summary>Junctions further from the observer than this are nobody's (m): the crowd is drawn and simulated nearer.</summary>
         public double Range = 320;
-        /// <summary>A car held at a crossing this long (s) gets a gap this long (s): a busy sidewalk could otherwise hold a junction for ever.</summary>
+        /// <summary>A car held at a crossing this long (s) gets a gap until it can go, and this long (s) after: a busy sidewalk could otherwise hold a junction for ever.</summary>
         public double HeldLimit = 4, GapSeconds = 5;
+        /// <summary>The same after-time where no signal parts the two (s): the whole queue goes, one car at a time, not its first car only.</summary>
+        public double OpenGapSeconds = 14;
         /// <summary>How near the middle of a car's way a standing and a moving walker is in it (m), and how far past the junction's line the crossing reaches (m).</summary>
         public double Standing = 1.4, Moving = 2, Past = 4;
+        /// <summary>A car this near the junction (m) is about to enter it; the kit asks from 21 m on.</summary>
+        public double Approach = 24;
         public int Gaps { get; private set; }
 
         /// <summary>A walker on a crossing (its junction), in the browser's frame.</summary>
@@ -38,6 +42,7 @@ namespace OpenCity.CrowdData
         private readonly Dictionary<string, double> heldSince = new Dictionary<string, double>(StringComparer.Ordinal), gapUntil = new Dictionary<string, double>(StringComparer.Ordinal);
         private readonly HashSet<string> heldNow = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> scratch = new List<string>();
+        private readonly HashSet<string> wanted = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>Is <paramref name="walker"/> in the way of a car that takes <paramref name="way"/> through the junction?</summary>
         private bool InTheWay(TrafficEdge way, in Walker walker)
@@ -64,6 +69,13 @@ namespace OpenCity.CrowdData
                     list.Add(edge);
                 }
             }
+            // only the ways a car at the line is about to take: one walker by the kerb of a turn nobody makes held four lanes
+            wanted.Clear();
+            foreach (var car in traffic.Cars)
+            {
+                var lane = traffic.Network.Edge(car.Edge);
+                if (lane != null && lane.IsLane && lane.Length - car.S < Approach && car.Route != null && car.Route.Count > 1) wanted.Add(car.Route[1]);
+            }
             Crossed.Clear();
             foreach (var walker in walkers)
             {
@@ -71,7 +83,7 @@ namespace OpenCity.CrowdData
                 var phase = traffic.Phase(walker.Crossing);
                 foreach (var way in list)
                 {
-                    if (phase is SignalState s && s.Green != way.Group || !InTheWay(way, walker)) continue;
+                    if (phase is SignalState s && s.Green != way.Group || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
                     Crossed.Add(walker.Crossing);
                     break;
                 }
@@ -105,9 +117,9 @@ namespace OpenCity.CrowdData
             {
                 if (!heldNow.Contains(kv.Key)) { scratch.Add(kv.Key); continue; }
                 if (now - kv.Value < HeldLimit) continue;
-                gapUntil[kv.Key] = now + GapSeconds;
-                Gaps++;
-                scratch.Add(kv.Key);
+                // until the cars are off: a four-lane crossing takes a walker longer to clear than any fixed gap
+                if (!gapUntil.TryGetValue(kv.Key, out double until) || until <= now) Gaps++;
+                gapUntil[kv.Key] = now + (net.Intersections.Get(kv.Key)?.Mode == "signal" ? GapSeconds : OpenGapSeconds);
             }
             foreach (string id in scratch) heldSince.Remove(id);
             foreach (var kv in gapUntil) if (kv.Value > now) states.Yield.Add(kv.Key);

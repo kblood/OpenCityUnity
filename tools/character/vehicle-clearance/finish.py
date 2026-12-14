@@ -15,6 +15,7 @@ WINDOW = dict(
     over=[],
 )
 CID = {"mote": "mote_hatch", "vireo": "vireo_coupe", "halden": "halden_suv"}
+BODY = ("pelvis", "spine_03", "head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r")
 smooth = lambda u: u * u * (3 - 2 * u)
 
 
@@ -54,6 +55,30 @@ class Finish(Take):
         s.Bs = np.asarray(BSpline.design_matrix(np.clip(np.arange(s.F) / FPS, 0, dur - 1e-9), kn, 3).todense())
         s.K = s.Bs.shape[1]
         s.grips(c)
+        s.wheel(c)
+
+    def wheel(s, c):
+        """On the wheel a hand keeps the seated driver's grip, which is clear of the dash. The solved exit of the Vireo dodged the dash
+        with the hand turned by 80 degrees within five frames, and the cross-fade from the seat went through it."""
+        s.rim = []
+        if s.kind == "over" or s.side != "d":
+            return
+        from solve import Take as Raw
+
+        i = Raw(f"veh_{c}_idle")
+        i.Bs = np.ones((i.F, 1))
+        i.K = 1
+        i.BsT = T(i.Bs)
+        Q = i.fk(T(pickle.load(open(WORK + "idle.pkl", "rb"))[c])[None], np.arange(1))[1]
+        t = np.arange(s.F) / FPS
+        ease = lambda a, b: smooth(np.clip((t - a) / (b - a), 0, 1))
+        when = dict(enter=dict(l=ease(3.7, 4.2), r=ease(5.0, 5.2)), exit=dict(l=1 - ease(0.5, 1.3), r=1 - ease(0.1, 0.35)))[s.kind]
+        for h, w in when.items():
+            j = IDX["hand_" + h]
+            s.rim.append((T(w), Q[0, j], j))
+            grip = qmul(s.Q0[:, PAR[j]] * [-1, -1, -1, 1], np.broadcast_to(Q[0, j].numpy().astype(float), (s.F, 4)))
+            s.lq[:, j] = slerp(s.lq[:, j], grip, w[:, None])  # start on the same side of the dash's edge
+            s.soft[:, HS[h]] = np.maximum(s.soft[:, HS[h]], 0.007 * w[:, None])  # fingers round a rim are a centimetre from the dash
 
     def grips(s, c):
         t = np.arange(s.F) / FPS
@@ -100,6 +125,13 @@ class Finish(Take):
             L = L + (W[on] * (e**2).sum((-1, -2))).sum() / len(ix) * 20000
             w = closed(s.car, s.door[on], P[on][:, None, IDX["hand_" + s.h]], s.node)[:, 0] - wrist
             L = L + (W[on] * (w**2).sum(-1)).sum() / len(ix) * (8000 if what == "push" else 300)
+        for w, q, j in s.rim:
+            for a in ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]):
+                L = L + (w[ix] * ((trot(Q[:, j], T(a).expand(len(ix), -1)) - trot(q[None], T(a)[None])) ** 2).sum(-1)).mean() * 5
+        # the body keeps the take's own movement: without this it swings on after a hand has let go (the shoulders by 70 degrees)
+        b = [IDX[j] for j in BODY]
+        u = T(np.maximum((1 - s.held[ix]) ** 2, 0.02))
+        L = L + (u * ((P[:, b] - T(s.P0[ix][:, b])) ** 2).sum((-1, -2))).mean() * 200
         f = [IDX[j] for j in ("foot_l", "foot_r", "ball_l", "ball_r")]
         return L + ((P[:, f] - T(s.P0[ix][:, f])) ** 2).sum(-1).mean() * 150
 
@@ -116,6 +148,14 @@ def contact(s):
     return out
 
 
+def turned(s):
+    """how far the pass turned the chest from the take it started from, in degrees, and when"""
+    k = IDX["spine_03"]
+    q = qmul(s.Q0[:, k] * [-1, -1, -1, 1], s.Q[:, k])
+    a = np.degrees(2 * np.arccos(np.clip(abs(q[:, 3]), 0, 1)))
+    return round(float(a.max()), 1), round(float(a.argmax()) / FPS, 2)
+
+
 def finish(c, kind, side, its=(1, 900)):
     s = Finish(c, kind, side)
     z = np.zeros(3 + 3 * len(FREE))
@@ -125,6 +165,7 @@ def finish(c, kind, side, its=(1, 900)):
     r()
     solve(s, None, (1, 200), x0=s.x, ends=ends, polish=True, lr=0.004, margin=0.006, more=s.more, soft=s.soft)
     r()
+    print("   chest turned from the take (deg, s)", turned(s))
     v = np.linalg.norm(np.diff(s.P, axis=0), axis=-1)
     print("   fastest, m a frame:", {n: round(float(v[:, IDX[n]].max()), 3) for n in ("pelvis", "head", "hand_l", "hand_r", "foot_l", "foot_r")})
     on = s.P0[:, :, 1] < 0.075

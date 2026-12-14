@@ -186,7 +186,7 @@
       "notes": "Original keyed poses, no captured or third-party motion. 15 takes: per car (mote_hatch, vireo_coupe, halden_suv) driver-door enter, passenger-door enter, seated drive idle, driver-door exit and passenger-door exit.",
       "processing": "tools/character/bake-vehicle-clips.mjs (the GameSystems action runner at the HIGH tier: root warp to the car anchors, hand and foot contact IK, look-at, grips; 60 fps; mirrored passenger-door clips with their marker x mirrored) -> tools/character/vehicle-clearance (moves the body, the root and the hands out of the car's panels, the browser's takes cut 8 to 14 cm into them, and puts the fingers on the handles and levers) -> the bones' turns from rest as 16-bit quaternions in Unity axes, played by VehiclePose; the car-frame root, hips and hand tracks in Resources/player-vehicles.json",
       "sha256": {
-        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "fbafb3dd968267ec28836aa6c9c63ec8bc9762df070243cbc315bed36599bc1c"
+        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "aeed8ae1f2989b09e9f72c20e67e0a345bab52b6fe5ab1cf07235c62a93df091"
       }
     },
     {

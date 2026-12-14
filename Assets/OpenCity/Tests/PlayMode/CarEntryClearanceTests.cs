@@ -81,5 +81,65 @@ namespace OpenCity.Tests
             Assert.LessOrEqual(worst.MaxM, CarOverlapProbe.LimitM, $"{take}: {worst.Bone} in {worst.Part} at {worst.T:0.00} s");
             Assert.LessOrEqual(step, StepLimitM, $"{take}: {stepAt} jumps");
         }
+
+        /// <summary>The cross-fade from sitting to getting out: the hands come off the wheel without passing through the dash, however short
+        /// the tier makes it (the Vireo's left fingers went 2.9 cm into it on LOW).</summary>
+        [UnityTest]
+        public IEnumerator TheHandsLeaveTheWheelClearOfTheDash([Values("mote", "vireo", "halden")] string car, [Values(1f, 0.6f, 0.35f)] float tierScale)
+        {
+            VehicleClip exit = VehicleClips.Get($"veh_{car}_exit_d"), idle = VehicleClips.Get($"veh_{car}_idle");
+            var player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource));
+            foreach (var b in player.GetComponentsInChildren<Behaviour>(true)) b.enabled = false;
+            var model = Object.Instantiate(CarCatalog.Model(exit.car)).transform;
+            model.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var pose = new VehiclePose(player.GetComponentInChildren<Animator>(true), player.transform);
+            using var probe = new CarOverlapProbe(player.transform, model);
+            var worst = new CarOverlapProbe.Result();
+            float fade = CarEntry.BlendOut * tierScale;
+            for (float real = 0f; real <= fade; real += 1f / 480f)
+            {
+                float t = real * exit.speed;
+                exit.Root(t, out Vector3 js, out float yaw);
+                player.transform.SetPositionAndRotation(CarFrame.Point(js), CarFrame.YawRotation(yaw));
+                pose.Apply(exit, t, idle, 1f + real, real / fade, 1f);
+                probe.Sample(worst, t);
+            }
+            TestContext.WriteLine($"[fade] {exit.name} over {fade:0.00} s: worst {worst.MaxM * 100f:0.0} cm ({worst.Bone} in {worst.Part} at {worst.T:0.00} s), {worst.Frames} poses");
+            Object.Destroy(player);
+            Object.Destroy(model.gameObject);
+            yield return null;
+            Assert.LessOrEqual(worst.MaxM, CarOverlapProbe.LimitM, $"{worst.Bone} in {worst.Part} at {worst.T:0.00} s");
+        }
+
+        /// <summary>The last hold of a way out is the push that shuts the door. Once the hand is off it (0.15 s) he stands up and that is all: the chest must not swing round.</summary>
+        [UnityTest]
+        public IEnumerator HeStandsStraightOnceTheDoorIsPushed([Values("mote", "vireo", "halden")] string car, [Values("d", "p")] string side)
+        {
+            var clip = VehicleClips.Get($"veh_{car}_exit_{side}");
+            var push = clip.holds.Last();
+            Assert.AreEqual("door-push", push.what);
+            var player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource));
+            foreach (var b in player.GetComponentsInChildren<Behaviour>(true)) b.enabled = false;
+            var animator = player.GetComponentInChildren<Animator>(true);
+            var pose = new VehiclePose(animator, player.transform);
+            Vector3 At(HumanBodyBones b) => animator.GetBoneTransform(b).position;
+            float lean = 0f, roll = 0f, twist = 0f;
+            for (float t = push.to + 0.15f; t <= clip.duration; t += 1f / 60f)
+            {
+                clip.Root(t, out Vector3 js, out float yaw);
+                player.transform.SetPositionAndRotation(CarFrame.Point(js), CarFrame.YawRotation(yaw));
+                pose.Apply(clip, t, null, 0f, 1f, 1f);
+                Vector3 up = At(HumanBodyBones.Neck) - At(HumanBodyBones.Hips), shoulders = At(HumanBodyBones.RightUpperArm) - At(HumanBodyBones.LeftUpperArm), hips = At(HumanBodyBones.RightUpperLeg) - At(HumanBodyBones.LeftUpperLeg);
+                lean = Mathf.Max(lean, Vector3.Angle(up, Vector3.up));
+                roll = Mathf.Max(roll, Mathf.Abs(90f - Vector3.Angle(shoulders, Vector3.up)));
+                twist = Mathf.Max(twist, Vector3.Angle(Vector3.ProjectOnPlane(shoulders, Vector3.up), Vector3.ProjectOnPlane(hips, Vector3.up)));
+            }
+            TestContext.WriteLine($"[posture] {clip.name} after the push: leans {lean:0} deg, shoulders {roll:0} deg off level and turned {twist:0} deg against the hips");
+            Object.Destroy(player);
+            yield return null;
+            Assert.LessOrEqual(lean, 25f, "lean");
+            Assert.LessOrEqual(roll, 25f, "shoulders off level");
+            Assert.LessOrEqual(twist, 30f, "shoulders against the hips");
+        }
     }
 }

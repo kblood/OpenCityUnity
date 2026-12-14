@@ -699,8 +699,16 @@ namespace OpenCity.Player
             if (grounded)
                 foreach (var f in feet)
                 {
-                    if (f.Stepping || f.Swinging || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
+                    if (f.Swinging) continue; // in the air: it may fall short
                     float need = ReachDrop(f);
+                    // So may a catch-up or standing step and a foot just let go, but the hips go down to it as it lands (or its
+                    // release fades): left to the landing frame they fell in that one frame (3 to 6 cm, turning at a walk).
+                    float share = f.Stepping ? Smooth(0.4f, 1f, f.StepT) : f.Locked ? 1f : 1f - f.ReleaseWeight;
+                    if (share < 1f)
+                    {
+                        reach = Mathf.Min(reach, Mathf.Max(need, drop - reachMaxDrop) * share);
+                        continue;
+                    }
                     if (f.Locked && need < drop - reachMaxDrop)
                     {
                         // The leg would be straight: the foot is lifted to the pose in a short step (on a stair whose stride

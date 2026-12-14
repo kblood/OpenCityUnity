@@ -259,10 +259,10 @@ namespace OpenCity.TwoWheel.Ride
             : "{" + string.Join(",", Entry.Rider.Jumps.Select(j => Quote(j.Key.ToString()) + ":" + Quote(j.Value.ToString()))) + "}";
 
         public string BikeJson() => string.Format(Inv,
-            "{{\"id\":{0},\"tier\":{1},\"layer\":{2},\"ticks\":{3},\"distanceM\":{4:0.0},\"maxLeanRad\":{5:0.000},\"contactDepthM\":{6:0.0000},\"contactWith\":{7},\"contacts\":{8},\"tyreDepthM\":{9:0.0000},\"tyreDepthAtLeanRad\":{10:0.000},\"tyreHoverM\":{11:0.0000},\"crashed\":{12},\"crashCause\":{13},\"crashMps\":{14:0.00},\"tickMs\":{15},\"simulateMs\":{16},\"frameMs\":{17},\"frameDtMs\":{18},\"tyreEvenDepthM\":{19:0.0000},\"tyreEvenHoverM\":{20:0.0000}}}",
+            "{{\"id\":{0},\"tier\":{1},\"layer\":{2},\"ticks\":{3},\"distanceM\":{4:0.0},\"maxLeanRad\":{5:0.000},\"contactDepthM\":{6:0.0000},\"contactWith\":{7},\"contacts\":{8},\"tyreDepthM\":{9:0.0000},\"tyreDepthAtLeanRad\":{10:0.000},\"tyreHoverM\":{11:0.0000},\"crashed\":{12},\"crashCause\":{13},\"crashMps\":{14:0.00},\"tickMs\":{15},\"simulateMs\":{16},\"frameMs\":{17},\"frameDtMs\":{18},\"tyreEvenDepthM\":{19:0.0000},\"tyreEvenHoverM\":{20:0.0000},\"tyreEvenAt\":{21}}}",
             Quote(Bike.Data.Id), Quote(QualityTiers.Current), Bike.gameObject.layer, Bike.Ticks, Bike.DistanceM, Bike.MaxAbsLeanRad, Bike.WorstContactM, Quote(Bike.WorstContactWith), Bike.ContactsSeen,
             Bike.WorstTyreM, Bike.WorstTyreLeanRad, Bike.WorstTyreHoverM, Bike.EverCrashed ? "true" : "false", Quote(Bike.CrashCause.ToString()), Bike.CrashSpeedMps,
-            Stats(Bike.TickMs), Stats(Bike.SimulateMs), Stats(Bike.FrameMs), Stats(Bike.FrameDtMs), Bike.WorstTyreEvenM, Bike.WorstTyreEvenHoverM);
+            Stats(Bike.TickMs), Stats(Bike.SimulateMs), Stats(Bike.FrameMs), Stats(Bike.FrameDtMs), Bike.WorstTyreEvenM, Bike.WorstTyreEvenHoverM, Quote(Bike.WorstTyreEvenAt));
 
         /// <summary>The acceptance limits every ride is held to.</summary>
         public void CheckRider(bool kerbs = true)
@@ -272,7 +272,7 @@ namespace OpenCity.TwoWheel.Ride
             if (Probe.FootM > RiderLimitM) Fail(FormattableString.Invariant($"a foot was {Probe.FootM * 100:0.0} cm off its pedal or peg (at most {RiderLimitM * 100:0} cm)"));
             float tyre = Mathf.Max(Bike.WorstTyreEvenM, Bike.WorstTyreEvenHoverM);
             // off a 16 cm kerb the wheel falls for 0.2 s and lands 3 to 4 cm into its tyre: recorded, judged only where there are none
-            if (!kerbs && tyre > RiderLimitM) Fail(FormattableString.Invariant($"a tyre was {Bike.WorstTyreEvenM * 100:0.0} cm into even ground, {Bike.WorstTyreEvenHoverM * 100:0.0} cm over it (at most {RiderLimitM * 100:0} cm)"));
+            if (!kerbs && tyre > RiderLimitM) Fail(FormattableString.Invariant($"a tyre was {Bike.WorstTyreEvenM * 100:0.0} cm into even ground, {Bike.WorstTyreEvenHoverM * 100:0.0} cm over it (at most {RiderLimitM * 100:0} cm): {Bike.WorstTyreEvenAt}"));
             if (Probe.BadNumbers > 0) Fail($"{Probe.BadNumbers} frames with a NaN or infinite position");
             if (Probe.LimbPopM > PopLimitM) Fail(FormattableString.Invariant($"a limb popped {Probe.LimbPopM * 100:0.0} cm against the bike in a frame ({Probe.LimbPopAt}; at most {PopLimitM * 100:0} cm)"));
             if (Probe.BarRate > BikeProbe.BarRateLimit(Bike)) Fail(FormattableString.Invariant($"the bars turned at {Probe.BarRate:0.0} rad/s (at most {BikeProbe.BarRateLimit(Bike):0.0})"));

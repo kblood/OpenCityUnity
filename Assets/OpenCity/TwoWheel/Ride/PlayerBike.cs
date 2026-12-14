@@ -886,7 +886,8 @@ namespace OpenCity.TwoWheel.Ride
             {
                 float lean = Mathf.Abs((float)Rig.Output.LeanRad);
                 if (lean > MaxAbsLeanRad) MaxAbsLeanRad = lean;
-                if (Measure) TrackTyres();
+                // the tick the wall stops it in is the crash's: its body is already thrown about, not ridden
+                if (Measure && Rig.Output.State != RiderState.Crashed) TrackTyres();
                 if (Rig.Output.State == RiderState.Crashed) BeginCrash();
             }
             return tick;

@@ -382,6 +382,33 @@ namespace OpenCity.Tests
             yield return Part("leans right", 0.6f, 0, 2f);
             yield return Part("brakes leaning", 0.3f, -1, 8f, () => bike.Output.SpeedMps < 0.5);
             CheckRider();
+            // and up to the wall itself: the last tick before the crash is still the rider's
+            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 6.1f } : new[] { 13.5f, 25.7f, 31.8f })
+            {
+                bike.Place(new Vector3(0f, 0f, -900f), Quaternion.identity, speed);
+                probe.Forget();
+                if (wall != null) Object.DestroyImmediate(wall);
+                wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                wall.transform.localScale = new Vector3(14f, 3f, 0.4f);
+                wall.transform.position = new Vector3(0f, 1.5f, -900f + speed * 2f);
+                Physics.SyncTransforms();
+                Pad(0.02f, 1f);
+                for (int i = 0; i < 60 * 5 && !bike.Crashed; i++) yield return null;
+                Pad(0f, 0f);
+                Assert.IsTrue(bike.Crashed);
+                float now = Mathf.Max(bike.WorstTyreEvenM, bike.WorstTyreEvenHoverM);
+                Line($"{id}, the wall at {bike.CrashSpeedMps:0.0} m/s: {now * 100:0.00} cm, {bike.WorstTyreEvenAt}");
+                Assert.LessOrEqual(now, 0.02f, "a tyre in or over even ground");
+                if (id == BikeCatalog.Bicycle || speed > 30f) break;
+                yield return Until(() => entry.State == BikeEntry.Phase.OnFoot, 14f, "up");
+                yield return null;
+                Object.Destroy(bike.gameObject);
+                yield return null;
+                bike = PlayerBike.Spawn(id, At, Quaternion.identity);
+                probe.bike = bike;
+                Assert.IsTrue(entry.MountNow(bike), entry.Problem);
+                bike.Measure = true;
+            }
         }
 
         /// <summary>Pulling away from beside the kerb's edge the ground under the foot that is just coming up falls away by 16 cm (or
@@ -432,7 +459,7 @@ namespace OpenCity.Tests
         public IEnumerator WalksAroundTheBikeHeFellOff([Values(BikeCatalog.Bicycle, BikeCatalog.Motorcycle)] string id, [Values(false, true)] bool leans)
         {
             var bad = new List<string>();
-            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 5.2f, 6f, 7f } : new[] { 8f, 13.5f, 25.7f })
+            foreach (float speed in id == BikeCatalog.Bicycle ? new[] { 5.2f, 6f, 7f } : new[] { 8f, 13.5f, 25.7f, 31.8f })
                 foreach (float angle in new[] { 0f, 4f, 20f })
                 {
                     if (speed * Mathf.Cos(angle * Mathf.Deg2Rad) < 4.7f) continue;
@@ -504,6 +531,51 @@ namespace OpenCity.Tests
                     yield return null;
                 }
             Assert.IsEmpty(bad, string.Join("; ", bad));
+        }
+
+        /// <summary>The player on foot with no bike near him: starts, turns and stops, as the routes walk him, in the open or
+        /// into and along a wall.</summary>
+        [UnityTest]
+        public IEnumerator WalksWithoutABike([Values(60, 330)] int rate, [Values(false, true)] bool walled)
+        {
+            if (walled)
+            {
+                wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                wall.transform.localScale = new Vector3(4f, 3f, 4f);
+            }
+            Time.captureFramerate = rate;
+            bike = PlayerBike.Spawn(BikeCatalog.Bicycle, At, Quaternion.identity);
+            probe.bike = bike;
+            Assert.IsTrue(entry.MountNow(bike), entry.Problem); // once on and off: the probe reads the rider's skeleton
+            yield return Until(() => entry.Rider.Current == OpenCity.TwoWheel.BikeRider.Phase.Riding, 5f, "on");
+            yield return Tap(Key.F);
+            yield return Until(() => entry.State == BikeEntry.Phase.OnFoot && entry.Rider.Current == OpenCity.TwoWheel.BikeRider.Phase.OnFoot, 12f, "off");
+            Object.Destroy(probe);
+            motor.Teleport(At + new Vector3(0f, 0.02f, -60f), 0f);
+            yield return Seconds(0.6f);
+            probe = player.AddComponent<BikeProbe>();
+            probe.entry = entry;
+            probe.bike = bike;
+            var worst = new List<float>();
+            var random = new System.Random(5);
+            for (int walk = 0; walk < 60; walk++)
+            {
+                probe.Forget();
+                if (walled) wall.transform.position = motor.transform.position + Quaternion.Euler(0f, motor.cameraYaw, 0f) * new Vector3((float)random.NextDouble() * 4f - 2f, 1.5f, 3.2f);
+                float turn = (walled ? 0.4f : 1f) * (float)(random.NextDouble() * 2.0 - 1.0) * 180f, go = 0.4f + 1.2f * (float)random.NextDouble();
+                Keys(Key.W);
+                for (float t = 0f; t < go; t += Time.deltaTime)
+                {
+                    float step = Mathf.Clamp(turn, -240f * Time.deltaTime, 240f * Time.deltaTime);
+                    turn -= step;
+                    motor.cameraYaw += step;
+                    yield return null;
+                }
+                Keys();
+                for (float t = 0f; t < 0.7f; t += Time.deltaTime) yield return null;
+                if (probe.PopM > (worst.Count > 0 ? worst[worst.Count - 1] : 0f) + 0.001f) { worst.Add(probe.PopM); Line($"{rate}/s, walk {walk}: {probe.PopM * 100:0.0} cm ({probe.PopAt})"); }
+            }
+            Assert.LessOrEqual(probe.PopM, 0.04f, probe.PopAt); // into the wall at 60/s 4.4 cm while the gait stopped dead
         }
 
         /// <summary>No crashed bike stays standing, whatever it hit: fast and slow, square on and at an angle, boxes and the

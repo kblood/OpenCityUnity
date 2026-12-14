@@ -57,8 +57,9 @@ namespace OpenCity.TwoWheel.Ride
         public readonly List<float> Hand = new List<float>(), Foot = new List<float>();
 
         Vector3 lastHips, lastVelocity, earlierVelocity, lastBike, lastBikeVelocity;
-        float lastDt;
+        float lastDt, lastRootY, lastPelvis, lastGait;
         int history;
+        OpenCity.Player.FootIK feet;
 
         FloatingOrigin origin;
 
@@ -79,6 +80,7 @@ namespace OpenCity.TwoWheel.Ride
         {
             lastHips += delta;
             lastBike += delta;
+            lastRootY += delta.y;
         }
 
         void LateUpdate()
@@ -98,6 +100,9 @@ namespace OpenCity.TwoWheel.Ride
             bool onClock = bike.Ridden && rider.Current == BikeRider.Phase.Riding;
             float dt = Mathf.Max(1e-4f, onClock ? bike.ClockSeconds : Time.deltaTime);
             Limbs(rider, dt);
+            // on foot: what of it is the player's own step (his root) and what his legs reaching for a planted foot (FootIK)
+            if (feet == null) feet = rider.GetComponentInChildren<OpenCity.Player.FootIK>();
+            float rootY = entry != null ? entry.transform.position.y : 0f, pelvis = feet != null ? feet.PelvisOffset : 0f, gait = entry != null && entry.Motor != null ? entry.Motor.AnimSpeed : 0f;
             if (history >= 1)
             {
                 Vector3 v = (hips - lastHips) / dt, b = (bike.Model.position - lastBike) / dt;
@@ -120,7 +125,8 @@ namespace OpenCity.TwoWheel.Ride
                     {
                         Judge(Time.time - ImpactSeconds);
                         if (pop > Mathf.Max(popM, heldPop)) { heldPop = pop; heldTime = Time.time; heldAt = string.Format(CultureInfo.InvariantCulture,
-                            "{0} at {1:0.00} s, {2:0.0} then {3:0.0} ms, hips {4} then {5} m/s, bike {6} then {7} m/s", rider.Current, rider.PhaseTime, lastDt * 1000f, dt * 1000f, Text(lastVelocity), Text(v), Text(lastBikeVelocity), Text(b)); }
+                            "{0} at {1:0.00} s, {2:0.0} then {3:0.0} ms, hips {4} then {5} m/s, bike {6} then {7} m/s, root up {8:0.0} cm, pelvis {9:0.0} to {10:0.0} cm, gait {11:0.00} to {12:0.00} m/s", rider.Current, rider.PhaseTime, lastDt * 1000f, dt * 1000f, Text(lastVelocity), Text(v), Text(lastBikeVelocity), Text(b),
+                            (rootY - lastRootY) * 100f, lastPelvis * 100f, pelvis * 100f, lastGait, gait); }
                     }
                 }
                 earlierVelocity = lastVelocity;
@@ -129,6 +135,9 @@ namespace OpenCity.TwoWheel.Ride
                 lastDt = dt;
             }
             lastHips = hips;
+            lastRootY = rootY;
+            lastPelvis = pelvis;
+            lastGait = gait;
             lastBike = bike.Model.position;
             history++;
             if (rider.Current != BikeRider.Phase.Riding || bike.Crashed) return;

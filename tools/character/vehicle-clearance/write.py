@@ -159,6 +159,14 @@ def main():
             for k, h in (("l", "handL"), ("r", "handR")):
                 c[h + "W"] = num(d["H"][k][1])
             if c["kind"] == "enter":
+                # the hand is on its way to the handle, not merely near it, before the fingers pass the bar: whatever the walk left
+                # over (a centimetre or two, a degree or two) must not steer them into the panel
+                h = "handL" if c["name"].endswith("_p") else "handR"
+                t = np.arange(len(P)) / fps
+                w = np.clip((t - 0.08) / 0.2, 0, 1)
+                near = t < 0.6
+                c[h + "W"] = num(np.where(near, np.maximum(c[h + "W"], w * w * (3 - 2 * w)), c[h + "W"]))
+                c[h + "Door"] = num(np.where(near & (w > 0), 1, c[h + "Door"]))
                 h = P[:, IDX["pelvis"]]
                 far = np.flatnonzero(np.linalg.norm(h - h[-1], axis=1) > 0.075)[-1] + 1
                 for v in c["events"]:

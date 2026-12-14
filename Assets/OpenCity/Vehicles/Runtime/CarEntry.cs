@@ -12,23 +12,26 @@
 //    exit_p starts with the way back (tools/character/vehicle-clearance/across.py). Prompt "F  Enter".
 //  - At the F press: engine on (Running), the car held PARKED (throttle 0, brake 1, steer 0, gear 1, handbrake) until seated,
 //    its input off. Seated: Parked off, input on. Exit F: Parked on, input off, engine off (core.stop).
-//  - Walk to the door (approach.js, walk 1.55 m/s, wanted speed min(walk, walk*sqrt(d/1.1) + 0.15), done when within 0.2 m
-//    and under 0.3 m/s, or after 8 s, from where it is; skipped when already within 0.4 m). Target: the seat's `approach`
+//  - Walk to the door (approach.js, walk 1.55 m/s, slower over the last metre: min(walk, 1.25 d + 0.18), done within
+//    4 cm, or after 8 s, from where it is; skipped when already within 0.05 m). Target: the seat's `approach`
 //    anchor at the player's height, facing car yaw + approachYaw. FootIK stays on (segment "walk-to-door").
+//    Unlike the browser the walk keeps clear of the car's side and mirror (WayPoint, player-vehicles.json `cars`), comes in on the
+//    door from outside, holds its arms still for the last steps (StillArms; they swung into the panel), and turns to the car on
+//    the spot before the take starts (StepFacing): starting the take side-on swung the reaching hand through the panel.
 //    Deviations: Unity walks the real capsule through PlayerMotor.Intent (readDevices off), so it collides with the world (not
 //    with the target car: Physics.IgnoreCollision until 0.65 s after the hand-back); the browser's steerer has no collision.
-//    The browser's heading blend (0.4 facing + 0.6 toward target, k^2 inside 0.9 m) is replaced by a lead-in carrot on the
-//    approach line (the last 0.5 m runs along approachYaw), and its arrive radius 0.14 m with decel by a stop inside 0.08 m
+//    The browser's heading blend (0.4 facing + 0.6 toward target, k^2 inside 0.9 m) is replaced by the carrot of
+//    WayPoint and the turn at the end, and its arrive radius 0.14 m with decel by a stop inside 0.025 m
 //    (the motor stops within a frame, so the end error is smaller than the browser's).
 //  - Clips: in place, the root driven by code from the sidecar root track (player-vehicles.json, CarFrame conversion), the
 //    player root parented to the car model; one code clock t += dt*speed from the cross-fade frame; events fire for
 //    t0 < e <= t (runner.update). Our own pose player (VehiclePose) writes the browser's baked bone rotations over the Animator,
 //    which keeps idling underneath: Mecanim's Humanoid retarget of the same takes put the seated hips 5 cm, the knees 7 cm and
 //    the feet up to 17 cm from the bake, so nothing in the car would be where the hands, seat and door are. Blends x tier
-//    blendScale (HIGH/MEDIUM 1, LOW 0.6, MINIMAL 0.35): walk -> enter 0.3, enter -> idle 0.35, idle -> exit 0.3,
+//    blendScale (HIGH/MEDIUM 1, LOW 0.6, MINIMAL 0.35): walk -> enter 0.2, enter -> idle 0.35, idle -> exit 0.3,
 //    exit -> Idle 0.25. Between two vehicle takes the root is lerp(rootA, rootB, w) (yaw the short way), w linear as Mecanim's.
 //  - Start error (warp.js with `from: actor.root`): enter only, actual root minus the take's startRoot in the car frame; x, z
-//    and yaw ease out by smoothstep over 0.45 clip-s (spec 6.1; the browser's handle marker eases xz there and keeps the yaw
+//    and yaw ease out by smoothstep over 0.35 clip-s (spec 6.1; the browser's handle marker eases xz there and keeps the yaw
 //    offset); y is held and eased out from 1.85 to 3.05 clip-s as the browser's seat marker does (the spec lists xz only; this
 //    avoids a height pop when the car frame's ground differs from the player's).
 //  - Door drive: the door follows the take's door curve as a target, moving at most 1/openSeconds per second (the core's
@@ -82,13 +85,26 @@ namespace OpenCity.Vehicles
 
         // r1: browser numbers
         public const float EntryRange = 2.45f, CoarseExtra = 2.55f, StopSpeed = 0.5f, StopSpin = 0.6f, UprightY = 0.75f, SightLift = 0.66f;
-        public const float WalkSpeed = 1.55f, SlowRadius = 1.1f, SlowFloor = 0.15f, ArriveRadius = 0.08f, DoneRadius = 0.2f, DoneSpeed = 0.3f;
-        public const float WalkTimeout = 8f, ApproachSkip = 0.4f, LeadIn = 0.5f;
-        public const float BlendIn = 0.3f, BlendSeat = 0.35f, BlendOut = 0.3f, BlendStand = 0.25f;
+        public const float WalkSpeed = 1.55f, SlowPerM = 1.25f, SlowFloor = 0.18f, ArriveRadius = 0.025f, DoneRadius = 0.2f, DoneSpeed = 0.05f;
+        public const float WalkTimeout = 8f, ApproachSkip = 0.05f;
+        /// <summary>The way to the door: out from the door by up to ApproachOut while still ApproachOutFrom along the car (so the
+        /// last steps go towards the car), never nearer to the car's side than WalkClear until WalkClearUntil before the door;
+        /// the walker looks LookAhead down that line.</summary>
+        public const float ApproachOut = 0.75f, ApproachOutFrom = 0.6f, WalkClear = 0.45f, WalkClearUntil = 0.35f, LookAhead = 0.22f;
+        /// <summary>From ShortStepsFrom to ShortStepsAt before the door (m) the steps shorten to this much of the walk's: a whole
+        /// one swings the shin into the sill.</summary>
+        public const float ShortStepsFrom = 1.1f, ShortStepsAt = 0.6f, ShortSteps = 0.45f;
+        /// <summary>The turn to the car before the take: within FacingDone degrees, at most FacingTimeout seconds.</summary>
+        public const float FacingDone = 1.8f, FacingTimeout = 2.5f;
+        /// <summary>Within this of the door (m) the arms come to rest, at this rate (per second).</summary>
+        public const float StillArmsWithin = 0.65f, StillArmsRate = 3f;
+        /// <summary>Near the door and stopped for this long (s): something is in the way, go on from here.</summary>
+        public const float StuckAfter = 0.4f;
+        public const float BlendIn = 0.2f, BlendSeat = 0.35f, BlendOut = 0.3f, BlendStand = 0.25f;
         /// <summary>Into the climb over the console (a passenger-side exit). It begins on the idle's own first frame, and half an
         /// idle, half a climb lifts the head into the roof.</summary>
         public const float BlendClimb = 0.12f;
-        public const float StartEase = 0.45f, SeatEaseFrom = 1.85f, SeatEaseTo = 3.05f, MaxLift = 0.05f;
+        public const float StartEase = 0.35f, SeatEaseFrom = 1.85f, SeatEaseTo = 3.05f, MaxLift = 0.05f;
         public const float ExitRadius = 0.34f, ExitInside = 0.65f, LandingRadius = 0.2f, NearFloor = 0.75f, ExitProtection = 0.65f;
         public static readonly float[] ExitHeights = { 0.2f, 0.87f, 1.53f };
         public const float FloorUp = 0.65f, FloorDown = 1.6f, FloorNormalY = 0.65f, ColumnFrom = 0.06f, ColumnTo = 1.81f;
@@ -179,7 +195,8 @@ namespace OpenCity.Vehicles
         float warpYaw, warpLift;
 
         Vector3 approachLocal;
-        float approachYawLocal, approachTime;
+        float approachYawLocal, approachTime, facingTime = -1f, facingFrom, stillArms, stuckFor;
+        VehicleCarShape shape;
         bool savedReadDevices = true;
         string savedSegment = "";
         Vector3 exitFloorLocal;
@@ -294,8 +311,16 @@ namespace OpenCity.Vehicles
 
         void LateUpdate()
         {
-            if (!inClips || cur == null) { FadeOut(); DoorWrite(); return; }
+            if (!inClips || cur == null)
+            {
+                FadeOut();
+                StillArms();
+                DoorWrite();
+                if (measureOverlap && State == Phase.Approach && Car != null && Car.Model != null) ProbeOf(Car).Sample(Log.Walk, approachTime);
+                return;
+            }
             // from the Animator's pose into the take, or from the take before it
+            if (stillArms > 0f && prev == null && cur == enterClip && FadeWeight < 1f) pose.ApplyArms(enterClip, 0f, Smooth(0f, 1f, stillArms));
             if (prev != null) pose.Apply(cur, curT, prev, prevT, FadeWeight, 1f);
             else pose.Apply(cur, curT, null, 0f, 1f, FadeWeight);
             DoorWrite();
@@ -307,6 +332,15 @@ namespace OpenCity.Vehicles
                     Log.Enter.SeatErrM = Vector3.Distance(hips.position, Car.Model.TransformPoint(CarFrame.Point(claimSeat.anchors.seat)));
             }
             if (measureOverlap) Probe();
+        }
+
+        /// <summary>On the last steps to the door, and in the turn there, the arms hang as the take starts with them.</summary>
+        void StillArms()
+        {
+            if (State != Phase.Approach || Car == null) { stillArms = 0f; return; }
+            bool near = facingTime >= 0f || Flat(ApproachTarget(out _) - transform.position).magnitude < StillArmsWithin;
+            stillArms = Mathf.MoveTowards(stillArms, near ? 1f : 0f, StillArmsRate * Time.deltaTime);
+            pose.ApplyArms(enterClip, 0f, Smooth(0f, 1f, stillArms));
         }
 
         /// <summary>The exit's last pose gives way to the Animator's standing one.</summary>
@@ -430,6 +464,9 @@ namespace OpenCity.Vehicles
             approachLocal = CarFrame.Point(seat.anchors.approach);
             approachYawLocal = CarFrame.Yaw(seat.anchors.approachYaw);
             approachTime = 0f;
+            facingTime = -1f;
+            stillArms = stuckFor = 0f;
+            shape = VehicleClips.Set?.Car(car.Data.Id);
             savedReadDevices = motor.readDevices;
             motor.readDevices = false;
             motor.Intent = default;
@@ -440,7 +477,7 @@ namespace OpenCity.Vehicles
             if (Flat(ApproachTarget(out _) - transform.position).magnitude < ApproachSkip)
             {
                 Log.ApproachSkipped = true;
-                EndApproach(false);
+                StepFacing(0f);
             }
         }
 
@@ -456,27 +493,59 @@ namespace OpenCity.Vehicles
         void StepApproach(float dt)
         {
             approachTime += dt;
+            if (facingTime >= 0f) { StepFacing(dt); return; }
             Vector3 a = ApproachTarget(out Vector3 f);
             Vector3 p = transform.position;
             Vector3 toA = Flat(a - p);
             float dist = toA.magnitude;
             bool timedOut = approachTime > WalkTimeout;
-            if ((dist < DoneRadius && motor.PlanarSpeed < DoneSpeed) || timedOut)
+            stuckFor = dist < DoneRadius && motor.PlanarSpeed < DoneSpeed ? stuckFor + dt : 0f;
+            if (dist < ArriveRadius || stuckFor > StuckAfter || timedOut)
             {
                 motor.Intent = default;
-                EndApproach(timedOut);
+                if (timedOut) EndApproach(true); else StepFacing(0f);
                 return;
             }
-            // a carrot on the approach line: the last LeadIn metres run along the facing
-            float s = Vector3.Dot(toA, f);
-            float lateral = (toA - f * s).magnitude;
-            float u = Mathf.Max(0f, s - LeadIn);
-            if (lateral > 0.12f && s > 0f) u = Mathf.Max(u, Mathf.Min(s, LeadIn) * Mathf.Clamp01(lateral / 0.3f));
-            Vector3 way = Flat(a - f * u - p);
+            Vector3 way = Flat(WayPoint(a, f, p) - p);
             if (way.sqrMagnitude < 1e-6f) way = toA;
-            float speed = dist < ArriveRadius ? 0f : Mathf.Min(WalkSpeed, WalkSpeed * Mathf.Sqrt(dist / SlowRadius) + SlowFloor);
+            float speed = dist < ArriveRadius ? 0f : Mathf.Min(WalkSpeed, SlowPerM * dist + SlowFloor);
             Vector3 local = Quaternion.Euler(0f, -motor.cameraYaw, 0f) * way.normalized; // PlayerIntent.Move is camera-relative
-            motor.Intent = new PlayerIntent { Move = speed > 0f ? new Vector2(local.x, local.z) : Vector2.zero, Speed = speed };
+            motor.Intent = new PlayerIntent { Move = speed > 0f ? new Vector2(local.x, local.z) : Vector2.zero, Speed = speed,
+                Stride = Mathf.Lerp(ShortSteps, 1f, Mathf.InverseLerp(ShortStepsAt, ShortStepsFrom, dist)) };
+        }
+
+        /// <summary>The point to walk to now, <see cref="LookAhead"/> down the line from <paramref name="p"/> to the door's
+        /// approach point <paramref name="a"/> (facing <paramref name="f"/>): along the car with room for the arms and round its
+        /// mirror, then in towards the door, so that the walk ends nearly facing the car.</summary>
+        Vector3 WayPoint(Vector3 a, Vector3 f, Vector3 p)
+        {
+            Vector3 toA = Flat(a - p), along = toA - f * Vector3.Dot(toA, f);
+            float left = along.magnitude, ahead = Mathf.Max(0f, left - LookAhead);
+            float out_ = ApproachOut * Mathf.Sqrt(Mathf.Min(1f, ahead / ApproachOutFrom));
+            if (left < 1e-3f) return a;
+            Vector3 at = a - along * (ahead / left);
+            if (shape != null && ahead > 0f)
+            {
+                // the room the car's side needs there, as a distance out from the approach point
+                Vector3 here = Car.Model.InverseTransformPoint(p), there = Car.Model.InverseTransformPoint(at);
+                float z0 = Mathf.Min(here.z, there.z), z1 = Mathf.Max(here.z, there.z);
+                float need = shape.Side((z0 + z1) * 0.5f, (z1 - z0) * 0.5f + 0.2f) + WalkClear - Mathf.Abs(approachLocal.x);
+                out_ = Mathf.Max(out_, need * Mathf.Clamp01(left / WalkClearUntil - 1f));
+            }
+            return at - f * out_;
+        }
+
+        /// <summary>At the door: turn to the car on the spot (the motor's own turn, the feet stepping), then the take.</summary>
+        void StepFacing(float dt)
+        {
+            ApproachTarget(out Vector3 f);
+            float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, off = Mathf.Abs(Mathf.DeltaAngle(motor.Yaw, yaw));
+            if (facingTime < 0f) { facingTime = 0f; facingFrom = off; }
+            facingTime += dt;
+            if (off > FacingDone && facingTime < FacingTimeout) { motor.Intent = new PlayerIntent { Face = yaw }; return; }
+            Log.ApproachTurnDeg = facingFrom;
+            Log.ApproachTurnSeconds = facingTime;
+            EndApproach(false);
         }
 
         void EndApproach(bool timedOut)
@@ -1019,6 +1088,30 @@ namespace OpenCity.Vehicles
                 else if (contact == HandInner) gap = DoorPointDistance(p, seat?.innerHandle);
             }
             Log.AddHand(cur.kind, left ? "L" : "R", contact, curT, arm.ErrorM, arm.OutOfReach, gap);
+            if (measureOverlap && door != null && shape != null && cur.holds != null) MeasureTips(left, contact);
+        }
+
+        /// <summary>While the take's fingers are on the handle or the lever: the fingertips' skin from its box, on the door as it stands.</summary>
+        void MeasureTips(bool left, string contact)
+        {
+            foreach (var h in cur.holds)
+            {
+                if (h.hand != (left ? "L" : "R") || h.what != contact || curT < h.from || curT > h.to) continue;
+                float[] c = contact == HandHandle ? shape.handle : contact == HandInner ? shape.lever : null;
+                float[] e = contact == HandHandle ? shape.handleHalf : shape.leverHalf;
+                if (c == null || c.Length < 3 || e == null || e.Length < 3) continue;
+                Vector3 centre = CarFrame.Point(c), half = new Vector3(e[0], e[1], e[2]);
+                if (door.Hinge.x < 0f) centre.x = -centre.x; // the passenger's door
+                if (ProbeOf(Car).Fingertips(left, ToClosedDoor, centre, half, out float mean, out float nearest))
+                    Log.AddTips(cur.kind, h.hand, contact, curT, mean, nearest);
+            }
+        }
+
+        /// <summary>A world point in the car's frame, turned back with the door to where it would be on the shut one.</summary>
+        Vector3 ToClosedDoor(Vector3 world)
+        {
+            float degrees = door.OpenAngle * Mathf.Max(door.F, door.DamageF) * Mathf.Rad2Deg;
+            return door.Hinge + Quaternion.AngleAxis(degrees, Vector3.up) * (Car.Model.InverseTransformPoint(world) - door.Hinge);
         }
 
         public const string HandHandle = "handle", HandInner = "inner-handle", HandWheel = "wheel", HandFrame = "door-frame", HandPush = "door-push";
@@ -1082,16 +1175,22 @@ namespace OpenCity.Vehicles
             else if (prev != null && prev.kind != "idle" && FadeWeight < 1f) { log = prevLog; t = prevT; }
             else return;
             if (log == null) return;
-            if (!probes.TryGetValue(Car, out var probe))
+            var probe = ProbeOf(Car);
+            Log.ProbeFit = probe.Fit;
+            probe.Sample(log.Overlap, Mathf.Min(t, log.Kind == "enter" ? enterClip.duration : exitClip != null ? exitClip.duration : t));
+        }
+
+        CarOverlapProbe ProbeOf(PlayerCar car)
+        {
+            if (!probes.TryGetValue(car, out var probe))
             {
                 var dead = new List<PlayerCar>();
                 foreach (var k in probes.Keys) if (k == null) dead.Add(k);
                 foreach (var k in dead) { probes[k].Dispose(); probes.Remove(k); }
-                probe = new CarOverlapProbe(transform, Car.Model);
-                probes[Car] = probe;
+                probe = new CarOverlapProbe(transform, car.Model);
+                probes[car] = probe;
             }
-            Log.ProbeFit = probe.Fit;
-            probe.Sample(log.Overlap, Mathf.Min(t, log.Kind == "enter" ? enterClip.duration : exitClip != null ? exitClip.duration : t));
+            return probe;
         }
 
         void BeginBlend(float? fov, BlendWatch what)

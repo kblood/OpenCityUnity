@@ -35,6 +35,10 @@ namespace OpenCity.Vehicles
         public string CarId = "", EnterSeat = "", ClaimSeat = "", EnterDoor = "", ExitSeat = "", ExitDoor = "";
         public float ApproachSeconds = -1f, ApproachEndErrM = -1f, ApproachEndYawErrDeg;
         public bool ApproachTimedOut, ApproachSkipped;
+        /// <summary>The turn on the spot at the end of the walk (degrees turned, game seconds).</summary>
+        public float ApproachTurnDeg, ApproachTurnSeconds;
+        /// <summary>The body's overlap with the car on the way to the door, as on the takes.</summary>
+        public CarOverlapProbe.Result Walk = new CarOverlapProbe.Result();
         public ClipLog Enter, Exit;
         /// <summary>Game seconds the hand-over blends took (-1 until one finished): to the chase camera at the F press, to the
         /// follow camera at the exit F press, and back onto the standing player at hand-back.</summary>
@@ -52,6 +56,10 @@ namespace OpenCity.Vehicles
             public float MaxErrM, MaxErrT, SumErrM;
             /// <summary>The palm (middle knuckle) from the car's own handle point or wheel rim (-1: nothing to measure against).</summary>
             public float MaxPalmM = -1f;
+            /// <summary>The fingertips' skin from the handle's bar or the lever (m): the worst frame's mean over the four and its
+            /// clip time, and the worst frame's nearest finger. Frames: those measured (only with the probe on).</summary>
+            public int TipFrames;
+            public float MaxTipM = -1f, MaxTipT, SumTipM, MaxNearestM = -1f;
         }
         public readonly List<HandLog> Hands = new List<HandLog>();
         /// <summary>The two arms' solve time (ms): frames, sum and worst.</summary>
@@ -77,6 +85,21 @@ namespace OpenCity.Vehicles
             if (palmM > log.MaxPalmM) log.MaxPalmM = palmM;
         }
 
+        public void AddTips(string clip, string hand, string contact, float t, float meanM, float nearestM)
+        {
+            foreach (var h in Hands)
+            {
+                if (h.Clip != clip || h.Hand != hand || h.Contact != contact) continue;
+                h.TipFrames++;
+                h.SumTipM += meanM;
+                if (meanM > h.MaxTipM) { h.MaxTipM = meanM; h.MaxTipT = t; }
+                h.MaxNearestM = System.Math.Max(h.MaxNearestM, System.Math.Max(0f, nearestM));
+            }
+        }
+
+        /// <summary>The worst frame of any hold on a handle or lever: the four fingertips' mean distance from it (m, -1: none).</summary>
+        public float TipMaxM { get { float m = -1f; foreach (var h in Hands) m = System.Math.Max(m, h.MaxTipM); return m; } }
+
         /// <summary>The worst wrist error of any hold (m).</summary>
         public float HandMaxErrM { get { float m = 0f; foreach (var h in Hands) m = System.Math.Max(m, h.MaxErrM); return m; } }
 
@@ -88,6 +111,8 @@ namespace OpenCity.Vehicles
             ApproachSeconds = ApproachEndErrM = -1f;
             ApproachEndYawErrDeg = 0f;
             ApproachTimedOut = ApproachSkipped = false;
+            ApproachTurnDeg = ApproachTurnSeconds = 0f;
+            Walk = new CarOverlapProbe.Result();
             Enter = Exit = null;
             EnterBlendS = ExitBlendS = HandBackBlendS = -1f;
             CameraMaxStepDeg = 0f;

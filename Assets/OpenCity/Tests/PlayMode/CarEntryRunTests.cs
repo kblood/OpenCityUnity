@@ -63,7 +63,8 @@ namespace OpenCity.Tests
             return box;
         }
 
-        [UnityTest]
+        // the wall clock only: 200 frames a second with the probe on takes minutes on a busy processor
+        [UnityTest, Timeout(900000)]
         public IEnumerator InAndOut([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId,
             [Values(60, 200)] int fps)
         {
@@ -121,6 +122,10 @@ namespace OpenCity.Tests
             foreach (var h in entry.Log.Hands.Where(h => h.MaxErrM > 0.005f)) TestContext.WriteLine($"[run]   {h.Clip} {h.Hand} {h.Contact}: {h.MaxErrM * 100f:0.0} cm at {h.MaxErrT:0.00}, out of reach {h.OutOfReach} of {h.Frames}");
             foreach (var line in watch.Deep.Take(60)) TestContext.WriteLine("[run]   " + line);
             Assert.LessOrEqual(watch.Worst, CarEntryRoute.OverlapLimitM, $"{name}: {watch.WorstAt}");
+            Assert.LessOrEqual(entry.Log.Walk.MaxM, CarEntryRoute.OverlapLimitM, $"{name}: {entry.Log.Walk.Bone} in {entry.Log.Walk.Part} on the walk");
+            Assert.LessOrEqual(Mathf.Abs(entry.Log.ApproachEndYawErrDeg), CarEntryRoute.FacingLimitDeg, name + ": facing");
+            Assert.GreaterOrEqual(entry.Log.TipMaxM, 0f, name + ": fingertips not measured");
+            Assert.LessOrEqual(entry.Log.TipMaxM, CarEntryRoute.TipLimitM, name + ": fingertips on the handle and the lever");
             Assert.LessOrEqual(entry.Log.HandMaxErrM, CarEntryRoute.HandLimitM, name + ": hands");
             Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, name + ": seat");
             Assert.LessOrEqual(entry.Log.Exit.HandBackErrM, CarEntryRoute.HandBackLimitM, name + ": hand-back");

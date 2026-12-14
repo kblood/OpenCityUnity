@@ -27,15 +27,18 @@ namespace OpenCity.Vehicles
     ///  - "passenger": F at the passenger door (claims the driver seat), the driver door blocked by the second car and the
     ///    passenger's by the third: F is refused ("Both exits are blocked.") and the player stays seated; the third car taken
     ///    away, F goes out at the passenger door;
+    ///  - "starts": F from ahead of the door, behind it, at it and out in the lane (car-local x 1.35/1.35/1.4/2.5, z 2.0/-1.7/0.6/1.8
+    ///    m) on the driver's side, and from ahead and behind on the passenger's; in, and out again;
     ///  - "live": the driver entry and exit again at the machine's own frame rate, with nothing captured.
-    /// The first two run at a fixed 1/60 s of game time a frame. A side camera where the browser reference
+    /// All but the last run at a fixed 1/60 s of game time a frame. A side camera where the browser reference
     /// (tools/vehicles/browser-entry-frames.mjs) has its own records stills at the same clip times (cmp-CAR-enter-K.jpg) and 45
     /// frames over each clip and over the walk to the door (seq-CAR-TAKE-NN.jpg); the player's own camera is shot along the way.
     /// Fails (exit 10): an entry or exit that does not finish or uses the wrong door, a refusal that does not come, the body more
-    /// than 2 cm into the car's outside, a foot sliding more than 5 cm on the walk to the door, a held hand more than 2 cm off its
+    /// than 2 cm into the car's outside (on the walk to the door too), the fingertips more than 1 cm from the handle or lever they
+    /// hold, the take starting more than 5 degrees off the car, a foot sliding more than 5 cm on the walk to the door, a held hand more than 2 cm off its
     /// target, the hips more than 3 cm off the seat, a camera hand-over that jumps. The numbers go to results.json ("route") and
     /// car-entry.json.
-    /// Options after "--": --cars mote_hatch,vireo_coupe,halden_suv, --passes driver,passenger,live, --no-seq (stills only),
+    /// Options after "--": --cars mote_hatch,vireo_coupe,halden_suv, --passes driver,passenger,starts,live, --no-seq (stills only),
     /// --night 0..1, --interactive (no script: walk with W/A/S/D and the mouse, F gets in and out, Esc ends).
     /// </summary>
     public static class CarEntryRoute
@@ -43,6 +46,16 @@ namespace OpenCity.Vehicles
         public const string Name = "car-entry";
         public const int FailCode = 10;
         public const float OverlapLimitM = CarOverlapProbe.LimitM, SlideLimitM = 0.05f, HandLimitM = 0.02f, SeatLimitM = 0.03f, HandBackLimitM = 0.05f;
+        /// <summary>The four fingertips' skin from the handle's bar or the lever, their mean in the worst frame.</summary>
+        public const float TipLimitM = 0.01f;
+        /// <summary>The player faces the car this nearly when the take starts (degrees).</summary>
+        public const float FacingLimitDeg = 5f;
+        /// <summary>Where the "starts" pass presses F: car-local x out from the middle and z (m), facing (degrees from the car's
+        /// heading, towards the car).</summary>
+        public static readonly (string name, float x, float z, float yaw)[] Starts =
+        {
+            ("ahead", 1.35f, 2.0f, 180f), ("behind", 1.35f, -1.7f, 0f), ("beside", 1.4f, 0.6f, 90f), ("lane", 2.5f, 1.8f, 135f),
+        };
         /// <summary>The camera in a hand-over: at most this fast (a cut moves metres in one frame: hundreds of m/s).</summary>
         public const float CameraMpsLimit = 25f, CameraDegPerSLimit = 400f;
         public const int SequenceFrames = 45;
@@ -142,7 +155,7 @@ namespace OpenCity.Vehicles
                 sequences = !ctx.Flag("no-seq");
                 night = float.TryParse(ctx.Option("night"), NumberStyles.Float, inv, out float n) ? n : 0f;
                 var ids = (ctx.Option("cars") ?? string.Join(",", CarCatalog.Slice)).Split(',');
-                var passes = (ctx.Option("passes") ?? "driver,passenger,live").Split(',');
+                var passes = (ctx.Option("passes") ?? "driver,passenger,starts,live").Split(',');
 
                 if (CityManifest.Load() == null) { ctx.Fail(9, "no CityManifest in the build (a --no-city build has no city)"); yield break; }
                 var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
@@ -219,6 +232,7 @@ namespace OpenCity.Vehicles
                 {
                     if (passes.Contains("driver")) yield return DriverPass(car, false);
                     if (passes.Contains("passenger")) yield return PassengerPass(car);
+                    if (passes.Contains("starts")) yield return StartsPass(car);
                     if (passes.Contains("live")) yield return DriverPass(car, true);
                 }
                 Time.captureDeltaTime = 0f;
@@ -274,6 +288,49 @@ namespace OpenCity.Vehicles
                 yield return GetOut(car, CarEntry.Driver, tag, pass, !live, "exit");
                 yield return WalkOff(tag, pass);
                 Record(car, pass, stances, driven, speed);
+            }
+
+            /// <summary>F from the places a player really stands: the walk round the mirror and along the side, the turn, in and out.</summary>
+            IEnumerator StartsPass(PlayerCar car)
+            {
+                string tag = VehicleClips.Short(car.Data.Id);
+                Time.captureDeltaTime = 1f / 60f;
+                foreach (var seat in new[] { CarEntry.Driver, CarEntry.Passenger })
+                    for (int i = 0; i < (seat == CarEntry.Driver ? Starts.Length : 2); i++)
+                    {
+                        var start = Starts[i];
+                        string pass = (seat == CarEntry.Driver ? "from-" : "p-from-") + start.name;
+                        yield return Line(car);
+                        int stances = feet.ContactDrift.Stances.Count;
+                        watch.ResetMax();
+                        float out_ = seat == CarEntry.Driver ? 1f : -1f;
+                        Vector3 at = Floor(car.Model.TransformPoint(new Vector3(out_ * start.x, 0f, start.z)), car.Model.position.y);
+                        motor.Teleport(at + Vector3.up * 0.02f, car.Model.eulerAngles.y - out_ * start.yaw);
+                        feet.ResetFeet();
+                        follow.Snap();
+                        watch.Skip();
+                        yield return Wait(0.5f);
+                        if (string.IsNullOrEmpty(entry.Prompt)) { Fail($"{tag} {pass}: no '{CarEntry.EnterPrompt}'"); continue; }
+                        bool picture = i == 0;
+                        PlaceSide(car, out_);
+                        if (picture) yield return Shot($"{tag}-{pass}-0-prompt");
+                        yield return TapF();
+                        float end = Time.time + 20f;
+                        int frame = 0;
+                        while (entry.State != CarEntry.Phase.Seated && entry.State != CarEntry.Phase.OnFoot && Time.time < end)
+                        {
+                            // the walk, the turn and the reach for the handle, through the player's own camera
+                            if (picture && frame % 30 == 15 && frame < 240) yield return Shot($"{tag}-{pass}-{1 + frame / 30}");
+                            frame++;
+                            yield return null;
+                        }
+                        if (entry.State != CarEntry.Phase.Seated) { Fail($"{tag} {pass}: not seated"); yield return Recover(); continue; }
+                        Check(entry.Log.EnterSeat == seat, $"{tag} {pass}: got in at {entry.Log.EnterSeat}");
+                        yield return Wait(0.9f);
+                        yield return GetOut(car, CarEntry.Driver, tag, pass, false, "exit");
+                        yield return WalkOff(tag, pass);
+                        Record(car, pass, stances, 0f, 0f);
+                    }
             }
 
             IEnumerator PassengerPass(PlayerCar car)
@@ -402,7 +459,7 @@ namespace OpenCity.Vehicles
             IEnumerator Clip(string tag, string label, string kind, float[] times, float[] shots)
             {
                 float duration = -1f;
-                int seq = 0, key = 0, shot = 0;
+                int seq = 0, key = 0, shot = 0, hold = 0;
                 while (entry.ClipKind == kind)
                 {
                     if (duration < 0f) duration = VehicleClips.Get(entry.ClipTake)?.duration ?? 5f;
@@ -411,6 +468,8 @@ namespace OpenCity.Vehicles
                     float t = entry.ClipT;
                     if (key < times.Length && t >= times[key]) Grab(still, stillTex, $"cmp-{tag}-{label}-{++key}.jpg");
                     if (sequences && seq < SequenceFrames && t >= duration * seq / SequenceFrames) Grab(small, smallTex, $"seq-{tag}-{label}-{seq++:00}.jpg");
+                    var holds = VehicleClips.Get(entry.ClipTake)?.holds;
+                    if (holds != null && hold < holds.Length && t >= (holds[hold].from + holds[hold].to) * 0.5f) CloseUp(tag, label, holds[hold++]);
                     if (shot < shots.Length && t >= shots[shot]) ctx.Shot($"{tag}-{label}-{++shot}");
                     yield return null;
                 }
@@ -494,6 +553,21 @@ namespace OpenCity.Vehicles
                 side.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye, Vector3.up));
             }
 
+            /// <summary>The hand on what it holds, from half a metre (hand-CAR-TAKE-WHAT.jpg): from outside, on the lever from the cabin.</summary>
+            void CloseUp(string tag, string label, VehicleClipHold hold)
+            {
+                var hand = motor.GetComponentInChildren<Animator>().GetBoneTransform(hold.hand == "L" ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                if (hand == null || entry.Car == null) return;
+                Transform model = entry.Car.Model, rig = side.transform;
+                Vector3 at = model.InverseTransformPoint(hand.position), position = rig.position;
+                Quaternion rotation = rig.rotation;
+                float out_ = Mathf.Sign(at.x) * (hold.what == CarEntry.HandInner ? -1f : 1f);
+                Vector3 eye = model.TransformPoint(at + new Vector3(out_ * 0.42f, 0.22f, 0.34f));
+                rig.SetPositionAndRotation(eye, Quaternion.LookRotation(hand.position - eye, Vector3.up));
+                Grab(small, smallTex, $"hand-{tag}-{label}-{hold.what}.jpg");
+                rig.SetPositionAndRotation(position, rotation);
+            }
+
             void Grab(RenderTexture rt, Texture2D tex, string file)
             {
                 side.targetTexture = rt;
@@ -518,6 +592,13 @@ namespace OpenCity.Vehicles
                 float slide = walk.Count == 0 ? -1f : walk.Max(s => s.FinalM), raw = walk.Count == 0 ? -1f : walk.Max(s => s.RawM);
                 if (slide > SlideLimitM) Fail(FormattableString.Invariant($"{where}: a foot slid {slide * 100:0.0} cm on the walk to the door (at most {SlideLimitM * 100:0} cm)"));
                 if (log.ApproachTimedOut) Fail($"{where}: the walk to the door timed out");
+                if (Mathf.Abs(log.ApproachEndYawErrDeg) > FacingLimitDeg) Fail(FormattableString.Invariant($"{where}: the take starts {log.ApproachEndYawErrDeg:0} degrees off the car (at most {FacingLimitDeg:0})"));
+                if (log.Walk.Frames == 0) Fail($"{where}: the overlap was not measured on the walk");
+                if (log.Walk.MaxM > OverlapLimitM)
+                    Fail(FormattableString.Invariant($"{where}: the {log.Walk.Bone} goes {log.Walk.MaxM * 100:0.0} cm into {log.Walk.Part} {log.Walk.T:0.00} s into the walk (at most {OverlapLimitM * 100:0} cm)"));
+                if (!log.Hands.Any(h => h.Contact == CarEntry.HandHandle && h.TipFrames > 0)) Fail($"{where}: the fingers on the door handle were not measured");
+                foreach (var h in log.Hands)
+                    if (h.MaxTipM > TipLimitM) Fail(FormattableString.Invariant($"{where}: {h.Clip} {h.Hand} fingertips {h.MaxTipM * 100:0.0} cm off the {h.Contact} at {h.MaxTipT:0.00} s (at most {TipLimitM * 100:0} cm)"));
                 foreach (var clip in new[] { log.Enter, log.Exit })
                 {
                     if (clip == null) { Fail($"{where}: a take was not logged"); continue; }
@@ -538,14 +619,17 @@ namespace OpenCity.Vehicles
 
                 var sb = new StringBuilder();
                 sb.AppendFormat(inv, "{{\"car\":\"{0}\",\"pass\":\"{1}\",\"enterSeat\":\"{2}\",\"claimSeat\":\"{3}\",\"enterDoor\":\"{4}\",\"exitSeat\":\"{5}\",\"exitDoor\":\"{6}\"", id, pass, log.EnterSeat, log.ClaimSeat, log.EnterDoor, log.ExitSeat, log.ExitDoor);
-                sb.AppendFormat(inv, ",\"approach\":{{\"seconds\":{0:0.000},\"endErrM\":{1:0.0000},\"endYawErrDeg\":{2:0.00},\"timedOut\":{3},\"skipped\":{4},\"stances\":{5},\"footSlideMaxM\":{6:0.0000},\"animationOnlySlideM\":{7:0.0000},\"limitM\":{8}}}",
+                sb.AppendFormat(inv, ",\"approach\":{{\"seconds\":{0:0.000},\"endErrM\":{1:0.0000},\"endYawErrDeg\":{2:0.00},\"timedOut\":{3},\"skipped\":{4},\"stances\":{5},\"footSlideMaxM\":{6:0.0000},\"animationOnlySlideM\":{7:0.0000},\"limitM\":{8}",
                     log.ApproachSeconds, log.ApproachEndErrM, log.ApproachEndYawErrDeg, B(log.ApproachTimedOut), B(log.ApproachSkipped), walk.Count, slide, raw, SlideLimitM);
+                sb.AppendFormat(inv, ",\"turnDeg\":{0:0.0},\"turnS\":{1:0.00},\"overlap\":{{\"maxM\":{2:0.0000},\"bone\":\"{3}\",\"part\":\"{4}\",\"atS\":{5:0.00},\"frames\":{6},\"limitM\":{7}}}}}",
+                    log.ApproachTurnDeg, log.ApproachTurnSeconds, log.Walk.MaxM, log.Walk.Bone, log.Walk.Part, log.Walk.T, log.Walk.Frames, OverlapLimitM);
                 ClipJson(sb, "enter", log.Enter);
                 ClipJson(sb, "exit", log.Exit);
                 sb.AppendFormat(inv, ",\"hands\":{{\"limitM\":{0},\"worstM\":{1:0.0000},\"ikMeanMs\":{2:0.0000},\"ikMaxMs\":{3:0.0000},\"ikFrames\":{4},\"holds\":[{5}]}}", HandLimitM, log.HandMaxErrM,
                     log.HandIkFrames > 0 ? log.HandIkMs / log.HandIkFrames : 0, log.HandIkMaxMs, log.HandIkFrames, string.Join(",", log.Hands.Select(h => string.Format(inv,
-                        "{{\"clip\":\"{0}\",\"hand\":\"{1}\",\"holds\":\"{2}\",\"frames\":{3},\"wristMeanM\":{4:0.0000},\"wristMaxM\":{5:0.0000},\"atS\":{6:0.00},\"outOfReach\":{7},\"palmMaxM\":{8:0.000}}}",
-                        h.Clip, h.Hand, h.Contact, h.Frames, h.SumErrM / Mathf.Max(1, h.Frames), h.MaxErrM, h.MaxErrT, h.OutOfReach, h.MaxPalmM))));
+                        "{{\"clip\":\"{0}\",\"hand\":\"{1}\",\"holds\":\"{2}\",\"frames\":{3},\"wristMeanM\":{4:0.0000},\"wristMaxM\":{5:0.0000},\"atS\":{6:0.00},\"outOfReach\":{7},\"palmMaxM\":{8:0.000},\"tipFrames\":{9},\"tipMeanM\":{10:0.0000},\"tipMaxM\":{11:0.0000},\"tipMaxAtS\":{12:0.00},\"nearestTipMaxM\":{13:0.0000}}}",
+                        h.Clip, h.Hand, h.Contact, h.Frames, h.SumErrM / Mathf.Max(1, h.Frames), h.MaxErrM, h.MaxErrT, h.OutOfReach, h.MaxPalmM,
+                        h.TipFrames, h.TipFrames > 0 ? h.SumTipM / h.TipFrames : -1f, h.MaxTipM, h.MaxTipT, h.MaxNearestM))));
                 sb.AppendFormat(inv, ",\"camera\":{{\"enterBlendS\":{0:0.00},\"exitBlendS\":{1:0.00},\"handBackBlendS\":{2:0.00},\"maxStepM\":{3:0.000},\"maxStepDeg\":{4:0.00},\"maxMps\":{5:0.00},\"maxDegPerS\":{6:0.0}}}",
                     log.EnterBlendS, log.ExitBlendS, log.HandBackBlendS, watch.MaxStepM, watch.MaxStepDeg, watch.MaxMps, watch.MaxDegPerS);
                 sb.AppendFormat(inv, ",\"drivenM\":{0:0.0},\"speedAtRefusedExitMps\":{1:0.0},\"messages\":[{2}],\"probeFit\":\"{3}\"}}", driven, speed,

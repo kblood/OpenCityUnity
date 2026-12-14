@@ -84,7 +84,7 @@ namespace OpenCity.Vehicles
         readonly Transform root, hips;
         readonly Transform[] bones;
         readonly Quaternion[] pre, post, rest;
-        readonly bool[] animated;
+        readonly bool[] animated, arm;
 
         /// <summary>Every joint of the file was found on the skeleton.</summary>
         public bool Ready { get; }
@@ -102,6 +102,7 @@ namespace OpenCity.Vehicles
             post = new Quaternion[n];
             rest = new Quaternion[n];
             animated = new bool[n];
+            arm = new bool[n];
             if (data == null) { Problem = "no pose file"; return; }
             if (animator == null || root == null) { Problem = "no animator"; return; }
             hips = animator.GetBoneTransform(HumanBodyBones.Hips);
@@ -122,10 +123,13 @@ namespace OpenCity.Vehicles
                 pre[i] = Quaternion.Inverse(bind.TryGetValue(parent, out var p) ? p : Quaternion.Inverse(root.rotation) * parent.rotation);
                 rest[i] = pre[i] * post[i];
                 animated[i] = human.Contains(bones[i]);
+                arm[i] = IsArm(bones[i], animator.GetBoneTransform(HumanBodyBones.LeftUpperArm)) || IsArm(bones[i], animator.GetBoneTransform(HumanBodyBones.RightUpperArm));
             }
             Ready = hips != null;
             if (!Ready) Problem = "no hips";
         }
+
+        static bool IsArm(Transform bone, Transform upper) => upper != null && bone.IsChildOf(upper);
 
         /// <summary>Every skinned bone's rotation in the bind pose, in <paramref name="root"/>'s frame.</summary>
         internal static Dictionary<Transform, Quaternion> BindPose(Transform root, out Dictionary<string, Transform> byName)
@@ -173,6 +177,17 @@ namespace OpenCity.Vehicles
             if (b != null) p = Vector3.Lerp(HipsInRoot(from, fromT), p, mix);
             Vector3 world = root.TransformPoint(p);
             hips.position = weight < 1f ? Vector3.Lerp(hips.position, world, weight) : world;
+        }
+
+        /// <summary>The arms and hands alone as <paramref name="clip"/> has them at <paramref name="t"/>, over the pose the bones have
+        /// now by <paramref name="weight"/> (the last steps to a car: arms that do not swing into it).</summary>
+        public void ApplyArms(VehicleClip clip, float t, float weight)
+        {
+            var a = Ready && clip != null ? data.Get(clip.name) : null;
+            if (a == null || weight <= 0f) return;
+            Cursor c = At(clip, a, t);
+            for (int i = 0; i < bones.Length; i++)
+                if (arm[i]) bones[i].localRotation = Quaternion.Slerp(animated[i] ? bones[i].localRotation : rest[i], pre[i] * Sample(a, c, i) * post[i], weight);
         }
 
         /// <summary>The fade back to the Animator is over: the bones it does not write return to rest.</summary>

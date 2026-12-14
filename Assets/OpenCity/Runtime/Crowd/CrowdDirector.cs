@@ -302,7 +302,7 @@ namespace OpenCity.Crowd
             // A hard push is carried into the walker's steer offset (DrawnSpacing.PushCarry): its feet walk the line it was pushed
             // onto instead of being pushed off the pole, the kerb or a walker again each frame (U7b follow-up 3; 0 off).
             spacing.PushCarry = Spacing ? Mathf.Clamp01(Number("--crowd-push-carry", 1f)) : 0;
-            spacing.Solids = City.Solids;
+            spacing.Solids = City.Street;
             // Off the carriageway the simulation keeps them off, with a little room past the kerb (the soak's own test is the
             // body's centre, HomeOff): a near rig a little behind its simulated place or shouldered aside never stands on it.
             spacing.Off = (x, z) => City.OnRoad(x, z, -0.05);
@@ -482,7 +482,8 @@ namespace OpenCity.Crowd
             {
                 Observer(out double x, out double y, out double z);
                 bool onFoot = PlayerState(out double px, out double pz, out double pvx, out double pvz);
-                ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz));
+                var vehicle = Vehicle;
+                ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz, vehicle));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
             long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks, ikMeasure = FootIK.MeasureTicks;
@@ -539,18 +540,105 @@ namespace OpenCity.Crowd
 
         // ---- worker -----------------------------------------------------------------------------------------------------------------
 
-        void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz)
+        /// <summary>The vehicle the player drives or rides, in the browser's frame, for the walkers: they get out of its way.</summary>
+        public struct StreetVehicle
+        {
+            public bool Active;
+            public double X, Z, Yaw, VX, VZ, HalfLength, HalfWidth;
+        }
+
+        /// <summary>A walker on a carriageway (a crossing's included), for the traffic.</summary>
+        public struct StreetWalker
+        {
+            public int Slot, Generation;
+            public double X, Z, Yaw, Speed;
+            /// <summary>The crossing it walks (the junction's id), null off one.</summary>
+            public string Crossing;
+        }
+
+        /// <summary>Set each frame while the player drives or rides; default (not active) on foot.</summary>
+        public StreetVehicle Vehicle;
+        /// <summary>The walkers on the carriageways at the last tick (replaced whole by the worker).</summary>
+        public volatile StreetWalker[] OnStreet = new StreetWalker[0];
+        /// <summary>Walkers the player's vehicle reached, shoved out of its way to its side, and walkers it sent running.</summary>
+        public int Shoved { get; private set; }
+        public int Fled { get; private set; }
+        readonly List<StreetWalker> onStreet = new List<StreetWalker>();
+        double footRadius, footAhead, footSpeed, footHorizon;
+
+        /// <summary>The player to the bodies: himself on foot, or the leading end of his vehicle, which they clear further ahead.</summary>
+        void SetPlayer(StreetVehicle v, bool onFoot, double px, double pz, double pvx, double pvz)
+        {
+            if (Sim.Body == null) return;
+            var o = Sim.Body.Options;
+            if (footRadius == 0) { footRadius = o.PlayerRadius; footAhead = o.YieldAhead; footSpeed = o.YieldSpeed; footHorizon = o.YieldHorizon; }
+            if (!v.Active)
+            {
+                o.PlayerRadius = footRadius; o.YieldAhead = footAhead; o.YieldSpeed = footSpeed; o.YieldHorizon = footHorizon;
+                Sim.SetPlayer(onFoot, px, pz, pvx, pvz);
+                return;
+            }
+            double fx = Math.Sin(v.Yaw), fz = Math.Cos(v.Yaw), along = v.VX * fx + v.VZ * fz, speed = Math.Abs(along);
+            o.PlayerRadius = v.HalfWidth + 0.15;
+            o.YieldAhead = Math.Min(16, 2.5 + speed * 1.2);
+            o.YieldHorizon = 1.6;
+            o.YieldSpeed = 2.6;
+            double lead = Math.Max(0, v.HalfLength - v.HalfWidth) * (along < -0.1 ? -1 : 1);
+            Sim.SetPlayer(true, v.X + fx * lead, v.Z + fz * lead, v.VX, v.VZ);
+        }
+
+        /// <summary>
+        /// Walkers in a fast vehicle's way run; one it has reached is shoved to its nearer side (there is no knocking down yet: without
+        /// this a car would drive through them).
+        /// </summary>
+        void ClearTheWay(StreetVehicle v, double now)
+        {
+            double fx = Math.Sin(v.Yaw), fz = Math.Cos(v.Yaw), along = v.VX * fx + v.VZ * fz, speed = Math.Abs(along);
+            if (speed < 0.3) return;
+            double way = along < 0 ? -1 : 1, reach = speed * 1.4 + 3;
+            foreach (var a in Sim.Visible)
+            {
+                if (a.Dead) continue;
+                double dx = a.X - v.X, dz = a.Z - v.Z, ahead = (dx * fx + dz * fz) * way, side = dx * fz - dz * fx;
+                if (Math.Abs(side) > v.HalfWidth + 1.2 || ahead < -v.HalfLength - 0.3 || ahead > v.HalfLength + reach) continue;
+                if (speed > 3.5 && ahead > 0 && a.FleeUntil <= now && a.Fixture == null) { Sim.Flee(a, v.X, v.Z, now); Fled++; }
+                double clear = v.HalfWidth + CrowdCity.BodyRadius + 0.05;
+                if (Math.Abs(side) >= clear || ahead > v.HalfLength + CrowdCity.BodyRadius + speed * 0.12) continue;
+                for (int k = 0; k < 2; k++)
+                {
+                    double to = (side >= 0 == (k == 0) ? 1 : -1) * clear, nx = a.X + (to - side) * fz, nz = a.Z - (to - side) * fx;
+                    if (City.InSolid(nx, a.Y, nz, 0.1)) continue;
+                    a.X = nx;
+                    a.Z = nz;
+                    a.Y = City.GroundAt(nx, a.Y, nz);
+                    Sim.Neighbours.Moved(a);
+                    Shoved++;
+                    break;
+                }
+            }
+        }
+
+        void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz, StreetVehicle vehicle)
         {
             var clock = Stopwatch.StartNew();
             var figureJobs = jobs;
-            Sim.SetPlayer(onFoot, px, pz, pvx, pvz);
+            SetPlayer(vehicle, onFoot, px, pz, pvx, pvz);
             if (now >= nextSignals)
             {
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);
                 nextSignals = now + 0.1;
             }
             Sim.Tick(now, x, y, z, true);
+            if (vehicle.Active) ClearTheWay(vehicle, now);
             var visible = Sim.Visible;
+            onStreet.Clear();
+            foreach (var a in visible)
+            {
+                bool crossing = a.Edge != null && a.Edge.IsCrossing;
+                if (!a.Dead && (crossing || City.OnRoad(a.X, a.Z)))
+                    onStreet.Add(new StreetWalker { Slot = a.Index, Generation = a.Generation, X = a.X, Z = a.Z, Yaw = a.Yaw, Speed = a.GroundSpeed, Crossing = crossing && City.OnRoad(a.X, a.Z) ? a.Edge.Crossing : null });
+            }
+            if (onStreet.Count > 0 || OnStreet.Length > 0) OnStreet = onStreet.ToArray();
             if (back.Length < visible.Count) back = new Walker[Math.Max(visible.Count, back.Length * 2)];
             for (int rank = 0; rank < visible.Count; rank++)
             {

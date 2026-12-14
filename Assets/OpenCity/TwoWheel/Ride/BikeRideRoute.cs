@@ -93,28 +93,14 @@ namespace OpenCity.TwoWheel.Ride
                 night = rig.Float("night", 0f);
                 bool interactive = ctx.Flag("interactive");
 
-                // the city as the look's city route loads it
-                var manifest = CityManifest.Load();
-                if (manifest == null) { ctx.Fail(9, "no CityManifest in the build (a --no-city build has no city)"); yield break; }
-                var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-                if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-                while (!load.isDone) yield return null;
-                streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-                origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-                look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-                rig.Cam = Camera.main;
-                if (streamer == null || origin == null || rig.Cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
-                if (look != null && CityDressing.Enabled)
-                {
-                    look.Night = night;
-                    look.ClockHour = rig.Float("hour", night >= 0.5f ? 0f : 12f);
-                    if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-                }
-                streamer.streamInUpdate = false;
-                var loading = streamer.LoadAll();
-                while (loading.MoveNext()) yield return loading.Current;
-                if (look != null && look.Ready) { look.DressPending(); look.Apply(); }
-                Physics.SyncTransforms();
+                // the city as the game's start loads it
+                var city = new CitySetup();
+                yield return city.Load(night, rig.Float("hour", -1f));
+                if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+                streamer = city.Streamer;
+                origin = city.Origin;
+                look = city.Look;
+                rig.Cam = city.Cam;
                 rig.LiveInput();
                 if (interactive) rig.Unplug();
 
@@ -125,9 +111,7 @@ namespace OpenCity.TwoWheel.Ride
                 origin.focus = rig.Motor.transform;
                 streamer.focus = rig.Motor.transform;
                 origin.Shifted += delta => { originShifts++; rig.Feet.Shift(delta); };
-                rig.Cam.nearClipPlane = 0.05f;
-                var follow = rig.Cam.gameObject.AddComponent<OpenCity.Player.PlayerCamera>();
-                follow.target = rig.Motor;
+                OpenCity.Player.PlayerSpawn.Follow(rig.Cam, rig.Motor);
                 var bikes = BikeCity.Park(origin);
                 if (bikes.Count < BikeCity.Spots.Length) rig.Fail($"{bikes.Count} of {BikeCity.Spots.Length} bikes found room where they park");
                 rig.Entry = BikeCity.AddEntry(rig.Motor, rig.Cam);

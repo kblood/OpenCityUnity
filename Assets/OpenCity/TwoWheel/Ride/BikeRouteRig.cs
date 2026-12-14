@@ -57,16 +57,7 @@ namespace OpenCity.TwoWheel.Ride
 
         public bool SpawnPlayer(Vector3 at, float yaw)
         {
-            var prefab = Resources.Load<GameObject>(PlayerRoute.PrefabResource);
-            if (prefab == null) { Ctx.Fail(9, $"no Resources/{PlayerRoute.PrefabResource} in the build"); return false; }
-            var go = UnityEngine.Object.Instantiate(prefab, at, Quaternion.Euler(0f, yaw, 0f));
-            go.name = "Player";
-            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
-            Motor = go.GetComponent<PlayerMotor>();
-            Feet = go.GetComponentInChildren<FootIK>();
-            if (Motor == null || Feet == null) { Ctx.Fail(9, "the player prefab lacks PlayerMotor or FootIK"); return false; }
-            Feet.quality = FootIK.QualityForTier(QualityTiers.Current);
-            Motor.Teleport(at, yaw);
+            if (!PlayerSpawn.At(at, yaw, out Motor, out Feet, out string problem)) { Ctx.Fail(9, problem); return false; }
             return true;
         }
 

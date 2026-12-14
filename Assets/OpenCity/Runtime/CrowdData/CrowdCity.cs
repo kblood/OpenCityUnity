@@ -9,6 +9,32 @@ using OpenCity.CityData;
 namespace OpenCity.CrowdData
 {
     /// <summary>
+    /// The street's fixed solids with the vehicles standing in it now (<see cref="Parked"/>, replaced whole when one is left or
+    /// driven off; the crowd's worker and the main thread read it). Without any it answers as the fixed field does.
+    /// </summary>
+    public sealed class StreetSolids : IObstacleQuery, IObstacleClearance
+    {
+        private readonly ObstacleField street;
+        public volatile ObstacleField Parked;
+
+        public StreetSolids(ObstacleField street) => this.street = street;
+
+        public bool Blocked(double ax, double ay, double az, double bx, double by, double bz) =>
+            street.Blocked(ax, ay, az, bx, by, bz) || Parked is ObstacleField parked && parked.Blocked(ax, ay, az, bx, by, bz);
+
+        public double Clearance(double x, double z, double y0, double y1, double reach, out double gx, out double gz)
+        {
+            double clear = street.Clearance(x, z, y0, y1, reach, out gx, out gz);
+            if (!(Parked is ObstacleField parked)) return clear;
+            double other = parked.Clearance(x, z, y0, y1, reach, out double px, out double pz);
+            if (other >= clear) return clear;
+            gx = px;
+            gz = pz;
+            return other;
+        }
+    }
+
+    /// <summary>
     /// Axis-aligned rectangles on a uniform grid: the tiles' carriageways (kerb to kerb) or their raised pavement slabs. Answers
     /// "is this point on a road" for the crowd's own checks and the soak.
     /// </summary>
@@ -79,6 +105,9 @@ namespace OpenCity.CrowdData
         public WalkGraph Graph { get; private set; }
         public DistrictMap Districts { get; private set; }
         public ObstacleField Solids { get; private set; }
+        /// <summary>The solids the walkers keep off: the street's and the vehicles standing in it.</summary>
+        public StreetSolids Street => street ??= new StreetSolids(Solids);
+        private StreetSolids street;
         /// <summary>Street carriageways kerb to kerb (tile roads, alleys left out).</summary>
         public RectField Roads { get; private set; }
         /// <summary>Alley carriageways (tile roads of no street): driven, but a sidewalk crosses their mouths at grade.</summary>
@@ -116,8 +145,8 @@ namespace OpenCity.CrowdData
             var options = new CrowdOptions
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
-                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
-                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
+                Obstacles = Street, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
+                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2) && !(Street.Parked is ObstacleField parked && parked.Inside(x, y + KneeHeight, z, -0.3, out _)),
                 Bodies = bodies ? Bodies() : null,
             };
             var sim = new CrowdSim(Graph, options);

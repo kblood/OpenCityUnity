@@ -47,7 +47,8 @@ namespace OpenCity.Traffic
             return CityLaneGraph.Parse(File.ReadAllText(path));
         }
 
-        static Quality CurrentQuality()
+        /// <summary>The sim's quality at the tier in force.</summary>
+        public static Quality CurrentQuality()
         {
             switch (QualityTiers.Current.ToUpperInvariant())
             {
@@ -146,25 +147,13 @@ namespace OpenCity.Traffic
             LaneGraph graph;
             try { graph = LoadGraph(); }
             catch (Exception e) { ctx.Fail(9, "city-graph.json: " + e.Message); yield break; }
-            var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-            if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-            while (!load.isDone) yield return null;
-            var streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-            var origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-            var look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-            var cam = Camera.main;
-            if (streamer == null || origin == null || cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
-            var manifest = CityManifest.Load();
-            if (look != null)
-            {
-                look.Night = (float)Num(ctx, "night", 0);
-                look.ClockHour = (float)Num(ctx, "hour", look.Night >= 0.5f ? 0 : 12);
-                if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-            }
-            streamer.streamInUpdate = false;
-            var loading = streamer.LoadAll();
-            while (loading.MoveNext()) yield return loading.Current;
-            if (look != null) { look.DressPending(); look.Apply(); }
+            var city = new CitySetup();
+            yield return city.Load((float)Num(ctx, "night", 0), (float)Num(ctx, "hour", -1));
+            if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+            var origin = city.Origin;
+            var look = city.Look;
+            var cam = city.Cam;
+            var manifest = city.Manifest;
 
             // the signalled junction nearest the spawn, or the browser-frame --cam / --at
             LaneIntersection junction = null;

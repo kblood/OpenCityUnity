@@ -264,9 +264,9 @@ namespace OpenCity.Player
         /// </summary>
         public bool AnchorOnPlanted;
         bool walkStart;
-        /// <summary>ResetFeet ran: the next IK pass starts the feet from the pose (their last output may be metres away).</summary>
         /// <summary>The most of a step one frame shows (s): the time of a frame at 20 frames a second.</summary>
         const float StepFrameMax = 0.05f;
+        /// <summary>ResetFeet ran: the next IK pass starts the feet from the pose (their last output may be metres away).</summary>
         bool fresh;
         // the step length over the clip's (StrideNow): now, as walked last, how much of that is still held, its way in the root's frame
         float strideNow = 1f, strideWalked = 1f, strideHold;

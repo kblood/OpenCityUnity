@@ -1323,7 +1323,7 @@ The two `waited` figures come from the old counter, which loses time in slow fra
 
 ### 6.11 Two-wheelers record: a bicycle and a motorcycle to ride (2026-12-13)
 
-Branch `lane/two-wheel` (with `lane/two-wheel-rider` merged). Evidence: [`docs/evidence/two-wheel/`](evidence/two-wheel/README.md). Kits: GameSystems main `c59c8f6`, `com.gamesystems.twowheel/v0.1.1` (new: `TwoWheelSolver`, `TwoWheelAids`, `TwoWheelRig`). Player runs on the RTX 3080 Ti at 1920x1080, IL2CPP builds `5d2baf0` and `77533db` (they differ in the probe's arithmetic only).
+Branch `lane/two-wheel` (with `lane/two-wheel-rider` merged). Evidence: [`docs/evidence/two-wheel/`](evidence/two-wheel/README.md). Kits: GameSystems main `ee4939f`, `com.gamesystems.twowheel/v0.1.2` (new: `TwoWheelSolver`, `TwoWheelAids`, `TwoWheelRig`). Player runs on the RTX 3080 Ti at 1920x1080, IL2CPP build `a4ed199`. An independent check on 2026-12-13 found three faults in the first version (hands and bars jumping at walking pace, a crashed Basalt left standing, a lying rider in the air); they are fixed, each with tests that fail on the old code, and everything below was run again.
 
 Two original designs: the **Tallow** city bicycle (`tallow_city`) and the **Basalt 650** (`basalt_roadster`), 4 LODs each, synthesised CC0 sounds. They stand at 4 spots (`BikeCity`). F gets on and off, W/S and A/D or the pad ride them, and a crash throws the rider, who gets up, picks the bike up and rides on.
 
@@ -1331,26 +1331,30 @@ Two original designs: the **Tallow** city bicycle (`tallow_city`) and the **Basa
 |---|---|---|---|
 | 1 | Hands on the grips, feet on the pegs or pedals within 2 cm | **PASS** | worst frame of all runs: hand 0.01 cm, foot 1.05 cm |
 | 2 | Lean in a steady circle within 5 % | **PASS** | Tallow 0.48 %, Basalt 0.02 %, 3 circles each |
-| 3 | Top speed about 27 and near 175 km/h | **PASS** | 26.64 and 174.78 km/h |
-| 4 | No tunnelling, NaN or rider pops | **PASS** | at most 0.8 cm past a wall (hit at 31.8 m/s); NaN 0; hip pop at most 3.8 cm against a 5 cm limit |
-| 5 | Crash throws the rider, who gets up and rides again | **PASS** | 18 of 18 crashes of the accepted runs (6 to 32 m/s), on his feet after 3.7 to 6.8 s |
-| 6 | City ride, 2 bikes x 4 tiers x day and night, real input | **PASS** | 16 of 16; table with jobs in the evidence. Five earlier runs failed, see there |
-| 7 | Existing smokes, HIGH | **PASS** | `car-drive` lap 72.07 s, dent 63.4 cm (`jmxm2tl1n1c6c`); `traffic-drive` waited 24.7 s of a 24.92 s red, impacts 0, p95 7.06 ms (`jmxm2wixa0f02`); `traffic-city` p95 7.97 ms (`jmxm2zjrxdaa4`); `player-city` p95 8.77 ms (`jmxm30t6x1cb6`); `player-walk` (`jmxm324x1aa5f`) |
-| 8 | Tests | **PASS** | PlayMode 140 of 140 (`umxm1w2pk13e4`), EditMode 96 of 96 (`umxm352pb5e7e`), node tools 14 of 14. GameSystems dotnet: Core 10, Cover 113, Crowd 34, Missions 58, Traffic 34, TwoWheel 154, Vehicles 61, Weather 24 passed; 0 failed, 17 skipped (TwoWheel 16, Cover 1) |
+| 3 | Top speed about 27 and near 175 km/h | **PASS** | 26.64 and 174.78 km/h (`jmxmr86q92aa7`) |
+| 4 | No tunnelling, NaN or rider pops | **PASS** | 0.0 cm past a wall (hit at up to 31.8 m/s, in PlayMode 45 m/s); NaN 0; largest jump of the hips 0.9 cm, of a hand, foot or the head 3.2 cm, of the thrown rider 0.9 cm, against 5 cm each; bars at most 13.2 rad/s against 13.5 |
+| 5 | Crash throws the rider, who gets up and rides again; the bike lies | **PASS** | 19 of 19 crashes of the final runs (6 to 32 m/s): up after 3.7 to 4.1 s, the bike on its side (up.y at most 0.26 in the city). PlayMode: 46 of 46 crashes from 5.2 to 45 m/s, the lying rider at most 1.7 cm over the ground |
+| 6 | City ride, 2 bikes x 4 tiers x day and night, real input | **PASS** | 16 of 16, plus the wall at 25.7 m/s; table with jobs, and the runs that failed on the way, in the evidence |
+| 7 | Existing smokes, HIGH | **PASS**, one gate red before and after | `car-drive` lap 72.03 s, dent 63.9 cm (`jmxmrznvq3883`); `traffic-drive` waited 26.91 s of a 26.91 s red, impacts 0 (`jmxms1t9m7f34`); `traffic-city` p95 6.58 ms (`jmxmrwiwx3091`); `player-city` p95 6.46 ms (`jmxmryuxl4f4b`); `player-walk` (`jmxmrxmug97fa`). `player-crowd` fails its 16.6 ms gate in some views on this build and on the one before the lane, 4 of 4 runs each |
+| 8 | No clear slowdown | **PASS** | `player-crowd` HIGH, 4 runs each of this build and `180c1ae`: frame p50 8.95 against 8.75 ms, p95 13.69 and 13.69, GPU p50 3.01 and 3.05 |
+| 9 | Tests | **PASS** | PlayMode 180 of 180 (`umxmprlt2861a`), EditMode 117 of 117 (`umxmpxtv266f4`), node tools 63 of 63. GameSystems dotnet: Core 10, Cover 113, Crowd 34, Missions 58, Traffic 34, TwoWheel 318, Vehicles 61, Weather 24 passed; 0 failed, 17 skipped (TwoWheel 16, Cover 1) |
 
 How it fits in:
 - **One physics clock.** A ridden bike owns the 120 Hz scripted clock as `PlayerCar` does, and puts standing player cars to sleep for the ride. Parked bikes are kinematic.
 - **F goes to the nearest vehicle.** `EntryClaims` (`OpenCity.Player`) is the seam between the entry systems. `CarEntry` does not use it yet.
-- **`PlayerMotor` (shared).** The speed kept after a move is at most the speed asked for, so being pushed out of a bike or a car no longer flings the player.
+- **`PlayerMotor` (shared).** The speed kept after a move is at most the speed asked for, so being pushed out of a bike or a car no longer flings the player, and the gait no longer drops from a walk to a stand in one frame at an obstacle.
+- **`FootIK` and `StairSense` (shared).** Vehicles (layer 8, so a lying bike too) are no stairs and no slope, and the hips go down to a catch-up step as it lands instead of in its last frame. `player-walk` and `player-city` pass; their pictures look right.
 
 Open:
 - **CarEntry must join `EntryClaims`** when U5e and this lane meet: on foot `Offer(this, metres)` every frame, act on F only if `Wins(this)`, then `Engage(this)`, and `Release(this)` on foot again. Until then one F press by a car and a bike reaches both.
 - **U5e changes `PlayerCar`'s clock** (one clock for several cars). `PlayerBike.TakeClock` and `SleepCars` must be checked against it in the merge.
 - **No normal play scene** calls `BikeCity.Install`; the routes compose it, as they do the player and the cars.
-- **The Tallow's head lamp does not light the road**, only its lens; the Basalt has the cars' beam and pool.
-- **Frame cost was not compared** with the build before the lane; the PC was shared all day.
-- **Not run:** Mint (RX 7900 XTX) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
-- The walk on foot has hip steps of 2 to 4 cm in one frame in the first seconds after getting off or up, seen by the bikes' probe. Probably the foot IK at a kerb or the first step; not investigated.
+- **The Tallow's head lamp does not light the road**, only its lens; the Basalt has the cars' beam and pool. It needs a change in the shared `CityLight`.
+- **Nobody is seen lifting the bike.** After a crash it rises by itself when the player gets on.
+- **Over a 16 cm kerb the drawn tyre cuts into the edge** (up to 11.9 cm for the Tallow, 8.7 cm for the Basalt) and hangs over the gutter for a moment. Recorded, not gated.
+- **`SleepCars` looks for player cars with `FindObjectsByType` every 15 frames** of a ride.
+- In a close-up of the lying rider his hair and eyebrows can be missing; the chase view has them. Probably the culling bounds of those meshes; not measured.
+- **Not run:** Mint (RX 7900 XTX, linux64) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
 
 ### 6.12 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)
 

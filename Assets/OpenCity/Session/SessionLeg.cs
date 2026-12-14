@@ -19,6 +19,8 @@ namespace OpenCity.Session
         public const float MessageSeconds = CarVehicleLeg.MessageSeconds;
 
         public readonly CarVehicleLeg Cars;
+        /// <summary>A line for the prompt's place while there is nothing to press.</summary>
+        public Func<string> Notice;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -44,6 +46,13 @@ namespace OpenCity.Session
         }
 
         public VehicleHud Hud()
+        {
+            var hud = Controls();
+            if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = Notice?.Invoke() ?? "";
+            return hud;
+        }
+
+        VehicleHud Controls()
         {
             var bike = Ridden;
             if (bike != null)

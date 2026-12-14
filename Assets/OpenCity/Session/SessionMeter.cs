@@ -46,6 +46,9 @@ namespace OpenCity.Session
         readonly Dictionary<string, (double x, double z, double since)> stood = new Dictionary<string, (double, double, double)>();
         readonly List<string> gone = new List<string>();
         bool skip;
+        int lastGen, lastShifts, lastLoads;
+        /// <summary>The frames over 100 ms, and what happened in them.</summary>
+        public readonly List<string> Stalls = new List<string>();
 
         public static SessionMeter Create(PlaySession session)
         {
@@ -93,6 +96,13 @@ namespace OpenCity.Session
             FrameTimingManager.CaptureFrameTimings();
             bool fresh = FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].frameStartTimestamp != lastStamp;
             if (fresh) lastStamp = timing[0].frameStartTimestamp;
+            int gen = GC.CollectionCount(0);
+            if (!skip && Time.unscaledDeltaTime > 0.1f && Stalls.Count < 12)
+                Stalls.Add(string.Format(Inv, "{0}: {1:0} ms (main {2:0}, GPU {3:0}) at JS ({4:0}, {5:0}), {6} collections, {7} origin shifts, {8} tile loads", Phase, Time.unscaledDeltaTime * 1000, timing[0].cpuMainThreadFrameTime, timing[0].gpuFrameTime,
+                    Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).x : 0, Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).y : 0, gen - lastGen, Session.OriginShifts - lastShifts, (Session.City?.Streamer?.LoadTimes.Count ?? 0) - lastLoads));
+            lastGen = gen;
+            lastShifts = Session.OriginShifts;
+            lastLoads = Session.City?.Streamer?.LoadTimes.Count ?? 0;
             if (skip) { skip = false; return; }
             times.Frame.Add(Time.unscaledDeltaTime * 1000.0);
             if (fresh)
@@ -132,7 +142,12 @@ namespace OpenCity.Session
                     MinGapM = Math.Min(MinGapM, gap);
                     if (gap > -0.15) continue;
                     OverlapFrames++;
-                    if (Overlaps.Count < 6) Overlaps.Add(string.Format(Inv, "{0}: {1} {2:0.00} m into the player's vehicle at JS ({3:0.0}, {4:0.0})", Phase, car.Id, -gap, js.x, js.y));
+                    if (Overlaps.Count < 6)
+                    {
+                        double sin = Math.Sin(yaw), cos = Math.Cos(yaw);
+                        Overlaps.Add(string.Format(Inv, "{0}: {1} {2:0.00} m into the player's vehicle at JS ({3:0.0}, {4:0.0}), {5:0.0} m ahead and {6:0.0} m to the side of it, {7:0.0} m/s against its {8:0.0}, on {9} at {10:0.0} m, {11:0.00} m off its lane",
+                            Phase, car.Id, -gap, js.x, js.y, dx * sin + dz * cos, dx * cos - dz * sin, car.Speed, runner.PlayerBody != null ? runner.PlayerBody.linearVelocity.magnitude : 0, car.Edge, car.S, car.Lateral));
+                    }
                 }
             }
 
@@ -201,7 +216,7 @@ namespace OpenCity.Session
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
             b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);
             b.Append(",\"worstLoadMs\":").Append(N(Session.City.Streamer.LoadTimes.Count == 0 ? 0 : Session.City.Streamer.LoadTimes.Max(t => t.ms))).Append(",\"originShifts\":").Append(Session.OriginShifts);
-            b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append('}');
+            b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append(",\"rescues\":").Append(Session.Rescues).Append(",\"stalls\":").Append(List(Stalls)).Append('}');
             return b.ToString();
         }
     }

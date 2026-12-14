@@ -196,6 +196,7 @@ namespace OpenCity.Traffic
             context.Density = Density;
             SyncView();
             SyncPlayer();
+            HoldLaneChanges();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
             double tickMs = tick.Elapsed.TotalMilliseconds;
@@ -243,6 +244,32 @@ namespace OpenCity.Traffic
             playerAgent.Speed = speed;
             playerAgent.Stationary = speed < 0.3;
             scheduler.Spatial.Set(playerAgent.Id, playerAgent.Pose.X, playerAgent.Pose.Z, playerAgent);
+        }
+
+        /// <summary>
+        /// The kit's drivers look for other traffic before they change lanes, not for the player's vehicle or one that stands there, and
+        /// drove sideways into it: no car changes lanes while one of those is beside it, close ahead, or coming up behind.
+        /// </summary>
+        void HoldLaneChanges()
+        {
+            foreach (var car in Traffic.Cars)
+            {
+                if (car.ChangeAt > SimTime + 0.25) continue;
+                bool beside = playerAgent != null && InNextLane(car, playerAgent);
+                if (!beside)
+                    foreach (var agent in agents.Values)
+                        if (agent.Kind == "parked" && InNextLane(car, agent)) { beside = true; break; }
+                if (beside) car.ChangeAt = SimTime + 0.5;
+            }
+        }
+
+        static bool InNextLane(TrafficCar car, SpatialAgent other)
+        {
+            double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;
+            if (Math.Abs(dx) > 60 || Math.Abs(dz) > 60) return false;
+            double sin = Math.Sin(car.Pose.Yaw), cos = Math.Cos(car.Pose.Yaw);
+            double ahead = dx * sin + dz * cos, side = Math.Abs(dx * cos - dz * sin), closing = other.Speed - car.Speed;
+            return side > 1 && side < 5.5 && ahead < 12 + 2.5 * Math.Max(0, -closing) && ahead > -8 - 2.5 * Math.Max(0, closing);
         }
 
         readonly Dictionary<string, SpatialAgent> agents = new Dictionary<string, SpatialAgent>();

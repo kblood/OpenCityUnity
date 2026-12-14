@@ -19,18 +19,18 @@ namespace OpenCity.Session
     /// <summary>
     /// Smoke route play-session: a player's first quarter of an hour, in the session the game itself starts (<see cref="PlaySession.Begin"/>)
     /// and by Input System events only. On foot along the kerb, the pause menu, into a car with F, round two blocks through the
-    /// traffic and its signals, out again, across the street between the cars, onto the motorcycle, 2.7 km out west and back (the
-    /// floating origin shifts, tiles come and go), off it, and Corner Courier from its ring to the drop in the car. Before that, the
+    /// traffic and its signals, out again, across the street between the cars, onto the motorcycle, 2 km round the edge of the district (the
+    /// floating origin shifts), off it, and Corner Courier from its ring to the drop in the car. Before that, the
     /// cost of each system: windows at the start spot with one of them off.
     /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
-    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lane=ID (the far lane of the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
         public const string Name = "play-session";
         public const int FailCode = 10;
-        const string South = "lane:downtown.v2.0#2:f0", North = "lane:downtown.v2.0#2:b0", West = "lane:downtown.u3.0#1:b0", DropLane = "lane:downtown.v3.0#0:b0", FarLane = "lane:arterial.ew#2:b0";
+        const string South = "lane:downtown.v2.0#2:f0", North = "lane:downtown.v2.0#2:b0", West = "lane:downtown.u3.0#1:b0", DropLane = "lane:downtown.v3.0#0:b0", FarLanes = "lane:arterial.ns#13:b0,lane:arterial.ew#9:f0,lane:downtown.v4.0#1:f0";
         /// <summary>The kerb strip across the street, beside the northbound lane.</summary>
         const double FarKerbX = 307.75;
 
@@ -115,7 +115,7 @@ namespace OpenCity.Session
             public IEnumerator Run()
             {
                 rig.LiveInput();
-                s = PlaySession.Begin(new PlaySession.Options { Unattended = true, Night = rig.Float("night", 0f), Hour = rig.Float("hour", -1f) });
+                s = PlaySession.Begin(new PlaySession.Options { Unattended = true, Night = rig.Float("night", 0f), Hour = rig.Float("hour", -1f), LoadRadius = rig.Float("load-radius", PlaySession.LoadRadius) });
                 for (float until = Time.realtimeSinceStartup + 180f; !s.Ready && s.Problem == null && Time.realtimeSinceStartup < until;) yield return null;
                 if (!s.Ready) { ctx.Fail(s.Code != 0 ? s.Code : FailCode, s.Problem ?? "the session was not ready in 180 s"); yield break; }
                 rig.Motor = s.Motor;
@@ -144,6 +144,7 @@ namespace OpenCity.Session
             {
                 if (meter.ExceptionCount + meter.ErrorCount > 0) ctx.Fail(1, $"{meter.ExceptionCount} exceptions and {meter.ErrorCount} errors in the log: " + string.Join("; ", meter.Errors));
                 if (meter.BadFrames > 0) Fail($"{meter.BadFrames} frames with the player nowhere or under the street");
+                if (s.Rescues > 0) Fail($"the player fell through the street {s.Rescues} times");
                 if (meter.OverlapFrames > 0) Fail($"{meter.OverlapFrames} frames with a traffic car in the player's vehicle: " + meter.Overlaps[0]);
                 if (meter.Stuck.Count > 0) Fail($"{meter.Stuck.Count} traffic cars stood {SessionMeter.StuckSeconds:0} s: " + meter.Stuck[0]);
                 if (meter.LateFrames > 0) Fail($"{meter.LateFrames} frames with a tile within {SessionMeter.StreamMetres:0} m not loaded: " + meter.Late[0]);
@@ -319,14 +320,20 @@ namespace OpenCity.Session
 
                 Vector2 pos = s.City.Js(bike.transform.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 308);
-                string far = ctx.Option("ride-lane") ?? FarLane;
-                var farLane = s.Roads.ById.Get(far);
-                if (farLane == null) { Fail($"no lane {far}"); yield break; }
+                string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
-                double turn = farLane.Length * 0.45;
                 var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = 15f, CornerMps = 6f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
-                if (!pilot.Lanes(South, pull + 16, far, turn) || !pilot.Lanes(far, turn + 0.5, North, home)) { Fail("no lane route out west and back"); yield break; }
+                string leg = South;
+                double s0 = pull + 16;
+                foreach (string next in by.Append(North))
+                {
+                    var lane = s.Roads.ById.Get(next);
+                    double s1 = next == North ? home : lane != null ? lane.Length * 0.45 : 0;
+                    if (lane == null || !pilot.Lanes(leg, s0, next, s1)) { Fail($"no lane route from {leg} to {next}"); yield break; }
+                    leg = next;
+                    s0 = s1 + 0.5;
+                }
                 pilot.Point(306.4, 302).Point(FarKerbX, 297).Point(FarKerbX, 293);
                 float whole = pilot.Length, start = (float)bike.DistanceM, fastest = 0f, movedAt = Time.time;
                 int shifts = s.OriginShifts, loads = s.City.Streamer.LoadTimes.Count, shots = 0;
@@ -362,7 +369,7 @@ namespace OpenCity.Session
                 if (Failed) yield break;
                 yield return rig.Stop();
                 if (rode < 1500f) Fail($"rode {rode:0} m of 1500");
-                if (s.OriginShifts == shifts && ctx.Option("ride-lane") == null) Fail("the floating origin never moved on the ride");
+                if (s.OriginShifts == shifts && ctx.Option("ride-lanes") == null) Fail("the floating origin never moved on the ride");
                 meter.Begin("dismount");
                 yield return rig.Tap(Key.F);
                 for (float until = Time.time + 8f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;) yield return null;

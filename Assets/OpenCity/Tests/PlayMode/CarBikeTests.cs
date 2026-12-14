@@ -5,6 +5,7 @@ using System.Globalization;
 using NUnit.Framework;
 using OpenCity.City;
 using OpenCity.Player;
+using OpenCity.Tiers;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
@@ -636,6 +637,48 @@ namespace OpenCity.Tests
             yield return Seconds(2f);
             Keys();
             Assert.Greater((bike.transform.position - from).magnitude, 2f, "the lifted bike rides");
+        }
+
+        /// <summary>
+        /// A traffic car (a kinematic box put at its place every frame, as TrafficRunner's) that runs into the ridden motorcycle, from the
+        /// side as it changes lanes (the kit's traffic slides over in under a second) or from behind: it knocks the bike over or aside, and never through the street, which like the
+        /// city's is a sheet with nothing below it.
+        /// </summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator ATrafficCarNeverPushesTheBikeThroughTheStreet([Values(0f, 8f, 14f)] float speed, [Values("side", "behind")] string from, [Values(-1.5f, 0f, 2.5f)] float ahead)
+        {
+            ground.GetComponent<BoxCollider>().enabled = false;
+            var sheet = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            extra.Add(sheet);
+            sheet.transform.localScale = new Vector3(200f, 1f, 200f);
+            bike = Bike(BikeCatalog.Motorcycle, new Vector3(-30f, 0f, -300f));
+            yield return null;
+            Assert.IsTrue(bikes.MountNow(bike), bikes.Problem);
+            yield return Seconds(0.5f);
+            if (speed > 0f)
+            {
+                Keys(Key.W);
+                yield return Until(() => bike.Body.linearVelocity.magnitude > speed, 30f, () => "gets going: " + Where);
+            }
+            var box = new GameObject("Car proxy") { layer = PhysicsLayers.Vehicle };
+            extra.Add(box);
+            box.AddComponent<BoxCollider>().size = new Vector3(1.9f, 1.45f, 4.5f);
+            var body = box.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
+            bool side = from == "side";
+            Vector3 at = bike.transform.position + (side ? new Vector3(3.5f, 0.725f, ahead) : new Vector3(ahead * 0.2f, 0.725f, -5f));
+            float low = 0f, worst = 0f;
+            for (float t = 0f; t < 4f; t += Time.deltaTime)
+            {
+                at += new Vector3(side ? -3.5f * (Mathf.Exp(-3.2f * t) - Mathf.Exp(-3.2f * (t + Time.deltaTime))) : 0f, 0f, (speed + (side ? 0f : 4f)) * Time.deltaTime);
+                body.position = at;
+                low = Mathf.Min(low, bike.transform.position.y);
+                worst = Mathf.Max(worst, bike.Body.linearVelocity.magnitude);
+                yield return null;
+            }
+            Line($"{from} {ahead} at {speed} m/s: crashed {bike.Crashed} ({bike.CrashCause}), lowest {low:0.00} m, up to {worst:0.0} m/s, at {bike.transform.position - at}");
+            Assert.Greater(low, -0.6f, "under the street");
         }
 
         /// <summary>F in mid-air beside a car does nothing; on landing it gets in.</summary>

@@ -55,6 +55,24 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void TheCityIsClosedWhereItsTilesEnd()
+        {
+            OpenCity.City.CityManifest.Tile T(int i, int j) => new OpenCity.City.CityManifest.Tile { i = i, j = j, minX = i * 100, maxX = i * 100 + 100, minZ = j * 100, maxZ = j * 100 + 100 };
+            // an L: (0, 0), (1, 0), (0, 1)
+            var edge = new CityEdge(new[] { T(0, 0), T(1, 0), T(0, 1) });
+            Assert.AreEqual(8, edge.Sides.Count);
+            Assert.AreEqual(49, edge.Distance(50, 50, out double nx, out double nz), 1e-9);
+            Assert.AreEqual(9, edge.Distance(190, 50, out nx, out nz), 1e-9);
+            Assert.AreEqual(1, nx);
+            Assert.AreEqual(9, edge.Distance(150, 90, out nx, out nz), 1e-9, "the inner corner's side");
+            Assert.AreEqual(1, nz);
+            Assert.Less(edge.Distance(150, 101, out _, out _), 0);
+            Assert.IsFalse(edge.Near(150, 50, 0, 0));
+            Assert.IsTrue(edge.Near(150, 50, 20, 0), "20 m/s toward the edge");
+            Assert.IsFalse(edge.Near(150, 50, -20, 0), "away from it");
+        }
+
+        [Test]
         public void NoCarOrBikeStandsInAnotherNorInTheTraffic()
         {
             var cars = PlaySession.CarSpots;

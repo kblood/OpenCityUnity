@@ -39,6 +39,8 @@ namespace OpenCity.Session
             public bool Unattended;
             public float Night, Hour = -1f;
             public long TrafficSeed = 7;
+            /// <summary>Tiles load within this of the player (m; the smoke's --load-radius makes the streamer work on the ride).</summary>
+            public float LoadRadius = PlaySession.LoadRadius;
         }
 
         /// <summary>A vehicle's or the player's place, JS frame (x east, z south), heading radians (0 = +z).</summary>
@@ -84,6 +86,8 @@ namespace OpenCity.Session
         public TrafficGraph Roads { get; private set; }
         public CrowdDirector Crowd { get; private set; }
         public StreetLife Street { get; private set; }
+        /// <summary>Where the imported city ends.</summary>
+        public CityEdge Edge { get; private set; }
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
@@ -174,8 +178,11 @@ namespace OpenCity.Session
             var start = Starts[0];
             City = new CitySetup();
             yield return City.Load(Setup.Night, Setup.Hour, new Vector2((float)start.X, (float)start.Z), p => Loading.Progress(p * 0.8f, "Loading the city"),
-                s => { s.loadRadius = LoadRadius; s.unloadRadius = UnloadRadius; });
+                s => { s.loadRadius = Setup.LoadRadius; s.unloadRadius = Setup.LoadRadius + (UnloadRadius - LoadRadius); });
             if (!City.Ok) { Fail(City.Code, City.Problem); yield break; }
+
+            Edge = new CityEdge(City.Manifest.tiles);
+            Edge.Build(City.Origin);
 
             // ---- the vehicles, before the player: a start spot may be blocked by one ----
             Loading.Progress(0.82f, "Parking the cars");
@@ -219,7 +226,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin);
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true);
             Missions.ReadKeys = false;
             City.Origin.Shifted += OnShifted;
@@ -339,7 +346,51 @@ namespace OpenCity.Session
 
         void Update()
         {
-            if (Ready) RestCars();
+            if (!Ready || Time.timeScale <= 0f) return;
+            RestCars();
+            BackOnTheStreet();
+        }
+
+        string EdgeNotice()
+        {
+            Rigidbody body = Runner.PlayerBody;
+            Vector2 at = City.Js(Motor.transform.position);
+            Vector3 v = body != null ? body.linearVelocity : Motor.Velocity;
+            return Edge.Near(at.x, at.y, -v.x, v.z) ? CityEdge.Notice : "";
+        }
+
+        /// <summary>Times the player was put back on the street after falling through it.</summary>
+        public int Rescues { get; private set; }
+        Vector2 goodAt;
+        bool good;
+
+        /// <summary>
+        /// The city's ground is a sheet with nothing under it. Whatever gets the player or the vehicle off it, nobody falls for
+        /// ever: with no ground below, back to the last place that had some.
+        /// </summary>
+        void BackOnTheStreet()
+        {
+            Transform mine = Car != null ? Car.Model : Bike != null ? Bike.transform : Motor.transform;
+            Vector3 at = mine.position;
+            const int mask = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask;
+            if (Physics.Raycast(at + Vector3.up * 0.4f, Vector3.down, out RaycastHit under, 60f, mask, QueryTriggerInteraction.Ignore) && !under.collider.transform.IsChildOf(mine))
+            {
+                if (under.distance < 1.5f) { goodAt = City.Js(at); good = true; }
+                return;
+            }
+            if (!good || CarEntry.State is not (CarEntry.Phase.OnFoot or CarEntry.Phase.Seated) || BikeEntry.State is not (BikeEntry.Phase.OnFoot or BikeEntry.Phase.Riding)) return;
+            Vector3 ground = City.Ground(goodAt.x, goodAt.y);
+            Rescues++;
+            Debug.LogWarning(FormattableString.Invariant($"[session] no street under the {(Car != null ? Car.Data.Id : Bike != null ? Bike.Data.Id : "player")} at JS ({City.Js(at).x:0.0}, {City.Js(at).y:0.0}), y {at.y:0.0}: back to ({goodAt.x:0.0}, {goodAt.y:0.0})"));
+            if (Car != null) Car.Place(ground + Vector3.up * 0.1f, Upright(mine));
+            else if (Bike != null) Bike.Place(ground + Vector3.up * 0.05f, Upright(mine));
+            else Motor.Teleport(ground + Vector3.up * 0.05f, mine.eulerAngles.y);
+        }
+
+        static Quaternion Upright(Transform t)
+        {
+            Vector3 f = Vector3.ProjectOnPlane(t.forward, Vector3.up);
+            return f.sqrMagnitude < 1e-4f ? Quaternion.identity : Quaternion.LookRotation(f, Vector3.up);
         }
 
         void OnDestroy()

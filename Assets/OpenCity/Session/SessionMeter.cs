@@ -192,7 +192,7 @@ namespace OpenCity.Session
         public string Json()
         {
             var b = new StringBuilder("{\"phases\":{");
-            b.Append(string.Join(",", Order.Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
+            b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
             b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));

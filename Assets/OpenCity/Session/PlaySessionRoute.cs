@@ -24,7 +24,7 @@ namespace OpenCity.Session
     /// cost of each system: windows at the start spot with one of them off.
     /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
-    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lane=ID (the far lane of the ride), --costs-frames=N (240).
+    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lane=ID (the far lane of the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -289,11 +289,13 @@ namespace OpenCity.Session
             IEnumerator Cross()
             {
                 meter.Begin("cross-street");
-                bool Coming() => s.Runner.Traffic.Cars.Any(c => (c.Edge == North || c.Edge == South) && Math.Abs(c.Pose.Z - 282.3) < 25 && c.Speed > 1);
+                bool Coming() => s.Runner.Traffic.Cars.Any(c => (c.Edge == North || c.Edge == South) && Math.Abs(c.Pose.Z - 277.6) < 25 && c.Speed > 1);
                 for (float until = Time.time + 40f; Coming() && Time.time < until;) yield return null;
-                yield return rig.WalkTo(Js(303.2, 282.3), 0.6f, 15f);
+                // round the front of the car just left, and over north of the parked ones
+                yield return rig.WalkTo(Js(309.6, 278.2), 0.6f, 15f);
+                yield return rig.WalkTo(Js(303.2, 277.6), 0.6f, 15f);
                 yield return Shot("08-crossing");
-                yield return rig.WalkTo(Js(296.2, 282.3), 0.6f, 20f);
+                yield return rig.WalkTo(Js(296.2, 277), 0.6f, 20f);
                 yield return rig.WalkTo(Js(295.9, 271), 0.7f, 25f);
             }
 
@@ -421,7 +423,7 @@ namespace OpenCity.Session
             /// <summary>The same view with one system off at a time and a window with everything on before and after each: the difference of the medians.</summary>
             IEnumerator Costs()
             {
-                int frames = (int)rig.Float("costs-frames", 240f);
+                int frames = (int)rig.Float("costs-frames", 120f), rounds = (int)rig.Float("costs-rounds", 3f);
                 void Traffic(bool on) { s.Runner.DrawCars = on; s.Street.enabled = on; } // its sim stops two frames later, once the cars are hidden
                 var bikes = PlayerBike.All.ToList(); // a switched off one leaves the list
                 void Vehicles(bool on)
@@ -453,13 +455,15 @@ namespace OpenCity.Session
                     if (parts[i].name == "traffic") s.Runner.enabled = true;
                     parts[i].on(true);
                 }
+                // off and on in turn, several rounds: each off window is compared with the on windows on either side of it
                 yield return Window("all-0");
-                for (int i = 0; i < parts.Length; i++)
+                for (int n = 0; n < rounds * parts.Length; n++)
                 {
+                    int i = n % parts.Length;
                     yield return Off(i);
-                    yield return Window(parts[i].name);
+                    yield return Window(parts[i].name + "-" + n / parts.Length);
                     On(i);
-                    yield return Window("all-" + (i + 1));
+                    yield return Window("all-" + (n + 1));
                 }
                 // everything off but the city and its look
                 for (int i = 0; i < parts.Length; i++) yield return Off(i);
@@ -477,12 +481,17 @@ namespace OpenCity.Session
                 var rows = new List<string>();
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    var off = meter.Phases[Key(parts[i].name)];
-                    var a = meter.Phases[Key("all-" + i)];
-                    var b = meter.Phases[Key("all-" + (i + 1))];
-                    string Cost(Func<SessionMeter.Times, List<double>> of) => ((P50(of(a)) + P50(of(b))) / 2 - P50(of(off))).ToString("0.00", inv);
-                    string Spread(Func<SessionMeter.Times, List<double>> of) => Math.Abs(P50(of(a)) - P50(of(b))).ToString("0.00", inv);
-                    rows.Add($"\"{parts[i].name}\":{{\"frameMs\":{Cost(t => t.Frame)},\"mainMs\":{Cost(t => t.Main)},\"renderMs\":{Cost(t => t.Render)},\"gpuMs\":{Cost(t => t.Gpu)},\"noiseMainMs\":{Spread(t => t.Main)},\"noiseGpuMs\":{Spread(t => t.Gpu)}}}");
+                    // the middle round, with the lowest and the highest in brackets
+                    string Cost(Func<SessionMeter.Times, List<double>> of)
+                    {
+                        var each = Enumerable.Range(0, rounds).Select(r =>
+                        {
+                            int n = r * parts.Length + i;
+                            return (P50(of(meter.Phases[Key("all-" + n)])) + P50(of(meter.Phases[Key("all-" + (n + 1))]))) / 2 - P50(of(meter.Phases[Key(parts[i].name + "-" + r)]));
+                        }).OrderBy(v => v).ToList();
+                        return string.Format(inv, "[{0:0.00},{1:0.00},{2:0.00}]", each[0], each[each.Count / 2], each[each.Count - 1]);
+                    }
+                    rows.Add($"\"{parts[i].name}\":{{\"frameMs\":{Cost(t => t.Frame)},\"mainMs\":{Cost(t => t.Main)},\"renderMs\":{Cost(t => t.Render)},\"gpuMs\":{Cost(t => t.Gpu)}}}");
                 }
                 string Whole(string name, string window)
                 {

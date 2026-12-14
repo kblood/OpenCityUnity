@@ -51,13 +51,13 @@ namespace OpenCity.Session
 
         /// <summary>
         /// The kerb strip of the street at the player's spawn, beside its southbound lane (x 301.5): out of the traffic's way, the
-        /// bikes of <see cref="BikeCity.Spots"/> stand on the sidewalk just north of them.
+        /// bikes of <see cref="BikeCity.Spots"/> stand on the sidewalk just north of them, with room to ride off into the lane before the first car.
         /// </summary>
         public static readonly Place[] CarSpots =
         {
-            new Place("halden_suv", 298.65, 278, 0),
-            new Place("vireo_coupe", 298.65, 286.5, 0),
-            new Place("mote_hatch", 298.65, 295, 0),
+            new Place("halden_suv", 298.65, 282, 0),
+            new Place("vireo_coupe", 298.65, 290.5, 0),
+            new Place("mote_hatch", 298.65, 299, 0),
         };
 
         /// <summary>The sidewalk beside the first car, looking along the row to the crossing (the player routes' spot); the second is for when something stands in the first.</summary>
@@ -248,7 +248,7 @@ namespace OpenCity.Session
             foreach (var s in Starts)
             {
                 Vector3 p = City.Ground(s.X, s.Z);
-                if (Physics.CheckCapsule(p + Vector3.up * (PlayerMotor.Radius + 0.1f), p + Vector3.up * (PlayerMotor.Height - PlayerMotor.Radius), PlayerMotor.Radius + 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckCapsule(p + Vector3.up * (PlayerMotor.Radius + 0.3f), p + Vector3.up * (PlayerMotor.Height - PlayerMotor.Radius), PlayerMotor.Radius + 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
                 at = s;
                 break;
             }

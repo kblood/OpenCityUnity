@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 namespace OpenCity.Tests
 {
     /// <summary>
-    /// Lane U5e: whole entries and exits with the real player, car and <see cref="CarEntry"/> on a flat floor, at 60 and 200 frames
+    /// Lane U5e: whole entries and exits with the real player, car and <see cref="CarEntry"/> on a flat floor, at 20 to 200 frames
     /// a second: the walk, the fades between the takes, the hand IK and the door as the game plays them. What
     /// <see cref="CarEntryClearanceTests"/> cannot see, it plays the bare takes. The limits are the smoke's.
     /// </summary>
@@ -66,7 +66,7 @@ namespace OpenCity.Tests
         // the wall clock only: 200 frames a second with the probe on takes minutes on a busy processor
         [UnityTest, Timeout(900000)]
         public IEnumerator InAndOut([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId,
-            [Values(60, 200)] int fps)
+            [Values(20, 60, 200)] int fps)
         {
             Time.captureDeltaTime = 1f / fps;
             floor = Box(new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f));
@@ -118,7 +118,7 @@ namespace OpenCity.Tests
 
             string name = $"{id} {seatId} {fps} fps";
             var warp = entry.Log.Enter.StartErr;
-            TestContext.WriteLine($"[run] {name}: worst {watch.WorstAt}; hands {entry.Log.HandMaxErrM * 100f:0.00} cm; seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm; hand-back {entry.Log.Exit.HandBackErrM * 100f:0.0} cm; start error ({warp.x * 100f:0.0}, {warp.y * 100f:0.0}, {warp.z * 100f:0.0}) cm");
+            TestContext.WriteLine($"[run] {name}: worst {watch.WorstAt}; hands {entry.Log.HandMaxErrM * 100f:0.00} cm; walk {entry.Log.Walk.MaxM * 100f:0.0} cm {entry.Log.Walk.Bone} in {entry.Log.Walk.Part} at {entry.Log.Walk.T:0.00} s; seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm; hand-back {entry.Log.Exit.HandBackErrM * 100f:0.0} cm; start error ({warp.x * 100f:0.0}, {warp.y * 100f:0.0}, {warp.z * 100f:0.0}) cm");
             foreach (var h in entry.Log.Hands.Where(h => h.MaxErrM > 0.005f)) TestContext.WriteLine($"[run]   {h.Clip} {h.Hand} {h.Contact}: {h.MaxErrM * 100f:0.0} cm at {h.MaxErrT:0.00}, out of reach {h.OutOfReach} of {h.Frames}");
             foreach (var line in watch.Deep.Take(60)) TestContext.WriteLine("[run]   " + line);
             Assert.LessOrEqual(watch.Worst, CarEntryRoute.OverlapLimitM, $"{name}: {watch.WorstAt}");
@@ -129,6 +129,76 @@ namespace OpenCity.Tests
             Assert.LessOrEqual(entry.Log.HandMaxErrM, CarEntryRoute.HandLimitM, name + ": hands");
             Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, name + ": seat");
             Assert.LessOrEqual(entry.Log.Exit.HandBackErrM, CarEntryRoute.HandBackLimitM, name + ": hand-back");
+        }
+
+        /// <summary>The walk to the driver's door, many times over, from 1.9 to 2.4 m off: the prompt comes up there when walking to
+        /// the car, and each distance ends the walk in another part of the step. Each start at 60 and at 20 frames a second and as on
+        /// a busy PC (16 to 60 ms a frame, every eighth 100 to 250 ms). The smoke's one "live" walk met the bad part of the step only
+        /// now and then: the foot in the air jumped ahead as he stopped, the thigh up to 4 cm into the Mote's side.</summary>
+        [UnityTest, Timeout(900000)]
+        public IEnumerator WalkToTheDoorFromAnyStep([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id)
+        {
+            const int walks = 60;
+            Time.captureDeltaTime = 1f / 60f;
+            floor = Box(new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f));
+            car = PlayerCar.Spawn(id, Vector3.up * 0.1f, Quaternion.identity);
+            car.AcceptInput = false;
+            car.Parked = true;
+            CarEntry.Register(car);
+            yield return Wait(1.2f);
+            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), new Vector3(6f, 0.02f, 0f), Quaternion.identity);
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            var motor = player.GetComponent<PlayerMotor>();
+            var feet = player.GetComponentInChildren<FootIK>();
+            motor.readDevices = false;
+            entry = player.AddComponent<CarEntry>();
+            entry.readKeys = false;
+            entry.measureOverlap = true;
+            yield return Wait(0.5f);
+
+            Vector3 door = CarFrame.Point(CarEntryData.Car(id).Seat(CarEntry.Driver).entry);
+            Vector3 from = car.Model.TransformPoint(new Vector3(car.Data.DimensionsM.x * 0.5f + 1.9f, 0f, door.z - 3f)), to = car.Model.TransformPoint(door);
+            var random = new System.Random(1214);
+            float Between(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
+            var deep = new List<string>();
+            float worst = 0f;
+            Vector3 way = to - from, at = from;
+            way.y = 0f;
+            way.Normalize();
+            for (int i = 0; i < walks; i++)
+            {
+                if (i % 3 == 0) at = to - way * Between(1.9f, 2.4f);
+                at.y = 0.02f;
+                string rate = i % 3 == 0 ? "60 fps" : i % 3 == 1 ? "20 fps" : "unsteady";
+                Time.captureDeltaTime = 1f / 60f;
+                motor.Teleport(at, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg);
+                feet.ResetFeet();
+                yield return Wait(0.5f);
+                entry.Press();
+                yield return null;
+                Assert.AreEqual(CarEntry.Phase.Approach, entry.State, $"walk {i}: {entry.Message}");
+                float end = Time.time + 12f, longest = 0f;
+                int frames = 0;
+                while (entry.State == CarEntry.Phase.Approach && Time.time < end)
+                {
+                    float dt = i % 3 == 0 ? 1f / 60f : i % 3 == 1 ? 0.05f : random.NextDouble() < 0.12 ? Between(0.1f, 0.25f) : Between(0.016f, 0.06f);
+                    longest = Mathf.Max(longest, dt);
+                    Time.captureDeltaTime = dt;
+                    frames++;
+                    yield return null;
+                }
+                var walk = entry.Log.Walk;
+                string line = $"{id} walk {i} from {Vector3.Distance(at, to):0.00} m, {rate}, longest frame {longest * 1000f:0} ms: {frames} frames, {walk.MaxM * 100f:0.0} cm {walk.Bone} in {walk.Part} at {walk.T:0.00} of {entry.Log.ApproachSeconds:0.00} s, end {entry.Log.ApproachEndErrM * 100f:0.0} cm";
+                TestContext.WriteLine("[walk] " + line);
+                worst = Mathf.Max(worst, walk.MaxM);
+                if (walk.MaxM > CarEntryRoute.OverlapLimitM) deep.Add(line);
+                Assert.AreEqual(CarEntry.Phase.Entering, entry.State, line);
+                Time.captureDeltaTime = 1f / 60f;
+                entry.Cancel();
+                yield return Wait(0.5f);
+            }
+            TestContext.WriteLine($"[walk] {id}: worst {worst * 100f:0.0} cm of {walks} walks, {deep.Count} over the limit");
+            Assert.IsEmpty(deep, string.Join("\n", deep));
         }
     }
 }

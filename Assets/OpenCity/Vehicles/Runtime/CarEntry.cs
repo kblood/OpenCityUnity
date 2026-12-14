@@ -89,7 +89,7 @@ namespace OpenCity.Vehicles
 
         // r1: browser numbers
         public const float EntryRange = 2.45f, CoarseExtra = 2.55f, StopSpeed = 0.5f, StopSpin = 0.6f, UprightY = 0.75f, SightLift = 0.66f;
-        public const float WalkSpeed = 1.55f, SlowPerM = 1.25f, SlowFloor = 0.18f, ArriveRadius = 0.025f, DoneRadius = 0.2f, DoneSpeed = 0.05f;
+        public const float WalkSpeed = 1.55f, SlowPerM = 1.25f, SlowFloor = 0.18f, ArriveRadius = 0.04f, StopShort = 0.035f, DoneRadius = 0.2f, DoneSpeed = 0.05f;
         public const float WalkTimeout = 8f, ApproachSkip = 0.05f;
         /// <summary>The walk is called off when it makes no headway for this long (s), or times out, farther than this from the
         /// door (m): something (a bike, another car) is in the way. Nearer, the take starts from there.</summary>
@@ -539,6 +539,8 @@ namespace OpenCity.Vehicles
             Vector3 way = Flat(WayPoint(a, f, p) - p);
             if (way.sqrMagnitude < 1e-6f) way = toA;
             float speed = dist < ArriveRadius ? 0f : Mathf.Min(WalkSpeed, SlowPerM * dist + SlowFloor);
+            // a long frame does not carry him past the point, knees into the sill: he stops just short of it at any frame rate
+            speed = Mathf.Min(speed, Mathf.Max(0f, dist - StopShort) / Mathf.Max(dt, 1e-4f));
             Vector3 local = Quaternion.Euler(0f, -motor.cameraYaw, 0f) * way.normalized; // PlayerIntent.Move is camera-relative
             motor.Intent = new PlayerIntent { Move = speed > 0f ? new Vector2(local.x, local.z) : Vector2.zero, Speed = speed,
                 Stride = Mathf.Lerp(ShortSteps, 1f, Mathf.InverseLerp(ShortStepsAt, ShortStepsFrom, dist)) };

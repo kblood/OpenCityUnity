@@ -126,7 +126,35 @@ def hands():
     return res
 
 
+def cover(caps, limit=0.008, most=160):
+    """balls that touch the skin from inside wherever it stands out of the capsules by more than limit (the upper chest, the
+    jacket's hem and pockets, the head)"""
+    V, N, O, mesh = skin_rest()
+    tree = {m: cKDTree(V[mesh == m]) for m in np.unique(mesh)}
+    d = np.full(len(V), 9.0)
+
+    def put(a, e, r):
+        v = e - a
+        t = np.clip(((V - a) @ v) / max(1e-9, v @ v), 0, 1)
+        np.minimum(d, np.linalg.norm(V - a - np.outer(t, v), axis=1) - r, out=d)
+
+    for _, a, e, r in caps:
+        put(a, e, r)
+    out = []
+    while d.max() > limit and len(out) < most:
+        i = d.argmax()
+        for R in (0.09, 0.075, 0.06, 0.05, 0.04, 0.03, 0.022, 0.015, 0.01, 0.007):
+            c = V[i] - N[i] * R
+            if tree[mesh[i]].query(c)[0] > R - 0.004:
+                break
+        out.append((NAMES[O[i]], c, c, R))
+        put(c, c, R)
+        d[i] = min(d[i], 0)
+    return out
+
+
 CAPS = [(BONES[b], a, e, r) for b, a, e, r in capsules() if "Hand" not in b] + hands()
+CAPS += cover(CAPS)
 LAB = {v: k for k, v in BONES.items()}
 SB = []
 SO = []
@@ -155,7 +183,7 @@ class Surf:
         o, e = car(c)
         s.c = c
         s.door = door
-        pick = lambda p: (p["ext"] or p["mat"] in ("Trim_SatinBlack",))
+        pick = lambda p: (p["ext"] or p["mat"] in ("Trim_SatinBlack", "Metal_Bright"))
         if hard:
             pick = lambda p: (not p["ext"]) and p["mat"] in ("Interior_Plastic", "Interior_SoftTouch")
         near = lambda t: t[(t[..., 2].max(1) > -1.3) & (t[..., 2].min(1) < 1.5)]

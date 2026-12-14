@@ -11,7 +11,7 @@ namespace OpenCity.Vehicles
     /// were cleared with): fitted to the skin of the player body, several per limb, one per finger joint, placed on the bones by
     /// their turn from the bind pose. How well they cover the skin is in the file (coverageMm).
     /// Car: one non-convex MeshCollider per (mesh node, exterior submesh): materials Paint, Glass*, Trim_GlossBlack,
-    /// Plastic_Textured, Metal_Chrome, Rubber, Plate, Lens_*, Lamp_*, Cavity_Black, Headliner (not the cabin's Carpet,
+    /// Plastic_Textured, Metal_Chrome, Rubber, Plate, Lens_*, Lamp_*, Cavity_Black, Headliner, Trim_SatinBlack, Metal_Bright (not the cabin's Carpet,
     /// Interior_Plastic, Fabric_Seat, Leather, Gauge_Face, Display, Engine_Metal, Reservoir*, Metal_Bare or __ helpers), the
     /// vertices in the node's unscaled frame so the node's live pose places them (doors follow their node).
     /// All of it lives in its own local physics scene, so nothing touches gameplay physics; <see cref="Sample"/> passes the
@@ -48,7 +48,7 @@ namespace OpenCity.Vehicles
             public void Reset() { MaxM = 0f; Bone = ""; Part = ""; T = 0f; Frames = 0; }
         }
 
-        static readonly string[] ExteriorExact = { "Paint", "Trim_GlossBlack", "Plastic_Textured", "Metal_Chrome", "Rubber", "Plate", "Cavity_Black", "Headliner" };
+        static readonly string[] ExteriorExact = { "Paint", "Trim_GlossBlack", "Plastic_Textured", "Metal_Chrome", "Rubber", "Plate", "Cavity_Black", "Headliner", "Trim_SatinBlack", "Metal_Bright" };
         static readonly string[] ExteriorPrefix = { "Glass", "Lens_", "Lamp_" };
 
         sealed class Capsule
@@ -59,6 +59,8 @@ namespace OpenCity.Vehicles
             public Vector3 Centre;          // in the bone's rotation-only frame
             public Quaternion Axis;         // collider Z along the capsule axis, in the bone frame
             public float Reach;             // half length + radius (bounds)
+            public Vector3 End;             // the far end's centre, in the bone's rotation-only frame
+            public float Radius;
         }
 
         sealed class Part
@@ -71,6 +73,7 @@ namespace OpenCity.Vehicles
 
         readonly List<Capsule> capsules = new List<Capsule>();
         readonly List<Part> parts = new List<Part>();
+        readonly List<Capsule> tipsL = new List<Capsule>(), tipsR = new List<Capsule>();
         Scene scene;
         bool disposed;
 
@@ -142,6 +145,29 @@ namespace OpenCity.Vehicles
             }
         }
 
+        static readonly string[] TipBones = { "index_03", "middle_03", "ring_03", "pinky_03" };
+
+        /// <summary>The hand from something box-shaped it holds (the handle's bar, the lever): how far the four fingertips' skin is
+        /// from it, on average, and the nearest one (m; negative: pressed in). <paramref name="toBox"/> takes a world point into the
+        /// box' frame.</summary>
+        public bool Fingertips(bool left, Func<Vector3, Vector3> toBox, Vector3 centre, Vector3 half, out float mean, out float nearest)
+        {
+            mean = nearest = 0f;
+            if (disposed) return false;
+            var tips = left ? tipsL : tipsR;
+            if (tips.Count == 0) return false;
+            nearest = float.MaxValue;
+            foreach (var c in tips)
+            {
+                Vector3 p = toBox(c.Node.position + c.Node.rotation * c.End) - centre;
+                var q = new Vector3(Mathf.Abs(p.x) - half.x, Mathf.Abs(p.y) - half.y, Mathf.Abs(p.z) - half.z);
+                float d = Vector3.Max(q, Vector3.zero).magnitude + Mathf.Min(0f, Mathf.Max(q.x, Mathf.Max(q.y, q.z))) - c.Radius;
+                mean += Mathf.Abs(d) / tips.Count;
+                nearest = Mathf.Min(nearest, d);
+            }
+            return true;
+        }
+
         static Bounds WorldBounds(Bounds local, Vector3 position, Quaternion rotation)
         {
             Matrix4x4 m = Matrix4x4.Rotate(rotation);
@@ -166,6 +192,11 @@ namespace OpenCity.Vehicles
                 if (!byName.TryGetValue(c.bone, out var node)) { Debug.LogError($"CarOverlapProbe: no skinned bone {c.bone}"); continue; }
                 Quaternion toBone = Quaternion.Inverse(bind[node]);
                 AddCapsule(c.label, node, toBone * CarFrame.Point(c.a), toBone * CarFrame.Point(c.b), c.r);
+                foreach (var tip in TipBones)
+                {
+                    var tips = c.bone == tip + "_l" ? tipsL : c.bone == tip + "_r" ? tipsR : null;
+                    if (tips != null && !tips.Exists(t => t.Node == node)) tips.Add(capsules[capsules.Count - 1]);
+                }
             }
             Fit = $"{capsules.Count} skin capsules";
         }
@@ -184,7 +215,7 @@ namespace OpenCity.Vehicles
             {
                 Label = label, Node = node, Collider = col, Centre = (a + b) * 0.5f,
                 Axis = span < 1e-4f ? Quaternion.identity : Quaternion.FromToRotation(Vector3.forward, (b - a) / span),
-                Reach = col.height * 0.5f,
+                Reach = col.height * 0.5f, End = b, Radius = radius,
             });
         }
 

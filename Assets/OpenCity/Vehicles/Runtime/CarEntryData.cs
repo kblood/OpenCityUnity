@@ -91,6 +91,36 @@ namespace OpenCity.Vehicles
         public float t;
     }
 
+    /// <summary>The hand ("L", "R") on the outer handle ("handle") or the lever inside ("inner-handle"), or flat on the door it
+    /// pushes shut ("door-push"), from and to in clip seconds.</summary>
+    [Serializable]
+    public sealed class VehicleClipHold
+    {
+        public string hand, what;
+        public float from, to;
+    }
+
+    /// <summary>A car as a walker and a hand meet it (JS car frame, the driver's side; the passenger's is the mirror image): how far
+    /// out its side stands at sideZ0 + k * sideStep (mirrors too), and the boxes of the handle and the lever on the closed door.</summary>
+    [Serializable]
+    public sealed class VehicleCarShape
+    {
+        public string id;
+        public float sideZ0, sideStep = 0.1f;
+        public float[] side;
+        public float[] handle, handleHalf, lever, leverHalf;
+
+        /// <summary>How far out (|x|, m) the car stands at any z within <paramref name="reach"/> of <paramref name="z"/>; 0 past its ends.</summary>
+        public float Side(float z, float reach)
+        {
+            if (side == null || side.Length == 0) return 0f;
+            int a = Mathf.Max(0, Mathf.FloorToInt((z - reach - sideZ0) / sideStep)), b = Mathf.Min(side.Length - 1, Mathf.FloorToInt((z + reach - sideZ0) / sideStep));
+            float m = 0f;
+            for (int i = a; i <= b; i++) m = Mathf.Max(m, side[i]);
+            return m;
+        }
+    }
+
     /// <summary>
     /// One baked vehicle take (its bones: <see cref="VehiclePoseData"/>). Tracks are per frame at <see cref="VehicleClipSet.fps"/>: sample i
     /// at clip time min(i/fps, duration) for non-loop takes (the last frame at t = duration); a loop take has
@@ -117,6 +147,8 @@ namespace OpenCity.Vehicles
         public float[] root;
         public float[] door, handL, handR, handLW, handRW, handLDoor, handRDoor, hips;
         public float[] startRoot;
+        /// <summary>When the fingertips are on what the hand holds (tools/character/vehicle-clearance/finish.py).</summary>
+        public VehicleClipHold[] holds;
 
         [NonSerialized] public float Fps = 60f;
 
@@ -201,6 +233,13 @@ namespace OpenCity.Vehicles
         public string schema, frame;
         public float fps = 60f;
         public VehicleClip[] clips;
+        public VehicleCarShape[] cars;
+
+        public VehicleCarShape Car(string id)
+        {
+            if (cars != null) foreach (var c in cars) if (c.id == id) return c;
+            return null;
+        }
     }
 
     /// <summary>

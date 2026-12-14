@@ -233,7 +233,8 @@ def sph(P, Q):
 
 
 def solve(
-    s, guide=None, iters=(250, 500), margin=0.004, x0=None, ends=(None, None), hold_g=0.0, verbose=True, lr=0.02, wcol=3000.0, polish=False
+    s, guide=None, iters=(250, 500), margin=0.004, x0=None, ends=(None, None), hold_g=0.0, verbose=True, lr=0.02, wcol=3000.0, polish=False,
+    more=None, soft=None
 ):
     s.BsT = T(s.Bs)
     ix = s.idx
@@ -243,7 +244,7 @@ def solve(
     tt = ix / FPS
     H = s.hands()
     hw = np.stack([np.where([n.startswith("Left") for n in SN], H["l"][1][i], H["r"][1][i]) for i in ix])
-    sr = T(SR - HANDS * (0.002 * np.clip(hw, 0, 1) - 0.004))
+    sr = T(SR - HANDS * (0.002 * np.clip(hw, 0, 1) - 0.004) - (0 if soft is None else soft[ix]))
     reg = T(np.r_[[60.0] * 3, np.repeat([wreg(n) for n in FREE], 3)])
     f = s.door[ix]
     ank = [IDX["foot_l"], IDX["foot_r"], IDX["ball_l"], IDX["ball_r"]]
@@ -285,6 +286,8 @@ def solve(
             L = L + (wf[k] * ((P[:, a] - P0[:, a]) ** 2).sum(-1)).mean() * 5000
         for tg, w, h in hold:
             L = L + (w * w * ((P[:, h] - tg) ** 2).sum(-1)).mean() * (45000 if polish else 15000)
+        if more is not None:
+            L = L + more(P, Q, ix)
         fl = torch.relu(0.005 + sr * 0.0 - sph(P, Q)[..., 1] + 0.0)  # nothing under the ground
         L = L + (fl**2).sum(-1).mean() * 200
         for u, l, e, m in EN:

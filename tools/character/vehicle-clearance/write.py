@@ -60,7 +60,7 @@ def encode(Q, root, joints):
 
 NOTE = (
     " Then tools/character/vehicle-clearance moved the body and the root out of the car (the browser bake cuts 8 to 14 cm into it): root, hips, handL/handR are the cleared "
-    "body, door is the fraction the game really reaches (at most 1/openSeconds per second), handLW/handRW fade where a hand lets go early."
+    "body (the last pass, finish.py, put the fingers on the handle and the lever: holds says when; cars has the car's side for the walk and the handles' boxes), door is the fraction the game really reaches (at most 1/openSeconds per second), handLW/handRW fade where a hand lets go early."
 )
 
 
@@ -83,7 +83,7 @@ def num(a, d=4):
 
 def across(c, P, Q, root, fps):
     """the passenger side's takes go on to (enter) or come from (exit) the driver's seat: across.py's climb over the console"""
-    o = pickle.load(open(WORK + f"{c['name'][:-2]}_over.pkl", "rb"))
+    o = solved(f"{c['name'][:-2]}_over")
     enter = c["kind"] == "enter"
     n = len(o["P"]) - 1
     F = len(P)
@@ -108,6 +108,34 @@ def across(c, P, Q, root, fps):
     return join(P, o["P"]), join(Q, o["Q"]), join(np.array(root), o["root"])
 
 
+def holds(c):
+    """when the fingertips are on what they hold, as finish.py solved it"""
+    from finish import WINDOW
+
+    late = round(c["duration"] - CL[c["name"]]["duration"], 4) if c["kind"] == "exit" else 0  # the climb over the console comes first
+    what = dict(open="handle", pull="inner-handle", unlatch="inner-handle", push="door-push")
+    hand = "L" if c["name"].endswith("_p") else "R"
+    return [{"hand": hand, "what": what[w], "from": round(a + late, 4), "to": round(b + late, 4)} for w, a, b, _, _ in WINDOW[c["kind"]]]
+
+
+def shape(c):
+    """the car as a walker and a hand meet it: how far out its side stands every 10 cm, the handle's and the lever's boxes"""
+    from grips import boxes
+
+    tri = np.concatenate([p["tri"] for p in car(c)[0] if not p["mat"].startswith("__")])
+    from cars import sample
+
+    v = sample(tri, 0.02)
+    v = v[(v[:, 1] > 0.15) & (v[:, 1] < 1.6)]
+    z0 = float(np.floor(v[:, 2].min() * 10) / 10)
+    k = ((v[:, 2] - z0) / 0.1).astype(int)
+    side = np.zeros(k.max() + 1)
+    np.maximum.at(side, k, np.abs(v[:, 0]))
+    b = boxes(c)
+    return dict(id=c, sideZ0=z0, sideStep=0.1, side=num(side, 3), handle=num(b["bar"][0]), handleHalf=num(b["bar"][1]),
+                lever=num(b["lever"][0]), leverHalf=num(b["lever"][1]))  # fmt: skip
+
+
 def main():
     raw = json.load(open(RAW + "player-vehicles.raw.json", encoding="utf-8"))
     fps, J, T = readpose(open(RAW + "player-vehicles-pose.raw.bytes", "rb").read())
@@ -125,7 +153,7 @@ def main():
             P, Q = P.numpy().astype(float), Q.numpy().astype(float)
             root = s.root
         else:
-            d = pickle.load(open(WORK + f"{c['name']}.pkl", "rb"))
+            d = solved(c["name"])
             P, Q, root = d["P"], d["Q"], d["root"]
             c["door"] = num(d["door"])
             for k, h in (("l", "handL"), ("r", "handR")):
@@ -138,6 +166,8 @@ def main():
                         v["t"] = round(float(far) / fps, 2)
         if c["kind"] != "idle" and c["name"].endswith("_p"):
             P, Q, root = across(c, P, Q, root, fps)
+        if c["kind"] != "idle":
+            c["holds"] = holds(c)
         c["root"] = num(root)
         c["startRoot"] = num(root[0])
         c["hips"] = num(P[:, IDX["pelvis"]])
@@ -145,6 +175,7 @@ def main():
         c["handR"] = num(P[:, IDX["hand_r"]])
         e = encode(Q, root, J)
         out += [bytes([len(c["name"])]) + c["name"].encode(), struct.pack("<I", len(e)), e.tobytes()]
+    raw["cars"] = [shape(c) for c in CARS]
     raw["note"] += NOTE
     raw["sources"]["clearance"] = "tools/character/vehicle-clearance"
     open(R + "player-vehicles-pose.bytes", "wb").write(b"".join(out))

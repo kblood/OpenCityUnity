@@ -3,9 +3,12 @@
   node tools/character/bake-vehicle-clips.mjs ...          the raw takes into .cache/character
   python tools/character/vehicle-clearance/takes.py all    solves them (.cache/character/clearance, logs next to the results)
   python tools/character/vehicle-clearance/takes.py vireo enter d    or one of them
+  python tools/character/vehicle-clearance/grips.py        how the hands lie on the handles and levers
+  python tools/character/vehicle-clearance/finish.py       the last pass: hands on them, the whole skin out of the car
+  python tools/character/vehicle-clearance/skin.py         checks them: the real skin against the car's triangles
   python tools/character/vehicle-clearance/write.py        writes the game's files
 
-Needs numpy, scipy and torch (CPU). PlayMode CarEntryClearanceTests measures the result in Unity.
+Needs numpy, scipy and torch (CPU). PlayMode CarEntryClearanceTests and CarEntrySkinTests measure the result in Unity.
 """
 
 import sys, os, pickle, subprocess

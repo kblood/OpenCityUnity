@@ -2,7 +2,7 @@
 (+Z forward, +Y up, driver door at -X).
 """
 
-import json, os, numpy as np, glb
+import json, os, pickle, numpy as np, glb
 from pathlib import Path
 
 OCU = str(Path(__file__).resolve().parents[3]).replace("\\", "/") + "/"
@@ -108,6 +108,12 @@ def fk(name):
     return P, Q
 
 
+def solved(name):
+    """a solved take: as finish.py left it, or as takes.py and across.py did"""
+    fn = WORK + name + ".fin.pkl"
+    return pickle.load(open(fn if os.path.exists(fn) else WORK + name + ".pkl", "rb"))
+
+
 def skin_points():
     sk = J["skins"][0]
     jn = sk["joints"]
@@ -143,6 +149,30 @@ def skin_points():
                 pts[own[o]].append((w - RW[o][:3, 3]) @ R)  # into the bone's frame
                 allv.append(w)
     return {b: np.concatenate(p) for b, p in pts.items()}
+
+
+def skin_rest():
+    """every skinned vertex in the rest pose, its outward normal, the joint that moves it most, its mesh"""
+    sk = J["skins"][0]
+    jn = np.array(sk["joints"])
+    ibm = glb.acc(J, B, sk["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    bind = np.array([RW[n] for n in jn]) @ ibm
+    V, N, O, K = [], [], [], []
+    for m in J["meshes"]:
+        if m["name"].startswith(("Teeth", "Tongue", "Eye")):
+            continue
+        for pr in m["primitives"]:
+            v = glb.acc(J, B, pr["attributes"]["POSITION"]).astype(float)
+            n = glb.acc(J, B, pr["attributes"]["NORMAL"]).astype(float)
+            j = glb.acc(J, B, pr["attributes"]["JOINTS_0"]).astype(int)
+            w = glb.acc(J, B, pr["attributes"]["WEIGHTS_0"]).astype(float)
+            M = np.einsum("vk,vkij->vij", w / w.sum(1, keepdims=True), bind[j])
+            V.append(np.einsum("vij,vj->vi", M[:, :3, :3], v) + M[:, :3, 3])
+            n = np.einsum("vij,vj->vi", M[:, :3, :3], n)
+            N.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))
+            O.append(jn[j[np.arange(len(v)), w.argmax(1)]])
+            K += [m["name"]] * len(v)
+    return np.concatenate(V), np.concatenate(N), np.concatenate(O), np.array(K)
 
 
 def fit(q):

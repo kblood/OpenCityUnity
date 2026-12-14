@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameSystems.Traffic;
 using OpenCity.Look;
 using OpenCity.Traffic;
@@ -17,7 +18,7 @@ namespace OpenCity.Session
     public sealed class StreetPilot
     {
         /// <summary>Ease-off (m/s2) the speed limits ahead are planned with, the room left to what is ahead (m), the look ahead for it (m).</summary>
-        const float Brake = 2.6f, Room = 3.5f, Ahead = 42f;
+        const float Brake = 2.6f, Room = 3.5f, Ahead = 42f, Beside = 0.3f;
 
         sealed class Stop { public float At; public TrafficEdge Turn; public TrafficIntersection Junction; }
 
@@ -28,6 +29,7 @@ namespace OpenCity.Session
         readonly float halfLength, halfWidth;
         int segment = 1;
         float waitingSince = -1f, waited;
+        TrafficCar inFront;
 
         public float CruiseMps = 10.5f, CornerMps = 5f;
         public float Length => cumulative.Count == 0 ? 0f : cumulative[cumulative.Count - 1];
@@ -94,10 +96,11 @@ namespace OpenCity.Session
             At = Mathf.Max(At, cumulative[segment - 1] + t * leg.magnitude);
             OffLaneM = (position - (a + leg * t)).magnitude;
 
-            LookAhead = 4.2f + Mathf.Max(0f, speed) * 0.35f;
+            LookAhead = 2.6f + Mathf.Max(0f, speed) * 0.48f; // near at a turning speed: a far point cuts the corner, into whoever waits there
             int k = segment;
             Vector2 target = Sample(Mathf.Min(Length, At + LookAhead), ref k);
             if (At + LookAhead > Length) target = points[points.Count - 1] + (points[points.Count - 1] - points[points.Count - 2]).normalized * (At + LookAhead - Length);
+            target += (a + leg * t - position) * 0.4f; // and back onto its line
             float desired = Mathf.Atan2(target.x - position.x, target.y - position.y);
             Error = Mathf.Atan2(Mathf.Sin(desired - yaw), Mathf.Cos(desired - yaw));
 
@@ -130,7 +133,7 @@ namespace OpenCity.Session
             }
 
             // whatever is on the way
-            float gap = Gap(position, out string what);
+            float gap = Gap(out string what);
             if (gap < Ahead) Limit(Before(gap - Room), what);
 
             WantMps = want;
@@ -138,8 +141,38 @@ namespace OpenCity.Session
             {
                 if (waitingSince < 0f) { waitingSince = Time.time; if (Why == "red") Reds++; }
                 waited += Time.deltaTime;
+                string why = Why == "car" ? Queue() : Why;
+                waits[why] = (waits.TryGetValue(why, out float so) ? so : 0f) + Time.deltaTime;
             }
-            else waitingSince = -1f;
+            else
+            {
+                if (waitingSince >= 0f && Time.time - waitingSince > 10f && Stands.Count < 20)
+                    Stands.Add(FormattableString.Invariant($"{Time.time - waitingSince:0} s at JS ({position.x:0}, {position.y:0}): ") + string.Join(", ", waits.OrderByDescending(w => w.Value).Select(w => FormattableString.Invariant($"{w.Key} {w.Value:0}"))));
+                waitingSince = -1f;
+                waits.Clear();
+            }
+        }
+
+        readonly Dictionary<string, float> waits = new Dictionary<string, float>();
+        /// <summary>Where it stood longer than 10 s, and the seconds for each reason.</summary>
+        public readonly List<string> Stands = new List<string>();
+
+        /// <summary>What the car at the head of the queue in front waits for.</summary>
+        string Queue()
+        {
+            if (inFront == null) return "parked car";
+            var traffic = session.Runner.Traffic;
+            var edge = session.Roads.Edge(inFront.Edge);
+            if (edge == null || !edge.IsLane) return "car in the junction";
+            var first = inFront;
+            foreach (var car in traffic.Cars) if (car.Edge == inFront.Edge && car.S > first.S) first = car;
+            if (first.Speed > 0.5) return "queue: moves";
+            if (edge.Length - first.S > 14) return "queue: stands in the street";
+            var turn = first.Committed != null ? session.Roads.Edge(first.Committed) : null;
+            string at = turn != null ? turn.Intersection : null;
+            if (at == null) return "queue: no turn";
+            if (traffic.Phase(at) is SignalState phase && phase.Green != turn.Group) return "queue: red";
+            return session.Runner.Crossing != null && session.Runner.Crossing(at) ? "queue: walkers" : "queue: green";
         }
 
         string Barred(Stop stop, float to, float speed)
@@ -163,35 +196,42 @@ namespace OpenCity.Session
             return null;
         }
 
-        /// <summary>Metres along the way from the vehicle's nose to the first thing on it.</summary>
-        float Gap(Vector2 position, out string what)
+        /// <summary>
+        /// Metres it can go along its way before its own footprint comes within <see cref="Beside"/> of a vehicle (one under way in a
+        /// junction counts as far as it gets in the next second) or near a walker on the street.
+        /// </summary>
+        float Gap(out string what)
         {
             what = "car";
-            int k = segment;
-            for (float d = halfLength; d < Ahead; d += 1f)
+            inFront = null;
+            int k = segment, j = segment;
+            for (float d = 1f; d < Ahead; d += 1f)
             {
-                if (At + d > Length + 6f) break;
-                Vector2 p = At + d > Length ? points[points.Count - 1] + (points[points.Count - 1] - points[points.Count - 2]).normalized * (At + d - Length) : Sample(At + d, ref k);
+                if (At + d > Length + 3f) break;
+                Vector2 last = points[points.Count - 1], end = (last - points[points.Count - 2]).normalized;
+                Vector2 p = At + d > Length ? last + end * (At + d - Length) : Sample(At + d, ref k);
+                Vector2 behind = At + d - 1f > Length ? last + end * (At + d - 1f - Length) : Sample(Mathf.Max(0f, At + d - 1f), ref j);
+                Vector2 way = (p - behind).sqrMagnitude > 1e-4f ? (p - behind).normalized : end;
+                double yaw = Math.Atan2(way.x, way.y);
+                bool Touches(double x, double z, double cyaw, double length, double width) =>
+                    (x - p.x) * (x - p.x) + (z - p.y) * (z - p.y) < 100 && SessionMeter.BoxGap(p.x, p.y, yaw, halfLength * 2, halfWidth * 2, x, z, cyaw, length, width) < Beside;
                 foreach (var car in session.Runner.Traffic.Cars)
-                    if (Covers(p, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM / 2, TrafficRunner.CarWidthM / 2)) return d - halfLength;
+                {
+                    var edge = session.Roads.Edge(car.Edge);
+                    double on = edge != null && !edge.IsLane ? car.Speed : 0;
+                    if (Touches(car.Pose.X + Math.Sin(car.Pose.Yaw) * on / 2, car.Pose.Z + Math.Cos(car.Pose.Yaw) * on / 2, car.Pose.Yaw, TrafficRunner.CarLengthM + on, TrafficRunner.CarWidthM)) { inFront = car; return d; }
+                }
                 foreach (var car in CarEntry.Cars)
                 {
                     if (car == null || car == session.Car) continue;
                     Vector2 at = session.City.Js(car.Model.position);
-                    if (Covers(p, at.x, at.y, CitySetup.JsYaw(car.Model), car.Data.DimensionsM.z / 2, car.Data.DimensionsM.x / 2)) return d - halfLength;
+                    if (Touches(at.x, at.y, CitySetup.JsYaw(car.Model), car.Data.DimensionsM.z, car.Data.DimensionsM.x)) return d;
                 }
+                Vector2 nose = p + way * halfLength;
                 foreach (var w in session.Crowd.OnStreet)
-                    if ((new Vector2((float)w.X, (float)w.Z) - p).magnitude < halfWidth + 0.9f) { what = "walkers"; return d - halfLength; }
+                    if ((new Vector2((float)w.X, (float)w.Z) - nose).magnitude < halfWidth + 0.9f) { what = "walkers"; return d; }
             }
             return float.PositiveInfinity;
-        }
-
-        bool Covers(Vector2 p, double x, double z, double yaw, double length, double width)
-        {
-            double dx = p.x - x, dz = p.y - z;
-            if (dx * dx + dz * dz > 36) return false;
-            double sin = Math.Sin(yaw), cos = Math.Cos(yaw);
-            return Math.Abs(dx * cos - dz * sin) < width + halfWidth + 0.3 && Math.Abs(dx * sin + dz * cos) < length + 0.2;
         }
     }
 }

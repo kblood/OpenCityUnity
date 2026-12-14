@@ -47,6 +47,8 @@ namespace OpenCity.Session
         readonly List<string> gone = new List<string>();
         bool skip;
         int lastGen, lastShifts, lastLoads;
+        long[] loop;
+        public int StallCount;
         /// <summary>The frames over 100 ms, and what happened in them.</summary>
         public readonly List<string> Stalls = new List<string>();
 
@@ -61,6 +63,7 @@ namespace OpenCity.Session
         {
             memory = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "System Used Memory");
             gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Used Memory");
+            LoopTimer.Install();
             Application.logMessageReceived += OnLog;
         }
 
@@ -97,9 +100,12 @@ namespace OpenCity.Session
             bool fresh = FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].frameStartTimestamp != lastStamp;
             if (fresh) lastStamp = timing[0].frameStartTimestamp;
             int gen = GC.CollectionCount(0);
-            if (!skip && Time.unscaledDeltaTime > 0.1f && Stalls.Count < 12)
-                Stalls.Add(string.Format(Inv, "{0}: {1:0} ms (main {2:0}, GPU {3:0}) at JS ({4:0}, {5:0}), {6} collections, {7} origin shifts, {8} tile loads", Phase, Time.unscaledDeltaTime * 1000, timing[0].cpuMainThreadFrameTime, timing[0].gpuFrameTime,
-                    Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).x : 0, Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).y : 0, gen - lastGen, Session.OriginShifts - lastShifts, (Session.City?.Streamer?.LoadTimes.Count ?? 0) - lastLoads));
+            string longest = LoopTimer.Longest(ref loop, out double longestMs);
+            if (!skip && Time.unscaledDeltaTime > 0.1f) StallCount++;
+            if (!skip && Time.unscaledDeltaTime > 0.1f && Stalls.Count < 24)
+                Stalls.Add(string.Format(Inv, "{9:0.0} s, {0}: {1:0} ms ({10} {11:0}; traffic {12:0}, crowd {13:0}; main {2:0}, GPU {3:0}) at JS ({4:0}, {5:0}), {6} collections, {7} origin shifts, {8} tile loads", Phase, Time.unscaledDeltaTime * 1000, timing[0].cpuMainThreadFrameTime, timing[0].gpuFrameTime,
+                    Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).x : 0, Session.Motor != null ? Session.City.Js(Session.Motor.transform.position).y : 0, gen - lastGen, Session.OriginShifts - lastShifts, (Session.City?.Streamer?.LoadTimes.Count ?? 0) - lastLoads,
+                    Time.realtimeSinceStartupAsDouble, longest, longestMs, Session.Runner != null ? Session.Runner.LastMs : 0, Session.Crowd != null ? Session.Crowd.MainMs : 0));
             lastGen = gen;
             lastShifts = Session.OriginShifts;
             lastLoads = Session.City?.Streamer?.LoadTimes.Count ?? 0;
@@ -216,7 +222,7 @@ namespace OpenCity.Session
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
             b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);
             b.Append(",\"worstLoadMs\":").Append(N(Session.City.Streamer.LoadTimes.Count == 0 ? 0 : Session.City.Streamer.LoadTimes.Max(t => t.ms))).Append(",\"originShifts\":").Append(Session.OriginShifts);
-            b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append(",\"rescues\":").Append(Session.Rescues).Append(",\"stalls\":").Append(List(Stalls)).Append('}');
+            b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append(",\"rescues\":").Append(Session.Rescues).Append(",\"stallCount\":").Append(StallCount).Append(",\"stalls\":").Append(List(Stalls)).Append('}');
             return b.ToString();
         }
     }

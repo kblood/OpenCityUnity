@@ -179,6 +179,10 @@ namespace OpenCity.Traffic
             jsZ = observerZ;
         }
 
+        /// <summary>The last frame's whole update and the simulation tick in it (ms).</summary>
+        public double LastMs { get; private set; }
+        public double LastTickMs { get; private set; }
+
         void Update()
         {
             if (Traffic == null || observer == null || Time.timeScale <= 0f) return; // paused: the sim clock is not Time.time
@@ -204,8 +208,10 @@ namespace OpenCity.Traffic
             if (DrawCars) UpdateViews(); else HideAll();
             UpdateProxies();
             if (DrawSignals) Signals.Update(Traffic, observerX, observerZ);
+            LastMs = sw.Elapsed.TotalMilliseconds;
+            LastTickMs = tickMs;
             if (!Record) return;
-            FrameMs.Add((float)sw.Elapsed.TotalMilliseconds);
+            FrameMs.Add((float)LastMs);
             TickMs.Add((float)tickMs);
         }
 

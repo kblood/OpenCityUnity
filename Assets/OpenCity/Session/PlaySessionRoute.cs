@@ -203,7 +203,7 @@ namespace OpenCity.Session
             /// <summary>Waits at the kerb until nothing comes on the lane to pull into, as a driver looks over the shoulder.</summary>
             IEnumerator LookBack(string lane, double atS)
             {
-                bool Clear() => !s.Runner.Traffic.Cars.Any(c => c.Edge == lane && c.S > atS - 14 - c.Speed * 3 && c.S < atS + 12);
+                bool Clear() => !s.Runner.Traffic.Cars.Any(c => c.Edge == lane && c.S > atS - 9 - c.Speed * 2.5 && c.S < atS + (c.Speed > 3 ? 5 : 11));
                 float since = Time.time;
                 while (!Clear() && Time.time - since < 60f) yield return null;
                 if (Time.time - since > 1f) Say(FormattableString.Invariant($"waited {Time.time - since:0.0} s for a gap on {lane}"));
@@ -247,6 +247,7 @@ namespace OpenCity.Session
                 }
                 impacts += car.Rig.Crashes.Impacts - before;
                 reds += pilot.Reds;
+                foreach (string stood in pilot.Stands) Say("stood " + stood);
                 rig.Keys(Key.Space);
                 for (float until = Time.time + 5f; car.Rig.Body.linearVelocity.magnitude > 0.3f && Time.time < until;) yield return null;
                 rig.Keys();
@@ -363,6 +364,7 @@ namespace OpenCity.Session
                 }
                 rode = (float)bike.DistanceM - start;
                 reds += pilot.Reds;
+                foreach (string stood in pilot.Stands) Say("stood " + stood);
                 Say(FormattableString.Invariant($"rode {rode:0} m, up to {fastest * 3.6f:0} km/h, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, {s.OriginShifts - shifts} origin shifts, {s.City.Streamer.LoadTimes.Count - loads} tiles loaded on the way"));
                 rig.Pad(0f);
                 rig.Keys();
@@ -408,18 +410,18 @@ namespace OpenCity.Session
                 yield return LookBack(North, pull);
                 var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x - 0.3, pos.y - 4).Point(pos.x - 2.2, pos.y - 12);
                 if (!pilot.Lanes(North, pull + 17, DropLane, end)) { Fail("no lane route to the drop"); yield break; }
-                float whole = pilot.Length;
+                float whole = pilot.Length, took = 0f;
                 int shots = 0;
+                bool passed = false;
                 yield return DriveAlong(pilot, at =>
                 {
                     if (director.Failed) Fail("the mission failed on the road: " + s.Missions.Model.MissionText);
+                    if (!passed && director.Mission == null) { passed = true; took = Time.time - started; return Shot("16-mission-passed"); } // on the way: it passes 9 m before the drop, and the banner goes
                     return shots < 2 && at > whole * (0.3f + 0.4f * shots) ? Shot("15-mission-drive-" + ++shots) : null;
                 });
                 if (Failed) yield break;
-                for (float until = Time.time + 3f; director.Mission != null && Time.time < until;) yield return null;
-                yield return Shot("16-mission-passed");
                 director.Completed.TryGetValue(mission.Id, out int runs);
-                Say(FormattableString.Invariant($"Corner Courier: {runs} run in {Time.time - started:0} s of {mission.Objectives[1].Limit}, ${director.Wallet}, {pilot.Reds} reds"));
+                Say(FormattableString.Invariant($"Corner Courier: {runs} run in {took:0} s of {mission.Objectives[1].Limit}, ${director.Wallet}, {pilot.Reds} reds"));
                 if (runs != 1 || director.Wallet != 115) { Fail($"Corner Courier ended with {runs} runs and wallet {director.Wallet} (want 1 and 115)"); yield break; }
                 yield return GetOut();
                 if (!Failed) yield return Shot("17-end");

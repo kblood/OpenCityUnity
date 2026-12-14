@@ -1436,21 +1436,48 @@ Two original designs: the **Tallow** city bicycle (`tallow_city`) and the **Basa
 | 9 | Tests | **PASS** | PlayMode 180 of 180 (`umxmprlt2861a`), EditMode 117 of 117 (`umxmpxtv266f4`), node tools 63 of 63. GameSystems dotnet: Core 10, Cover 113, Crowd 34, Missions 58, Traffic 34, TwoWheel 318, Vehicles 61, Weather 24 passed; 0 failed, 17 skipped (TwoWheel 16, Cover 1) |
 
 How it fits in:
-- **One physics clock.** A ridden bike owns the 120 Hz scripted clock as `PlayerCar` does, and puts standing player cars to sleep for the ride. Parked bikes are kinematic.
-- **F goes to the nearest vehicle.** `EntryClaims` (`OpenCity.Player`) is the seam between the entry systems. `CarEntry` does not use it yet.
+- **One physics clock.** A ridden bike owns the 120 Hz scripted clock as `PlayerCar` does, and standing player cars are solved on the bike's steps (since 6.14; before, they slept). Parked bikes are kinematic.
+- **F goes to the nearest vehicle.** `EntryClaims` (`OpenCity.Player`) is the seam between the entry systems. `CarEntry` uses it since 6.14.
 - **`PlayerMotor` (shared).** The speed kept after a move is at most the speed asked for, so being pushed out of a bike or a car no longer flings the player, and the gait no longer drops from a walk to a stand in one frame at an obstacle.
 - **`FootIK` and `StairSense` (shared).** Vehicles (layer 8, so a lying bike too) are no stairs and no slope, and the hips go down to a catch-up step as it lands instead of in its last frame. `player-walk` and `player-city` pass; their pictures look right.
 
 Open:
-- **CarEntry must join `EntryClaims`** when U5e and this lane meet: on foot `Offer(this, metres)` every frame, act on F only if `Wins(this)`, then `Engage(this)`, and `Release(this)` on foot again. Until then one F press by a car and a bike reaches both.
-- **U5e changes `PlayerCar`'s clock** (one clock for several cars). `PlayerBike.TakeClock` and `SleepCars` must be checked against it in the merge.
 - **No normal play scene** calls `BikeCity.Install`; the routes compose it, as they do the player and the cars.
 - **The Tallow's head lamp does not light the road**, only its lens; the Basalt has the cars' beam and pool. It needs a change in the shared `CityLight`.
 - **Nobody is seen lifting the bike.** After a crash it rises by itself when the player gets on.
 - **Over a 16 cm kerb the drawn tyre cuts into the edge** (up to 11.9 cm for the Tallow, 8.7 cm for the Basalt) and hangs over the gutter for a moment. Recorded, not gated.
-- **`SleepCars` looks for player cars with `FindObjectsByType` every 15 frames** of a ride.
 - In a close-up of the lying rider his hair and eyebrows can be missing; the chase view has them. Probably the culling bounds of those meshes; not measured.
 - **Not run:** Mint (RX 7900 XTX, linux64) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
+
+### 6.14 Cars and bikes in one game: the join of 6.11 and 6.13 (2026-12-14)
+
+Branch `lane/join-1214`: `lane/u5e-entry` (`2ae44dd`) and `lane/two-wheel` (`1ed4f37`) merged onto main `6092dfb`. All player runs are of ONE build, IL2CPP `2e19faf` (`umxnjk4d8827b`), on the shared RTX 3080 Ti, limits unchanged. Pictures: [`docs/evidence/join/`](evidence/join/README.md).
+
+| Check | Result | Numbers |
+|---|---|---|
+| `car-entry`, three cars, MINIMAL and HIGH | **PASS** | 27 passes each (`jmxnjp3pfb7bc`, `jmxnjtu38d5b3`). Body in the car: walk 0.0, getting in 1.48, getting out 1.67 cm, limit 2 |
+| `bike-ride` Tallow HIGH, Basalt LOW | **PASS** | Laps of 545 m in 98.5 s and 555 m in 63.8 s; hand 0.01, foot at most 0.99 cm; into the wall at 5.96 and 13.52 m/s, up after 3.90 and 3.74 s (`jmxnjzo2g30bb`, `jmxnk2zns5c05`) |
+| Car to bike to car in one run, `bike-ride --with-car mote_hatch` (new) | **PASS** | Tallow HIGH 4,523 physics steps and 4,523 ticks of the car, Basalt LOW 4,155 and 4,155; in the ride 476 = 476 = 476 and 218 = 218 = 218 (world, bike, standing car); the standing car moved 0.0 mm (`jmxnjnyxv704b`, `jmxnjmozidc99`) |
+| `mission-drive`, `car-drive` Mote, `traffic-drive`, `player-city`, `player-walk`, HIGH | **PASS** | `jmxnk5dl0cddc`, `jmxnk7cup537e`, `jmxnk9itjba38`, `jmxnkc5qx4eea`, `jmxnkd0k8514f`, all exit 0 |
+| Suites | **PASS** | EditMode 172 of 172 (`umxnkeharf696`), PlayMode 280 of 280 (`umxnkgi7ja005`), node tools 63 of 63, dotnet CityData 8, Crowd 13, Smoke 8, Traffic 41, all passed; `fetch-kits --check` 222 files |
+
+**One F press, one vehicle.** `CarEntry` offers its door distance every frame on foot, acts on F only when it wins, engages for the walk, the take and the drive, and releases only when he is on foot again. Blocked doors, a refusal while the car rolls, a walk given up and a car that disappears all go through the same claim. The prompt shows only when the car would get the press. A walk to the door that makes no headway for 2 s gives up with "Something is in the way." instead of walking on the spot.
+
+**One clock.** `VehicleClock` (`OpenCity.Vehicles`) steps the world at 120 Hz. Cars join it; a ridden bike takes it, and the standing cars are solved, braked, on the bike's steps. `PlayerBike`'s `SleepCars` and its `FindObjectsByType` are gone: the clock is the registry. `CarBikeTests` counts physics steps three ways, hammers F for 25 s between a car and a bike, and lets a Basalt hit the parked car at 23 m/s, which is pushed 1.05 m.
+
+**Two faults of 6.11 found on the way.**
+- The hips jumped 4 to 16 cm when a take began. It now starts from the pose on screen and lands at the floor's height (largest jump 0.7 cm).
+- At the end of the walk to the Mote's door the left thigh went up to 4.3 cm into its side, depending on the part of the step he stopped in: `FootIK` let go of the shortened step in one frame. The step length now eases back over 0.3 s, and the walk stops 3.5 cm short of its point. 0 of 120 walks over the limit, worst 0.4 cm (`WalkToTheDoorFromAnyStep`).
+
+**`LimbIK` and `RiderSkeleton` both stay.** The first keeps the animated wrist and bend for one hand on a door; the second poses the whole body on calibrated hinges. `EntryClaims` keeps them from ever running on one player at once.
+
+**Background editor confirmed on a real build** (`tools/editor-background.ps1`): `Unity.exe` and its 16 `UnityShaderCompiler.exe` children at BelowNormal with affinity 0xFFF, 12 of 16 threads (`umxnfqnq1d959`); `bee_backend.exe` and `il2cpp.exe` the same (`umxnatyvcc192`).
+
+**Open:**
+- **Bikes have no prompt on screen.** In a gap of a metre the bike can be the nearer one, so F takes the bike with nothing said, until he is closer to the car's door. A car's distance is to its door, a bike's to its body.
+- On the walk to a car door `FootIK` can drop the hips up to 3.6 cm in one frame. Older than this lane; measured, not gated.
+- No frame time comparison with main was made, and `player-crowd` was not run (red on main too).
+- Not run: Linux, an RTX 5090, MEDIUM.
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

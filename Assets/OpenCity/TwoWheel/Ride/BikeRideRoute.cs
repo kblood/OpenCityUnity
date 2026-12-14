@@ -304,8 +304,14 @@ namespace OpenCity.TwoWheel.Ride
                 }
                 IEnumerator IntoTheCar(string shot)
                 {
-                    yield return rig.WalkTo(Door, 0.35f, 20f); // nearer to it than to the bike a step behind
+                    yield return rig.WalkTo(Door, 0.35f, 20f);
                     yield return rig.Seconds(0.3f);
+                    if (cars.Prompt == null)
+                    {
+                        // the bike, a step behind him, is still the nearer one: closer to the door, as a player does for the prompt
+                        yield return rig.WalkTo(Door, 0.12f, 8f);
+                        yield return rig.Seconds(0.3f);
+                    }
                     if (cars.Prompt == null) rig.Fail(FormattableString.Invariant($"no prompt at the car's door ({Vector3.Distance(Door(), rig.Motor.transform.position):0.00} m)"));
                     yield return rig.Shot(shot + "-prompt");
                     yield return rig.Tap(Key.F);

@@ -1,0 +1,294 @@
+[
+ {
+  "name": "mc_engine_low",
+  "kind": "engineLoop",
+  "seconds": 2.0,
+  "sampleRate": 48000,
+  "samples": 96000,
+  "peakDb": -3.7605938547749314,
+  "rmsDb": -12.244283367708363,
+  "dc": -0.011046334266662598,
+  "join": {
+   "stepPercentile": 21.2366795487453,
+   "joinStep": 0.00091552734375,
+   "rmsDiff": 0.004970739041721443,
+   "maxDiff": 0.04296875,
+   "stepOverRmsDiff": 0.18418334498464012,
+   "stepOverMaxDiff": 0.02130681818181818,
+   "hfShareJoin": 0.007735748910144315,
+   "hfShareMedian": 0.0025467808964694037,
+   "hfShareMax": 0.05456236058536105,
+   "joinOverMedian": 3.0374614953600307,
+   "joinWithinRange": true
+  },
+  "intended": {
+   "cycleHz": 25.0,
+   "meanFiringHz": 50.0,
+   "firingGapsDeg": [
+    270,
+    450
+   ]
+  },
+  "measured": {
+   "cyclePeriodMs": 40.0,
+   "cycleHz": 25.0,
+   "autocorrPeak": 0.980831945253513,
+   "strongestLineBelow400Hz": 74.99971353667794,
+   "firingLineHz": 50.03195290190666,
+   "lineMags": {
+    "1x_cycle": 0.06374142818022574,
+    "2x_cycle": 0.1678541308530651,
+    "3x_cycle": 0.24482823439259538,
+    "4x_cycle": 0.013662634537979727,
+    "6x_cycle": 0.07697053118317634
+   },
+   "firstToSecondGapFractionOfCycle": 0.375
+  }
+ },
+ {
+  "name": "mc_engine_high",
+  "kind": "engineLoop",
+  "seconds": 2.0,
+  "sampleRate": 48000,
+  "samples": 96000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -12.244284377382177,
+  "dc": -0.015630434036254883,
+  "join": {
+   "stepPercentile": 19.076240377503932,
+   "joinStep": 0.003143310546875,
+   "rmsDiff": 0.01800229339104304,
+   "maxDiff": 0.13861083984375,
+   "stepOverRmsDiff": 0.17460611704278411,
+   "stepOverMaxDiff": 0.02267723469837076,
+   "hfShareJoin": 0.04325163374531897,
+   "hfShareMedian": 0.03366787150717177,
+   "hfShareMax": 0.09077849332554046,
+   "joinOverMedian": 1.2846560180112874,
+   "joinWithinRange": true
+  },
+  "intended": {
+   "cycleHz": 62.5,
+   "meanFiringHz": 125.0,
+   "firingGapsDeg": [
+    270,
+    450
+   ]
+  },
+  "measured": {
+   "cyclePeriodMs": 16.0,
+   "cycleHz": 62.5,
+   "autocorrPeak": 0.9113827936021809,
+   "strongestLineBelow400Hz": 187.4990561875038,
+   "firingLineHz": 125.00804679732731,
+   "lineMags": {
+    "1x_cycle": 0.0732165513736689,
+    "2x_cycle": 0.18065780157782682,
+    "3x_cycle": 0.23008695857531472,
+    "4x_cycle": 0.011064675008260555,
+    "6x_cycle": 0.07547314194344579
+   },
+   "firstToSecondGapFractionOfCycle": 0.375
+  }
+ },
+ {
+  "name": "mc_engine_overrun",
+  "kind": "engineLoop",
+  "seconds": 3.0,
+  "sampleRate": 48000,
+  "samples": 144000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -14.850038268149914,
+  "dc": -0.0005173252953423395,
+  "join": {
+   "stepPercentile": 78.49707289633956,
+   "joinStep": 0.005523681640625,
+   "rmsDiff": 0.00881045607525485,
+   "maxDiff": 0.233489990234375,
+   "stepOverRmsDiff": 0.6269461641309213,
+   "stepOverMaxDiff": 0.023657038295647626,
+   "hfShareJoin": 0.007619135709276409,
+   "hfShareMedian": 0.00613326721312955,
+   "hfShareMax": 0.7045269009080191,
+   "joinOverMedian": 1.2422637795669567,
+   "joinWithinRange": true
+  },
+  "intended": {
+   "cycleHz": 33.333333333333336,
+   "meanFiringHz": 66.66666666666667,
+   "firingGapsDeg": [
+    270,
+    450
+   ]
+  },
+  "measured": {
+   "cyclePeriodMs": 30.0,
+   "cycleHz": 33.333333333333336,
+   "autocorrPeak": 0.946975044462763,
+   "strongestLineBelow400Hz": 100.00479350831034,
+   "firingLineHz": 66.67407849046758,
+   "lineMags": {
+    "1x_cycle": 0.06371802645054621,
+    "2x_cycle": 0.1558084316910572,
+    "3x_cycle": 0.15596427134452298,
+    "4x_cycle": 0.010722454053864338,
+    "6x_cycle": 0.04284772129159643
+   },
+   "firstToSecondGapFractionOfCycle": 0.375
+  }
+ },
+ {
+  "name": "cy_freewheel",
+  "kind": "ticks",
+  "seconds": 2.0,
+  "sampleRate": 48000,
+  "samples": 96000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -22.384490648161552,
+  "dc": 9.854634602864583e-09,
+  "join": {
+   "stepPercentile": 10.304274002854196,
+   "joinStep": 0.000518798828125,
+   "rmsDiff": 0.02674037636225933,
+   "maxDiff": 0.49334716796875,
+   "stepOverRmsDiff": 0.019401328578801124,
+   "stepOverMaxDiff": 0.0010515897562786095,
+   "hfShareJoin": 0.9864830940773082,
+   "hfShareMedian": 0.9208402920320248,
+   "hfShareMax": 0.9960778878377764,
+   "joinOverMedian": 1.071285762160156,
+   "joinWithinRange": true
+  },
+  "intended": {
+   "ticksPerSecond": 108.0,
+   "ticksInLoop": 216.0
+  },
+  "measured": {
+   "tickRateHz": 108.01368836917541,
+   "onsetsCounted": 215,
+   "spectralCentroidHz": 4420.818343172118
+  }
+ },
+ {
+  "name": "cy_chain",
+  "kind": "chain",
+  "seconds": 3.0,
+  "sampleRate": 48000,
+  "samples": 144000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -11.777629226761658,
+  "dc": -3.390842013888889e-09,
+  "join": {
+   "stepPercentile": 81.34709268814366,
+   "joinStep": 0.01806640625,
+   "rmsDiff": 0.015221235445239949,
+   "maxDiff": 0.1231689453125,
+   "stepOverRmsDiff": 1.1869211480891853,
+   "stepOverMaxDiff": 0.1466798810703667,
+   "hfShareJoin": 0.09488338957122648,
+   "hfShareMedian": 0.020161814109834704,
+   "hfShareMax": 0.2702980148579397,
+   "joinOverMedian": 4.706093859130634,
+   "joinWithinRange": true
+  },
+  "intended": {
+   "toothPassHz": 58.666666666666664,
+   "crankHz": 1.3333333333333333
+  },
+  "measured": {
+   "toothLineHz": 58.66733700002348,
+   "strongestBelow500": 58.66733700002348,
+   "spectralCentroidHz": 2326.786413303014,
+   "harmonics": {
+    "1": 0.23794639016298375,
+    "2": 0.16632565646131692,
+    "3": 0.11431423555893694,
+    "4": 0.08596927067264278
+   }
+  }
+ },
+ {
+  "name": "tyre_roll",
+  "kind": "tyre",
+  "seconds": 3.0,
+  "sampleRate": 48000,
+  "samples": 144000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -20.355255047181082,
+  "dc": 3.0453999837239586e-07,
+  "join": {
+   "stepPercentile": 85.38600962506683,
+   "joinStep": 0.049468994140625,
+   "rmsDiff": 0.03523659696818095,
+   "maxDiff": 0.2353515625,
+   "stepOverRmsDiff": 1.403909525806254,
+   "stepOverMaxDiff": 0.21019190871369295,
+   "hfShareJoin": 0.7335338811760089,
+   "hfShareMedian": 0.7130930351380323,
+   "hfShareMax": 0.9385240352492492,
+   "joinOverMedian": 1.028665047940091,
+   "joinWithinRange": true
+  },
+  "measured": {
+   "spectralCentroidHz": 4464.408852626729,
+   "peakBinHz": 1200.0558307164488,
+   "p10Hz": 593.0,
+   "p50Hz": 1354.3333333333333,
+   "p90Hz": 4181.333333333333,
+   "rms100msMinMaxDb": [
+    -25.531930312481933,
+    -17.529139889408047
+   ]
+  }
+ },
+ {
+  "name": "brake_rub",
+  "kind": "brake",
+  "seconds": 2.0,
+  "sampleRate": 48000,
+  "samples": 96000,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -19.1420769161209,
+  "dc": 2.7211507161458335e-06,
+  "join": {
+   "stepPercentile": 87.0696569755935,
+   "joinStep": 0.080810546875,
+   "rmsDiff": 0.054564339247295514,
+   "maxDiff": 0.331329345703125,
+   "stepOverRmsDiff": 1.4810139367536717,
+   "stepOverMaxDiff": 0.2438979460256056,
+   "hfShareJoin": 0.9910988934209343,
+   "hfShareMedian": 0.990157343311381,
+   "hfShareMax": 0.9994025980381696,
+   "joinOverMedian": 1.0009509095861515,
+   "joinWithinRange": true
+  },
+  "measured": {
+   "spectralCentroidHz": 5786.847916960156,
+   "peakBinHz": 2409.9753978338913,
+   "p10Hz": 1825.0,
+   "p50Hz": 2623.5,
+   "p90Hz": 5459.5,
+   "rms100msMinMaxDb": [
+    -20.909199547035904,
+    -17.610829295618405
+   ]
+  }
+ },
+ {
+  "name": "crash_impact",
+  "kind": "oneShot",
+  "seconds": 1.6,
+  "sampleRate": 48000,
+  "samples": 76800,
+  "peakDb": -3.414081624690608,
+  "rmsDb": -25.20895300525236,
+  "dc": 5.006790161132812e-08,
+  "measured": {
+   "firstSampleAbs": 0.0,
+   "lastSampleAbs": 0.0,
+   "t_minus40dB_s": 1.5488541666666666,
+   "thudHz": 104.81195122183108
+  }
+ }
+]

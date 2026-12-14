@@ -1,0 +1,30 @@
+{
+    "name": "OpenCity.TwoWheel.Ride",
+    "rootNamespace": "OpenCity.TwoWheel.Ride",
+    "references": [
+        "OpenCity.Runtime",
+        "OpenCity.Look",
+        "OpenCity.CityData",
+        "OpenCity.TwoWheel",
+        "OpenCity.Vehicles",
+        "OpenCity.Traffic",
+        "OpenCity.TrafficCore",
+        "GameSystems.Traffic",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity",
+        "GameSystems.TwoWheel",
+        "GameSystems.TwoWheel.Unity",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

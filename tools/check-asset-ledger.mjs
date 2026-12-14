@@ -4,6 +4,7 @@
 // An asset is a tracked file under Assets/ (Asset Store content excluded) with one of ASSET_EXTENSIONS: textures,
 // models, audio, video, fonts, binary data, materials, shaders and shader graphs. Code (.cs), metas and Unity settings are
 // not assets here. A ledger entry covers exact paths, or every file under a folder when the path ends in "/".
+// Explicit ledger paths outside Assets/ can also record the provenance of asset sources.
 // Fails (exit 1) when:
 //   1. an asset has no entry, or an entry's licence is not in the allow-list;
 //   2. an entry pins a sha256 that the committed (staged) file no longer has;
@@ -52,7 +53,11 @@ export function check({ root }) {
   let ledger;
   try { ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')); }
   catch (error) { return { problems: [`asset-ledger.json is not valid JSON: ${error.message}`], assets: 0 }; }
-  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'Assets'], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean);
+  const sourcePaths = Array.isArray(ledger.entries) ? ledger.entries.flatMap(entry =>
+    Array.isArray(entry.paths) ? entry.paths.filter(path => typeof path === 'string' && !path.startsWith('Assets/')) : []
+  ) : [];
+  const pathspecs = [...new Set(sourcePaths)].map(path => `:(literal)${path}`);
+  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'Assets', ...pathspecs], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean);
   // A pin is on the content git stores (the staged blob), not the checked-out file: a text file's line endings depend on the
   // clone's core.autocrlf, the blob's do not. The working file is the fallback only when git cannot show the blob.
   const files = tracked.map(path => ({
@@ -64,7 +69,7 @@ export function check({ root }) {
       return createHash('sha256').update(data).digest('hex');
     },
   }));
-  return { problems: checkLedger(ledger, files), assets: files.filter(f => ASSET_EXTENSIONS.test(f.path) && !f.path.startsWith('Assets/AssetStore/')).length };
+  return { problems: checkLedger(ledger, files), assets: files.filter(f => f.path.startsWith('Assets/') && ASSET_EXTENSIONS.test(f.path) && !f.path.startsWith('Assets/AssetStore/')).length };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,0 +1,203 @@
+{
+  "schema": "opencity-unity.two-wheel.v1",
+  "id": "tallow_city",
+  "name": "Tallow",
+  "class": "bicycle",
+  "platform": "b1",
+  "note": "Shared spec for the two-wheel lane (core tuning, Blender model, rider IK all read this file). Positions are in the 'unity-model' frame: +x right, +y up, +z forward, metres, origin on the ground midway between the two tyre contact points, bike upright at design ride height with the rider on. Original design: no real brand, logo or text anywhere.",
+  "frame": "unity-model",
+  "dimensionsM": [
+    0.62,
+    1.12,
+    1.8
+  ],
+  "geometry": {
+    "wheelbaseM": 1.08,
+    "wheelRadiusFM": 0.35,
+    "wheelRadiusRM": 0.35,
+    "tyreWidthM": 0.038,
+    "rakeRad": 0.332,
+    "trailM": 0.065,
+    "forkOffsetM": 0.0526,
+    "steeringAxisGroundZ": 0.605,
+    "steeringAxisDir": [
+      0,
+      0.9454,
+      -0.3259
+    ],
+    "frontAxle": [
+      0,
+      0.35,
+      0.54
+    ],
+    "rearAxle": [
+      0,
+      0.35,
+      -0.54
+    ],
+    "headTubeBottom": [
+      0,
+      0.62,
+      0.3912
+    ],
+    "headTubeTop": [
+      0,
+      0.8,
+      0.3292
+    ],
+    "stemTop": [
+      0,
+      0.93,
+      0.2844
+    ],
+    "bottomBracket": [
+      0,
+      0.28,
+      -0.1
+    ],
+    "crankLengthM": 0.17,
+    "pedalSpindleX": 0.155,
+    "saddleTop": [
+      0,
+      0.875,
+      -0.355
+    ],
+    "seatTubeAngleRad": 1.257,
+    "chainSide": "right",
+    "frontTeeth": 38,
+    "rearTeeth": 18
+  },
+  "hardPoints": {
+    "seat": [
+      0,
+      0.875,
+      -0.37
+    ],
+    "gripL": [
+      -0.27,
+      1.03,
+      0.17
+    ],
+    "gripR": [
+      0.27,
+      1.03,
+      0.17
+    ],
+    "footL": "pedal L spindle (child of Crank, follows crankAngle; left crank is 180 deg from right)",
+    "footR": "pedal R spindle (child of Crank)",
+    "footDownL": [
+      -0.4,
+      0.0,
+      -0.18
+    ],
+    "lampHead": [
+      0,
+      0.72,
+      0.62
+    ],
+    "lampTail": [
+      0,
+      0.6,
+      -0.8
+    ],
+    "kickstandPivot": [
+      -0.07,
+      0.27,
+      -0.18
+    ]
+  },
+  "rider": {
+    "pose": "pedal",
+    "torsoLeanRad": 0.44,
+    "footDownSide": "left",
+    "footDownLeanRad": 0.1,
+    "mount": "from the left: step through / swing the right leg over the rear",
+    "mountSide": "left",
+    "entry": [
+      -0.75,
+      0.0,
+      -0.25
+    ]
+  },
+  "dynamics": {
+    "massKg": 16.0,
+    "comM": [
+      0,
+      0.48,
+      -0.05
+    ],
+    "riderMassKg": 72.0,
+    "pedalPowerW": 180,
+    "sprintPowerW": 420,
+    "maxPedalForceN": 900,
+    "gears": 7,
+    "gearRatios": [
+      0.632,
+      0.741,
+      0.843,
+      0.989,
+      1.145,
+      1.335,
+      1.545
+    ],
+    "cadenceRpm": 80,
+    "dragAreaM2": 0.55,
+    "rollingResistance": 0.006,
+    "maxLeanRad": 0.6,
+    "brakeFrontMaxDecel": 5.5,
+    "brakeRearMaxDecel": 3.0,
+    "note": "gearRatios are hub ratios times frontTeeth/rearTeeth folded in by the core; the core lane may refine numbers but keeps the field names"
+  },
+  "materials": [
+    "Paint",
+    "PaintAccent",
+    "Chrome",
+    "Aluminium",
+    "Rubber",
+    "BlackPlastic",
+    "Saddle",
+    "Chain",
+    "Spokes",
+    "Lens",
+    "Lamp_Head",
+    "Lamp_Tail",
+    "Reflector"
+  ],
+  "paint": {
+    "default": "#5f7f63",
+    "accent": "#e9e4d6"
+  },
+  "nodes": {
+    "required": [
+      "Body",
+      "Steer_F",
+      "Fork_Lower",
+      "Handlebar",
+      "Wheel_F",
+      "Tire_F",
+      "Steer_R",
+      "Wheel_R",
+      "Tire_R",
+      "Crank",
+      "Pedal_L",
+      "Pedal_R",
+      "Kickstand",
+      "HP_Seat",
+      "HP_Grip_L",
+      "HP_Grip_R",
+      "HP_Foot_L",
+      "HP_Foot_R",
+      "HP_FootDown_L",
+      "HP_LampHead",
+      "HP_LampTail",
+      "HP_FrontAxle",
+      "HP_RearAxle"
+    ],
+    "note": "Steer_F pivots on the steering axis (its local +Y along steeringAxisDir, steering = rotation about local Y); Fork_Lower is under it and slides along local -Y (suspension, 0 on a rigid bicycle fork); Wheel_F is under Fork_Lower at the front axle and spins about local X; HP_Grip_* are under Handlebar (turn with the bars); Crank at the bottom bracket rotates about local X; Pedal_L/R are under Crank at +-crankLength and counter-rotate to stay level; HP_Foot_* are under Pedal_*. LOD meshes are children named <Part>_LOD0/_LOD1/_LOD2."
+  },
+  "lodTriangles": {
+    "lod0": 50000,
+    "lod1": 15000,
+    "lod2": 3000
+  }
+}

@@ -247,6 +247,9 @@ namespace OpenCity.Player
             else sinceGrounded += dt;
             Grounded = hitGround || (sinceGrounded < AirborneGrace && !jumped);
             Vector3 moved = (transform.position - before) / dt;
+            // pushed out of something (a bike, a car) the capsule may jump a few cm: no momentum of the player's own
+            float went = new Vector2(moved.x, moved.z).magnitude, asked = planar.magnitude;
+            if (went > asked) { float k = asked / went; moved.x *= k; moved.z *= k; }
             Velocity = new Vector3(moved.x, hitGround ? 0f : vy, moved.z);
             WalkVelocity = planar.sqrMagnitude > 1e-8f ? planar.normalized * Mathf.Min(planar.magnitude, PlanarSpeed) : Vector3.zero;
 
@@ -266,7 +269,10 @@ namespace OpenCity.Player
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
 
             float walk = WalkVelocity.magnitude;
-            AnimSpeed = walk / StairScale;
+            // A wall, a car or a bike stops the capsule within a frame: the gait eases off as fast as the feet grip, it does not
+            // switch from walking to standing (the hips jumped up to 4.5 cm). Walking free it changes no faster than that anyway.
+            float gait = walk / StairScale;
+            AnimSpeed = StairWeight > 0f ? gait : Mathf.MoveTowards(AnimSpeed, gait, GripGround * dt);
             LocoRate = gaits.Rate(AnimSpeed) / StrideScale; // shorter steps on a slope, played faster to keep pace
             if (StairWeight > 0f && StairScale < 1f && AnimSpeed > IdleBelow)
             {
@@ -309,7 +315,7 @@ namespace OpenCity.Player
             if (way.sqrMagnitude < 1e-6f) return 0f;
             way.Normalize();
             var origin = transform.position + Vector3.up * 0.5f;
-            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player)
+            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2 | 1 << 8), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player) nor a vehicle
             var n = hit.normal;
             if (n.y < Mathf.Cos(Controller.slopeLimit * Mathf.Deg2Rad)) return 0f;
             return -(n.x * way.x + n.z * way.z) / n.y;

@@ -94,6 +94,8 @@ namespace OpenCity.Vehicles
         /// <summary>From ShortStepsFrom to ShortStepsAt before the door (m) the steps shorten to this much of the walk's: a whole
         /// one swings the shin into the sill.</summary>
         public const float ShortStepsFrom = 1.1f, ShortStepsAt = 0.6f, ShortSteps = 0.45f;
+        /// <summary>There the feet lift this much for a step on the spot (m): with the walker's own 7 cm a knee reaches the sill.</summary>
+        public const float LowStep = 0.03f;
         /// <summary>The turn to the car before the take: within FacingDone degrees, at most FacingTimeout seconds.</summary>
         public const float FacingDone = 1.8f, FacingTimeout = 2.5f;
         /// <summary>Within this of the door (m) the arms come to rest, at this rate (per second).</summary>
@@ -171,6 +173,7 @@ namespace OpenCity.Vehicles
 
         PlayerMotor motor;
         FootIK feet;
+        float footLift;
         Animator anim;
         Transform hips;
         LimbIK armL, armR;
@@ -230,6 +233,7 @@ namespace OpenCity.Vehicles
         {
             motor = GetComponent<PlayerMotor>();
             feet = GetComponentInChildren<FootIK>();
+            if (feet != null) footLift = feet.stepHeight;
             anim = motor != null && motor.Animator != null ? motor.Animator : GetComponentInChildren<Animator>();
             if (anim == null || !anim.isHuman) return;
             hips = anim.GetBoneTransform(HumanBodyBones.Hips);
@@ -334,12 +338,15 @@ namespace OpenCity.Vehicles
             if (measureOverlap) Probe();
         }
 
-        /// <summary>On the last steps to the door, and in the turn there, the arms hang as the take starts with them.</summary>
+        /// <summary>On the last steps to the door, and in the turn there, the arms hang as the take starts with them and the feet
+        /// stay low.</summary>
         void StillArms()
         {
+            if (feet != null) feet.stepHeight = footLift;
             if (State != Phase.Approach || Car == null) { stillArms = 0f; return; }
             bool near = facingTime >= 0f || Flat(ApproachTarget(out _) - transform.position).magnitude < StillArmsWithin;
             stillArms = Mathf.MoveTowards(stillArms, near ? 1f : 0f, StillArmsRate * Time.deltaTime);
+            if (near) feet.stepHeight = Mathf.Min(footLift, LowStep);
             pose.ApplyArms(enterClip, 0f, Smooth(0f, 1f, stillArms));
         }
 

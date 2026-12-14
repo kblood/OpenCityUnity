@@ -49,7 +49,11 @@ namespace OpenCity.Tests
             public long Real, Clock, Cars, Frames;
             public int BothAtOnce, WrongFrames;
             public string Wrong = "", CameraAt = "";
-            public float TurnDegPerS, MoveMps;
+            public float TurnDegPerS, MoveMps, HipPopM, WalkPopM;
+            public string HipPopAt = "";
+            public Transform hips;
+            Vector3 lastHips, hipSpeed, hipSpeedBefore;
+            int hipFrames;
             public readonly List<PlayerCar> Counted = new List<PlayerCar>();
             readonly Dictionary<PlayerCar, long> ticks = new Dictionary<PlayerCar, long>();
             long steps;
@@ -85,6 +89,19 @@ namespace OpenCity.Tests
                     }
                 }
                 pushed = 0;
+                if (hips != null)
+                {
+                    // the rider's own measure (BikeProbe): how far from where the motion before it led
+                    Vector3 v = (hips.position - lastHips) / Time.deltaTime;
+                    float pop = hipFrames >= 3 ? BikeProbe.Pop(v, hipSpeed, hipSpeedBefore, Time.deltaTime) : 0f;
+                    // FootIK lowers the hips at once for a planted foot out of reach: the walk's own, not the hand-over's
+                    if (cars.State == CarEntry.Phase.Approach) WalkPopM = Mathf.Max(WalkPopM, pop);
+                    else if (pop > HipPopM) { HipPopM = pop; HipPopAt = FormattableString.Invariant($"{cars.State} {cars.ClipTake} at {cars.ClipT:0.000}, {v} after {hipSpeed} m/s"); }
+                    hipSpeedBefore = hipSpeed;
+                    hipSpeed = v;
+                    lastHips = hips.position;
+                    hipFrames++;
+                }
                 if (cars.State != CarEntry.Phase.OnFoot && bikes.State != BikeEntry.Phase.OnFoot) BothAtOnce++;
                 if (!first)
                 {
@@ -452,6 +469,37 @@ namespace OpenCity.Tests
             yield return OntoTheBike();
             Assert.AreEqual(0, watch.BothAtOnce);
             CheckClock();
+        }
+
+        /// <summary>At a door with one foot on a slab, the hips low for the other foot: the take begins from that pose, it does not
+        /// first jump to the straight one, and the way back to standing is as smooth.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheHipsDoNotJumpIntoTheCar([Values(0f, 0.06f, 0.12f)] float slab, [Values(60, 200)] int rate)
+        {
+            Vector3 a = car.Model.TransformPoint(CarFrame.Point(CarEntryData.Car(car.Data.Id).Seat(CarEntry.Driver).anchors.approach));
+            if (slab > 0f) Box(new Vector3(a.x + Out * 1.3f, slab * 0.5f, a.z + 1.5f), new Vector3(3f, slab, 3f));
+            yield return Stand(Door() + new Vector3(Out * 0.6f, 0f, -1.2f));
+            yield return Watching();
+            Time.captureFramerate = rate;
+            watch.hips = player.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Hips);
+            yield return Tap(Key.F);
+            float end = Time.time + 14f;
+            while (cars.State != CarEntry.Phase.Seated && Time.time < end) yield return null;
+            Assert.AreEqual(CarEntry.Phase.Seated, cars.State, Where);
+            Line($"in: hips {watch.HipPopM * 100f:0.0} cm ({watch.HipPopAt}); on the walk {watch.WalkPopM * 100f:0.0} cm");
+            float into = watch.HipPopM;
+            watch.HipPopM = 0f;
+            end = Time.time + 1f;
+            while (Time.time < end) yield return null;
+            yield return Tap(Key.F);
+            end = Time.time + 8f;
+            while (cars.State != CarEntry.Phase.OnFoot && Time.time < end) yield return null;
+            end = Time.time + 1f;
+            while (Time.time < end) yield return null;
+            Assert.AreEqual(CarEntry.Phase.OnFoot, cars.State, Where);
+            Line($"out: hips {watch.HipPopM * 100f:0.0} cm ({watch.HipPopAt})");
+            Assert.LessOrEqual(into, 0.02f, "getting in");
+            Assert.LessOrEqual(watch.HipPopM, 0.02f, "getting out: " + watch.HipPopAt);
         }
 
         // ------------------------------------------------------------------------------------------------- one run

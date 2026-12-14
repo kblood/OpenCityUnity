@@ -85,6 +85,8 @@ namespace OpenCity.Vehicles
         readonly Transform[] bones;
         readonly Quaternion[] pre, post, rest;
         readonly bool[] animated, arm;
+        readonly Quaternion[] held;
+        Vector3 heldHips;
 
         /// <summary>Every joint of the file was found on the skeleton.</summary>
         public bool Ready { get; }
@@ -101,6 +103,7 @@ namespace OpenCity.Vehicles
             pre = new Quaternion[n];
             post = new Quaternion[n];
             rest = new Quaternion[n];
+            held = new Quaternion[n];
             animated = new bool[n];
             arm = new bool[n];
             if (data == null) { Problem = "no pose file"; return; }
@@ -154,14 +157,24 @@ namespace OpenCity.Vehicles
 
         public bool Has(VehicleClip clip) => Ready && clip != null && data.Get(clip.name) != null;
 
+        /// <summary>Keeps the pose the bones show now (call it before the Animator writes the next one): what the first take fades
+        /// from. The Animator's own lacks what the foot IK did to it, and the hips jumped up by their drop in one frame.</summary>
+        public void Hold()
+        {
+            if (!Ready) return;
+            for (int i = 0; i < bones.Length; i++) held[i] = bones[i].localRotation;
+            heldHips = root.InverseTransformPoint(hips.position);
+        }
+
         /// <summary>
         /// The pose of <paramref name="clip"/> at <paramref name="t"/>, mixed from <paramref name="from"/> at <paramref name="fromT"/>
-        /// (null: none) by <paramref name="mix"/>, over the pose the bones have now by <paramref name="weight"/>.
+        /// (null: none) by <paramref name="mix"/>, over the pose the bones have now by <paramref name="weight"/>
+        /// (<paramref name="fromHeld"/>: over the one <see cref="Hold"/> kept).
         /// </summary>
-        public void Apply(VehicleClip clip, float t, VehicleClip from, float fromT, float mix, float weight)
+        public void Apply(VehicleClip clip, float t, VehicleClip from, float fromT, float mix, float weight, bool fromHeld = false)
         {
             var a = Ready && clip != null ? data.Get(clip.name) : null;
-            if (a == null || weight <= 0f) return;
+            if (a == null || (weight <= 0f && !fromHeld)) return;
             var b = from != null && mix < 1f ? data.Get(from.name) : null;
             Cursor ca = At(clip, a, t), cb = b != null ? At(from, b, fromT) : default;
             for (int i = 0; i < bones.Length; i++)
@@ -170,13 +183,13 @@ namespace OpenCity.Vehicles
                 if (b != null) e = Nlerp(Sample(b, cb, i), e, mix);
                 Quaternion local = pre[i] * e * post[i];
                 // a bone Mecanim does not write keeps last frame's value: it fades from its rest instead
-                if (weight < 1f) local = Quaternion.Slerp(animated[i] ? bones[i].localRotation : rest[i], local, weight);
+                if (weight < 1f) local = Quaternion.Slerp(fromHeld ? held[i] : animated[i] ? bones[i].localRotation : rest[i], local, weight);
                 bones[i].localRotation = local;
             }
             Vector3 p = HipsInRoot(clip, t);
             if (b != null) p = Vector3.Lerp(HipsInRoot(from, fromT), p, mix);
             Vector3 world = root.TransformPoint(p);
-            hips.position = weight < 1f ? Vector3.Lerp(hips.position, world, weight) : world;
+            hips.position = weight < 1f ? Vector3.Lerp(fromHeld ? root.TransformPoint(heldHips) : hips.position, world, weight) : world;
         }
 
         /// <summary>The arms and hands alone as <paramref name="clip"/> has them at <paramref name="t"/>, over the pose the bones have

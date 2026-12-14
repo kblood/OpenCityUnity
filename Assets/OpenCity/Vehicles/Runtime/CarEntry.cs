@@ -210,6 +210,7 @@ namespace OpenCity.Vehicles
         bool savedReadDevices = true;
         string savedSegment = "";
         Vector3 exitFloorLocal;
+        float exitLift, exitFootOut, exitStand;
         bool queuedPress;
         float seatMeasureAt = -1f;
 
@@ -335,10 +336,9 @@ namespace OpenCity.Vehicles
                 if (measureOverlap && State == Phase.Approach && Car != null && Car.Model != null) ProbeOf(Car).Sample(Log.Walk, approachTime);
                 return;
             }
-            // from the Animator's pose into the take, or from the take before it
-            if (stillArms > 0f && prev == null && cur == enterClip && FadeWeight < 1f) pose.ApplyArms(enterClip, 0f, Smooth(0f, 1f, stillArms));
+            // from the pose the player stood in into the take, or from the take before it
             if (prev != null) pose.Apply(cur, curT, prev, prevT, FadeWeight, 1f);
-            else pose.Apply(cur, curT, null, 0f, 1f, FadeWeight);
+            else pose.Apply(cur, curT, null, 0f, 1f, FadeWeight, true);
             DoorWrite();
             HandsUpdate();
             if (State == Phase.Seated && seatMeasureAt >= 0f && Time.time >= seatMeasureAt && Log.Enter != null)
@@ -608,13 +608,14 @@ namespace OpenCity.Vehicles
             }
         }
 
-        /// <summary>How far the take has faded in, from the take before it or (entering) from the Animator's pose.</summary>
+        /// <summary>How far the take has faded in, from the take before it or (entering) from the pose the player stood in.</summary>
         float FadeWeight => fadeDur <= 0f ? 1f : Mathf.Clamp01(fadeT / fadeDur);
 
         void StartClip(VehicleClip clip, float blendSeconds, bool warp)
         {
             if (!inClips)
             {
+                pose.Hold();
                 feet.FlushStances();
                 feet.ik = false;
                 motor.Intent = default;
@@ -709,6 +710,7 @@ namespace OpenCity.Vehicles
             clip.Root(t, out Vector3 js, out float yawRad);
             local = CarFrame.Point(js);
             yaw = CarFrame.Yaw(yawRad);
+            if (clip == exitClip) local.y += exitLift * Smooth(exitFootOut, exitStand, t); // up a kerb or down from one as he stands up
             if (clip != warpClip) return;
             float k = 1f - Smooth(0f, StartEase, t), ky = 1f - Smooth(SeatEaseFrom, SeatEaseTo, t);
             local.x += warpPos.x * k;
@@ -772,6 +774,10 @@ namespace OpenCity.Vehicles
             exitSeat = chosen;
             exitClip = clip;
             exitFloorLocal = Car.Model.InverseTransformPoint(floor);
+            clip.Root(clip.duration, out Vector3 endJs, out _);
+            exitLift = exitFloorLocal.y - CarFrame.Point(endJs).y;
+            exitFootOut = clip.EventTime("foot_out", clip.duration * 0.4f);
+            exitStand = clip.EventTime("stand", clip.duration * 0.6f);
             Log.ExitSeat = chosen.id;
             Log.ExitDoor = clip.doorId ?? "";
             Car.AcceptInput = false;

@@ -11,6 +11,7 @@ using OpenCity.Look;
 using OpenCity.Smoke;
 using OpenCity.Tiers;
 using OpenCity.Traffic;
+using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -28,6 +29,9 @@ namespace OpenCity.TwoWheel.Ride
     /// Checks (exit 10): hands within 2 cm of the grips and feet within 2 cm of the pedals or pegs in every riding frame; the lap is
     /// finished; no crash before the wall and a crash at it; no contact deeper than 2 cm and no box more than 2 cm past the wall's face; no
     /// NaN, no pop of the rider over 5 cm; the rider ends up riding again. Numbers: results.json "route" and OUT/bike-ride.json.
+    /// With --with-car ID instead of 2 to 4: a car stands at the kerb beside the bike. Into the car and out, onto the bike, a few
+    /// metres, off, back into the car and away. Each F press takes only the vehicle it is nearest to, and the physics steps, the
+    /// bike's ticks and the standing car's are the same number all along.
     /// Options after "--": --bike tallow_city|basalt_roadster, --night 0..1, --hour H, --short (a third of the lap), --no-crash, --wall-mps V (the speed into the wall), --traffic (U6's
     /// traffic, the bike a registered obstacle), --interactive (no script: walk, F on and off, ride, until Esc; with traffic).
     /// </summary>
@@ -141,6 +145,8 @@ namespace OpenCity.TwoWheel.Ride
                 if (mine == null) { rig.Fail($"the {id} is not parked"); yield break; }
                 rig.Bike = mine;
                 yield return rig.SideShot($"{prefix}-parked-side", new Vector3(3.4f, 1.4f, 1.6f), new Vector3(0f, 0.5f, -0.6f));
+
+                if (ctx.Option("with-car") != null) { yield return CarBeside(mine); Write(); yield break; }
 
                 // 1. walk up, F
                 yield return rig.WalkTo(() => mine.transform.position, 1.5f, 8f);
@@ -257,6 +263,111 @@ namespace OpenCity.TwoWheel.Ride
                 rig.Pad(0f);
                 lapSeconds = Time.time - startTime;
                 lapMetres = bike.DistanceM - startMetres;
+            }
+
+            /// <summary>The car at the kerb with its driver's door towards the bike, all four wheels on the road.</summary>
+            PlayerCar ParkCar(string carId, PlayerBike beside)
+            {
+                Vector2 at = JsXZ(beside.transform.position);
+                float road = Ground(at.x + 5.5, at.y).y;
+                double x = at.x + 5.5;
+                while (x > at.x + 2.5 && Mathf.Abs(Ground(x - 1.15, at.y - 2).y - road) < 0.08f && Mathf.Abs(Ground(x - 1.15, at.y + 2).y - road) < 0.08f) x -= 0.1;
+                var car = PlayerCar.Spawn(carId, Ground(x, at.y + 0.4) + Vector3.up * 0.1f, UnityYaw(0));
+                car.AcceptInput = false;
+                car.Parked = true;
+                car.Running = false;
+                car.Lights = false;
+                CarEntry.Register(car);
+                return car;
+            }
+
+            IEnumerator CarBeside(PlayerBike bike)
+            {
+                PlayerCar car;
+                try { car = ParkCar(ctx.Option("with-car"), bike); }
+                catch (Exception e) { ctx.Fail(9, e.Message); yield break; }
+                var cars = rig.Motor.gameObject.AddComponent<CarEntry>();
+                cars.shiftFeet = false; // this route shifts them
+                cars.PhaseChanged += p => Debug.Log(FormattableString.Invariant($"[car-bike] {Time.time:0.00} car {p}, bike {rig.Entry.State}"));
+                yield return rig.Seconds(1.2f);
+                long steps = VehicleClock.Steps, stood = car.Rig.Ticks;
+                int both = 0;
+                void Watch()
+                {
+                    if (cars.State != CarEntry.Phase.OnFoot && rig.Entry.State != BikeEntry.Phase.OnFoot) both++;
+                }
+                Application.onBeforeRender += Watch;
+                Vector3 Door()
+                {
+                    Vector3 p = car.Model.TransformPoint(CarFrame.Point(CarEntryData.Car(car.Data.Id).Seat(CarEntry.Driver).entry));
+                    return new Vector3(p.x, rig.Motor.transform.position.y, p.z);
+                }
+                IEnumerator IntoTheCar(string shot)
+                {
+                    yield return rig.WalkTo(Door, 0.75f, 20f);
+                    yield return rig.Seconds(0.3f);
+                    if (cars.Prompt == null) rig.Fail(FormattableString.Invariant($"no prompt at the car's door ({Vector3.Distance(Door(), rig.Motor.transform.position):0.00} m)"));
+                    yield return rig.Shot(shot + "-prompt");
+                    yield return rig.Tap(Key.F);
+                    yield return rig.Until(() => cars.State == CarEntry.Phase.Seated, 14f, "get into the car");
+                    if (rig.Entry.State != BikeEntry.Phase.OnFoot) rig.Fail("F at the car's door reached the bike");
+                    yield return rig.Seconds(1f);
+                    yield return rig.Shot(shot);
+                }
+
+                // into the car and out: the bike stands a step away
+                yield return rig.SideShot($"{prefix}-car-beside", new Vector3(-0.6f, 2.1f, -5.2f), new Vector3(-1.2f, 0.5f, 0f));
+                yield return IntoTheCar($"{prefix}-in-car");
+                if (ctx.Problem != null) yield break;
+                yield return rig.Tap(Key.F);
+                yield return rig.Until(() => cars.State == CarEntry.Phase.OnFoot, 8f, "get out of the car");
+                yield return rig.Seconds(1f);
+                if (cars.State != CarEntry.Phase.OnFoot || rig.Entry.State != BikeEntry.Phase.OnFoot) rig.Fail($"F to get out of the car got into something (car {cars.State}, bike {rig.Entry.State})");
+                yield return rig.Shot($"{prefix}-out-of-car");
+
+                // onto the bike, a few metres, off
+                yield return rig.WalkTo(() => bike.transform.position, 0.8f, 8f);
+                yield return rig.GetOn($"{prefix}-mounting-by-car");
+                if (ctx.Problem != null) yield break;
+                if (cars.State != CarEntry.Phase.OnFoot) rig.Fail("F at the bike reached the car");
+                yield return rig.Shot($"{prefix}-on-bike-by-car");
+                long rideSteps = VehicleClock.Steps, ridden = bike.Ticks, parked = car.Rig.Ticks;
+                Vector3 carAt = car.Model.position;
+                rig.Pad(0f, 1f);
+                yield return rig.Until(() => bike.Crashed || rig.Speed > 2.2f, 4f, "pull away");
+                yield return rig.Shot($"{prefix}-riding-by-car");
+                yield return rig.Stop();
+                rideSteps = VehicleClock.Steps - rideSteps;
+                ridden = bike.Ticks - ridden;
+                parked = car.Rig.Ticks - parked;
+                float moved = (car.Model.position - carAt).magnitude;
+                if (rideSteps != ridden || rideSteps != parked) rig.Fail($"{rideSteps} physics steps in the ride, {ridden} ticks of the bike, {parked} of the standing car");
+                if (moved > 0.05f) rig.Fail(FormattableString.Invariant($"the standing car moved {moved * 100f:0.0} cm during the ride"));
+                if (bike.Crashed) { rig.Fail($"crashed ({bike.CrashCause})"); yield break; }
+                yield return rig.Tap(Key.F);
+                yield return rig.Until(() => rig.Entry.State == BikeEntry.Phase.OnFoot, 6f, "get off");
+                yield return rig.Seconds(1f);
+                if (cars.State != CarEntry.Phase.OnFoot || rig.Entry.State != BikeEntry.Phase.OnFoot) rig.Fail($"F to get off the bike got into something (car {cars.State}, bike {rig.Entry.State})");
+                yield return rig.Shot($"{prefix}-off-by-car");
+
+                // and into the car again, off down the road
+                yield return IntoTheCar($"{prefix}-in-car-again");
+                if (ctx.Problem != null) yield break;
+                carAt = car.Model.position;
+                rig.Keys(Key.W);
+                yield return rig.Seconds(1.6f);
+                yield return rig.Shot($"{prefix}-drives-off");
+                rig.Keys(Key.Space);
+                yield return rig.Until(() => CarEntry.Stopped(car), 6f, "stop the car");
+                rig.Keys();
+                float drove = (car.Model.position - carAt).magnitude;
+                if (drove < 1f) rig.Fail(FormattableString.Invariant($"the car drove {drove:0.0} m after the ride"));
+                steps = VehicleClock.Steps - steps;
+                stood = car.Rig.Ticks - stood;
+                if (steps != stood) rig.Fail($"{steps} physics steps in all, {stood} ticks of the car");
+                if (both > 0) rig.Fail($"{both} frames with the player in both");
+                Application.onBeforeRender -= Watch;
+                rig.Steps.Add(FormattableString.Invariant($"car beside: {steps} physics steps, {stood} ticks of the {car.Data.Id}; the ride {rideSteps}, {ridden} of the bike, {parked} of the standing car, which moved {moved * 1000f:0.0} mm; drove {drove:0.0} m after it; camera at most {cars.Log.CameraMaxStepDeg:0.0} deg a frame"));
             }
 
             IEnumerator Wall()

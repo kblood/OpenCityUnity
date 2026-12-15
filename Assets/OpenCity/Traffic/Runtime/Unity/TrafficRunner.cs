@@ -56,6 +56,8 @@ namespace OpenCity.Traffic
         public Transform ProxyFocus;
         /// <summary>Whether walkers are on a junction's crossings now (life.js adapter.crossing): its cars wait at the line.</summary>
         public Func<string, bool> Crossing;
+        /// <summary>Whether a walker is on the crossing a car taking this way (a connector) cuts: only that movement waits (null: <see cref="Crossing"/>).</summary>
+        public Func<string, TrafficEdge, bool> CrossingWay;
         /// <summary>Per-frame times go to <see cref="FrameMs"/> and <see cref="TickMs"/>; off in a game that runs for hours.</summary>
         public bool Record = true;
         public int Honks;
@@ -99,6 +101,7 @@ namespace OpenCity.Traffic
         {
             public TrafficRunner Owner;
             public override bool Crossing(string intersectionId) => Owner != null && Owner.Crossing != null && Owner.Crossing(intersectionId);
+            public override bool Crossing(string intersectionId, TrafficEdge way) => Owner != null && Owner.CrossingWay != null ? Owner.CrossingWay(intersectionId, way) : Crossing(intersectionId);
             public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk" && Owner != null) Owner.Honks++; }
             public double X, Z, Radius = VisibleRadius;
             /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>

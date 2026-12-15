@@ -58,10 +58,11 @@ namespace OpenCity.Session
                     if (still++ < 4) stillAt.Append(string.Format(Inv, " ({0:0.0}, {1:0.0})", w.X, w.Z));
                 }
             var shared = Session.Crowd.City?.Signals.Shared;
-            if (shared != null) stillAt.Append(string.Format(Inv, "; walk {0}, gap {1}, busy {2}", shared.Walk.TryGetValue(at, out bool walk) ? walk.ToString() : "-", shared.Yield.Contains(at), shared.Busy.Contains(at)));
+            if (shared != null) stillAt.Append(string.Format(Inv, "; walk {0}, gap {1}, busy {2}", shared.Walk.TryGetValue(at, out var walk) ? walk.X + "/" + walk.Z : "-", shared.Yield.Contains(at), shared.Busy.Contains(at)));
             int ahead = 0;
             foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
             stillAt.Append(Controller(at));
+            if (Session.Street.Heads != null) stillAt.Append("; pedestrian heads ").Append(Session.Street.Heads.Describe(at));
             return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
                 car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt);
         }
@@ -76,7 +77,7 @@ namespace OpenCity.Session
             var b = new System.Text.StringBuilder();
             b.Append(string.Format(Inv, "; signal {0} {1} for {2:0.0} s, calls", s.Mode, controller.Plan.Stages[s.At].Id, s.Elapsed * step));
             for (int i = 0; i < s.Calls.Length; i++) b.Append(' ').Append(controller.Plan.Stages[i].Id).Append(s.Calls[i] ? "+" : "-");
-            b.Append(string.Format(Inv, ", walk called {0}, last walk {1:0} s ago, history", s.PedCall, (s.Tick - s.LastPed) * step));
+            b.Append(string.Format(Inv, ", walk called {0} x {1} z {2}, walk {3} for {4:0.0} s, last scramble {5:0} s ago, history", s.PedCall, s.PedCallX, s.PedCallZ, (GameSystems.Traffic.WalkLamp)s.Walk, s.WalkElapsed * step, (s.Tick - s.LastPed) * step));
             for (int i = s.History.Length - 1, n = 0; i >= 0 && n < 14; i--, n++)
                 b.Append(string.Format(Inv, " -{0:0.0} {1}", now - s.History[i].Tick * step, s.History[i].Pedestrian ? "walk" : s.History[i].Green ?? "clear"));
             return b.ToString();
@@ -267,8 +268,12 @@ namespace OpenCity.Session
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));
             b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck)).Append(",\"longWaits\":").Append(List(LongWaits));
-            b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"honks\":").Append(Session.Runner.Honks);
+            b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"turnHolds\":").Append(Session.Street.TurnHolds).Append(",\"honks\":").Append(Session.Runner.Honks);
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
+            var gate = Session.Crowd.City?.Signals;
+            b.Append(",\"walkStepOuts\":").Append(gate?.WalkStepOuts ?? 0).Append(",\"otherStepOuts\":").Append(gate?.OtherStepOuts ?? 0);
+            var heads = Session.Street.Heads;
+            b.Append(",\"pedestrianHeads\":").Append(heads?.Heads ?? 0).Append(",\"pedestrianHeadChanges\":").Append(heads?.Changes ?? 0);
             b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);
             b.Append(",\"worstLoadMs\":").Append(N(Session.City.Streamer.LoadTimes.Count == 0 ? 0 : Session.City.Streamer.LoadTimes.Max(t => t.ms))).Append(",\"originShifts\":").Append(Session.OriginShifts);
             b.Append("},\"startSeconds\":").Append(N(Session.StartSeconds)).Append(",\"badFrames\":").Append(BadFrames).Append(",\"rescues\":").Append(Session.Rescues).Append(",\"stallCount\":").Append(StallCount).Append(",\"stalls\":").Append(List(Stalls)).Append('}');

@@ -19,9 +19,10 @@ namespace OpenCity.Crowd.Tests
     {
         sealed class Adapter : TrafficAdapter
         {
-            public HashSet<string> Crossings;
+            public StreetJunctions Junctions;
             public double X, Z;
-            public override bool Crossing(string intersectionId) => Crossings.Contains(intersectionId);
+            public override bool Crossing(string intersectionId) => Junctions.HeldAt.Contains(intersectionId);
+            public override bool Crossing(string intersectionId, TrafficEdge way) => Junctions.Holds(intersectionId, way);
             public override bool? Visible(TrafficPose pose) => Math.Sqrt((pose.X - X) * (pose.X - X) + (pose.Z - Z) * (pose.Z - Z)) < 60;
         }
 
@@ -39,25 +40,63 @@ namespace OpenCity.Crowd.Tests
         public void NoCarStandsForEver(string name, double X, double Z, double limit) => Run(name, X, Z, limit);
 
         /// <summary>
+        /// The owner's playtest: at a busy junction the signal went red for everyone and walkers crossed on all four crosswalks. Now
+        /// they cross beside the parallel green: no scramble, no all-red longer than the cars' clearance, every step-out on its
+        /// crossing's WALK, nobody standing still on a crossing, and no car held long by walkers.
+        /// </summary>
+        [TestCase("HIGH", 295.6, 277.7)]
+        [TestCase("MINIMAL", 295.6, 277.7)]
+        [TestCase("HIGH", 167, 378)]
+        public void WalkersCrossBesideTheParallelGreen(string name, double X, double Z)
+        {
+            var r = Run(name, X, Z, 120);
+            Assert.That(r.Scrambles, Is.Zero, "all-red scrambles at the junctions near the observer");
+            Assert.That(r.LongestAllRed, Is.LessThanOrEqualTo(2.0), "longest all-red at a junction (s)");
+            Assert.That(r.AgainstDontWalk, Is.Zero, "step-outs on DON'T WALK (jaywalks aside)");
+            Assert.That(r.OnWalk, Is.GreaterThan(20), "step-outs on WALK");
+            Assert.That(r.LongestStillOnCrossing, Is.LessThan(StillLimit), "longest a walker stood still on a crossing (s)");
+            // origin/main (the all-red scramble) on these runs: 78 s and 73 s; a full cycle with both walks and every left called is about 60 s
+            Assert.That(r.LongestSignalHold, Is.LessThan(70), "longest a car stood at a signal's line (s): about one cycle");
+        }
+
+        /// <summary>A walker on a crossing may stand still this long (s): two files meeting on it take a moment to part.</summary>
+        const double StillLimit = 5;
+
+        sealed class Result
+        {
+            public int Scrambles, AgainstDontWalk, OnWalk;
+            public double LongestAllRed, LongestStillOnCrossing, LongestSignalHold;
+        }
+
+        /// <summary>
         /// The junction south of the mission street where a HIGH play-session ended with 11 cars standing 150 s on every approach,
         /// held by walkers standing still at the ends of its crossings while the walk was off.
         /// </summary>
         [Test]
         public void TheMissionStreetsEndJunction() => Run("HIGH", 448.4, 129.8, 150);
 
-        static void Run(string name, double X, double Z, double limit)
+        static Result Run(string name, double X, double Z, double limit)
         {
+            var result = new Result();
             var data = CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false);
             var city = CrowdCity.Load(data);
             var tier = CrowdTier.For(name);
             var crowd = city.CreateSim(tier, X, Z);
+            var jaywalkers = new HashSet<GameSystems.Crowd.CrowdActor>();
+            crowd.Jaywalked += (a, _) => jaywalkers.Add(a);
+            var onLink = new Dictionary<GameSystems.Crowd.CrowdActor, GameSystems.Crowd.WalkLink>();
+            var stillSince = new Dictionary<GameSystems.Crowd.CrowdActor, double>();
+            var allRedSince = new Dictionary<string, double>();
+            var lastPedestrian = new Dictionary<string, bool>();
+            var stillWhy = "";
+            var againstWhy = "";
             var junctions = new StreetJunctions();
             var walkers = new List<StreetJunctions.Walker>();
-            var adapter = new Adapter { X = X, Z = Z, Crossings = junctions.Crossed };
+            var adapter = new Adapter { X = X, Z = Z, Junctions = junctions };
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals, Adapter = adapter,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter,
             });
             var quality = (Quality)Enum.Parse(typeof(Quality), name, true);
             traffic.SetQuality(quality);
@@ -71,6 +110,7 @@ namespace OpenCity.Crowd.Tests
             for (int frame = 0; frame < 60 * 600; frame++)
             {
                 double now = frame / 60.0;
+                var seenStates = city.Signals.Shared; // what the walkers stepping out in this tick read
                 crowd.Tick(now, X, city.Curb, Z, true);
                 turned += city.TurnBackJams(crowd);
                 walkers.Clear();
@@ -86,7 +126,8 @@ namespace OpenCity.Crowd.Tests
                     agent.Speed = a.GroundSpeed;
                     agent.Stationary = a.GroundSpeed < 0.3;
                     scheduler.Spatial.Set(agent.Id, a.X, a.Z, agent);
-                    if (city.CrossingOf(a) is string on) walkers.Add(new StreetJunctions.Walker { Crossing = on, X = a.X, Z = a.Z, Moving = a.GroundSpeed > 0.3 });
+                    if (city.CrossingOf(a) is string on)
+                        walkers.Add(new StreetJunctions.Walker { Crossing = on, X = a.X, Z = a.Z, Moving = a.GroundSpeed > 0.3, Axis = SignalFaces.WalkAxis(a.Edge.To.X - a.Edge.From.X, a.Edge.To.Z - a.Edge.From.Z) });
                 }
                 foreach (int gone in agents.Keys.Where(k => !seen.Contains(k)).ToList()) { scheduler.Spatial.Remove(agents[gone].Id); agents.Remove(gone); }
                 if (now >= nextJunctions)
@@ -96,6 +137,39 @@ namespace OpenCity.Crowd.Tests
                     city.Signals.Shared = junctions.Read(traffic, walkers, now, X, Z);
                 }
                 scheduler.Tick(now, context);
+                // step-outs onto a signalled crossing, against what its head showed the walker; walkers standing on a crossing
+                foreach (var a in crowd.Visible)
+                {
+                    var link = !a.Dead && a.Edge != null && a.Edge.IsCrossing ? a.Edge : null;
+                    onLink.TryGetValue(a, out var before);
+                    if (link != null && link != before && link != before?.Twin && now > 5 && !jaywalkers.Remove(a) && seenStates != null && seenStates.Walk.TryGetValue(link.Crossing, out var shown))
+                    {
+                        var lamp = SignalFaces.WalkAxis(link.To.X - link.From.X, link.To.Z - link.From.Z) == "x" ? shown.X : shown.Z;
+                        if (lamp == WalkLamp.Walk) result.OnWalk++;
+                        else if (lamp == WalkLamp.DontWalk) { result.AgainstDontWalk++; if (againstWhy.Length < 600) againstWhy += $" {a.Index} {a.Mode} {link}"; }
+                    }
+                    if (link != null) onLink[a] = link; else onLink.Remove(a);
+                    // near the observer, where the drawn crowd walks at its full rate (a far band's walker moves in long steps)
+                    if (city.CrossingOf(a) != null && a.GroundSpeed < 0.3 && a.ActivityUntil <= now && a.FightUntil <= now && Math.Abs(a.X - X) + Math.Abs(a.Z - Z) < 120)
+                    {
+                        if (!stillSince.TryGetValue(a, out double since)) stillSince[a] = since = now;
+                        if (now - since > result.LongestStillOnCrossing)
+                        {
+                            result.LongestStillOnCrossing = now - since;
+                            stillWhy = $"{a.Index} {a.Mode} at ({a.X:0.0}, {a.Z:0.0}) on {a.Edge}, blocked {a.BodyBlocked:0.0}{(a.HasSpot ? " spot" : "")}";
+                        }
+                    }
+                    else stillSince.Remove(a);
+                }
+                if (frame % 6 == 0)
+                    foreach (var j in traffic.Network.Intersections.Values)
+                    {
+                        if (j.Mode != "signal" || Math.Abs(j.X - X) > 150 || Math.Abs(j.Z - Z) > 150 || !(traffic.Phase(j.Id) is SignalState jp)) continue;
+                        if (jp.Pedestrian && !lastPedestrian.GetValueOrDefault(j.Id)) result.Scrambles++;
+                        lastPedestrian[j.Id] = jp.Pedestrian;
+                        if (jp.Green == null) { if (!allRedSince.ContainsKey(j.Id)) allRedSince[j.Id] = now; result.LongestAllRed = Math.Max(result.LongestAllRed, now - allRedSince[j.Id] + 0.1); }
+                        else allRedSince.Remove(j.Id);
+                    }
                 if (frame % 6 != 0) continue;
                 foreach (var car in traffic.Cars)
                 {
@@ -103,10 +177,15 @@ namespace OpenCity.Crowd.Tests
                     if (car.Speed > 1) moved++;
                     if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now, false); continue; }
                     longest = Math.Max(longest, now - s.since);
+                    {
+                        var e = traffic.Network.Edge(car.Edge);
+                        string j = e.IsLane && e.Next.Count > 0 ? traffic.Network.Edge(e.Next[0])?.Intersection : null;
+                        if (j != null && traffic.Network.Intersections.Get(j)?.Mode == "signal" && e.Length - car.S < 30) result.LongestSignalHold = Math.Max(result.LongestSignalHold, now - s.since);
+                    }
                     if (now - s.since < 60) continue;
                     var edge = traffic.Network.Edge(car.Edge);
                     string at = edge.IsLane ? traffic.Network.Edge(edge.Next[0])?.Intersection : edge.Intersection;
-                    string why = $"{at} ({traffic.Network.Intersections.Get(at)?.Mode}) {(adapter.Crossings.Contains(at) ? "walkers" : "-")} {(traffic.Phase(at) is SignalState p ? $"green {p.Green} walk {p.Pedestrian} for {traffic.Network.Edge(car.Route.Count > 1 ? car.Route[1] : null)?.Group}" : "")}";
+                    string why = $"{at} ({traffic.Network.Intersections.Get(at)?.Mode}) {(junctions.HeldAt.Contains(at) ? "walkers" : "-")} {(traffic.Phase(at) is SignalState p ? $"green {p.Green} walk {p.WalkX}/{p.WalkZ} for {traffic.Network.Edge(car.Route.Count > 1 ? car.Route[1] : null)?.Group}" : "")}";
                     blocked[why] = blocked.GetValueOrDefault(why) + 1;
                     if (s.told) continue;
                     stood[car.Id] = (s.x, s.z, s.since, true);
@@ -116,10 +195,13 @@ namespace OpenCity.Crowd.Tests
                             $"{GameSystems.Crowd.WalkGraph.Flat(a.X, a.Z, a.Edge.From.X, a.Edge.From.Z):0.0}/{a.Edge.Length:0.0} m over, blocked {a.BodyBlocked:0.0}, road {city.OnRoad(a.X, a.Z)}").Take(8)));
                 }
             }
-            TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s, {junctions.Gaps} gaps, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s");
+            TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s (at a signal {result.LongestSignalHold:0} s), {junctions.Gaps} gaps, " +
+                $"{junctions.TurnHolds} turn holds, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s; scrambles {result.Scrambles}, longest all-red {result.LongestAllRed:0.0} s, " +
+                $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}; longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
+            return result;
         }
 
         /// <summary>
@@ -156,7 +238,7 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb),
             });
             scheduler.Tick(0.05, new SchedulerContext { Active = true, Ambient = true, ObserverX = 452, ObserverZ = 20, Density = 1 });
             var states = new StreetJunctions().Read(traffic, new List<StreetJunctions.Walker>(), 0.05, 452, 20);
@@ -165,51 +247,57 @@ namespace OpenCity.Crowd.Tests
         }
 
         /// <summary>
-        /// A gap the cars got for walkers in their way does not run on into the walk: it took 5 of the walk's 5.5 s, the corners filled,
-        /// and the walkers coming over stood on the road in front of the cars (a HIGH play-session stood 150 s at j:152.24:379.579).
+        /// Walkers standing still on every way through a signalled junction (a jam on its crossings) hold its cars only while their
+        /// walk runs: once its clearance is over a standing walker holds nobody, so no car waits on them for more than about a cycle.
+        /// Before, cars stood 60-125 s behind walkers standing on a crosswalk.
         /// </summary>
         [Test]
-        public void TheWalkIsNotEatenByAGap()
+        public void StandingWalkersHoldACarAtMostTheirWalk()
         {
             const string at = "j:152.24:379.579";
             double X = 167, Z = 378;
             var junctions = new StreetJunctions();
-            var adapter = new Adapter { X = X, Z = Z, Crossings = junctions.Crossed };
+            var adapter = new Adapter { X = X, Z = Z, Junctions = junctions };
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals, Adapter = adapter,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter,
             });
             traffic.SetQuality(Quality.High);
             var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };
-            // a walker standing in the middle of every way through the junction: the cars are held whenever they have green
             var walkers = new List<StreetJunctions.Walker>();
             foreach (var edge in traffic.Network.ById.Values)
                 if (edge.IsConnector && edge.Intersection == at)
                 {
                     var mid = TrafficGraph.SampleArc(edge, edge.Length / 2);
-                    walkers.Add(new StreetJunctions.Walker { Crossing = at, X = mid.X, Z = mid.Z, Moving = false });
+                    foreach (string axis in new[] { "x", "z" }) walkers.Add(new StreetJunctions.Walker { Crossing = at, Axis = axis, X = mid.X, Z = mid.Z, Moving = false });
                 }
             Assert.That(walkers, Is.Not.Empty, "ways through " + at);
-            int walkReads = 0, gapsBefore = -1;
-            for (int frame = 0; frame < 60 * 240 && walkReads < 20; frame++)
+            var stood = new Dictionary<string, (double x, double z, double since)>();
+            double longest = 0;
+            int held = 0;
+            for (int frame = 0; frame < 60 * 300; frame++)
             {
                 double now = frame / 60.0;
                 if (frame % 6 == 0)
                 {
-                    traffic.CallPedestrian(at);
-                    var states = junctions.Read(traffic, walkers, now, X, Z);
-                    if (states.Walk.TryGetValue(at, out bool walk) && walk && junctions.Gaps > 0)
-                    {
-                        if (gapsBefore < 0) gapsBefore = junctions.Gaps;
-                        walkReads++;
-                        Assert.That(states.Yield.Contains(at), Is.False, $"{now:0.0} s: a gap in the walk");
-                    }
+                    if (frame % 600 == 0) { traffic.CallPedestrian(at, "x"); traffic.CallPedestrian(at, "z"); }
+                    junctions.Read(traffic, walkers, now, X, Z);
+                    if (junctions.HeldAt.Contains(at)) held++;
                 }
                 scheduler.Tick(now, context);
+                if (frame % 6 != 0) continue;
+                foreach (var car in traffic.Cars)
+                {
+                    var e = traffic.Network.Edge(car.Edge);
+                    if (!e.IsLane || e.Next.Count == 0 || traffic.Network.Edge(e.Next[0])?.Intersection != at) continue;
+                    if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now); continue; }
+                    longest = Math.Max(longest, now - s.since);
+                }
             }
-            Assert.That(gapsBefore, Is.GreaterThan(0), "the cars were held and got a gap before a walk");
-            Assert.That(walkReads, Is.GreaterThanOrEqualTo(20), "readings in the walk");
+            TestContext.Progress.WriteLine($"{at}: held {held / 10.0:0} s of 300, longest a car stood before it {longest:0.0} s");
+            Assert.That(held, Is.GreaterThan(0), "the walkers held the cars in their walk");
+            Assert.That(longest, Is.LessThan(90), "longest a car stood (s): about a cycle with both walks and every left called");
         }
 
         static LaneGraph Graph() => CityLaneGraph.Parse(File.ReadAllText(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~", "graph.json")));

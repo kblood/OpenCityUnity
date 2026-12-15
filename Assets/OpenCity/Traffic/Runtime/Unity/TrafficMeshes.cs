@@ -148,5 +148,123 @@ namespace OpenCity.Traffic
             board.UploadMeshData(true);
             return board;
         }
+
+        // ---- pedestrian signal heads ----
+
+        /// <summary>The figures' pixels (7 x 11, top row first): a standing figure (red) and a walking one (green). Drawn for OpenCity, CC0.</summary>
+        static readonly string[] Standing =
+        {
+            "..XXX..", "..XXX..", ".......", ".XXXXX.", "X.XXX.X", "X.XXX.X", "..XXX..", "..X.X..", "..X.X..", "..X.X..", ".XX.XX.",
+        };
+        static readonly string[] Walking =
+        {
+            "...XX..", "...XX..", ".......", "..XXXX.", ".X.XX.X", "X..XX..", "...XX..", "..X..X.", ".X....X", "X.....X", "X......",
+        };
+
+        /// <summary>The figure pixel's size (m) and the middle of each lens on the <see cref="PedestrianSignal"/> (local metres).</summary>
+        public const float FigurePixel = 0.024f;
+        public static readonly Vector3 RedLens = new Vector3(0f, 2.5f, 0.085f), GreenLens = new Vector3(0f, 2.2f, 0.085f);
+        public const float PoleHeight = 2.75f;
+
+        static Mesh pedestrian;
+
+        /// <summary>
+        /// A pedestrian signal on its pole, origin at the pole's foot, the head looking along local +z: an 8-sided pole (bright metal,
+        /// part 10), a dark housing with two dark lenses (part 8), the red standing figure in the upper lens and the green walking figure
+        /// in the lower one, and a push-button box on the pole. The figures' lamps are parts 5 (red) and 7 (green) with the vertex
+        /// colour's green at 255, the shader's flag for a pedestrian lamp (user value bit 4 red lit, 5 green lit, 6 green flashing).
+        /// </summary>
+        public static Mesh PedestrianSignal()
+        {
+            if (pedestrian != null) return pedestrian;
+            var b = new Builder();
+            b.Cylinder(Vector3.zero, 0.045f, PoleHeight, 8, 10);
+            b.Box(new Vector3(0f, 2.35f, 0.02f), new Vector3(0.26f, 0.62f, 0.12f), 8);
+            b.Box(new Vector3(0f, PoleHeight + 0.01f, 0.02f), new Vector3(0.28f, 0.02f, 0.15f), 8); // the visor's top
+            b.Box(RedLens - new Vector3(0f, 0f, 0.005f), new Vector3(0.21f, 0.27f, 0.01f), 1);
+            b.Box(GreenLens - new Vector3(0f, 0f, 0.005f), new Vector3(0.21f, 0.27f, 0.01f), 1);
+            Figure(b, Standing, RedLens, 5);
+            Figure(b, Walking, GreenLens, 7);
+            b.Box(new Vector3(0f, 1.1f, 0.07f), new Vector3(0.1f, 0.16f, 0.06f), 8); // the push-button box
+            b.Box(new Vector3(0f, 1.13f, 0.103f), new Vector3(0.04f, 0.04f, 0.006f), 10);
+            pedestrian = b.Mesh("PedestrianSignal");
+            return pedestrian;
+        }
+
+        static void Figure(Builder b, string[] rows, Vector3 centre, int part)
+        {
+            float p = FigurePixel;
+            for (int r = 0; r < rows.Length; r++)
+                for (int c = 0; c < rows[r].Length; c++)
+                {
+                    if (rows[r][c] != 'X') continue;
+                    // the head looks along +z: a viewer facing it has local +x on the left, so column 0 (the figure's left as drawn) is at +x
+                    float x = (3 - c) * p, y = (5 - r) * p;
+                    b.Quad(centre + new Vector3(x, y, 0.002f), p * 0.92f, part, true);
+                }
+        }
+
+        /// <summary>Boxes and quads in the car shader's vertex format (red: part x 25; green 255: a pedestrian lamp).</summary>
+        sealed class Builder
+        {
+            readonly List<Vector3> pos = new List<Vector3>(), nor = new List<Vector3>();
+            readonly List<Color32> col = new List<Color32>();
+            readonly List<int> tri = new List<int>();
+
+            static Color32 Colour(int part, bool walker) => new Color32((byte)(part * 25), walker ? (byte)255 : (byte)0, 0, 255);
+
+            void Face(Vector3 centre, Vector3 nrm, Vector3 u, Vector3 v, float hu, float hv, Color32 c)
+            {
+                int i = pos.Count;
+                pos.Add(centre - u * hu - v * hv); pos.Add(centre + u * hu - v * hv); pos.Add(centre + u * hu + v * hv); pos.Add(centre - u * hu + v * hv);
+                for (int k = 0; k < 4; k++) { nor.Add(nrm); col.Add(c); }
+                // Unity's front is where Cross(first edge, second edge) points; Cross(u, v) is nrm here
+                tri.Add(i); tri.Add(i + 1); tri.Add(i + 2); tri.Add(i); tri.Add(i + 2); tri.Add(i + 3);
+            }
+
+            public void Box(Vector3 c, Vector3 size, int part)
+            {
+                Vector3 h = size / 2;
+                Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+                for (int a = 0; a < 3; a++)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 nrm = axes[a] * s, u = axes[(a + 1) % 3], v = axes[(a + 2) % 3];
+                        if (s < 0) { var t = u; u = v; v = t; }
+                        Face(c + nrm * Mathf.Abs(Vector3.Dot(h, axes[a])), nrm, u, v, Mathf.Abs(Vector3.Dot(h, u)), Mathf.Abs(Vector3.Dot(h, v)), Colour(part, false));
+                    }
+            }
+
+            /// <summary>A square facing +z, <paramref name="size"/> on a side.</summary>
+            public void Quad(Vector3 c, float size, int part, bool walker) =>
+                Face(c, Vector3.forward, Vector3.right, Vector3.up, size / 2, size / 2, Colour(part, walker));
+
+            /// <summary>An upright prism of <paramref name="sides"/> sides standing on <paramref name="foot"/>, with a cap.</summary>
+            public void Cylinder(Vector3 foot, float radius, float height, int sides, int part)
+            {
+                var c = Colour(part, false);
+                for (int k = 0; k < sides; k++)
+                {
+                    float a0 = k * Mathf.PI * 2 / sides, a1 = (k + 1) * Mathf.PI * 2 / sides, am = (a0 + a1) / 2;
+                    var p0 = foot + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * radius;
+                    var p1 = foot + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * radius;
+                    var nrm = new Vector3(Mathf.Cos(am), 0f, Mathf.Sin(am));
+                    Face((p0 + p1) / 2 + Vector3.up * height / 2, nrm, Vector3.up, (p1 - p0).normalized, height / 2, (p1 - p0).magnitude / 2, c);
+                }
+                Face(foot + Vector3.up * height, Vector3.up, Vector3.forward, Vector3.right, radius, radius, c);
+            }
+
+            public Mesh Mesh(string name)
+            {
+                var mesh = new Mesh { name = name };
+                mesh.SetVertices(pos);
+                mesh.SetNormals(nor);
+                mesh.SetColors(col);
+                mesh.SetTriangles(tri, 0);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                return mesh;
+            }
+        }
     }
 }

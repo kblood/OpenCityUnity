@@ -28,7 +28,8 @@ namespace OpenCity.Player
 
         public float back = 1.2f, ahead = 1.6f, sampleStep = 0.06f;
         public float minRise = 0.06f, maxRise = 0.45f, minRun = 0.18f, maxRun = 0.6f;
-        public LayerMask mask = ~(1 << 2);
+        /// <summary>Vehicles (layer 8) are no stairs: a bike lying on its side read as a flight, and leaving it dropped the hips 13 cm.</summary>
+        public LayerMask mask = ~(1 << 2 | 1 << 8);
 
         /// <summary>Every riser the last probe found, sorted along the probe line.</summary>
         public readonly List<Edge> Edges = new List<Edge>();

@@ -7,10 +7,17 @@
         "OpenCity.Runtime",
         "OpenCity.CityData",
         "OpenCity.Hud",
+        "OpenCity.Vehicles",
         "OpenCity.Missions",
         "GameSystems.Missions",
         "GameSystems.Core",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "OpenCity.TwoWheel",
+        "OpenCity.TwoWheel.Ride",
+        "GameSystems.TwoWheel",
+        "GameSystems.TwoWheel.Unity",
+        "GameSystems.Vehicles",
+        "GameSystems.Vehicles.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

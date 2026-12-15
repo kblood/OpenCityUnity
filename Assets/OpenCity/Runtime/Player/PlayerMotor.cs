@@ -25,6 +25,9 @@ namespace OpenCity.Player
         public const float LookGain = 0.0025f;     // rad per mouse pixel (player.js LOOK_GAIN)
         public const float PitchMin = -0.07f, PitchMax = 0.95f, PitchStart = 0.17f;
         public const float TurnInPlaceAbove = 60f, TurnInPlaceDone = 12f, TurnInPlaceRate = 260f; // degrees, deg/s
+        /// <summary>A turn asked for with <see cref="PlayerIntent.Face"/>: done this near (degrees), and how fast (deg/s, easing
+        /// out over the last degrees).</summary>
+        public const float FaceDone = 1.5f, FaceTurnRate = 200f, FaceTurnEase = 7f;
         const float SnapDown = 0.45f, AirborneGrace = 0.12f;
 
         public GaitTable gaits = new GaitTable();
@@ -95,7 +98,9 @@ namespace OpenCity.Player
         public float StairScale { get; private set; } = 1f;
         /// <summary>Speed factor on a slope (1 on the level): the walk asked for times this is the gait walked.</summary>
         public float SlopeScale { get; private set; } = 1f;
-        /// <summary>Step length over the gait's on a slope (1 on the level and on flights); LocoRate is over it.</summary>
+        float strideAsked = 1f; // PlayerIntent.Stride, eased
+        /// <summary>Step length over the gait's: on a slope, or as short as PlayerIntent.Stride asks (1 on the level and on
+        /// flights); LocoRate is over it.</summary>
         public float StrideScale { get; private set; } = 1f;
         /// <summary>Grade of the ground under the capsule along the way (rise over run, positive uphill), eased.</summary>
         public float Grade { get; private set; }
@@ -175,6 +180,8 @@ namespace OpenCity.Player
             float slopeWant = Grade >= 0f ? 1f - slopeUpSlow * Mathf.Min(Grade, slopeMaxGrade) : 1f - slopeDownSlow * Mathf.Min(-Grade, slopeMaxGrade);
             SlopeScale = Mathf.Clamp(slopeWant, 0.3f, 1f);
             StrideScale = Mathf.Clamp(1f - (Grade >= 0f ? slopeUpStride : slopeDownStride) * Mathf.Min(Mathf.Abs(Grade), slopeMaxGrade), 0.5f, 1f);
+            strideAsked = Mathf.MoveTowards(strideAsked, Intent.Stride > 0f ? Mathf.Clamp(Intent.Stride, 0.4f, 1f) : 1f, dt * 2f);
+            StrideScale = Mathf.Min(StrideScale, strideAsked);
             desired *= SlopeScale;
 
             // Turn in place: standing still and asked to go well away from the facing, turn first, then move off.
@@ -189,6 +196,11 @@ namespace OpenCity.Player
                     turnTarget = wantYaw;
                     if (off <= TurnInPlaceDone) TurningInPlace = false;
                 }
+            }
+            else if (Grounded && Intent.Face.HasValue)
+            {
+                turnTarget = Intent.Face.Value;
+                TurningInPlace = planar.magnitude < 0.3f && Mathf.Abs(Mathf.DeltaAngle(Yaw, turnTarget)) > FaceDone;
             }
             // Let go mid-turn: finish the turn to the heading last asked for, as the browser's player does (a tap of S turns
             // it round). Without this a short tap left the player facing sideways.
@@ -235,6 +247,9 @@ namespace OpenCity.Player
             else sinceGrounded += dt;
             Grounded = hitGround || (sinceGrounded < AirborneGrace && !jumped);
             Vector3 moved = (transform.position - before) / dt;
+            // pushed out of something (a bike, a car) the capsule may jump a few cm: no momentum of the player's own
+            float went = new Vector2(moved.x, moved.z).magnitude, asked = planar.magnitude;
+            if (went > asked) { float k = asked / went; moved.x *= k; moved.z *= k; }
             Velocity = new Vector3(moved.x, hitGround ? 0f : vy, moved.z);
             WalkVelocity = planar.sqrMagnitude > 1e-8f ? planar.normalized * Mathf.Min(planar.magnitude, PlanarSpeed) : Vector3.zero;
 
@@ -243,7 +258,8 @@ namespace OpenCity.Player
             if (TurningInPlace)
             {
                 float d = Mathf.DeltaAngle(Yaw, turnTarget);
-                Yaw += Mathf.Sign(d) * Mathf.Min(Mathf.Abs(d), TurnInPlaceRate * dt);
+                float rate = Intent.Face.HasValue ? Mathf.Clamp(Mathf.Abs(d) * FaceTurnEase, 25f, FaceTurnRate) : TurnInPlaceRate;
+                Yaw += Mathf.Sign(d) * Mathf.Min(Mathf.Abs(d), rate * dt);
             }
             else if (speed > FaceMinSpeed)
             {
@@ -253,7 +269,10 @@ namespace OpenCity.Player
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
 
             float walk = WalkVelocity.magnitude;
-            AnimSpeed = walk / StairScale;
+            // A wall, a car or a bike stops the capsule within a frame: the gait eases off as fast as the feet grip, it does not
+            // switch from walking to standing (the hips jumped up to 4.5 cm). Walking free it changes no faster than that anyway.
+            float gait = walk / StairScale;
+            AnimSpeed = StairWeight > 0f ? gait : Mathf.MoveTowards(AnimSpeed, gait, GripGround * dt);
             LocoRate = gaits.Rate(AnimSpeed) / StrideScale; // shorter steps on a slope, played faster to keep pace
             if (StairWeight > 0f && StairScale < 1f && AnimSpeed > IdleBelow)
             {
@@ -296,7 +315,7 @@ namespace OpenCity.Player
             if (way.sqrMagnitude < 1e-6f) return 0f;
             way.Normalize();
             var origin = transform.position + Vector3.up * 0.5f;
-            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player)
+            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2 | 1 << 8), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player) nor a vehicle
             var n = hit.normal;
             if (n.y < Mathf.Cos(Controller.slopeLimit * Mathf.Deg2Rad)) return 0f;
             return -(n.x * way.x + n.z * way.z) / n.y;

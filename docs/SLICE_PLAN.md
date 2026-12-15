@@ -86,7 +86,7 @@ Size: about 0.35 km² that you can drive and walk, at real scale.
 | Ground | Mesh tiles for city streets, kerbs and plazas. Unity Terrain only for non-urban sections (after the slice) | Mesh tiles get GRD, decals and exact road geometry. GRD does not draw Terrain |
 | Vehicles | A custom raycast/spherecast vehicle on a PhysX Rigidbody, using the ported GameSystems solver and tyres (Pacejka-lite), continuous-speculative collision. Unity has one global fixed timestep, so "100 to 120 Hz for the player car" means: either the whole PhysX scene at 100 Hz (budgeted in §3.1), or PhysX at 50/60 Hz with the tyre/suspension solver sub-stepped 2x inside the player car's FixedUpdate. U5 picks by measurement. **U5 measured and chose the whole scene at 120 Hz in `SimulationMode.Script` (§6.6)**. Traffic uses the same three simulation LOD bands as the browser game (full, cheap, kinematic or path-follow) | WheelCollider is too weak for player cars. There is no official Jolt integration in 6.3 |
 | Deformation | The GameSystems dent maths ported to C#, applied with a Burst job or compute shader and written back through the Mesh API | Keeps parity with the A3 tuning, which still needs re-validation on PhysX |
-| Crowds | Near: Mecanim with GPU skinning, and Animation Rigging only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays. **As built (U7b, accepted by the coordinator 2026-12-11):** mid and far are instanced baked pose meshes per cast (mid from a finer Mesh LOD level with more walk frames), not a lower-rate Animator or VAT, placed by Burst jobs; kept while they look right | The CPU (Animator plus AI) is the limit, not the GPU |
+| Crowds | Near: Mecanim with GPU skinning, and our own limb IK (`LimbIK`, U5e) only for the player and hero NPCs. Mid: lower-rate Animator. Far: baked vertex-animation textures (VAT) instanced through GRD/BRG, simulated with Burst arrays. **As built (U7b, accepted by the coordinator 2026-12-11):** mid and far are instanced baked pose meshes per cast (mid from a finer Mesh LOD level with more walk frames), not a lower-rate Animator or VAT, placed by Burst jobs; kept while they look right | The CPU (Animator plus AI) is the limit, not the GPU |
 | DOTS | Not for gameplay. Burst jobs plus plain arrays for far traffic and far crowds | Mixing ECS with GameObjects adds friction for agents |
 | Upscaling | URP asset Upscaling Filter: **Spatial-Temporal Post-Processing (STP)** on MEDIUM/HIGH (forces TAA), **FidelityFX Super Resolution 1.0** on LOW/MINIMAL. DLSS and FSR2/3 are not URP 6.3 asset options; a vendor plugin is a later option, not slice work | Verified in the 6.3 URP asset reference: the filters are Automatic, Bilinear, Nearest-Neighbor, FSR 1.0 and STP 1.0 |
 | Rain | VFX Graph rain (camera-local volume) with a particle-system fallback on MINIMAL, wet-surface layer in the Shader Graph building/road materials (darker albedo, lower roughness, puddle mask), splash decals, rain fog density in the weather Volume | Matches the browser's rain set |
@@ -261,7 +261,7 @@ Porting the generator would cost 25 to 40 lane-days, plus permanent double maint
 |---|---|---|
 | Vehicle dynamics and tyres | Yes | C# port with JS goldens, running on PhysX. Tolerance: 1e-6 relative per single step on recorded inputs; whole-run trajectories use 1e-4 relative on end state and summary stats (JS vs .NET libm last-bit differences) |
 | Vehicle damage (dents, glass) | Dents only | Dent maths ported; Burst or compute deformation |
-| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, rebuilt on Mecanim plus Animation Rigging |
+| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
 | Traffic (IDM, MOBIL, signals, junctions) | Yes | C# port; goldens from `tools/real-traffic-sim.mjs` |
 | Pedestrians / crowd | Yes (walk, pairs, idles) | Kit logic in C#; presentation is native |
 | Weather core | Yes (clear and rain) | Port `weather/core.js` with seed goldens; native URP visuals |
@@ -311,7 +311,7 @@ Model suggestions: Opus at high/xhigh effort for graphics, shaders, lighting and
 | **U3w** | Weather core port: `weather/core.js` to engine-free C# with seed goldens, plus the time-of-day clock and sun/moon maths | U0 | Weather and sun/moon goldens match JS for 3 seeds in `dotnet test`. No UnityEngine reference in Core | Sonnet | 2 |
 | **U4** | Vehicle core port: `vehicle-dynamics` solver and tyres plus dent maths to engine-free C# in GameSystems `unity/`, with JS goldens | U0 | `dotnet test`: per-step solver and tyre goldens within 1e-6 relative; 3 scripted runs (launch, brake, slalom) within 1e-4 relative on end state. Dent energy goldens within 1e-6. No UnityEngine reference in Core | Sonnet | 7 |
 | **U5** | Driving in Unity: PhysX rig for Mote, Vireo and Halden, camera, dent deformation, headlights/tail lights (emissive plus pooled lights), engine audio. Timestep choice (§3 Vehicles) | U1, U4 | A scripted drive-loop smoke with real input for each car: lap time within 5% of the browser build on the same route, no pass-through (contact gap ≤ 2 cm), and a 30 mph wall hit gives a dent with max vertex displacement ≥ 3 cm logged in `results.json` plus before and after shots. Physics ≤ 2 ms per frame | Opus high (feel) | 8 |
-| **U5e** | Car entry and exit: seat and anchor JSON on Mecanim plus Animation Rigging | U5, U7a | Enter and exit at all 3 cars; numeric check: character colliders never overlap car body colliders by > 2 cm during the clip (logged), plus shots | Opus high (animation) | 3 |
+| **U5e** | Car entry and exit: seat and anchor JSON, the browser's takes on our own pose player and limb IK (no Animation Rigging) | U5, U7a | Enter and exit at all 3 cars; numeric check: character colliders never overlap car body colliders by > 2 cm during the clip (logged), plus shots | Opus high (animation) | 3 |
 | **U6-core** | Engine-free traffic core, started early: GameSystems `com.gamesystems.traffic` with IDM, MOBIL, junction conflict rules and SIG-1's actuated signal controller (GameSystems `extensions/traffic-signals/controller.js`), on a test lane graph (a synthetic 4-way plus a crossing and a short arterial cut from the city export) | U0 (dotnet only, no slot) | `dotnet test`: IDM and MOBIL per-step goldens within 1e-6 relative, from OpenCity's `src/systems/traffic/model.js`. Signal phase timelines (stage, interval, remaining) match JS within 1e-6 for 3 plans × 3 seeds, including pedestrian calls and coordination. Junction entry order and conflict counts on the test graph match the JS sim for 3 seeds. Package layout as `com.gamesystems.core/weather/vehicles`: noEngineReferences asmdef, stable-GUID `.meta`, `unity/dotnet/Traffic(.Tests)`, goldens from a committed node script, tag `com.gamesystems.traffic/v0.1.0`. No UnityEngine reference in Core | Sonnet | 3 |
 | **U6** | Traffic in Unity: the U6-core package on the exported lane graph, with 3 simulation bands and far instanced cars (GRD, Shader User Value paint) | U1, U4, U6-core (U5 for car visuals) | Junction entries and conflicts per seed match `real-traffic-sim.mjs` within 2%. A 10-minute soak with 35 near cars has zero stuck cars and red-light runs equal to the JS sim's count for the same seed (expected 0). CPU cost ≤ 1.5 ms. Tier shots show the far band | Sonnet | 5 |
 | **U7a** | Player locomotion: Humanoid rig, locomotion from our own or CC0 clips, foot IK. Starts now on a stub scene, moves into the city when U1 lands | U0 (U1 for the city walk) | Player-walk smoke: planted-foot world drift during stance ≤ 5 cm (logged) | Opus high | 5 |
@@ -1167,7 +1167,7 @@ Evidence: [`docs/evidence/u8/`](evidence/u8/README.md). Player: IL2CPP release b
 | 2 | No two UI Toolkit rects intersect at 1080p and 1440p (PlayMode) | **PASS** | `HudLayoutTests` 6 of 6, also at 720p, 2560x1080 and 4K; the smoke's staged all-HUD state has 9 elements and 0 overlaps on every tier |
 | 3 | Shots against the browser | **PASS** | `sheets/compare-<tier>.jpg`, browser job `jmxk0led556c5` |
 | 4 | EditMode and compile | **PASS** | 68 of 68 |
-| 5 | Drive leg with the real U5 car | **Not done** | Corner Courier has no car. The leg is still `NoVehicleLeg`; wiring `PlayerCar` needs U5e's enter and exit |
+| 5 | Drive leg with the real U5 car | **Done later, in U5e** | `CarVehicleLeg` replaced `NoVehicleLeg`; the `mission-drive` smoke enters, drives and leaves the car with real input (§6.11) |
 
 **U8 fix (build `b307afb094`, lane/u8-fix)**
 
@@ -1321,6 +1321,74 @@ The two `waited` figures come from the old counter, which loses time in slow fra
 - `hud-08` stops 1.58 m short of the drop (U8, reported by the lane).
 - No run of this build on an RTX 5090, and no MEDIUM or LOW traffic or mission smoke of the merged tree; the lanes covered those tiers.
 
+### 6.11 U5e acceptance record: getting in and out of the cars (2026-12-14)
+
+Branch `lane/u5e-entry`, player IL2CPP from `9278089` (build `umxn2qut27c38`, `win64-9278089f0c.zip`, 193.5 MB). All player runs on the shared RTX 3080 Ti at 1920x1080. Pictures and every number: [`docs/evidence/u5e/`](evidence/u5e/README.md).
+
+This is the second version. An independent check of the first one (`56becd9`) found three faults its own record had missed: a hand up to 5.7 cm in the car when the player came from ahead of the door (the walk ended up to 90 degrees turned from the car), the Vireo's door glass 3.8 cm through the chest on every entry, and fingers 2 to 9 cm off the outside door handle while the record said 0.11 cm (the wrist's error against the lane's own target, not the hand's against the handle). All three are fixed at the cause below, and tests now look for each.
+
+| Check | Result | Numbers |
+|---|---|---|
+| F gets in and out of all three cars, real key presses, four tiers | **PASS** | `car-entry`, 27 passes per tier (driver's door, passenger's door, six other starts, free-running with a drive): exit 0 on HIGH, MEDIUM, LOW, MINIMAL |
+| Doors: driver's first, then the passenger's, else stay seated | **PASS** | Driver's door blocked: in and out at the passenger's. Both blocked: stays seated, "Both exits are blocked." Moving car: "Stop the vehicle to exit." |
+| Body into the car at most 2 cm, every frame of the walk and the takes, logged | **PASS** | Worst of 77,409 frames: 1.68 cm getting out, 1.48 cm getting in, 0.59 cm on the walk. On the real skin, 24 starts: 1.3 cm. Without the car's interior parts, see Open |
+| Faces the car when the take starts, from every start | **PASS** | At most 1.8 degrees and 2.5 cm off (the first version: up to 90 degrees) |
+| Foot slide on the walk to the door at most 5 cm | **PASS** | 0.01 cm, in the stances the foot lock marks as planted |
+| Fingers on the handle and the lever at most 1 cm | **PASS** | Skin of the four fingertips, mean in the worst frame: outside handle 0.26 cm, inside lever 0.38 cm. Wrist on handles, wheel and door at most 0.14 cm from the take's grip. Hips 2.2 cm off the seat point (limit 3 cm) |
+| Camera hand-over without a jump | **PASS** | At most 15.4 m/s and 141 deg/s (limits 25 and 400), from ahead of the car round it; walking takes over within 0.4 cm |
+| Beside the browser, four tiers | **PASS** | 12 side-by-side strips, 48 sheets of 45 frames, 4 chase-camera sheets, a sheet of the hands, a sheet of the starts from ahead |
+| Corner Courier's drive leg | **PASS** | `mission-drive` HIGH and MINIMAL: J, walk, F, 384 m, F; paid $115, 0 impacts, done 52 s after the start |
+| Drive, crash, player, mission and traffic smokes | **PASS** | `car-drive` Mote HIGH (lap 72.0 s, dent 63.9 cm), Halden HIGH (73.9 s, 28.2 cm), Vireo LOW (73.1 s, 18.0 cm); `player-city`, `mission-city` and `traffic-drive` HIGH: all exit 0 |
+| `player-crowd` HIGH | **FAIL, as on main** | Only its 16.6 ms frame gate (6.10). Two pairs against main's player `180c1ae`, which fails it too, below |
+| Suites | **PASS** | EditMode 156 of 156 (`umxn3z6zrb10b`), PlayMode 153 of 153 (`umxn499dwb3f5`), node 63 of 63 |
+
+Jobs, HIGH / MEDIUM / LOW / MINIMAL: `car-entry` `jmxn2t0b4a12d`, `jmxn2z6f05ed7`, `jmxn35shmfaa5`, `jmxn3b5jf3630`; `mission-drive` `jmxn3g0oi80ff` (HIGH), `jmxn3i0ggef80` (MINIMAL); `car-drive` `jmxn3jw4pf12f`, `jmxn3m2k9f85a`, `jmxn3o7507935`; `mission-city` `jmxn3tjaef02b`; `traffic-drive` `jmxn3qbfo1650`; `player-city` `jmxn3spge6a67`; `player-crowd` new `jmxn3w82m1c85`, `jmxn46n4g19a0`, main `jmxn41k6m03c5`, `jmxn441zs3538`.
+
+**Our own animation, no Animation Rigging.** `VehiclePose` plays the browser's takes bone by bone and `LimbIK` puts the hands where they belong; `com.unity.animation.rigging` is out of the project. It was not built a second time with the package to compare.
+
+**The walk ends at the car.** The last steps are short (`PlayerIntent.Stride`, read by `PlayerMotor`), then he turns to the car on the spot with the feet stepping (29 degrees in 0.37 s), and only then the take starts. From ahead of the car the camera goes round it instead of through it.
+
+**The takes are the browser's, corrected offline.** In the browser's takes the body goes through doors and roof (the Halden's arm hangs through the rear door, see `compare-high-halden.jpg`), an arm sometimes jumps 25 to 50 cm in one frame, and the fingers close beside the handle. `tools/character/vehicle-clearance` moves the body out of the metal and the glass, puts the fingers on the handles and levers, limits how fast an arm may move and keeps the posture where no hand is held. `skin.py` checks the result on the real skin.
+
+**What the tests look for.** `CarEntrySkinTests` plays entry and exit from four starts at each door of each car and bakes the player's skin (the first version's takes fail 21 of its 24 runs). `CarEntryClearanceTests` checks the takes at four moments per frame, the hands leaving the wheel and the posture after the door is pushed shut. `CarEntryRunTests` plays twelve whole entries and exits with the smoke's limits (worst 1.7 cm). `CameraBlendTests` covers the camera's way round the car.
+
+**Crowd against main, the final player (order new, main, main, new), on a busy PC.**
+
+| ms | main `180c1ae` | new `9278089` |
+|---|---|---|
+| route frame p95 (gate 16.6) | 14.95, 25.79 | 21.35, 16.73 |
+| downtown frame p95 | 13.56, 21.11 | 23.92, 16.74 |
+| plaza frame p95 | 15.50, 15.23 | 17.30, 14.95 |
+| plaza main thread p50 | 4.87, 4.51 | 5.06, 4.95 |
+| plaza without crowd, main thread p50 | 3.54, 2.80 | 3.12, 3.17 |
+
+All four runs fail at least one view. The new player's main thread reads 0.1 to 0.5 ms higher on the plaza, the other rows overlap. The spread of one player against itself (15 to 26 ms on the route) is far larger, so two pairs show no regression and cannot rule out a small one.
+
+**The same with the first version, `0d79622`, three pairs (main, new, new, main, main, new).**
+
+| ms | main `180c1ae` | new `0d79622` |
+|---|---|---|
+| downtown frame p95 | 15.23, 17.84, 18.64 | 19.35, 18.42, 17.05 |
+| plaza frame p95 | 16.13, 14.72, 17.82 | 16.62, 32.09, 17.49 |
+| plaza main thread p50 | 4.08, 3.31, 5.63 | 5.35, 5.55, 5.71 |
+| plaza without crowd, main thread p50 | 3.15, 3.16, 3.50 | 3.67, 3.74, 3.77 |
+
+The new player read higher on the main thread in all three pairs. No code of this lane runs in that route (one null check in `PlayerCamera`), the extra time is spread over every phase of the frame by about a tenth, Unity's own included, and an earlier run of the same code read 3.40 ms. It looks like the PC's state, but three pairs do not prove it.
+
+**Open:**
+- **The body still goes into the car's interior parts**: up to 22 cm into the Mote's seat and console, about 9 cm into the Vireo's, 8 cm into the Halden's (measured on the first version's takes, not measured again). The 2 cm limit is for the outside, the glass, the doors and the roof lining.
+- **The seated hand reaches the inside lever only at the end of the door's swing** (4.40 to 4.63 s of the take). Before that the open door is out of reach and starts to swing in by itself.
+- **Pushing the door shut from outside**, the flat hand's fingertips are 0.5 cm off the metal on average and 1.7 cm at worst; this is measured offline, the smoke logs only the wrist there.
+- **Passenger's side takes a second longer than in the browser.** The browser slides the driver through the console to the other seat; here he climbs over it, 1.5 s of the take at 1.5x speed.
+- The seat contact comes later in the take than the browser's 3.05 s, because the body first has to clear the door frame.
+- The free hand that steadies on the roof or door frame rests a few cm from the browser's point, which is inside the metal.
+- Getting into the Vireo, the trailing foot points straight into the car for about 0.15 s and its shoe is hidden behind the trouser leg. The browser's take has the same.
+- The car's glass looks milky from outside next to the browser's. This lane did not change it.
+- The browser's chase pictures are from another place and lack most of the Vireo; the `compare` strips are the comparison to look at.
+- The vehicles kit's `VehicleRig` uses `GetComponent<Rigidbody>() ?? AddComponent<Rigidbody>()`, which fails in the editor (Unity's null is not C#'s). `PlayerCar` works around it; the fix belongs in GameSystems.
+- `CarVehicleLeg` still refuses Night Manifest (its car is not in the build) and the two missions that need people.
+- Not run: `mission-drive` on MEDIUM and LOW, Linux, an RTX 5090.
+
 ### 6.12 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)
 
 Branch `lane/traffic-look`, player IL2CPP from `180c1ae` against main's `12abf2f`. The cars are built from GameSystems `763c4ec` (branch `lane/traffic-look`, gamesystems-lod-kit 0.6.1). All player runs on the shared RTX 3080 Ti at 2560x1440. Pictures, tables and job ids: [`docs/evidence/traffic-look/`](evidence/traffic-look/README.md).
@@ -1348,6 +1416,68 @@ Branch `lane/traffic-look`, player IL2CPP from `180c1ae` against main's `12abf2f
 - The notch in the Mote's rear bumper and the body-coloured sheet inside its front wheel arches are in the GameSystems model. The traffic cars are put right by rules in `car-parts.json`; the player's Mote still has both.
 - Far meshes are coarse when seen closer than the game shows them: jagged roof rails, a pale patch in one of the Mote's wheel arches.
 - Not run on Linux (no linux64 build was made) or on an RTX 5090.
+
+### 6.13 Two-wheelers record: a bicycle and a motorcycle to ride (2026-12-13)
+
+Branch `lane/two-wheel` (with `lane/two-wheel-rider` merged). Evidence: [`docs/evidence/two-wheel/`](evidence/two-wheel/README.md). Kits: GameSystems main `ee4939f`, `com.gamesystems.twowheel/v0.1.2` (new: `TwoWheelSolver`, `TwoWheelAids`, `TwoWheelRig`). Player runs on the RTX 3080 Ti at 1920x1080, IL2CPP build `a4ed199`. An independent check on 2026-12-13 found three faults in the first version (hands and bars jumping at walking pace, a crashed Basalt left standing, a lying rider in the air); they are fixed, each with tests that fail on the old code, and everything below was run again.
+
+Two original designs: the **Tallow** city bicycle (`tallow_city`) and the **Basalt 650** (`basalt_roadster`), 4 LODs each, synthesised CC0 sounds. They stand at 4 spots (`BikeCity`). F gets on and off, W/S and A/D or the pad ride them, and a crash throws the rider, who gets up, picks the bike up and rides on.
+
+| # | Check | Result | Numbers |
+|---|---|---|---|
+| 1 | Hands on the grips, feet on the pegs or pedals within 2 cm | **PASS** | worst frame of all runs: hand 0.01 cm, foot 1.05 cm |
+| 2 | Lean in a steady circle within 5 % | **PASS** | Tallow 0.48 %, Basalt 0.02 %, 3 circles each |
+| 3 | Top speed about 27 and near 175 km/h | **PASS** | 26.64 and 174.78 km/h (`jmxmr86q92aa7`) |
+| 4 | No tunnelling, NaN or rider pops | **PASS** | 0.0 cm past a wall (hit at up to 31.8 m/s, in PlayMode 45 m/s); NaN 0; largest jump of the hips 0.9 cm, of a hand, foot or the head 3.2 cm, of the thrown rider 0.9 cm, against 5 cm each; bars at most 13.2 rad/s against 13.5 |
+| 5 | Crash throws the rider, who gets up and rides again; the bike lies | **PASS** | 19 of 19 crashes of the final runs (6 to 32 m/s): up after 3.7 to 4.1 s, the bike on its side (up.y at most 0.26 in the city). PlayMode: 46 of 46 crashes from 5.2 to 45 m/s, the lying rider at most 1.7 cm over the ground |
+| 6 | City ride, 2 bikes x 4 tiers x day and night, real input | **PASS** | 16 of 16, plus the wall at 25.7 m/s; table with jobs, and the runs that failed on the way, in the evidence |
+| 7 | Existing smokes, HIGH | **PASS**, one gate red before and after | `car-drive` lap 72.03 s, dent 63.9 cm (`jmxmrznvq3883`); `traffic-drive` waited 26.91 s of a 26.91 s red, impacts 0 (`jmxms1t9m7f34`); `traffic-city` p95 6.58 ms (`jmxmrwiwx3091`); `player-city` p95 6.46 ms (`jmxmryuxl4f4b`); `player-walk` (`jmxmrxmug97fa`). `player-crowd` fails its 16.6 ms gate in some views on this build and on the one before the lane, 4 of 4 runs each |
+| 8 | No clear slowdown | **PASS** | `player-crowd` HIGH, 4 runs each of this build and `180c1ae`: frame p50 8.95 against 8.75 ms, p95 13.69 and 13.69, GPU p50 3.01 and 3.05 |
+| 9 | Tests | **PASS** | PlayMode 180 of 180 (`umxmprlt2861a`), EditMode 117 of 117 (`umxmpxtv266f4`), node tools 63 of 63. GameSystems dotnet: Core 10, Cover 113, Crowd 34, Missions 58, Traffic 34, TwoWheel 318, Vehicles 61, Weather 24 passed; 0 failed, 17 skipped (TwoWheel 16, Cover 1) |
+
+How it fits in:
+- **One physics clock.** A ridden bike owns the 120 Hz scripted clock as `PlayerCar` does, and standing player cars are solved on the bike's steps (since 6.14; before, they slept). Parked bikes are kinematic.
+- **F goes to the nearest vehicle.** `EntryClaims` (`OpenCity.Player`) is the seam between the entry systems. `CarEntry` uses it since 6.14.
+- **`PlayerMotor` (shared).** The speed kept after a move is at most the speed asked for, so being pushed out of a bike or a car no longer flings the player, and the gait no longer drops from a walk to a stand in one frame at an obstacle.
+- **`FootIK` and `StairSense` (shared).** Vehicles (layer 8, so a lying bike too) are no stairs and no slope, and the hips go down to a catch-up step as it lands instead of in its last frame. `player-walk` and `player-city` pass; their pictures look right.
+
+Open:
+- **No normal play scene** calls `BikeCity.Install`; the routes compose it, as they do the player and the cars.
+- **The Tallow's head lamp does not light the road**, only its lens; the Basalt has the cars' beam and pool. It needs a change in the shared `CityLight`.
+- **Nobody is seen lifting the bike.** After a crash it rises by itself when the player gets on.
+- **Over a 16 cm kerb the drawn tyre cuts into the edge** (up to 11.9 cm for the Tallow, 8.7 cm for the Basalt) and hangs over the gutter for a moment. Recorded, not gated.
+- In a close-up of the lying rider his hair and eyebrows can be missing; the chase view has them. Probably the culling bounds of those meshes; not measured.
+- **Not run:** Mint (RX 7900 XTX, linux64) and the RTX 5090. Rides with traffic round the bike (`--traffic`) are not part of the 16.
+
+### 6.14 Cars and bikes in one game: the join of 6.11 and 6.13 (2026-12-14)
+
+Branch `lane/join-1214`: `lane/u5e-entry` (`2ae44dd`) and `lane/two-wheel` (`1ed4f37`) merged onto main `6092dfb`. All player runs are of ONE build, IL2CPP `2e19faf` (`umxnjk4d8827b`), on the shared RTX 3080 Ti, limits unchanged. Pictures: [`docs/evidence/join/`](evidence/join/README.md).
+
+| Check | Result | Numbers |
+|---|---|---|
+| `car-entry`, three cars, MINIMAL and HIGH | **PASS** | 27 passes each (`jmxnjp3pfb7bc`, `jmxnjtu38d5b3`). Body in the car: walk 0.0, getting in 1.48, getting out 1.67 cm, limit 2 |
+| `bike-ride` Tallow HIGH, Basalt LOW | **PASS** | Laps of 545 m in 98.5 s and 555 m in 63.8 s; hand 0.01, foot at most 0.99 cm; into the wall at 5.96 and 13.52 m/s, up after 3.90 and 3.74 s (`jmxnjzo2g30bb`, `jmxnk2zns5c05`) |
+| Car to bike to car in one run, `bike-ride --with-car mote_hatch` (new) | **PASS** | Tallow HIGH 4,523 physics steps and 4,523 ticks of the car, Basalt LOW 4,155 and 4,155; in the ride 476 = 476 = 476 and 218 = 218 = 218 (world, bike, standing car); the standing car moved 0.0 mm (`jmxnjnyxv704b`, `jmxnjmozidc99`) |
+| `mission-drive`, `car-drive` Mote, `traffic-drive`, `player-city`, `player-walk`, HIGH | **PASS** | `jmxnk5dl0cddc`, `jmxnk7cup537e`, `jmxnk9itjba38`, `jmxnkc5qx4eea`, `jmxnkd0k8514f`, all exit 0 |
+| Suites | **PASS** | EditMode 172 of 172 (`umxnkeharf696`), PlayMode 280 of 280 (`umxnkgi7ja005`), node tools 63 of 63, dotnet CityData 8, Crowd 13, Smoke 8, Traffic 41, all passed; `fetch-kits --check` 222 files |
+
+**One F press, one vehicle.** `CarEntry` offers its door distance every frame on foot, acts on F only when it wins, engages for the walk, the take and the drive, and releases only when he is on foot again. Blocked doors, a refusal while the car rolls, a walk given up and a car that disappears all go through the same claim. The prompt shows only when the car would get the press. A walk to the door that makes no headway for 2 s gives up with "Something is in the way." instead of walking on the spot.
+
+**One clock.** `VehicleClock` (`OpenCity.Vehicles`) steps the world at 120 Hz. Cars join it; a ridden bike takes it, and the standing cars are solved, braked, on the bike's steps. `PlayerBike`'s `SleepCars` and its `FindObjectsByType` are gone: the clock is the registry. `CarBikeTests` counts physics steps three ways, hammers F for 25 s between a car and a bike, and lets a Basalt hit the parked car at 23 m/s, which is pushed 1.05 m.
+
+**Two faults of 6.11 found on the way.**
+- The hips jumped 4 to 16 cm when a take began. It now starts from the pose on screen and lands at the floor's height (largest jump 0.7 cm).
+- At the end of the walk to the Mote's door the left thigh went up to 4.3 cm into its side, depending on the part of the step he stopped in: `FootIK` let go of the shortened step in one frame. The step length now eases back over 0.3 s, and the walk stops 3.5 cm short of its point. 0 of 120 walks over the limit, worst 0.4 cm (`WalkToTheDoorFromAnyStep`).
+
+**`LimbIK` and `RiderSkeleton` both stay.** The first keeps the animated wrist and bend for one hand on a door; the second poses the whole body on calibrated hinges. `EntryClaims` keeps them from ever running on one player at once.
+
+**Background editor confirmed on a real build** (`tools/editor-background.ps1`): `Unity.exe` and its 16 `UnityShaderCompiler.exe` children at BelowNormal with affinity 0xFFF, 12 of 16 threads (`umxnfqnq1d959`); `bee_backend.exe` and `il2cpp.exe` the same (`umxnatyvcc192`).
+
+**Open:**
+- **Bikes have no prompt on screen.** In a gap of a metre the bike can be the nearer one, so F takes the bike with nothing said, until he is closer to the car's door. A car's distance is to its door, a bike's to its body.
+- On the walk to a car door `FootIK` can drop the hips up to 3.6 cm in one frame. Older than this lane; measured, not gated.
+- No frame time comparison with main was made, and `player-crowd` was not run (red on main too).
+- Not run: Linux, an RTX 5090, MEDIUM.
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

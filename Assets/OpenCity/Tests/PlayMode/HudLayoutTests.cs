@@ -25,7 +25,7 @@ namespace OpenCity.Tests
                 Fps = 144, Quality = "medium", Position = "-1234.5 / 0.2 / -1234.5", Driving = true, SpeedKmh = 188, Gear = "R",
                 MissionText = "Stay alive while the police close in. · 25s",
                 Dialogue = "Neri: That siren is looking for us. Start driving. And keep your head down, because they will not stop at the junction.",
-                Report = "Mission passed · Last Known Address · $1,050", District = "Ledger Heights", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
+                Report = "Mission passed · Last Known Address · $1,050", District = "Ledger Heights", VehiclePrompt = "Both exits are blocked.", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
             };
             for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });
             return m;

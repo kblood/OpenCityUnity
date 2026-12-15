@@ -85,11 +85,14 @@ namespace OpenCity.Missions
             var driving = Director.Vehicles.Driving();
             m.Driving = driving != null;
             m.SpeedKmh = driving != null ? Mathf.RoundToInt((float)Math.Abs(driving.Speed) * 3.6f) : 0;
+            var car = Director.Vehicles.Hud();
+            m.VehiclePrompt = car.Prompt ?? "";
+            m.Gear = car.Gear ?? "N";
             Director.Fill(m);
             UpdateDistrict(me);
             m.District = District;
             m.MapX = me.X; m.MapZ = me.Z;
-            m.Heading = -Motor.cameraYaw * Math.PI / 180.0;
+            m.Heading = car.Heading ?? -Motor.cameraYaw * Math.PI / 180.0;
             m.MapSpeed = driving != null ? Math.Abs(driving.Speed) : 0;
             m.Blips.Clear();
             Director.Blips(m.Blips);

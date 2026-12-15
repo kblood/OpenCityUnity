@@ -78,7 +78,7 @@ export function writeGlb(json, bin) {
 }
 
 /** Appends float data as a new bufferView + accessor; returns the accessor index. */
-function addAccessor(json, chunks, state, floats, type, minmax = false) {
+export function addAccessor(json, chunks, state, floats, type, minmax = false) {
   const data = Buffer.from(new Float32Array(floats).buffer);
   const offset = state.length;
   chunks.push(data);
@@ -99,7 +99,7 @@ function addAccessor(json, chunks, state, floats, type, minmax = false) {
 }
 
 // ---- skeleton (duck-typed bones for the humanoid extension) --------------------------------------------------------
-function makeBones(json) {
+export function makeBones(json) {
   const objs = json.nodes.map((n, i) => {
     const q = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0];
     const o = { index: i, name: n.name ?? `node${i}`, children: [], parent: null,
@@ -125,7 +125,7 @@ export function pinnedCommits(opencity) {
   return out;
 }
 
-function archive(gamesystems, commit, ext, dir) {
+export function archive(gamesystems, commit, ext, dir) {
   const tar = join(dir, `${ext}.tar`);
   mkdirSync(dir, { recursive: true });
   execFileSync('git', ['-C', gamesystems, 'archive', '--format=tar', '-o', tar, commit, `extensions/${ext}`], { windowsHide: true });

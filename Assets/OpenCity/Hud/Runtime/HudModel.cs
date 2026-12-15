@@ -29,6 +29,8 @@ namespace OpenCity.Hud
         /// <summary>Car speed, km/h (an absolute value).</summary>
         public int SpeedKmh;
         public string Gear = "N";
+        /// <summary>The car line: the door prompt ("F  Enter") on foot, the car's message ("Stop the vehicle to exit.") inside, or empty.</summary>
+        public string VehiclePrompt = "";
 
         /// <summary>The mission box: the prompt, or the objective text with " · Ns" appended, empty hides the box.</summary>
         public string MissionText = "";

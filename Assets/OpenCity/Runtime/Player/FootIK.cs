@@ -45,6 +45,8 @@ namespace OpenCity.Player
         [Tooltip("A pinned foot lets go when the animation wants it farther than this from the pin (m).")]
         public float releaseDistance = 0.3f;
         public float releaseTime = 0.12f;
+        [Tooltip("Stopping out of shortened steps (PlayerMotor.StrideScale), the feet go back to the clip's step length over this long (s), as the Animator fades to standing.")]
+        public float strideRelease = 0.3f;
         public float stepTrigger = 0.11f, stepYawTrigger = 35f, stepDuration = 0.28f, stepHeight = 0.07f;
         [Tooltip("A pin the pose has left releaseDistance behind is lifted to the pose in a step this long (s), never slid.")]
         public float catchUpDuration = 0.16f;
@@ -263,7 +265,12 @@ namespace OpenCity.Player
         public bool AnchorOnPlanted;
         bool walkStart;
         /// <summary>ResetFeet ran: the next IK pass starts the feet from the pose (their last output may be metres away).</summary>
+        /// <summary>The most of a step one frame shows (s): the time of a frame at 20 frames a second.</summary>
+        const float StepFrameMax = 0.05f;
         bool fresh;
+        // the step length over the clip's (StrideNow): now, as walked last, how much of that is still held, its way in the root's frame
+        float strideNow = 1f, strideWalked = 1f, strideHold;
+        Vector3 strideWay = Vector3.forward;
         /// <summary>Steps that would have started farther than stepFromMax from the pose (started that far instead).</summary>
         public int FarSteps { get; private set; }
         /// <summary>
@@ -593,7 +600,7 @@ namespace OpenCity.Player
             bodyRot = anim.bodyRotation;
             left.AnimPos = anim.GetIKPosition(left.Goal); left.AnimRot = anim.GetIKRotation(left.Goal);
             right.AnimPos = anim.GetIKPosition(right.Goal); right.AnimRot = anim.GetIKRotation(right.Goal);
-            if (Calibrated) { WarpStride(left); WarpStride(right); }
+            if (Calibrated) { StrideNow(dt); WarpStride(left); WarpStride(right); }
             if (AnchorNow && Calibrated && ik && lockFeet && !fresh) AnchorPoseNow();
             if (!Calibrated || !ik || left.Toes == null || right.Toes == null || left.UpperLeg == null || right.UpperLeg == null)
             {
@@ -699,8 +706,16 @@ namespace OpenCity.Player
             if (grounded)
                 foreach (var f in feet)
                 {
-                    if (f.Stepping || f.Swinging || (!f.Locked && f.ReleaseWeight > 0f)) continue; // in the air (a step, or just let go): it may fall short
+                    if (f.Swinging) continue; // in the air: it may fall short
                     float need = ReachDrop(f);
+                    // So may a catch-up or standing step and a foot just let go, but the hips go down to it as it lands (or its
+                    // release fades): left to the landing frame they fell in that one frame (3 to 6 cm, turning at a walk).
+                    float share = f.Stepping ? Smooth(0.4f, 1f, f.StepT) : f.Locked ? 1f : 1f - f.ReleaseWeight;
+                    if (share < 1f)
+                    {
+                        reach = Mathf.Min(reach, Mathf.Max(need, drop - reachMaxDrop) * share);
+                        continue;
+                    }
                     if (f.Locked && need < drop - reachMaxDrop)
                     {
                         // The leg would be straight: the foot is lifted to the pose in a short step (on a stair whose stride
@@ -1584,12 +1599,26 @@ namespace OpenCity.Player
         /// </summary>
         void WarpStride(Foot f)
         {
-            float s = motor != null ? motor.StrideScale : 1f;
-            if (s >= 0.999f) return;
-            Vector3 d = Flat(motor.WalkVelocity);
-            if (d.sqrMagnitude < 0.01f) return;
-            d.Normalize();
-            f.AnimPos -= d * (Vector3.Dot(f.AnimPos - root.position, d) * (1f - s));
+            if (strideNow >= 0.999f) return;
+            Vector3 d = root.rotation * strideWay;
+            f.AnimPos -= d * (Vector3.Dot(f.AnimPos - root.position, d) * (1f - strideNow));
+        }
+
+        /// <summary>The step length <see cref="WarpStride"/> uses. Stopping, it eases back to the clip's over
+        /// <see cref="strideRelease"/>, while the Animator goes from the walk to standing: let go with the speed, the foot then
+        /// in the air jumped the whole difference ahead in one frame (14 cm at the car's door, the thigh into the sill).</summary>
+        void StrideNow(float dt)
+        {
+            Vector3 way = motor != null ? Flat(motor.WalkVelocity) : Vector3.zero;
+            if (way.sqrMagnitude >= 0.01f)
+            {
+                strideWalked = strideNow = motor.StrideScale;
+                strideWay = Quaternion.Inverse(root.rotation) * way.normalized;
+                strideHold = 1f;
+                return;
+            }
+            strideHold = fresh ? 0f : Mathf.MoveTowards(strideHold, 0f, dt / Mathf.Max(0.01f, strideRelease));
+            strideNow = Mathf.Lerp(1f, strideWalked, Smooth(0f, 1f, strideHold));
         }
 
         /// <summary>0 on the flat, going up, on a flight or standing; up to 1 at a downhill grade of downhillGrade or more (the
@@ -1800,7 +1829,8 @@ namespace OpenCity.Player
         void Advance(Foot f, float dt)
         {
             if (!f.Stepping) return;
-            f.StepT += dt / f.StepLength;
+            // a long frame does not skip through the step: the body has moved on, the foot would be up and half way at once
+            f.StepT += Mathf.Min(dt, StepFrameMax) / f.StepLength;
             if (f.StepT >= 1f)
             {
                 f.Stepping = false;

@@ -13,6 +13,10 @@ namespace OpenCity.Player
         public bool Sprint, Jog, JumpPressed;
         /// <summary>Look input in mouse pixels (a stick is scaled to pixels per frame).</summary>
         public Vector2 Look;
+        /// <summary>Standing still: turn round on the spot to this yaw (degrees, world) with steps of the feet; null: stay.</summary>
+        public float? Face;
+        /// <summary>Step length over the gait's own, for walking close up to something (0: the gait's own).</summary>
+        public float Stride;
     }
 
     /// <summary>

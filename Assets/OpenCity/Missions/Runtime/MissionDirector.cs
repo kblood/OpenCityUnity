@@ -110,9 +110,10 @@ namespace OpenCity.Missions
             }
             var near = NearStart();
             if (near == null) return false;
-            if (MissionNeeds.NeedsCar(near) && !Vehicles.Available)
+            string refusal = Vehicles.Refusal(near);
+            if (refusal != null)
             {
-                Say($"{near.Name} needs a car · the drive leg is not in this build yet", true);
+                Say($"{near.Name} · {refusal}", true);
                 return true;
             }
             Vehicles.BeginMission(near, near.Vehicle != null ? content.Place(near.Vehicle.Anchor) : default);
@@ -191,8 +192,9 @@ namespace OpenCity.Missions
             }
             if (reportLeft > 0) { m.Report = report; m.ReportFailed = reportFailed; return; }
             var near = NearStart();
-            if (near != null)
-                m.MissionText = MissionNeeds.NeedsCar(near) && !Vehicles.Available ? $"{near.Name} · needs a car (not in this build)" : $"J · Start mission · {near.Name}";
+            if (near == null) return;
+            string refusal = Vehicles.Refusal(near);
+            m.MissionText = refusal != null ? $"{near.Name} · {refusal}" : $"J · Start mission · {near.Name}";
         }
     }
 }

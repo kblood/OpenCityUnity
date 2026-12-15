@@ -1,0 +1,19 @@
+{
+    "name": "OpenCity.TwoWheel",
+    "rootNamespace": "OpenCity.TwoWheel",
+    "references": [
+        "OpenCity.Runtime",
+        "OpenCity.CityData",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

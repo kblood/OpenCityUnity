@@ -18,7 +18,9 @@
         "GameSystems.TwoWheel",
         "GameSystems.TwoWheel.Unity",
         "GameSystems.Vehicles",
-        "GameSystems.Vehicles.Unity"
+        "GameSystems.Vehicles.Unity",
+        "OpenCity.CrowdData",
+        "GameSystems.Crowd"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

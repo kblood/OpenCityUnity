@@ -418,6 +418,19 @@ namespace OpenCity.CrowdData
 
         private void Count(string kind) => SolidCounts[kind] = SolidCounts.TryGetValue(kind, out int n) ? n + 1 : 1;
 
+        /// <summary>
+        /// The solid parts of a bus stop's shelter (GameSystems extensions/transit/shelter.js BUS_SHELTER, as the export has them):
+        /// the hidden back wall (0.08 x 2.42 x 4.2 m) and downstream end wall (1.45 x 2.42 x 0.08 m) behind the glass, and the lit
+        /// panel's housing (1.32 x 1.92 x 0.14 m) at the upstream end.
+        /// </summary>
+        public static bool IsShelterPart(BoxRow b)
+        {
+            static bool Is(double v, double want) => Math.Abs(v - want) < 0.01;
+            if (!b.IsSolid) return false;
+            if (Is(b.Height, 2.42)) return Is(b.Width, 0.08) && Is(b.Depth, 4.2) || Is(b.Width, 1.45) && Is(b.Depth, 0.08);
+            return Is(b.Height, 1.92) && Is(b.Width, 1.32) && Is(b.Depth, 0.14);
+        }
+
         private static void AddSolids(List<CityTile> tiles, WalkGraph graph, double curb, SolidList solids)
         {
             // Walk strips widened by 2 m, on a 2 m raster: a tile box is a walker's obstacle only where a walker can reach it.
@@ -480,14 +493,15 @@ namespace OpenCity.CrowdData
                 if (tile.Boxes == null) continue;
                 foreach (var b in tile.Boxes)
                 {
-                    if (!b.IsSolid || b.IsHidden) continue;
+                    // Hidden solids are colliders the player meets too (a bus shelter's walls behind its glass): walkers keep off them.
+                    if (!b.IsSolid) continue;
                     double minY = b.Y - b.Height / 2, maxY = b.Y + b.Height / 2;
                     if (maxY < curb + 0.2 || minY > curb + 1.8) continue; // nothing at a walker's knee
                     double radius = Math.Sqrt(b.Width * b.Width + b.Depth * b.Depth) / 2;
                     if (!Near(b.X, b.Z, radius)) continue;
                     // A pitched box (a ramp, a stair flight) is walked on, not into; its footprint stays a solid only above knee height.
                     if (Math.Abs(b.Pitch) > 0.02) continue;
-                    solids.Box(b.X, b.Z, b.Width, b.Depth, b.Yaw, minY, maxY, "box");
+                    solids.Box(b.X, b.Z, b.Width, b.Depth, b.Yaw, minY, maxY, IsShelterPart(b) ? "shelter" : b.IsHidden ? "collider" : "box");
                 }
             }
         }

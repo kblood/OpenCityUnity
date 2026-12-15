@@ -1520,6 +1520,10 @@ The three most expensive: the city and its look, the crowd, the traffic. The sec
 - No paired comparison with a main build: main has no session to compare. `player-crowd` not run (red on main).
 - Not run: Linux/Mint, the RTX 5090 (held), a window on the user's desktop (the README steps are for that).
 
+### 6.16 Small fixes: bus shelters, car radio, bicycle sound (2026-12-15)
+
+1. Bus shelters: the crowd skipped hidden solid boxes, and a shelter's back and end walls are hidden colliders, so walkers went through them. Hidden solids are now crowd obstacles (tagged `shelter` or `collider`); benches, bins, hydrants and lamps already were. Tests: dotnet `ShelterTests` (5530 overlaps before, 0 after) and PlayMode `ShelterCrowdTests` (PhysX capsules against the real colliders).
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

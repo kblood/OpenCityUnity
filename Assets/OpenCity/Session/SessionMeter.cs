@@ -270,7 +270,7 @@ namespace OpenCity.Session
             b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"honks\":").Append(Session.Runner.Honks);
             var runner = Session.Runner;
             b.Append(",\"maxLateralSlipMs\":").Append(N(runner.MaxLateralSlip)).Append(",\"slipCar\":").Append(List(runner.MaxLateralSlipCar == null ? Array.Empty<string>() : new[] { runner.MaxLateralSlipCar }));
-            b.Append(",\"slipSamples\":").Append(runner.SlipSamples).Append(",\"hardStops\":").Append(runner.Traffic.HardStops).Append(",\"bodySnaps\":").Append(runner.Traffic.BodySnaps);
+            b.Append(",\"slipSamples\":").Append(runner.SlipSamples).Append(",\"hardStops\":").Append(runner.Traffic.HardStops).Append(",\"bodySnaps\":").Append(runner.Traffic.BodySnaps).Append(",\"viewSnaps\":").Append(runner.ViewSnaps);
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
             b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);
             b.Append(",\"worstLoadMs\":").Append(N(Session.City.Streamer.LoadTimes.Count == 0 ? 0 : Session.City.Streamer.LoadTimes.Max(t => t.ms))).Append(",\"originShifts\":").Append(Session.OriginShifts);

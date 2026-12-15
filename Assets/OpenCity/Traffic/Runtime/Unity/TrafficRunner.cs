@@ -143,6 +143,9 @@ namespace OpenCity.Traffic
             public double X, Z, Yaw, Stamped, Speed, Accel, Curvature, Wheelbase;
             /// <summary>Last drawn rear axle and heading (JS frame) and when, for the slip metric.</summary>
             public double RearX, RearZ, DrawnYaw, DrawnAt = double.NaN;
+            /// <summary>The drawn body: its rear axle and heading (JS frame), following the sim's body (see <see cref="Follow"/>).</summary>
+            public double BodyX, BodyZ, BodyYaw;
+            public bool BodyReady;
             public uint Value = uint.MaxValue;
             public bool Visible;
         }
@@ -455,6 +458,7 @@ namespace OpenCity.Traffic
                     v.Accel = car.Body ? car.Accel : 0; v.Curvature = car.Body ? car.Curvature : 0; v.Wheelbase = car.Wheelbase > 0.5 ? car.Wheelbase : SlipWheelbase;
                 }
                 Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out double x, out double z, out double yaw);
+                if (Bicycle) Follow(v, ref x, ref z, ref yaw);
                 int model = CarCatalog.ModelOf(car.Id);
                 int lod = d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
                 if (model != v.Model || lod != v.Lod)
@@ -505,6 +509,43 @@ namespace OpenCity.Traffic
             z = rz + Math.Cos(yaw) * half;
         }
 
+        /// <summary>Drawn bodies put back on their car's sim pose (spawned, or more than <see cref="FollowSnapM"/> away).</summary>
+        public int ViewSnaps { get; private set; }
+        public const double FollowSnapM = 3, FollowLookM = 3, FollowMinRadiusM = 4.5;
+
+        /// <summary>
+        /// The drawn body follows the sim's carried-on pose as a car of its own: its rear axle rolls along its heading to where the target's
+        /// rear axle is along it, turning by pure pursuit onto the target's line (curvature bounded by the tightest turn). So a correction
+        /// between sim steps is steered out, never slid out; a stopped target stops it.
+        /// </summary>
+        void Follow(CarView v, ref double x, ref double z, ref double yaw)
+        {
+            double half = v.Wheelbase / 2;
+            double tx = x - Math.Sin(yaw) * half, tz = z - Math.Cos(yaw) * half;
+            if (!v.BodyReady || Math.Sqrt((tx - v.BodyX) * (tx - v.BodyX) + (tz - v.BodyZ) * (tz - v.BodyZ)) > FollowSnapM ||
+                Math.Abs(Math.Atan2(Math.Sin(yaw - v.BodyYaw), Math.Cos(yaw - v.BodyYaw))) > 0.8)
+            {
+                if (v.BodyReady) ViewSnaps++;
+                v.BodyX = tx; v.BodyZ = tz; v.BodyYaw = yaw; v.BodyReady = true;
+                return;
+            }
+            double fx = Math.Sin(v.BodyYaw), fz = Math.Cos(v.BodyYaw);
+            double travel = (tx - v.BodyX) * fx + (tz - v.BodyZ) * fz;
+            if (travel > 1e-6)
+            {
+                double cx = tx + Math.Sin(yaw) * FollowLookM - v.BodyX, cz = tz + Math.Cos(yaw) * FollowLookM - v.BodyZ;
+                double side = cx * fz - cz * fx, d2 = Math.Max(0.3, cx * cx + cz * cz);
+                double curvature = Math.Max(-1 / FollowMinRadiusM, Math.Min(1 / FollowMinRadiusM, 2 * side / d2));
+                double turn = travel * curvature, mid = v.BodyYaw + turn / 2;
+                v.BodyX += Math.Sin(mid) * travel;
+                v.BodyZ += Math.Cos(mid) * travel;
+                v.BodyYaw += turn;
+            }
+            yaw = v.BodyYaw;
+            x = v.BodyX + Math.Sin(yaw) * half;
+            z = v.BodyZ + Math.Cos(yaw) * half;
+        }
+
         /// <summary>The rear axle's velocity across the heading since the last frame this car was drawn (see <see cref="MaxLateralSlip"/>).</summary>
         void MeasureSlip(TrafficCar car, CarView v, double x, double z, double yaw, bool near)
         {
@@ -527,7 +568,7 @@ namespace OpenCity.Traffic
 
         CarView Spawn()
         {
-            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; return reuse; }
+            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; reuse.BodyReady = false; return reuse; }
             var go = new GameObject("Car");
             go.transform.SetParent(root, false);
             var v = new CarView { Go = go, Tf = go.transform, Filter = go.AddComponent<MeshFilter>(), Renderer = go.AddComponent<MeshRenderer>(), X = double.NaN, Visible = true };

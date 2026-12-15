@@ -16,7 +16,7 @@ namespace OpenCity.Tests
     /// </summary>
     public class TrafficMotionTests
     {
-        const float LaneM = 300, PlayerAtM = 110, PlayerRadius = 0.35f, PlayerHeight = 1.8f;
+        const float LaneM = 300, PlayerAtM = 70, PlayerRadius = 0.35f, PlayerHeight = 1.8f;
         readonly List<GameObject> made = new List<GameObject>();
 
         [TearDown]
@@ -110,7 +110,7 @@ namespace OpenCity.Tests
             }
             run.EndSpeed = car.Speed;
             Debug.Log($"[traffic-motion] {quality} side {playerSide} m: bumper {run.MinBumperM:0.00} m, slip {run.MaxSlip:0.0000} m/s (runner {runner.MaxLateralSlip:0.0000}), " +
-                $"clear {run.MinClearM:0.00} m at {run.PassSpeed:0.0} m/s, passed {run.Passed}, end speed {run.EndSpeed:0.00}, touched {run.Touched}, hard stops {runner.Traffic.HardStops}");
+                $"clear {run.MinClearM:0.00} m at {run.PassSpeed:0.0} m/s, passed {run.Passed}, end speed {run.EndSpeed:0.00}, touched {run.Touched}, hard stops {runner.Traffic.HardStops}, view snaps {runner.ViewSnaps}");
             done(run);
         }
 

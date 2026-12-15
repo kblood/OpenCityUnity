@@ -12,7 +12,7 @@ namespace OpenCity.Missions
 {
     /// <summary>
     /// The mission layer of a play session, on one GameObject: the <see cref="MissionDirector"/>, the world markers, the HUD
-    /// (UI Toolkit, <see cref="HudPanel"/>) and the J key. Each frame it steps the director by the frame time, then fills the
+    /// (UI Toolkit, <see cref="HudPanel"/>) and the J key (or the gamepad's right on the d-pad). Each frame it steps the director by the frame time, then fills the
     /// <see cref="HudModel"/> from the player, the director and the clock and hands it to the view.
     /// </summary>
     public sealed class MissionHost : MonoBehaviour
@@ -30,6 +30,8 @@ namespace OpenCity.Missions
         public int Redraws { get; private set; }
         /// <summary>Called with the model after each frame's fill and before it is applied: the smoke stages HUD states with it.</summary>
         public Action<HudModel> ModelHook;
+        /// <summary>Off while a menu is up: J does nothing.</summary>
+        public bool ReadKeys = true;
 
         string districtCandidate;
         float districtSince;
@@ -38,21 +40,21 @@ namespace OpenCity.Missions
         int fpsFrames;
         Texture2D minimap;
 
-        public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null)
+        public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false)
         {
             var go = new GameObject("OpenCity Missions");
             var host = go.AddComponent<MissionHost>();
             host.Motor = motor;
             host.Origin = origin;
             host.Content = content ?? MissionContent.Load();
-            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles);
+            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles) { HideRefused = hideRefused };
             host.Panel = HudPanel.Create(hudTarget);
             host.minimap = host.Content.MinimapTexture();
             host.Panel.View.Minimap.SetBase(host.minimap, host.Content.MinimapMinX, host.Content.MinimapMinZ, host.Content.MinimapPpm);
             host.Markers = go.AddComponent<MissionMarkers>();
             host.Markers.origin = origin;
             var starts = new List<JsPoint>();
-            foreach (var m in host.Content.Catalog.Missions) starts.Add(host.Content.Place(m.Start));
+            foreach (var m in host.Director.Offered()) starts.Add(host.Content.Place(m.Start));
             host.Markers.Build(starts);
             host.fpsSince = Time.realtimeSinceStartup;
             return host;
@@ -70,7 +72,8 @@ namespace OpenCity.Missions
         {
             if (Director == null) return;
             var kb = Keyboard.current;
-            if (kb != null && kb.jKey.wasPressedThisFrame) Director.Interact();
+            var pad = Gamepad.current;
+            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame)) Director.Interact();
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;

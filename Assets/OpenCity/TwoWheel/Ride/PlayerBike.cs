@@ -856,6 +856,7 @@ namespace OpenCity.TwoWheel.Ride
         /// </summary>
         void Topple()
         {
+            KeepOutOfCars();
             Vector3 up = Body.rotation * Vector3.up;
             bool falling = up.y > LyingUp && Time.time - CrashTime < ToppleSeconds;
             Slip(falling);
@@ -879,6 +880,69 @@ namespace OpenCity.TwoWheel.Ride
             var smooth = Physics.simulationMode == SimulationMode.Script ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
             if (Body.interpolation != smooth) Body.interpolation = smooth;
             Topple();
+        }
+
+        /// <summary>How fast a bike lying in a car's footprint is moved out of it (m a tick, 3 m/s).</summary>
+        const float OutOfCarStep = 0.025f;
+
+        /// <summary>
+        /// A crashed bike never ends up under or inside a car. The car's collider starts a hand over the road and the bike's boxes are
+        /// narrow and low, so at speed it slid under the rear and stayed wedged: the car could not back off it and nobody could reach
+        /// the bike. Down to the road a car's outline is closed to a bike that has no rider: whatever of it is inside is moved out the
+        /// shortest way, and goes no further in.
+        /// </summary>
+        void KeepOutOfCars()
+        {
+            foreach (var car in PlayerCar.Active)
+            {
+                if (car == null || car.Model == null || car.Data == null) continue;
+                Vector3 to = Body.position - car.Model.position;
+                if (Mathf.Abs(to.y) > 2f || new Vector2(to.x, to.z).magnitude > 5f) continue;
+                if (!InFootprint(car, out Vector3 way, out float depth)) continue;
+                Body.position += way * Mathf.Min(depth, OutOfCarStep);
+                float into = Vector3.Dot(Body.linearVelocity, way);
+                if (into < 0f) Body.linearVelocity -= way * into;
+                WedgedM = Mathf.Max(WedgedM, depth);
+            }
+        }
+
+        /// <summary>The deepest this bike was in a car's outline once it had crashed (m).</summary>
+        public float WedgedM { get; private set; }
+
+        /// <summary>Whether the bike's boxes overlap a car's outline on the ground (its length and width, seen from above), and the
+        /// shortest way out of it.</summary>
+        public bool InFootprint(PlayerCar car, out Vector3 way, out float depth)
+        {
+            way = Vector3.zero;
+            depth = float.PositiveInfinity;
+            Vector3 half = car.Data.DimensionsM * 0.5f;
+            Vector3 carZ = Flat(car.Model.forward), carX = new Vector3(carZ.z, 0f, -carZ.x), bikeZ = Upright(Body.rotation) * Vector3.forward, bikeX = new Vector3(bikeZ.z, 0f, -bikeZ.x);
+            for (int a = 0; a < 4; a++)
+            {
+                Vector3 axis = a == 0 ? carX : a == 1 ? carZ : a == 2 ? bikeX : bikeZ;
+                float reach = half.x * Mathf.Abs(Vector3.Dot(carX, axis)) + half.z * Mathf.Abs(Vector3.Dot(carZ, axis)), min = float.PositiveInfinity, max = float.NegativeInfinity;
+                foreach (var box in Colliders)
+                {
+                    if (box == RiderBox) continue;
+                    Vector3 h = box.size * 0.5f;
+                    float at = Vector3.Dot(Body.position + Body.rotation * box.center - car.Model.position, axis);
+                    float r = h.x * Mathf.Abs(Vector3.Dot(Body.rotation * Vector3.right, axis)) + h.y * Mathf.Abs(Vector3.Dot(Body.rotation * Vector3.up, axis)) + h.z * Mathf.Abs(Vector3.Dot(Body.rotation * Vector3.forward, axis));
+                    min = Mathf.Min(min, at - r);
+                    max = Mathf.Max(max, at + r);
+                }
+                float plus = reach - min, minus = max + reach; // how far to go along the axis, and against it
+                if (plus <= 0f || minus <= 0f) return false;
+                if (Mathf.Min(plus, minus) >= depth) continue;
+                depth = Mathf.Min(plus, minus);
+                way = plus < minus ? axis : -axis;
+            }
+            return true;
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);

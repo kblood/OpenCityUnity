@@ -62,6 +62,22 @@ namespace OpenCity.Smoke
             Installed = true;
         }
 
+        /// <summary>The subsystem that took longest since <paramref name="mark"/> was last filled, which is filled again (no allocation after the first).</summary>
+        public static string Longest(ref long[] mark, out double ms)
+        {
+            ms = 0;
+            int worst = -1;
+            bool filled = mark != null && mark.Length == ticks.Length;
+            if (!filled) mark = new long[ticks.Length];
+            for (int i = 0; i < ticks.Length; i++)
+            {
+                double took = filled ? (ticks[i] - mark[i]) * 1000.0 / Stopwatch.Frequency : 0;
+                if (took > ms) { ms = took; worst = i; }
+                mark[i] = ticks[i];
+            }
+            return worst < 0 ? "" : names[worst];
+        }
+
         public static Totals Mark() => new Totals((long[])ticks.Clone(), frames);
 
         /// <summary>Mean ms per frame per subsystem between two marks.</summary>

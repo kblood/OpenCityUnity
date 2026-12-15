@@ -186,29 +186,15 @@ namespace OpenCity.Vehicles
                 bool interactive = ctx.Flag("interactive");
                 night = Float("night", 0f);
 
-                // the city as the look's city route loads it
-                if (CityManifest.Load() == null) { ctx.Fail(9, "no CityManifest in the build (a --no-city build has no city)"); yield break; }
-                var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-                if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-                while (!load.isDone) yield return null;
-                streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-                origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-                look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-                cam = Camera.main;
-                if (streamer == null || origin == null || cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
-                if (look != null && CityDressing.Enabled)
-                {
-                    look.Night = night;
-                    look.ClockHour = Float("hour", night >= 0.5f ? 0f : 12f);
-                    if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-                }
-                streamer.streamInUpdate = false;
-                double started = Time.realtimeSinceStartupAsDouble;
-                var loading = streamer.LoadAll();
-                while (loading.MoveNext()) yield return loading.Current;
-                loadSeconds = Time.realtimeSinceStartupAsDouble - started;
-                if (look != null && look.Ready) { look.DressPending(); look.Apply(); }
-                Physics.SyncTransforms();
+                // the city as the game's start loads it
+                var city = new CitySetup();
+                yield return city.Load(night, Float("hour", -1f));
+                if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+                streamer = city.Streamer;
+                origin = city.Origin;
+                look = city.Look;
+                cam = city.Cam;
+                loadSeconds = city.LoadSeconds;
 
                 if (!interactive)
                 {

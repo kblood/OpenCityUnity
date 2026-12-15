@@ -71,6 +71,53 @@ namespace OpenCity.Crowd.Tests
             Assert.That(samples, Is.GreaterThan(10000));
         }
 
+        /// <summary>The game session's junctions: the traffic's walk signals, cars in the junction, cars about to enter, and the gap
+        /// given to cars that waited.</summary>
+        [Test]
+        public void BesideTrafficTheJunctionsAreTheTrafficsOwn()
+        {
+            var city = CrowdCity.Load(CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false));
+            var signals = city.Signals;
+            string id = signals.Signalled.First();
+            var states = new JunctionStates();
+            states.Walk[id] = false;
+            signals.Shared = states;
+            Assert.That(signals.CanCross(id, false), Is.False, "no walk signal");
+            Assert.That(signals.PedestrianCalls.TryDequeue(out string called) && called == id, Is.True, "the walker presses the traffic's button");
+            Assert.That(signals.CanCross(id, true), Is.True, "a jaywalker at an empty junction");
+            states = new JunctionStates();
+            states.Walk[id] = true;
+            signals.Shared = states;
+            Assert.That(signals.CanCross(id, false), Is.True, "walk");
+            states.Committed.Add(id);
+            Assert.That(signals.CanCross(id, false), Is.True, "a car that waits for the walk interval");
+            Assert.That(signals.CanCross(id, true), Is.False, "a jaywalker before a car about to enter");
+            states.Busy.Add(id);
+            Assert.That(signals.CanCross(id, false), Is.False, "a car in the junction");
+            states = new JunctionStates();
+            states.Yield.Add("unsignalled");
+            signals.Shared = states;
+            Assert.That(signals.CanCross("unsignalled", false), Is.False, "the cars' turn");
+            Assert.That(signals.CanCross("another", false), Is.True);
+        }
+
+        [Test]
+        public void AStandingVehicleIsASolidUntilItIsGone()
+        {
+            var lamp = new ObstacleField();
+            lamp.AddCircle(0, 0, 0.1, 0, 5);
+            var street = new StreetSolids(lamp);
+            Assert.That(street.Blocked(-3, 0.5, 5, 3, 0.5, 5), Is.False);
+            var parked = new ObstacleField();
+            parked.AddBox(0, 5, 2, 4.5, 0, 0, 1.5);
+            street.Parked = parked;
+            Assert.That(street.Blocked(-3, 0.5, 5, 3, 0.5, 5), Is.True, "through the car");
+            Assert.That(street.Blocked(-3, 0.5, 0, 3, 0.5, 0), Is.True, "the lamp still stands");
+            Assert.That(street.Clearance(1.5, 5, 0, 1.7, 3, out _, out _), Is.EqualTo(0.5).Within(0.01), "from the car's side");
+            street.Parked = null;
+            Assert.That(street.Blocked(-3, 0.5, 5, 3, 0.5, 5), Is.False, "driven off");
+        }
+
         [Test]
         public void ASignalHoldsWalkersUntilTheirCallBringsTheWalkInterval()
         {

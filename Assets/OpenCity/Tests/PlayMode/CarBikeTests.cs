@@ -5,6 +5,7 @@ using System.Globalization;
 using NUnit.Framework;
 using OpenCity.City;
 using OpenCity.Player;
+using OpenCity.Tiers;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
@@ -592,6 +593,122 @@ namespace OpenCity.Tests
             Assert.Greater(lies, 45f, "the fallen bike stands");
             Line($"{watch.Frames} frames: physics stepped {watch.Real} times, the clock {watch.Clock}, {watch.WrongFrames} frames wrong {watch.Wrong}");
             Assert.AreEqual(0, watch.WrongFrames, watch.Wrong);
+        }
+
+        // ------------------------------------------------------------------------------------------------- a crash, a jump, a mission's car
+
+        /// <summary>At full speed into the back of a parked car: the bike ends beside or behind it, not under or in it, the car can back off
+        /// and the bike can be lifted and ridden again.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator AFullSpeedCrashLeavesTheBikeOutsideTheCar([Values(0f, 0.5f)] float offset)
+        {
+            bike = Bike(BikeCatalog.Motorcycle, new Vector3(offset, 0f, -260f));
+            yield return null;
+            Assert.IsTrue(bikes.MountNow(bike), bikes.Problem);
+            yield return Seconds(0.5f);
+            Keys(Key.W);
+            yield return Until(() => bike.Crashed, 40f, () => $"rides into the car: {Where}, bike {bike.transform.position}");
+            Keys();
+            yield return Until(() => bikes.State == BikeEntry.Phase.OnFoot, 30f, () => "gets up: " + Where);
+            yield return Seconds(2f);
+            bool inside = bike.InFootprint(car, out _, out float depth);
+            Line($"hit at {bike.CrashSpeedMps:0.0} m/s; the bike was {bike.WedgedM * 100f:0} cm in the car's outline and lies at {bike.transform.position - car.Model.position}, {(inside ? depth * 100f : 0f):0.0} cm in it");
+            Assert.Greater(bike.CrashSpeedMps, 18f, "full speed");
+            Assert.IsTrue(!inside || depth < 0.05f, "the bike lies in the car");
+            // the car backs off without it
+            Vector3 lay = bike.transform.position;
+            yield return Stand(Door() + new Vector3(Out * 0.6f, 0f, 0f));
+            yield return IntoTheCar();
+            float z = car.Model.position.z;
+            Keys(Key.W);
+            yield return Seconds(2f);
+            Keys(Key.Space);
+            yield return Until(() => CarEntry.Stopped(car), 8f, () => "stops: " + Where);
+            Keys();
+            Assert.Greater(car.Model.position.z - z, 2f, "the car drives off");
+            Assert.Less((bike.transform.position - lay).magnitude, 1f, "and drags the bike along");
+            yield return Tap(Key.F);
+            yield return OnFoot();
+            // and the bike is ridden on
+            yield return Stand(bike.transform.position + new Vector3(Out * 1.3f, 0f, 0f));
+            yield return OntoTheBike();
+            Vector3 from = bike.transform.position;
+            Keys(Key.W);
+            yield return Seconds(2f);
+            Keys();
+            Assert.Greater((bike.transform.position - from).magnitude, 2f, "the lifted bike rides");
+        }
+
+        /// <summary>
+        /// A traffic car (a kinematic box put at its place every frame, as TrafficRunner's) that runs into the ridden motorcycle, from the
+        /// side as it changes lanes (the kit's traffic slides over in under a second) or from behind: it knocks the bike over or aside, and never through the street, which like the
+        /// city's is a sheet with nothing below it.
+        /// </summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator ATrafficCarNeverPushesTheBikeThroughTheStreet([Values(0f, 8f, 14f)] float speed, [Values("side", "behind")] string from, [Values(-1.5f, 0f, 2.5f)] float ahead)
+        {
+            ground.GetComponent<BoxCollider>().enabled = false;
+            var sheet = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            extra.Add(sheet);
+            sheet.transform.localScale = new Vector3(200f, 1f, 200f);
+            bike = Bike(BikeCatalog.Motorcycle, new Vector3(-30f, 0f, -300f));
+            yield return null;
+            Assert.IsTrue(bikes.MountNow(bike), bikes.Problem);
+            yield return Seconds(0.5f);
+            if (speed > 0f)
+            {
+                Keys(Key.W);
+                yield return Until(() => bike.Body.linearVelocity.magnitude > speed, 30f, () => "gets going: " + Where);
+            }
+            var box = new GameObject("Car proxy") { layer = PhysicsLayers.Vehicle };
+            extra.Add(box);
+            box.AddComponent<BoxCollider>().size = new Vector3(1.9f, 1.45f, 4.5f);
+            var body = box.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
+            bool side = from == "side";
+            Vector3 at = bike.transform.position + (side ? new Vector3(3.5f, 0.725f, ahead) : new Vector3(ahead * 0.2f, 0.725f, -5f));
+            float low = 0f, worst = 0f;
+            for (float t = 0f; t < 4f; t += Time.deltaTime)
+            {
+                at += new Vector3(side ? -3.5f * (Mathf.Exp(-3.2f * t) - Mathf.Exp(-3.2f * (t + Time.deltaTime))) : 0f, 0f, (speed + (side ? 0f : 4f)) * Time.deltaTime);
+                body.position = at;
+                low = Mathf.Min(low, bike.transform.position.y);
+                worst = Mathf.Max(worst, bike.Body.linearVelocity.magnitude);
+                yield return null;
+            }
+            Line($"{from} {ahead} at {speed} m/s: crashed {bike.Crashed} ({bike.CrashCause}), lowest {low:0.00} m, up to {worst:0.0} m/s, at {bike.transform.position - at}");
+            Assert.Greater(low, -0.6f, "under the street");
+        }
+
+        /// <summary>F in mid-air beside a car does nothing; on landing it gets in.</summary>
+        [UnityTest]
+        public IEnumerator FInMidAirTakesNoCar()
+        {
+            yield return Stand(Door() + new Vector3(Out * 0.5f, 0f, 0f));
+            Assert.IsFalse(string.IsNullOrEmpty(cars.Prompt), "no prompt on the ground");
+            Keys(Key.Space);
+            yield return Until(() => !motor.Grounded, 1f, () => "jumps: " + Where);
+            Keys(Key.F);
+            yield return null;
+            yield return null;
+            Keys();
+            Assert.AreEqual(CarEntry.Phase.OnFoot, cars.State, "F in mid-air");
+            Assert.IsTrue(string.IsNullOrEmpty(cars.Prompt), "a prompt in mid-air");
+            yield return Until(() => motor.Grounded, 3f, () => "lands: " + Where);
+            yield return Seconds(0.3f);
+            yield return IntoTheCar();
+        }
+
+        [UnityTest]
+        public IEnumerator AMissionsCarFindsAFreeSpot()
+        {
+            yield return null;
+            Vector3 taken = MissionCars.CarVehicleLeg.FreeSpot(car.Model.position, Vector3.back), free = MissionCars.CarVehicleLeg.FreeSpot(new Vector3(40f, 0f, 0f), Vector3.back);
+            Line($"beside the car {taken}");
+            Assert.AreEqual(new Vector3(40f, 0f, 0f), free);
+            Assert.Greater(Mathf.Abs(taken.z - car.Model.position.z), 4f, "in the car that stands there");
+            Assert.Less(Mathf.Abs(taken.z - car.Model.position.z), 9f);
         }
     }
 }

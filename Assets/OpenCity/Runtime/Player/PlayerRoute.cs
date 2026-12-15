@@ -70,11 +70,9 @@ namespace OpenCity.Player
             outDir = outDirectory;
             shotBase = shot;
             if (route != "player-walk" && route != "player-city" && route != "player-crowd") { Fail(2, $"unknown player route {route} (player-walk, player-city, player-crowd)"); yield break; }
-            var prefab = Resources.Load<GameObject>(PrefabResource);
-            if (prefab == null) { Fail(9, $"no Resources/{PrefabResource} prefab in the build (Ci.BuildPlayerAssets)"); yield break; }
             if (City)
             {
-                yield return PrepareCity(prefab);
+                yield return PrepareCity();
                 if (CrowdRoute && Code == 0) PrepareCrowd();
                 yield break;
             }
@@ -89,7 +87,7 @@ namespace OpenCity.Player
             }
             LocomotionStub.Build();
 
-            if (!Spawn(prefab, new Vector3(0f, 0.02f, 2f), 0f)) yield break;
+            if (!Spawn(new Vector3(0f, 0.02f, 2f), 0f)) yield break;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             cam = camGo.AddComponent<Camera>();
@@ -104,17 +102,10 @@ namespace OpenCity.Player
         }
 
         /// <summary>The player prefab at <paramref name="position"/>, on the Ignore Raycast layer, FootIK at the tier's quality.</summary>
-        bool Spawn(GameObject prefab, Vector3 position, float yawDegrees)
+        bool Spawn(Vector3 position, float yawDegrees)
         {
-            var player = Instantiate(prefab, position, Quaternion.Euler(0f, yawDegrees, 0f));
-            player.name = "Player";
-            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
-            motor = player.GetComponent<PlayerMotor>();
-            feet = player.GetComponentInChildren<FootIK>();
-            if (motor == null || feet == null) { Fail(9, "the player prefab lacks PlayerMotor or FootIK"); return false; }
-            feet.quality = FootIK.QualityForTier(QualityTiers.Current);
+            if (!PlayerSpawn.At(position, yawDegrees, out motor, out feet, out string problem)) { Fail(9, problem); return false; }
             feet.measureClearance = true;
-            motor.Teleport(position, yawDegrees);
             return true;
         }
 

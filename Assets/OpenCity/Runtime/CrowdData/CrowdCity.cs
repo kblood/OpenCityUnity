@@ -9,6 +9,32 @@ using OpenCity.CityData;
 namespace OpenCity.CrowdData
 {
     /// <summary>
+    /// The street's fixed solids with the vehicles standing in it now (<see cref="Parked"/>, replaced whole when one is left or
+    /// driven off; the crowd's worker and the main thread read it). Without any it answers as the fixed field does.
+    /// </summary>
+    public sealed class StreetSolids : IObstacleQuery, IObstacleClearance
+    {
+        private readonly ObstacleField street;
+        public volatile ObstacleField Parked;
+
+        public StreetSolids(ObstacleField street) => this.street = street;
+
+        public bool Blocked(double ax, double ay, double az, double bx, double by, double bz) =>
+            street.Blocked(ax, ay, az, bx, by, bz) || Parked is ObstacleField parked && parked.Blocked(ax, ay, az, bx, by, bz);
+
+        public double Clearance(double x, double z, double y0, double y1, double reach, out double gx, out double gz)
+        {
+            double clear = street.Clearance(x, z, y0, y1, reach, out gx, out gz);
+            if (!(Parked is ObstacleField parked)) return clear;
+            double other = parked.Clearance(x, z, y0, y1, reach, out double px, out double pz);
+            if (other >= clear) return clear;
+            gx = px;
+            gz = pz;
+            return other;
+        }
+    }
+
+    /// <summary>
     /// Axis-aligned rectangles on a uniform grid: the tiles' carriageways (kerb to kerb) or their raised pavement slabs. Answers
     /// "is this point on a road" for the crowd's own checks and the soak.
     /// </summary>
@@ -79,6 +105,9 @@ namespace OpenCity.CrowdData
         public WalkGraph Graph { get; private set; }
         public DistrictMap Districts { get; private set; }
         public ObstacleField Solids { get; private set; }
+        /// <summary>The solids the walkers keep off: the street's and the vehicles standing in it.</summary>
+        public StreetSolids Street => street ??= new StreetSolids(Solids);
+        private StreetSolids street;
         /// <summary>Street carriageways kerb to kerb (tile roads, alleys left out).</summary>
         public RectField Roads { get; private set; }
         /// <summary>Alley carriageways (tile roads of no street): driven, but a sidewalk crosses their mouths at grade.</summary>
@@ -94,6 +123,16 @@ namespace OpenCity.CrowdData
 
         /// <summary>A point a walker may stand on without being in traffic: on pavement, or off every carriageway.</summary>
         public bool OnRoad(double x, double z, double margin = 0.05) => Roads.Contains(x, z, margin) && !Pavement.Contains(x, z, -margin);
+
+        /// <summary>
+        /// The junction whose crossing <paramref name="a"/> is on, out on the carriageway, for the traffic (StreetJunctions.Walker), or
+        /// null. Not while it is still on its way onto the strip (its entry, from a spot or a queue at the corner): held up there by the
+        /// people round it, such walkers stood up to 270 s on the kerb line, never on the strip, and held all four approaches of a busy
+        /// HIGH junction for 150 s. Nor once it is over (its crossing done, the link still the crossing's): standing at a spot by the
+        /// corner a few centimetres onto the road, such walkers held j:152.24:379.579 for 150 s. They stay obstacles to the cars like
+        /// anybody on the road.
+        /// </summary>
+        public string CrossingOf(CrowdActor a) => !a.Dead && a.OnCrossing && !a.HasEntry && a.Edge != null && a.Edge.IsCrossing && OnRoad(a.X, a.Z) ? a.Edge.Crossing : null;
 
         /// <summary>Whether a person standing at (x, y, z) has their knee inside a solid (expanded by <paramref name="clearance"/>).</summary>
         public bool InSolid(double x, double y, double z, double clearance = 0) => Solids.Inside(x, y + KneeHeight, z, -clearance, out _);
@@ -116,8 +155,8 @@ namespace OpenCity.CrowdData
             var options = new CrowdOptions
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
-                Obstacles = Solids, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
-                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2),
+                Obstacles = Street, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
+                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2) && !(Street.Parked is ObstacleField parked && parked.Inside(x, y + KneeHeight, z, -0.3, out _)),
                 Bodies = bodies ? Bodies() : null,
             };
             var sim = new CrowdSim(Graph, options);
@@ -128,6 +167,47 @@ namespace OpenCity.CrowdData
         /// <summary>The capsule radius the crowd's bodies keep (and the audits check: two of them apart, one from a solid).</summary>
         public const double BodyRadius = 0.25;
 
+        /// <summary>How long (s) a walker on a crossing gets no further (by <see cref="Headway"/> metres) before it turns back, and one that is more than half way over.</summary>
+        public const double TurnBackAfter = 2.5, TurnBackLate = 5, Headway = 0.4;
+
+        private struct Pace { public WalkLink Edge; public double Left, Since; }
+        private readonly Dictionary<CrowdActor, Pace> crossers = new Dictionary<CrowdActor, Pace>();
+        private double turnedAt;
+        private readonly List<CrowdActor> over = new List<CrowdActor>();
+
+        /// <summary>
+        /// Two streams that meet head on fill a crossing's strip and would stand there for good, and the traffic with them (the kit's
+        /// walkers turn back on a pavement, never on a crossing; on the arterials a dozen come from each side). A walker who gets no
+        /// further on the carriageway turns round and walks off with the stream it met: those who have just stepped out first. After
+        /// <see cref="CrowdSim.Tick"/>, on its thread; returns how many.
+        /// </summary>
+        public int TurnBackJams(CrowdSim sim)
+        {
+            int turned = 0;
+            double now = sim.Now;
+            if (now - turnedAt > 0.5) crossers.Clear(); // the crowd stood still meanwhile
+            turnedAt = now;
+            over.Clear();
+            foreach (var kv in crossers) if (kv.Key.Edge != kv.Value.Edge || !kv.Key.OnCrossing) over.Add(kv.Key);
+            foreach (var a in over) crossers.Remove(a);
+            foreach (var a in sim.Visible)
+            {
+                if (a.Dead || !a.OnCrossing || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
+                double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
+                if (!crossers.TryGetValue(a, out var pace) || left < pace.Left - Headway) { crossers[a] = new Pace { Edge = a.Edge, Left = left, Since = now }; continue; }
+                if (now - pace.Since < (left < a.Edge.Length / 2 ? TurnBackLate : TurnBackAfter) || !OnRoad(a.X, a.Z)) continue;
+                crossers.Remove(a);
+                a.Edge = a.Edge.Twin;
+                a.Goal = a.Edge.To;
+                a.Route.Clear();
+                a.Escape.Clear();
+                a.IdleUntil = 0;
+                a.BodyBlocked = 0;
+                turned++;
+            }
+            return turned;
+        }
+
         /// <summary>
         /// Walkers with bodies on this street: they stand only off the carriageway (0.3 m from it) and clear of solids, never cut
         /// over it off their walk strip (to a spot, onto a line: they keep 5 cm short of the kerb), and stand
@@ -137,6 +217,7 @@ namespace OpenCity.CrowdData
         public BodyOptions Bodies() => new BodyOptions
         {
             Radius = BodyRadius,
+            CrossKeepRight = 0.6, Portal = 0.6, // two files that pass without touching, through an opening as wide at the kerb
             Standable = (x, y, z) => !OnRoad(x, z, -0.3),
             Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
             GroundAt = GroundAt,

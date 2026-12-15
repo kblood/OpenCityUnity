@@ -1,0 +1,559 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GameSystems.Traffic;
+using OpenCity.Look;
+using OpenCity.Missions;
+using OpenCity.Player;
+using OpenCity.Smoke;
+using OpenCity.Tiers;
+using OpenCity.TwoWheel.Ride;
+using OpenCity.Vehicles;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenCity.Session
+{
+    /// <summary>
+    /// Smoke route play-session: a player's first quarter of an hour, in the session the game itself starts (<see cref="PlaySession.Begin"/>)
+    /// and by Input System events only. On foot along the kerb, the pause menu, into a car with F, round two blocks through the
+    /// traffic and its signals, out again, across the street between the cars, onto the motorcycle, 2 km round the edge of the district (the
+    /// floating origin shifts), off it, and Corner Courier from its ring to the drop in the car. Before that, the
+    /// cost of each system: windows at the start spot with one of them off.
+    /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
+    /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
+    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// </summary>
+    public static class PlaySessionRoute
+    {
+        public const string Name = "play-session";
+        public const int FailCode = 10;
+        const string South = "lane:downtown.v2.0#2:f0", North = "lane:downtown.v2.0#2:b0", West = "lane:downtown.u3.0#1:b0", DropLane = "lane:downtown.v3.0#0:b0", FarLanes = "lane:arterial.ns#13:b0,lane:arterial.ew#9:f0,lane:downtown.v4.0#1:f0";
+        /// <summary>The kerb strip across the street, beside the northbound lane.</summary>
+        const double FarKerbX = 307.75;
+        /// <summary>How far ahead (s) the test rider reads the motorcycle's heading from its turn rate at cruise speed.</summary>
+        const float RideLeadS = 0.35f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Register() => SmokeRoutes.Register(Name, ctx => PlaySession.Flat(new Play(ctx).Run()));
+
+        /// <summary>What a ready session lacks (nothing, when the start is sound).</summary>
+        public static IEnumerable<string> Missing(PlaySession s)
+        {
+            if (s.Motor == null || !s.Motor.enabled || !s.Motor.readDevices) yield return "the player on foot has no controls";
+            else if (!s.Motor.Grounded) yield return "the player does not stand on the ground";
+            if (s.Follow == null || !s.Follow.enabled) yield return "the on-foot camera is off";
+            if (s.Cars.Count != 3 || s.Cars.Any(c => c == null || c.Model == null)) yield return $"{s.Cars.Count(c => c != null)} of 3 cars are parked";
+            if (PlayerBike.All.Count != BikeCity.Spots.Length) yield return $"{PlayerBike.All.Count} of {BikeCity.Spots.Length} bikes are parked";
+            if (s.Runner == null || s.Runner.Traffic == null || s.Runner.Traffic.Count == 0) yield return "there is no traffic";
+            if (s.Crowd == null || !s.Crowd.Running || s.Crowd.Visible == 0) yield return "there are no pedestrians";
+            if (s.Missions == null || s.Missions.Director == null || !s.Missions.Director.Offered().Any()) yield return "no mission is offered";
+            if (s.Missions == null || s.Missions.Panel == null || s.Missions.Redraws == 0) yield return "the HUD is not drawn";
+            if (s.City.Look == null || !s.City.Look.Ready) yield return "the city's look is not on";
+        }
+
+        /// <summary>Esc opens the menu and time stands still with it; Esc closes it.</summary>
+        public static IEnumerator Pause(PlaySession session, BikeRouteRig rig, SmokeRouteContext ctx, string shot)
+        {
+            yield return rig.Tap(Key.Escape);
+            if (!session.Menu.Open || Time.timeScale != 0f) { ctx.Fail(FailCode, "Esc did not pause the game"); yield break; }
+            double sim = session.Runner.SimTime;
+            Vector3 at = session.Motor.transform.position;
+            rig.Keys(Key.D);
+            for (int i = 0; i < 30; i++) yield return null;
+            rig.Keys();
+            for (int i = 0; i < 3; i++) yield return null;
+            if (session.Runner.SimTime != sim || (session.Motor.transform.position - at).magnitude > 0.001f) ctx.Fail(FailCode, "the game went on while paused");
+            yield return rig.Shot(shot);
+            yield return rig.Tap(Key.Escape);
+            if (session.Menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
+        }
+
+        sealed class Play
+        {
+            readonly SmokeRouteContext ctx;
+            readonly BikeRouteRig rig;
+            readonly List<string> log = new List<string>();
+            readonly CultureInfo inv = CultureInfo.InvariantCulture;
+            readonly HashSet<string> skip;
+            PlaySession s;
+            SessionMeter meter;
+            string costs = "null";
+            float rode, drove;
+            int impacts, reds;
+
+            public Play(SmokeRouteContext ctx)
+            {
+                this.ctx = ctx;
+                rig = new BikeRouteRig(ctx) { Tag = "session" };
+                skip = new HashSet<string>((ctx.Option("skip") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            bool Failed => ctx.Problem != null;
+
+            void Fail(string problem)
+            {
+                Vector2 js = s != null && s.Motor != null ? s.City.Js(s.Motor.transform.position) : default;
+                string text = FormattableString.Invariant($"{meter?.Phase}: {problem} (player at JS {js.x:0.0}, {js.y:0.0})");
+                Debug.LogWarning("[session] " + text);
+                log.Add("FAIL " + text);
+                ctx.Fail(FailCode, text);
+            }
+
+            void Say(string what)
+            {
+                log.Add(what);
+                Debug.Log("[session] " + what);
+            }
+
+            IEnumerator Shot(string name)
+            {
+                yield return rig.Shot("play-" + name);
+                meter?.Skip();
+            }
+
+            public IEnumerator Run()
+            {
+                rig.LiveInput();
+                s = PlaySession.Begin(new PlaySession.Options { Unattended = true, Night = rig.Float("night", 0f), Hour = rig.Float("hour", -1f), LoadRadius = rig.Float("load-radius", PlaySession.LoadRadius) });
+                for (float until = Time.realtimeSinceStartup + 180f; !s.Ready && s.Problem == null && Time.realtimeSinceStartup < until;) yield return null;
+                if (!s.Ready) { ctx.Fail(s.Code != 0 ? s.Code : FailCode, s.Problem ?? "the session was not ready in 180 s"); yield break; }
+                rig.Motor = s.Motor;
+                rig.Feet = s.Feet;
+                rig.Cam = s.City.Cam;
+                rig.Entry = s.BikeEntry;
+                rig.Probe = s.Motor.gameObject.AddComponent<BikeProbe>();
+                rig.Probe.entry = s.BikeEntry;
+                meter = SessionMeter.Create(s);
+                meter.Begin("stand");
+                yield return rig.Seconds(1.5f);
+                foreach (string missing in Missing(s)) Fail(missing);
+                yield return Shot("01-start");
+                if (!Failed && !skip.Contains("costs")) yield return Costs();
+                if (!Failed && !skip.Contains("walk")) yield return Walk();
+                if (!Failed && !skip.Contains("car")) yield return Drive();
+                if (!Failed && !skip.Contains("bike")) yield return Ride();
+                if (!Failed && !skip.Contains("mission")) yield return Courier();
+                rig.Release();
+                meter.Begin("end");
+                yield return rig.Seconds(1f);
+                Judge();
+            }
+
+            void Judge()
+            {
+                if (meter.ExceptionCount + meter.ErrorCount > 0) ctx.Fail(1, $"{meter.ExceptionCount} exceptions and {meter.ErrorCount} errors in the log: " + string.Join("; ", meter.Errors));
+                if (meter.BadFrames > 0) Fail($"{meter.BadFrames} frames with the player nowhere or under the street");
+                if (s.Rescues > 0) Fail($"the player fell through the street {s.Rescues} times");
+                if (meter.OverlapFrames > 0) Fail($"{meter.OverlapFrames} frames with a traffic car in the player's vehicle: " + meter.Overlaps[0]);
+                foreach (string wait in meter.LongWaits) Say("traffic " + wait);
+                if (meter.Stuck.Count > 0) Fail($"{meter.Stuck.Count} traffic cars stood {SessionMeter.StuckSeconds:0} s: " + meter.Stuck[0]);
+                if (meter.LateFrames > 0) Fail($"{meter.LateFrames} frames with a tile within {SessionMeter.StreamMetres:0} m not loaded: " + meter.Late[0]);
+                if (impacts > 0) Fail($"the player's car crashed {impacts} times");
+                ctx.Json = string.Format(inv, "{{\"tier\":\"{0}\",\"droveM\":{1:0},\"rodeM\":{2:0},\"impacts\":{3},\"redsWaited\":{4},\"steps\":[{5}],\"costs\":{6},\"meter\":{7}}}",
+                    QualityTiers.Current, drove, rode, impacts, reds, string.Join(",", log.Select(BikeRouteRig.Quote)), costs, meter.Json());
+                Debug.Log("[session] result " + ctx.Json);
+            }
+
+            // ---- on foot ----
+
+            Func<Vector3> Js(double x, double z) => () => s.City.Engine(x, 0, z);
+
+            Vector2 Me => s.City.Js(s.Motor.transform.position);
+
+            IEnumerator Walk()
+            {
+                meter.Begin("walk");
+                Vector2 from = Me;
+                yield return rig.WalkTo(Js(295.6, 291), 0.8f, 20f);
+                yield return Shot("02-walk");
+                float walked = (Me - from).magnitude;
+                if (walked < 11f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 13"));
+                yield return Pause(s, rig, ctx, "play-03-paused");
+                meter.Skip();
+            }
+
+            /// <summary>To the nearer door of <paramref name="car"/> and F; fails when the player does not sit in it.</summary>
+            IEnumerator GetIn(PlayerCar car, string shot)
+            {
+                var data = CarEntryData.Car(car.Data.Id);
+                Vector3 Door()
+                {
+                    Vector3 me = s.Motor.transform.position;
+                    return new[] { CarEntry.Driver, CarEntry.Passenger }.Select(id => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry))).OrderBy(p => (p - me).sqrMagnitude).First();
+                }
+                yield return rig.WalkTo(Door, 0.7f, 25f);
+                yield return rig.Seconds(0.3f);
+                if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id}"); yield break; }
+                yield return Shot(shot + "-door");
+                yield return rig.Tap(Key.F);
+                for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
+                if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"F at the {car.Data.Id} did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                yield return rig.Seconds(0.6f);
+                yield return Shot(shot + "-seated");
+            }
+
+            IEnumerator GetOut()
+            {
+                yield return rig.Tap(Key.F);
+                for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                yield return rig.Seconds(0.8f);
+            }
+
+            /// <summary>Waits at the kerb until nothing comes on the lane to pull into, as a driver looks over the shoulder.</summary>
+            IEnumerator LookBack(string lane, double atS)
+            {
+                bool Clear() => !s.Runner.Traffic.Cars.Any(c => c.Edge == lane && c.S > atS - 9 - c.Speed * 2.5 && c.S < atS + (c.Speed > 3 ? 5 : 11));
+                float since = Time.time;
+                while (!Clear() && Time.time - since < 60f) yield return null;
+                if (Time.time - since > 1f) Say(FormattableString.Invariant($"waited {Time.time - since:0.0} s for a gap on {lane}"));
+            }
+
+            double ArcS(string lane, double x, double z) => TrafficGraph.ProjectArc(s.Roads.ById.Get(lane), x, z).S;
+
+            // ---- driving ----
+
+            /// <summary>Drives the player's car along the pilot's way with W, A, S, D; <paramref name="at"/> is called with the metres driven.</summary>
+            IEnumerator DriveAlong(StreetPilot pilot, Func<float, IEnumerator> at)
+            {
+                var car = s.CarEntry.Car;
+                int before = car.Rig.Crashes.Impacts;
+                Vector2 anchor = s.City.Js(car.Model.position), last = anchor;
+                float movedAt = Time.time;
+                while (!pilot.Done && !Failed)
+                {
+                    yield return null;
+                    Vector2 pos = s.City.Js(car.Model.position);
+                    float speed = (float)car.Rig.SignedSpeed;
+                    drove += (pos - last).magnitude;
+                    last = pos;
+                    pilot.Look(pos, CitySetup.JsYaw(car.Model), speed);
+                    var more = at(pilot.At);
+                    if (more != null) yield return more;
+                    rig.Set(Key.A, pilot.Error > 0.065f);
+                    rig.Set(Key.D, pilot.Error < -0.065f);
+                    bool halt = pilot.WantMps < 0.4f && speed < 0.6f;
+                    rig.Set(Key.W, !halt && speed < pilot.WantMps);
+                    rig.Set(Key.S, !halt && speed > pilot.WantMps + 0.9f);
+                    rig.Set(Key.Space, halt);
+                    if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the {car.Data.Id} stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing})");
+                    else if (pilot.OffLaneM > 6f) Fail($"the {car.Data.Id} is {pilot.OffLaneM:0.0} m off its way");
+                    else if (car.Rig.Crashes.Impacts > before)
+                    {
+                        yield return Shot("crash");
+                        Fail(FormattableString.Invariant($"the {car.Data.Id} crashed, the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
+                    }
+                }
+                impacts += car.Rig.Crashes.Impacts - before;
+                reds += pilot.Reds;
+                foreach (string stood in pilot.Stands) Say("stood " + stood);
+                rig.Keys(Key.Space);
+                for (float until = Time.time + 5f; car.Rig.Body.linearVelocity.magnitude > 0.3f && Time.time < until;) yield return null;
+                rig.Keys();
+            }
+
+            static StreetPilot PilotFor(PlaySession s, PlayerCar car) => new StreetPilot(s, car.Data.DimensionsM.z / 2, car.Data.DimensionsM.x / 2);
+
+            IEnumerator Drive()
+            {
+                meter.Begin("enter-car");
+                var car = s.Cars.First(c => c.Data.Id == "mote_hatch");
+                yield return GetIn(car, "04-car");
+                if (Failed) yield break;
+                meter.Begin("drive");
+                Vector2 pos = s.City.Js(car.Model.position);
+                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
+                yield return LookBack(South, pull);
+                var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
+                if (!pilot.Lanes(South, pull + 18, West, 100) || !pilot.Lanes(West, 100.5, North, home)) { Fail("no lane route round the blocks"); yield break; }
+                // parked 40 m short of the stop line: a queue at the red there does not stand beside it when the courier pulls out
+                pilot.Point(306.4, 309).Point(FarKerbX, 303).Point(FarKerbX, 299.5);
+                float whole = pilot.Length;
+                int shots = 0;
+                bool passed = false;
+                yield return DriveAlong(pilot, at =>
+                {
+                    if (shots < 3 && at > whole * (0.25f + 0.25f * shots)) return Shot("05-drive-" + ++shots);
+                    if (!passed && s.Runner.NearestToPlayerM < 7 && car.Rig.SignedSpeed > 5) { passed = true; return Shot("05-drive-past-traffic"); }
+                    return null;
+                });
+                if (Failed) yield break;
+                Say(FormattableString.Invariant($"drove {drove:0} m round the blocks, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, nearest traffic {meter.MinGapM:0.00} m"));
+                if (!passed) Say("no traffic car came within 7 m while driving");
+                yield return Shot("06-parked");
+                meter.Begin("leave-car");
+                yield return GetOut();
+                if (!Failed) yield return Shot("07-out");
+            }
+
+            // ---- the motorcycle ----
+
+            IEnumerator Cross()
+            {
+                meter.Begin("cross-street");
+                bool Coming() => s.Runner.Traffic.Cars.Any(c => (c.Edge == North || c.Edge == South) && Math.Abs(c.Pose.Z - 277.6) < 25 && c.Speed > 1);
+                for (float until = Time.time + 40f; Coming() && Time.time < until;) yield return null;
+                // round the front of the car just left, and over north of the parked ones
+                yield return rig.WalkTo(Js(309.6, 278.2), 0.6f, 30f);
+                yield return rig.WalkTo(Js(303.2, 277.6), 0.6f, 15f);
+                yield return Shot("08-crossing");
+                yield return rig.WalkTo(Js(296.2, 277), 0.6f, 20f);
+                yield return rig.WalkTo(Js(295.9, 271), 0.7f, 25f);
+            }
+
+            IEnumerator Ride()
+            {
+                if (Me.x > 300) yield return Cross();
+                if (Failed) yield break;
+                meter.Begin("mount");
+                var bike = PlayerBike.All.Where(b => b.Data.Id == BikeCatalog.Motorcycle).OrderBy(b => (b.transform.position - s.Motor.transform.position).sqrMagnitude).First();
+                yield return rig.WalkTo(() => bike.transform.position, 1.3f, 20f);
+                yield return rig.Seconds(0.3f);
+                string prompt = s.Leg.Hud().Prompt;
+                if (prompt != SessionLeg.RidePrompt) { Fail($"the prompt at the motorcycle is '{prompt}'"); yield break; }
+                yield return Shot("09-bike-prompt");
+                yield return rig.GetOn();
+                if (Failed) yield break;
+                if (s.BikeEntry.Bike != bike) { Fail("F took another bike"); yield break; }
+                bike.Measure = false; // its samples of every tick would grow all the way
+                meter.Begin("ride");
+                yield return Shot("10-mounted");
+
+                Vector2 pos = s.City.Js(bike.transform.position);
+                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 294);
+                string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
+                yield return LookBack(South, pull + 4);
+                // off the sidewalk over the kerb into the lane
+                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
+                string leg = South;
+                double s0 = pull + 16;
+                foreach (string next in by.Append(North))
+                {
+                    var lane = s.Roads.ById.Get(next);
+                    double s1 = next == North ? home : lane != null ? lane.Length * 0.45 : 0;
+                    if (lane == null || !pilot.Lanes(leg, s0, next, s1)) { Fail($"no lane route from {leg} to {next}"); yield break; }
+                    leg = next;
+                    s0 = s1 + 0.5;
+                }
+                pilot.Point(306.4, 289).Point(FarKerbX, 285).Point(FarKerbX, 282); // in front of the car
+                float whole = pilot.Length, start = (float)bike.DistanceM, fastest = 0f, movedAt = Time.time;
+                int shifts = s.OriginShifts, loads = s.City.Streamer.LoadTimes.Count, shots = 0;
+                Vector2 anchor = pos;
+                var trail = new Queue<string>();
+                float sampled = 0f;
+                // The rider steers for where the bike will point a moment from now, not where it points: the bike turns only once it has leaned,
+                // so it answers the stick late, and steering on the heading alone at cruise speed swung it from side to side, wider each time,
+                // until it was 6 m off its way (twice, on the west street at JS x 0..10). Only at cruise speed: in a slow corner the turn is the point.
+                float lastYaw = CitySetup.JsYaw(bike.transform), yawRate = 0f;
+                while (!pilot.Done && !Failed)
+                {
+                    yield return null;
+                    pos = s.City.Js(bike.transform.position);
+                    float speed = rig.Speed;
+                    float yaw = CitySetup.JsYaw(bike.transform);
+                    if (Time.deltaTime > 0f) yawRate = Mathf.Lerp(yawRate, Mathf.DeltaAngle(lastYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad / Time.deltaTime, 0.25f);
+                    lastYaw = yaw;
+                    float lead = RideLeadS * Mathf.InverseLerp(7f, 11f, speed);
+                    if (Time.time - sampled > 0.25f && Time.time - movedAt < 4f)
+                    {
+                        // the last 8 s on the move, told when it leaves its way or stands
+                        sampled = Time.time;
+                        if (trail.Count >= 32) trail.Dequeue();
+                        trail.Enqueue(FormattableString.Invariant($"{Time.time:0.00} s ({pos.x:0.0}, {pos.y:0.0}) {speed:0.0} m/s want {pilot.WantMps:0.0} {pilot.Why} error {pilot.Error:0.00} off {pilot.OffLaneM:0.0} turn {yawRate:0.00} rad/s lean {(float)bike.Output.LeanRad * Mathf.Rad2Deg:0} traffic {s.Runner.NearestToPlayerM:0.0} m"));
+                    }
+                    fastest = Mathf.Max(fastest, speed);
+                    if (bike.Crashed)
+                    {
+                        yield return Shot("bike-crash");
+                        Fail(FormattableString.Invariant($"the motorcycle crashed at {bike.CrashSpeedMps:0.0} m/s ({bike.CrashCause}), the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
+                        break;
+                    }
+                    pilot.Look(pos, yaw + yawRate * lead, speed);
+                    bool halt = pilot.WantMps < 0.5f && speed < 0.6f;
+                    rig.Set(Key.Space, halt);
+                    float over = speed - pilot.WantMps;
+                    if (halt) rig.Pad(0f);
+                    else rig.Pad(rig.StickFor(pilot.Error, pilot.LookAhead, speed), over < 0f ? Mathf.Clamp(-over * 0.35f, 0.12f, 0.7f) : 0f, over > 0.6f ? Mathf.Clamp(over * 0.3f, 0.1f, 0.8f) : 0f);
+                    if (shots < 6 && pilot.At > whole * (0.08f + 0.16f * shots)) yield return Shot("11-ride-" + ++shots);
+                    if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds)
+                    {
+                        foreach (string line in trail) Say("  " + line);
+                        yield return Shot("bike-stood");
+                        Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing}; {pilot.OffLaneM:0.0} m off its way)");
+                    }
+                    else if (pilot.OffLaneM > 6f)
+                    {
+                        foreach (string line in trail) Say("  " + line);
+                        yield return Shot("bike-off-its-way");
+                        Fail($"the motorcycle is {pilot.OffLaneM:0.0} m off its way");
+                    }
+                }
+                rode = (float)bike.DistanceM - start;
+                reds += pilot.Reds;
+                foreach (string stood in pilot.Stands) Say("stood " + stood);
+                Say(FormattableString.Invariant($"rode {rode:0} m, up to {fastest * 3.6f:0} km/h, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, {s.OriginShifts - shifts} origin shifts, {s.City.Streamer.LoadTimes.Count - loads} tiles loaded on the way"));
+                rig.Pad(0f);
+                rig.Keys();
+                if (Failed) yield break;
+                yield return rig.Stop();
+                if (rode < 1500f) Fail($"rode {rode:0} m of 1500");
+                if (s.OriginShifts == shifts && ctx.Option("ride-lanes") == null) Fail("the floating origin never moved on the ride");
+                meter.Begin("dismount");
+                yield return rig.Tap(Key.F);
+                for (float until = Time.time + 8f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;) yield return null;
+                if (s.BikeEntry.State != BikeEntry.Phase.OnFoot || !bike.Parked) { Fail($"F did not get the player off ({s.BikeEntry.State})"); yield break; }
+                yield return rig.Seconds(0.8f);
+                yield return Shot("12-off");
+            }
+
+            // ---- Corner Courier ----
+
+            IEnumerator Courier()
+            {
+                meter.Begin("to-mission");
+                var director = s.Missions.Director;
+                var mission = s.Missions.Content.Catalog.Find("corner-courier");
+                var ring = s.Missions.Content.Place(mission.Start);
+                var drop = s.Missions.Content.Place(mission.Objectives[1].Anchor);
+                // onto the sidewalk first (the parked car is in the straight way), then along it
+                if (Me.x < 309) yield return rig.WalkTo(Js(310.4, Me.y + 1), 0.6f, 15f);
+                yield return rig.WalkTo(Js(ring.X, ring.Z), 0.5f, 60f);
+                for (float until = Time.time + 2f; director.NearStart() == null && Time.time < until;) yield return null;
+                if (director.NearStart()?.Id != mission.Id) { Fail("the player is not at the start ring of Corner Courier"); yield break; }
+                yield return rig.Seconds(0.4f);
+                yield return Shot("13-mission-ring");
+                yield return rig.Tap(Key.J);
+                if (director.Mission?.Id != mission.Id) { Fail("J at the start ring did not start Corner Courier"); yield break; }
+                float started = Time.time;
+                meter.Begin("mission");
+                // the car nearest the ring that stands beside the northbound lane
+                var car = CarEntry.Cars.Where(c => c != null && Math.Abs(s.City.Js(c.Model.position).x - FarKerbX) < 1.5).OrderBy(c => (c.Model.position - s.Motor.transform.position).sqrMagnitude).FirstOrDefault();
+                if (car == null) { Fail("no car stands on the ring's side of the street"); yield break; }
+                yield return GetIn(car, "14-mission");
+                if (Failed) yield break;
+                Vector2 pos = s.City.Js(car.Model.position);
+                double pull = ArcS(North, pos.x, pos.y), end = ArcS(DropLane, drop.X, drop.Z);
+                yield return LookBack(North, pull);
+                var pilot = PilotFor(s, car);
+                pilot.CruiseMps = 13.5f; // 49 km/h: the clock runs
+                pilot.Point(pos.x, pos.y).Point(pos.x - 0.3, pos.y - 4).Point(pos.x - 2.2, pos.y - 12);
+                if (!pilot.Lanes(North, pull + 17, DropLane, end)) { Fail("no lane route to the drop"); yield break; }
+                float whole = pilot.Length, took = 0f;
+                int shots = 0;
+                int tries = 0;
+                bool passed = false;
+                yield return DriveAlong(pilot, at =>
+                {
+                    if (director.Failed)
+                    {
+                        // two red lights behind a queue can cost the 160 s: J tries again from where one is, as a player would
+                        Say("the time ran out on the road: " + s.Missions.Model.MissionText);
+                        if (++tries < 3) return rig.Tap(Key.J);
+                        Fail("Corner Courier ran out of time three times");
+                    }
+                    if (!passed && director.Mission == null) { passed = true; took = Time.time - started; return Shot("16-mission-passed"); } // on the way: it passes 9 m before the drop, and the banner goes
+                    return shots < 2 && at > whole * (0.3f + 0.4f * shots) ? Shot("15-mission-drive-" + ++shots) : null;
+                });
+                if (Failed) yield break;
+                director.Completed.TryGetValue(mission.Id, out int runs);
+                Say(FormattableString.Invariant($"Corner Courier: {runs} run in {took:0} s, {tries} retries (limit {mission.Objectives[1].Limit} s), ${director.Wallet}, {pilot.Reds} reds"));
+                if (runs != 1 || director.Wallet != 115) { Fail($"Corner Courier ended with {runs} runs and wallet {director.Wallet} (want 1 and 115)"); yield break; }
+                yield return GetOut();
+                if (!Failed) yield return Shot("17-end");
+            }
+
+            // ---- what each system costs ----
+
+            /// <summary>The same view with one system off at a time and a window with everything on before and after each: the difference of the medians.</summary>
+            IEnumerator Costs()
+            {
+                int frames = (int)rig.Float("costs-frames", 120f), rounds = (int)rig.Float("costs-rounds", 3f);
+                void Traffic(bool on) { s.Runner.DrawCars = on; s.Street.enabled = on; } // its sim stops two frames later, once the cars are hidden
+                var bikes = PlayerBike.All.ToList(); // a switched off one leaves the list
+                void Vehicles(bool on)
+                {
+                    foreach (var c in s.Cars) { c.enabled = on; c.Model.gameObject.SetActive(on); }
+                    foreach (var b in bikes) b.gameObject.SetActive(on);
+                }
+                // hidden, not switched off: a UIDocument switched on again builds a new tree, and the HUD's elements were gone for the rest of the run
+                void Hud(bool on) { s.Missions.Panel.View.Root.style.display = on ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None; s.Missions.enabled = on; }
+                var parts = new (string name, Action<bool> on)[] { ("crowd", on => s.Crowd.Pause(!on)), ("traffic", Traffic), ("vehicles", Vehicles), ("hud-missions", Hud) };
+                string Key(string name) => "cost:" + name;
+                IEnumerator Window(string name)
+                {
+                    meter.Begin("settle");
+                    for (int i = 0; i < 40; i++) yield return null;
+                    meter.Begin(Key(name));
+                    for (int i = 0; i < frames; i++) yield return null;
+                    meter.Begin("settle");
+                }
+                IEnumerator Off(int i)
+                {
+                    parts[i].on(false);
+                    if (parts[i].name != "traffic") yield break;
+                    yield return null;
+                    yield return null;
+                    s.Runner.enabled = false;
+                }
+                void On(int i)
+                {
+                    if (parts[i].name == "traffic") s.Runner.enabled = true;
+                    parts[i].on(true);
+                }
+                // off and on in turn, several rounds: each off window is compared with the on windows on either side of it
+                yield return Window("all-0");
+                for (int n = 0; n < rounds * parts.Length; n++)
+                {
+                    int i = n % parts.Length;
+                    yield return Off(i);
+                    yield return Window(parts[i].name + "-" + n / parts.Length);
+                    On(i);
+                    yield return Window("all-" + (n + 1));
+                }
+                // everything off but the city and its look
+                for (int i = 0; i < parts.Length; i++) yield return Off(i);
+                var skins = s.Motor.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToList();
+                foreach (var r in skins) r.enabled = false;
+                s.Feet.enabled = false;
+                yield return Window("city-only");
+                yield return Shot("00-city-only");
+                foreach (var r in skins) r.enabled = true;
+                s.Feet.enabled = true;
+                for (int i = parts.Length - 1; i >= 0; i--) On(i);
+                yield return rig.Seconds(1.5f);
+                if (s.Missions.Panel.View.Root.panel == null) Fail("the HUD is off the screen after the costs");
+
+                double P50(List<double> v) => FrameStats.Summarize(v).P50;
+                var rows = new List<string>();
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    // the middle round, with the lowest and the highest in brackets
+                    string Cost(Func<SessionMeter.Times, List<double>> of)
+                    {
+                        var each = Enumerable.Range(0, rounds).Select(r =>
+                        {
+                            int n = r * parts.Length + i;
+                            return (P50(of(meter.Phases[Key("all-" + n)])) + P50(of(meter.Phases[Key("all-" + (n + 1))]))) / 2 - P50(of(meter.Phases[Key(parts[i].name + "-" + r)]));
+                        }).OrderBy(v => v).ToList();
+                        return string.Format(inv, "[{0:0.00},{1:0.00},{2:0.00}]", each[0], each[each.Count / 2], each[each.Count - 1]);
+                    }
+                    rows.Add($"\"{parts[i].name}\":{{\"frameMs\":{Cost(t => t.Frame)},\"mainMs\":{Cost(t => t.Main)},\"renderMs\":{Cost(t => t.Render)},\"gpuMs\":{Cost(t => t.Gpu)}}}");
+                }
+                string Whole(string name, string window)
+                {
+                    var t = meter.Phases[Key(window)];
+                    return string.Format(inv, "\"{0}\":{{\"frameMs\":{1:0.00},\"mainMs\":{2:0.00},\"renderMs\":{3:0.00},\"gpuMs\":{4:0.00}}}", name, P50(t.Frame), P50(t.Main), P50(t.Render), P50(t.Gpu));
+                }
+                rows.Add(Whole("city-and-look", "city-only"));
+                rows.Add(Whole("whole-session", "all-0"));
+                costs = "{" + string.Join(",", rows) + "}";
+                Debug.Log("[session] costs " + costs);
+            }
+        }
+    }
+}

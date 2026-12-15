@@ -49,6 +49,15 @@ namespace OpenCity.Traffic
         /// </summary>
         public Rigidbody PlayerBody;
         public double PlayerLengthM = 4.4;
+        /// <summary>The player vehicle's width (m): a car's four corners go into the spatial hash too (<see cref="Corners"/>).</summary>
+        public double PlayerWidthM = 1.8;
+        /// <summary>Whom the proxies stand round while <see cref="PlayerBody"/> is null: the player on foot, so cars are solid to him
+        /// too (null: no proxies on foot).</summary>
+        public Transform ProxyFocus;
+        /// <summary>Whether walkers are on a junction's crossings now (life.js adapter.crossing): its cars wait at the line.</summary>
+        public Func<string, bool> Crossing;
+        /// <summary>Per-frame times go to <see cref="FrameMs"/> and <see cref="TickMs"/>; off in a game that runs for hours.</summary>
+        public bool Record = true;
         public int Honks;
         /// <summary>The nearest traffic car's centre distance to the player car this frame (m), infinity when none is near.</summary>
         public double NearestToPlayerM { get; private set; } = double.PositiveInfinity;
@@ -89,6 +98,7 @@ namespace OpenCity.Traffic
         sealed class NearAdapter : TrafficAdapter
         {
             public TrafficRunner Owner;
+            public override bool Crossing(string intersectionId) => Owner != null && Owner.Crossing != null && Owner.Crossing(intersectionId);
             public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk" && Owner != null) Owner.Honks++; }
             public double X, Z, Radius = VisibleRadius;
             /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>
@@ -135,6 +145,9 @@ namespace OpenCity.Traffic
             public bool Visible;
         }
 
+        /// <summary>The timing of the signals (set before <see cref="Begin"/>; null: the kit's own).</summary>
+        public ActuatedOptions SignalTiming;
+
         public bool Begin(LaneGraph graph, long seed, Quality quality)
         {
             Graph = graph;
@@ -143,7 +156,7 @@ namespace OpenCity.Traffic
             Traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = "actuated", Adapter = adapter,
+                SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;
@@ -168,9 +181,13 @@ namespace OpenCity.Traffic
             jsZ = observerZ;
         }
 
+        /// <summary>The last frame's whole update and the simulation tick in it (ms).</summary>
+        public double LastMs { get; private set; }
+        public double LastTickMs { get; private set; }
+
         void Update()
         {
-            if (Traffic == null || observer == null) return;
+            if (Traffic == null || observer == null || Time.timeScale <= 0f) return; // paused: the sim clock is not Time.time
             var sw = Stopwatch.StartNew();
             observerEngine = observer.position;
             double wx, wy, wz;
@@ -185,6 +202,7 @@ namespace OpenCity.Traffic
             context.Density = Density;
             SyncView();
             SyncPlayer();
+            HoldLaneChanges();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
             double tickMs = tick.Elapsed.TotalMilliseconds;
@@ -192,7 +210,10 @@ namespace OpenCity.Traffic
             if (DrawCars) UpdateViews(); else HideAll();
             UpdateProxies();
             if (DrawSignals) Signals.Update(Traffic, observerX, observerZ);
-            FrameMs.Add((float)sw.Elapsed.TotalMilliseconds);
+            LastMs = sw.Elapsed.TotalMilliseconds;
+            LastTickMs = tickMs;
+            if (!Record) return;
+            FrameMs.Add((float)LastMs);
             TickMs.Add((float)tickMs);
         }
 
@@ -217,6 +238,7 @@ namespace OpenCity.Traffic
             if (PlayerBody == null)
             {
                 if (playerAgent != null) { scheduler.Spatial.Remove(playerAgent.Id); playerAgent = null; }
+                ClearCorners();
                 return;
             }
             var t = PlayerBody.transform;
@@ -227,23 +249,133 @@ namespace OpenCity.Traffic
             Vector3 v = PlayerBody.linearVelocity;
             double speed = Math.Sqrt(v.x * v.x + v.z * v.z);
             if (playerAgent == null) playerAgent = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = PlayerLengthM };
+            playerAgent.Length = PlayerLengthM;
             playerAgent.Pose = new TrafficPose(-wx, wz, yaw);
             playerAgent.Speed = speed;
             playerAgent.Stationary = speed < 0.3;
             scheduler.Spatial.Set(playerAgent.Id, playerAgent.Pose.X, playerAgent.Pose.Z, playerAgent);
+            if (PlayerWidthM < CornerMinWidthM) { ClearCorners(); return; }
+            var points = Corners(-wx, wz, yaw, PlayerLengthM, PlayerWidthM);
+            for (int i = 0; i < 4; i++)
+            {
+                if (corners[i] == null) corners[i] = new SpatialAgent { Id = "player-car:corner" + i, Kind = "player-car-corner", Obstacle = true, Length = CornerLengthM };
+                corners[i].Pose = new TrafficPose(points[i].x, points[i].y, yaw);
+                corners[i].Speed = speed;
+                corners[i].Stationary = speed < 0.3;
+                scheduler.Spatial.Set(corners[i].Id, points[i].x, points[i].y, corners[i]);
+            }
         }
 
-        /// <summary>Kinematic box colliders on the cars within <see cref="ProxyMetres"/> of the player car (none without one).</summary>
+        /// <summary>
+        /// The kit's drivers look for an obstacle's centre within 2.05 m of their own line, so a player car that stands at an angle (half
+        /// way round a turn) put its nose in a passing car's way 2.7 m from its centre, and the car drove into it. Its corners, a little
+        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own.
+        /// </summary>
+        public static Vector2[] Corners(double x, double z, double yaw, double length, double width)
+        {
+            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = width / 2 - CornerInsetM;
+            var at = new Vector2[4];
+            int i = 0;
+            foreach (double f in new[] { a, -a })
+                foreach (double r in new[] { b, -b })
+                    at[i++] = new Vector2((float)(x + sin * f + cos * r), (float)(z + cos * f - sin * r));
+            return at;
+        }
+
+        public const double CornerInsetM = 0.35, CornerLengthM = 0.4, CornerMinWidthM = 1.2;
+        readonly SpatialAgent[] corners = new SpatialAgent[4];
+
+        void ClearCorners()
+        {
+            for (int i = 0; i < 4; i++)
+                if (corners[i] != null) { scheduler.Spatial.Remove(corners[i].Id); corners[i] = null; }
+        }
+
+        /// <summary>
+        /// The kit's drivers look for other traffic before they change lanes, not for the player's vehicle or one that stands there, and
+        /// drove sideways into it: no car changes lanes while one of those is beside it, close ahead, or coming up behind.
+        /// </summary>
+        void HoldLaneChanges()
+        {
+            foreach (var car in Traffic.Cars)
+            {
+                if (car.ChangeAt > SimTime + 0.25) continue;
+                bool beside = playerAgent != null && InNextLane(car, playerAgent);
+                if (!beside)
+                    foreach (var agent in agents.Values)
+                        if (agent.Kind == "parked" && InNextLane(car, agent)) { beside = true; break; }
+                if (beside) car.ChangeAt = SimTime + 0.5;
+            }
+        }
+
+        static bool InNextLane(TrafficCar car, SpatialAgent other)
+        {
+            double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;
+            if (Math.Abs(dx) > 60 || Math.Abs(dz) > 60) return false;
+            double sin = Math.Sin(car.Pose.Yaw), cos = Math.Cos(car.Pose.Yaw);
+            double ahead = dx * sin + dz * cos, side = Math.Abs(dx * cos - dz * sin), closing = other.Speed - car.Speed;
+            return side > 1 && side < 5.5 && ahead < 12 + 2.5 * Math.Max(0, -closing) && ahead > -8 - 2.5 * Math.Max(0, closing);
+        }
+
+        readonly Dictionary<string, SpatialAgent> agents = new Dictionary<string, SpatialAgent>();
+        public int AgentCount => agents.Count;
+
+        /// <summary>
+        /// Something else on the street the traffic must not drive into, at a JS pose: kind "player" (on foot: cars brake and honk),
+        /// "pedestrian" (a walker on the carriageway) or "parked" (a standing vehicle), as life.js puts them in the spatial hash.
+        /// Set again to move it; <see cref="RemoveAgent"/> when it is gone.
+        /// </summary>
+        public void SetAgent(string id, string kind, double jsX, double jsZ, double jsYaw, double speed, double length)
+        {
+            if (!agents.TryGetValue(id, out var a)) agents[id] = a = new SpatialAgent { Id = id, Obstacle = true };
+            a.Kind = kind;
+            a.Length = length;
+            a.Pose = new TrafficPose(jsX, jsZ, jsYaw);
+            a.Speed = speed;
+            a.Stationary = speed < 0.3;
+            scheduler.Spatial.Set(id, jsX, jsZ, a);
+        }
+
+        public void RemoveAgent(string id)
+        {
+            if (agents.Remove(id)) scheduler.Spatial.Remove(id);
+        }
+
+        /// <summary>The traffic car nearest an engine point, its centre distance in <paramref name="metres"/>; null without cars.</summary>
+        public TrafficCar Nearest(Vector3 engine, out double metres)
+        {
+            double wx = engine.x, wz = engine.z;
+            if (origin != null) origin.ToWorld(engine, out wx, out _, out wz);
+            TrafficCar best = null;
+            metres = double.PositiveInfinity;
+            foreach (var car in Traffic.Cars)
+            {
+                double d = Math.Sqrt((car.Pose.X + wx) * (car.Pose.X + wx) + (car.Pose.Z - wz) * (car.Pose.Z - wz));
+                if (d < metres) { metres = d; best = car; }
+            }
+            return best;
+        }
+
+        /// <summary>Kinematic box colliders on the cars within <see cref="ProxyMetres"/> of the player's car, or of
+        /// <see cref="ProxyFocus"/> while there is none.</summary>
         void UpdateProxies()
         {
             NearestToPlayerM = double.PositiveInfinity;
-            if (PlayerBody == null)
+            if (PlayerBody == null && ProxyFocus == null)
             {
                 if (proxies.Count > 0) foreach (var kv in proxies) { kv.Value.Go.SetActive(false); proxyPool.Push(kv.Value); }
                 proxies.Clear();
                 return;
             }
-            double px = playerAgent.Pose.X, pz = playerAgent.Pose.Z;
+            double px, pz;
+            if (PlayerBody != null) { px = playerAgent.Pose.X; pz = playerAgent.Pose.Z; }
+            else
+            {
+                Vector3 at = ProxyFocus.position;
+                px = at.x; pz = at.z;
+                if (origin != null) origin.ToWorld(at, out px, out _, out pz);
+                px = -px;
+            }
             foreach (var car in Traffic.Cars)
             {
                 var pose = car.Pose;

@@ -7,6 +7,40 @@ the browser build. The plan is [docs/SLICE_PLAN.md](docs/SLICE_PLAN.md).
 
 MIT licence. Engine-free C# kits live in [GameSystems](https://github.com/kblood/GameSystems) under `unity/`.
 
+## Playing
+
+Starting `OpenCity.exe` with no arguments starts the game: the downtown slice of the city streams in, the player stands on
+the sidewalk on foot, with pedestrians, traffic with signals, the three cars (Mote, Vireo, Halden) parked at the kerb beside
+him, a bicycle and a motorcycle on the sidewalk just north of them (another pair stands in the midrise district), and
+Corner Courier's ring across the street.
+
+1. Take the newest `Builds/win64-<sha10>.zip` of this checkout (made by the Windows build below), or build one:
+   `node tools/unity-run.mjs -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64`.
+2. Unzip it into an empty folder, for example `C:\Games\OpenCity` (PowerShell:
+   `Expand-Archive Builds\win64-<sha10>.zip C:\Games\OpenCity`).
+3. Double-click `C:\Games\OpenCity\OpenCity.exe`, or start it from a terminal. Add
+   `-screen-fullscreen 0 -screen-width 1920 -screen-height 1080` for a window instead of full screen.
+4. Esc or P (Start on a gamepad) pauses: Resume, Quality (MINIMAL, LOW, MEDIUM, HIGH; left and right, or click either
+   side; the choice is kept for the next start) and Quit to desktop.
+
+| Keyboard and mouse | Gamepad | What |
+|---|---|---|
+| W A S D, mouse | left stick, right stick | walk, look; steer, throttle and brake in a vehicle |
+| Shift / Space | L3 / A | on foot: run / jump |
+| F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
+| Space | A | in a vehicle: handbrake |
+| R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
+| J | d-pad right | start a mission at its ring; after a failed one, try again |
+| Esc or P | Start | pause |
+
+Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
+says what to do next. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
+"The city ends here". Not in Unity yet, so not in the game: combat, police, saves, interiors and weather changes.
+
+A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,
+Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start
+makes (it is the one smoke that does not set its own scene up). Run both through gpu-run like any smoke.
+
 ## Layout
 
 ```
@@ -15,6 +49,8 @@ Assets/OpenCity/
                       components, CityManifest, CityStreamer, FloatingOrigin, the city smoke routes)
   Runtime/CityData/   OpenCity.CityData asmdef, engine-free: export reader, placement, tile meshes, measurements
                       (tested by dotnet in tools/dotnet/OpenCity.CityData.Tests)
+  Session/            OpenCity.Session asmdef: the playable session a plain start makes (PlaySession: city, player, cars, bikes,
+                      street life, missions, HUD, pause), the routes play-session and plain-start, and the city's edge
   Runtime/CrowdData/  OpenCity.CrowdData asmdef, engine-free: the crowd's street (walk graph, solids, carriageways, signals
                       with pedestrian calls) read from the export for the GameSystems.Crowd kit, and the crowd tiers
                       (tested by dotnet in tools/dotnet/OpenCity.Crowd.Tests: the ten-minute soak of every tier)

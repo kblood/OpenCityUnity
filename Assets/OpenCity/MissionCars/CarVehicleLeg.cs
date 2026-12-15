@@ -55,10 +55,27 @@ namespace OpenCity.MissionCars
             Vector3 p = origin != null ? origin.ToEngine(-at.X, at.Y, at.Z) : new Vector3((float)-at.X, (float)at.Y, (float)at.Z);
             if (Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out RaycastHit hit, 80f, Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
                 p.y = hit.point.y;
+            p = FreeSpot(p, Vector3.back);
             car = PlayerCar.Spawn(mission.Vehicle.Model, p + Vector3.up * 0.1f, Quaternion.Euler(0f, 180f, 0f));
             hadCar = true;
             Park(car);
             CarEntry.Register(car);
+        }
+
+        /// <summary>
+        /// <paramref name="at"/>, or the nearest spot along <paramref name="way"/> (either side, at most 24 m) where no other vehicle
+        /// stands: a mission's car must not appear inside one the player left there.
+        /// </summary>
+        public static Vector3 FreeSpot(Vector3 at, Vector3 way)
+        {
+            Vector3 half = new Vector3(1.1f, 0.6f, 2.6f);
+            Quaternion turn = Quaternion.LookRotation(way, Vector3.up);
+            for (int i = 0; i <= 24; i++)
+            {
+                Vector3 p = at + way * ((i + 1) / 2 * 2f * (i % 2 == 0 ? -1f : 1f));
+                if (!Physics.CheckBox(p + Vector3.up * 0.9f, half, turn, PhysicsLayers.VehicleMask | 1 << 2, QueryTriggerInteraction.Ignore)) return p;
+            }
+            return at;
         }
 
         /// <summary>A car standing for the player: braked, engine and lights off, no input until somebody sits in it.</summary>

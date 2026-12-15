@@ -49,7 +49,7 @@ namespace OpenCity.Player
             return z;
         }
 
-        IEnumerator PrepareCity(GameObject prefab)
+        IEnumerator PrepareCity()
         {
             if (CityManifest.Load() == null) { Fail(9, "no CityManifest in the build (a --no-city build has no city)"); yield break; }
             var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
@@ -80,7 +80,7 @@ namespace OpenCity.Player
             cityDressSeconds = Time.realtimeSinceStartupAsDouble - started;
             Physics.SyncTransforms();
 
-            if (!Spawn(prefab, Engine(CitySpotX, CitySpotY + 0.02, CitySpotZ), CityPlacement.YawDegrees(Math.PI))) yield break;
+            if (!Spawn(Engine(CitySpotX, CitySpotY + 0.02, CitySpotZ), CityPlacement.YawDegrees(Math.PI))) yield break;
             origin.focus = motor.transform;
             streamer.focus = motor.transform;
             origin.Shifted += OnOriginShifted;

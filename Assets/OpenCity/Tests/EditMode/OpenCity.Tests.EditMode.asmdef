@@ -8,6 +8,7 @@
         "OpenCity.Look",
         "OpenCity.Editor",
         "OpenCity.CityData",
+        "OpenCity.Session",
         "OpenCity.Hud",
         "OpenCity.Missions",
         "OpenCity.MissionCars",

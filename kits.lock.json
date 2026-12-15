@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "ee4939fe500a2a73cf752be1492d3067edcdd304",
+  "commit": "2add65bdefadc91df488d5129e797c3a3163c0c2",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,14 +61,14 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.2.1",
-      "tag": "com.gamesystems.traffic/v0.2.1",
+      "version": "0.2.2",
+      "tag": "com.gamesystems.traffic/v0.2.2",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
         "Runtime.meta": "1b85341cbddcbe6856c92bf98cf08b38890788b7ed614b151efcda50e29b3781",
         "Runtime/Core.meta": "7d80d424f5de8b74a7dda066ac4e822dab937dd8c299757746f4f7f6ebcfdd4c",
-        "Runtime/Core/ActuatedSignals.cs": "c88cfc98616af6c0ff6730b43ab7c42f507e357a938c797db3e220c4a7a1e88a",
+        "Runtime/Core/ActuatedSignals.cs": "47356e9f1b7a29d66ed7bbd0c0191ac25e41d0c1e2903b202f9bc8389a2dff59",
         "Runtime/Core/ActuatedSignals.cs.meta": "e1affca3b5bd8690ed3b3a73e5a2575999b7ee6804e0da7d504c94b5208d8e63",
         "Runtime/Core/FixedSignals.cs": "fb9169011f97a2c17267d3e76dd746f3f1eb0e56dd4d56c8267c0580033e1730",
         "Runtime/Core/FixedSignals.cs.meta": "248453731db2be3f4df6a885ecd1f8cf168c8f214e1aadb00c33f768f79ee095",
@@ -94,7 +94,7 @@
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
         "Runtime/Core/TrafficSystem.cs": "2ef8334c0284c4f34895b02e75f24b70aa229234f3c2f1546075b0c87fa9719f",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
-        "package.json": "d8d6b5130e86de08287d5c5edd7b982e20ea045bb578b52f01d88b25fd078bf2",
+        "package.json": "f791bc3f7993520fa15c3e9615511468db166460208dcf1a7a65e4aea0248b06",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },

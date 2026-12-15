@@ -123,17 +123,6 @@ namespace OpenCity.Traffic
                 into.Add(new Vector2((float)end.X, (float)end.Z));
             }
 
-            static Quality QualityOf()
-            {
-                switch (QualityTiers.Current.ToUpperInvariant())
-                {
-                    case "HIGH": return Quality.High;
-                    case "MEDIUM": return Quality.Medium;
-                    case "LOW": return Quality.Low;
-                    default: return Quality.Minimal;
-                }
-            }
-
             public IEnumerator Run()
             {
                 string carId = ctx.Option("car") ?? OpenCity.Vehicles.CarCatalog.Slice[0];
@@ -141,27 +130,13 @@ namespace OpenCity.Traffic
                 LaneGraph graph;
                 try { graph = TrafficRoute.LoadGraph(); }
                 catch (Exception e) { ctx.Fail(9, "city-graph.json: " + e.Message); yield break; }
-                if (CityManifest.Load() == null) { ctx.Fail(9, "no CityManifest in the build"); yield break; }
-                var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-                if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-                while (!load.isDone) yield return null;
-                streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-                origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-                var look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-                cam = Camera.main;
-                if (streamer == null || origin == null || cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
-                var manifest = CityManifest.Load();
-                if (look != null && CityDressing.Enabled)
-                {
-                    look.Night = (float)night;
-                    look.ClockHour = (float)Num("hour", night >= 0.5 ? 0 : 12);
-                    if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-                }
-                streamer.streamInUpdate = false;
-                var loading = streamer.LoadAll();
-                while (loading.MoveNext()) yield return loading.Current;
-                if (look != null && look.Ready) { look.DressPending(); look.Apply(); }
-                Physics.SyncTransforms();
+                var city = new CitySetup();
+                yield return city.Load((float)night, (float)Num("hour", -1));
+                if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+                streamer = city.Streamer;
+                origin = city.Origin;
+                cam = city.Cam;
+                var manifest = city.Manifest;
 
                 Application.runInBackground = true;
                 InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -175,7 +150,7 @@ namespace OpenCity.Traffic
                 runner.observer = cam.transform;
                 runner.View = cam;
                 runner.Density = Num("density", 1);
-                if (!runner.Begin(graph, (long)Num("seed", 7), QualityOf())) { ctx.Fail(1, "traffic did not start"); yield break; }
+                if (!runner.Begin(graph, (long)Num("seed", 7), TrafficRoute.CurrentQuality())) { ctx.Fail(1, "traffic did not start"); yield break; }
                 var net = runner.Traffic.Network;
 
                 // the junction, its straight-through approach lane and the exit
@@ -229,6 +204,7 @@ namespace OpenCity.Traffic
                 runner.observer = car.Model;
                 runner.PlayerBody = car.Rig.Body;
                 runner.PlayerLengthM = car.Data.DimensionsM.z;
+                runner.PlayerWidthM = car.Data.DimensionsM.x;
                 runner.FastForward(Num("warm", 60));
                 for (int i = 0; i < 60; i++) yield return null; // settle on the springs, the views draw
                 chase.Snap();

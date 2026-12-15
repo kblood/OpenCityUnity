@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using GameSystems.Crowd;
 using GameSystems.Traffic;
@@ -7,10 +8,25 @@ using OpenCity.CityData;
 namespace OpenCity.CrowdData
 {
     /// <summary>
+    /// The junctions as the traffic has them at one moment, for the walkers: built on the main thread, read on the crowd's worker
+    /// (never written after it is published).
+    /// </summary>
+    public sealed class JunctionStates
+    {
+        /// <summary>The signalled junctions in the traffic's range and whether their walk signal shows.</summary>
+        public readonly Dictionary<string, bool> Walk = new Dictionary<string, bool>(StringComparer.Ordinal);
+        /// <summary>Junctions with a car in them, and those a car is committed to enter.</summary>
+        public readonly HashSet<string> Busy = new HashSet<string>(StringComparer.Ordinal), Committed = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Junctions whose cars have waited for walkers long enough: no new walker steps out.</summary>
+        public readonly HashSet<string> Yield = new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// Whether walkers may step onto a crossing (life.js canCross on the browser's real profile): a signalled junction is run by
     /// the traffic kit's actuated controller (SIG-1), and a walker refused at it presses the button, a pedestrian call that brings
     /// the walk interval round; any other crossing (a stop or yield junction, a mid-block crossing) is open while no car is in it.
-    /// Until the Unity city has cars (U8) <see cref="Occupied"/> stays null and only the signals hold walkers back.
+    /// Beside running traffic (the game session) the junctions are the traffic's own: <see cref="Shared"/> has their walk signals and
+    /// cars, and the calls go to it through <see cref="PedestrianCalls"/>. Without it (a crowd alone) this runs the signals itself.
     /// </summary>
     public sealed class CrossingSignals : ICrossingGate
     {
@@ -23,6 +39,10 @@ namespace OpenCity.CrowdData
 
         /// <summary>A car in (or, when jaywalking, committed to) the junction: (junction id, jaywalk) to blocked.</summary>
         public Func<string, bool, bool> Occupied;
+        /// <summary>The traffic's junctions (null: none running; the signals then run here).</summary>
+        public volatile JunctionStates Shared;
+        /// <summary>Walkers' presses of the button for the traffic's signals, while <see cref="Shared"/> is set.</summary>
+        public readonly ConcurrentQueue<string> PedestrianCalls = new ConcurrentQueue<string>();
         public int Calls { get; private set; }
         public IReadOnlyCollection<string> Signalled => signalled;
 
@@ -49,6 +69,7 @@ namespace OpenCity.CrowdData
         public void Update(double time, double observerX, double observerZ, double range)
         {
             now = time;
+            if (Shared != null) return;
             Actuated.Update(time, observerX, observerZ, range, NoCars);
         }
 
@@ -61,6 +82,18 @@ namespace OpenCity.CrowdData
 
         public bool CanCross(string crossing, bool jaywalk)
         {
+            var traffic = Shared;
+            if (traffic != null)
+            {
+                if (!jaywalk && traffic.Walk.TryGetValue(crossing, out bool walk) && !walk)
+                {
+                    PedestrianCalls.Enqueue(crossing);
+                    Calls++;
+                    return false;
+                }
+                // life.js canCross: a car in the junction holds everyone, one about to enter holds a jaywalker
+                return !traffic.Busy.Contains(crossing) && !traffic.Yield.Contains(crossing) && !(jaywalk && traffic.Committed.Contains(crossing));
+            }
             if (!jaywalk && Phase(crossing) is SignalState phase && !phase.Pedestrian)
             {
                 Actuated.CallPedestrian(crossing);

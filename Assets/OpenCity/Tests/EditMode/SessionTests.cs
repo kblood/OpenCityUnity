@@ -1,0 +1,108 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using OpenCity.MissionCars;
+using OpenCity.Missions;
+using OpenCity.Session;
+using OpenCity.Smoke;
+
+namespace OpenCity.Tests
+{
+    /// <summary>The playable session: when it starts, what it offers, where its vehicles stand (play-session drives the rest of it).</summary>
+    public class SessionTests
+    {
+        [TestCase(true, new[] { "OpenCity.exe" })]
+        [TestCase(true, new[] { "OpenCity.exe", "-screen-fullscreen", "0", "-screen-width", "1920" })]
+        [TestCase(true, new[] { "OpenCity.exe", "--", "--smoke", "plain-start", "--offscreen" })]
+        [TestCase(false, new[] { "OpenCity.exe", "--", "--smoke" })]
+        [TestCase(false, new[] { "OpenCity.exe", "--", "--smoke", "play-session" })]
+        [TestCase(false, new[] { "OpenCity.exe", "--", "--smoke", "car-entry" })]
+        public void StartingTheGameStartsTheSessionAndASmokeDoesNot(bool starts, string[] args) =>
+            Assert.AreEqual(starts, PlayBoot.ShouldStart(SmokeArgs.Parse(args)));
+
+        /// <summary>The cars of this build, without a player: which missions can be played is all it is asked.</summary>
+        sealed class Leg : IMissionVehicleLeg
+        {
+            public string Refusal(GameSystems.Missions.MissionDefinition mission) => CarVehicleLeg.RefusalFor(mission);
+            public void BeginMission(GameSystems.Missions.MissionDefinition mission, JsPoint at) { }
+            public void EndMission() { }
+            public GameSystems.Missions.WorldTarget Target() => null;
+            public GameSystems.Missions.WorldDriving Driving() => null;
+            public GameSystems.Missions.VehicleFacts Facts() => null;
+            public VehicleHud Hud() => default;
+        }
+
+        [Test]
+        public void OnlyMissionsThatCanBeFinishedAreOffered()
+        {
+            var content = MissionContent.Load();
+            JsPoint me = content.Place("corner-courier/start");
+            var all = new MissionDirector(content, () => me, new Leg());
+            Assert.AreEqual(4, all.Offered().Count());
+            var game = new MissionDirector(content, () => me, new Leg()) { HideRefused = true };
+            CollectionAssert.AreEqual(new[] { "corner-courier" }, game.Offered().Select(m => m.Id).ToArray());
+        }
+
+        [Test]
+        public void TheGapBetweenTwoFootprints()
+        {
+            // nose to tail, side by side, a corner over the other, and turned
+            Assert.AreEqual(1.0, SessionMeter.BoxGap(0, 0, 0, 4, 2, 0, 5, 0, 4, 2), 1e-9);
+            Assert.AreEqual(0.5, SessionMeter.BoxGap(0, 0, 0, 4, 2, 2.5, 1, 0, 4, 2), 1e-9);
+            Assert.AreEqual(-0.5, SessionMeter.BoxGap(0, 0, 0, 4, 2, 1.5, 3, 0, 4, 2), 1e-9);
+            Assert.AreEqual(1.0, SessionMeter.BoxGap(0, 0, 0, 4, 2, 4, 0, Math.PI / 2, 4, 2), 1e-9);
+            Assert.AreEqual(0.0, SessionMeter.BoxGap(0, 0, Math.PI / 2, 4, 2, 0, 3, 0, 4, 2), 1e-9);
+        }
+
+        [Test]
+        public void TheCityIsClosedWhereItsTilesEnd()
+        {
+            OpenCity.City.CityManifest.Tile T(int i, int j) => new OpenCity.City.CityManifest.Tile { i = i, j = j, minX = i * 100, maxX = i * 100 + 100, minZ = j * 100, maxZ = j * 100 + 100 };
+            // an L: (0, 0), (1, 0), (0, 1)
+            var edge = new CityEdge(new[] { T(0, 0), T(1, 0), T(0, 1) });
+            Assert.AreEqual(8, edge.Sides.Count);
+            Assert.AreEqual(49, edge.Distance(50, 50, out double nx, out double nz), 1e-9);
+            Assert.AreEqual(9, edge.Distance(190, 50, out nx, out nz), 1e-9);
+            Assert.AreEqual(1, nx);
+            Assert.AreEqual(9, edge.Distance(150, 90, out nx, out nz), 1e-9, "the inner corner's side");
+            Assert.AreEqual(1, nz);
+            Assert.Less(edge.Distance(150, 101, out _, out _), 0);
+            Assert.IsFalse(edge.Near(150, 50, 0, 0));
+            Assert.IsTrue(edge.Near(150, 50, 20, 0), "20 m/s toward the edge");
+            Assert.IsFalse(edge.Near(150, 50, -20, 0), "away from it");
+        }
+
+        [Test]
+        public void NoCarOrBikeStandsInAnotherNorInTheTraffic()
+        {
+            var cars = PlaySession.CarSpots;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                for (int k = i + 1; k < cars.Length; k++)
+                    Assert.Greater(SessionMeter.BoxGap(cars[i].X, cars[i].Z, cars[i].Yaw, 4.9, 2, cars[k].X, cars[k].Z, cars[k].Yaw, 4.9, 2), 1.5, $"{cars[i].Id} and {cars[k].Id}");
+                // a traffic car on the southbound lane (x 301.5)
+                Assert.Greater(SessionMeter.BoxGap(cars[i].X, cars[i].Z, cars[i].Yaw, 4.9, 2, 301.5, cars[i].Z, 0, 4.5, 1.9), 0.5, cars[i].Id);
+            }
+        }
+    
+        /// <summary>
+        /// What the traffic kit's drivers see of the player's car: an obstacle's point within 2.05 m of their line and 0 to 19 m ahead.
+        /// A car standing half way round a turn, its centre 2.7 m to the side of a passing car's line, is seen by a corner; one parked at
+        /// the kerb beside the lane (centre 2.85 m off its middle) is not, so the lane is not stopped by it.
+        /// </summary>
+        [TestCase(2.7, 1.8, 50, true)]
+        [TestCase(-2.7, 1.8, -50, true)]
+        [TestCase(2.85, 6, 0, false)]
+        [TestCase(-2.85, 6, 180, false)]
+        [TestCase(4.5, 6, 0, false)]
+        public void ThePlayersCarIsSeenByItsCorners(double side, double ahead, double degrees, bool seen)
+        {
+            // a traffic car at the origin heading +z (JS yaw 0): forward (sin, cos), its right (cos, -sin)
+            var at = OpenCity.Traffic.TrafficRunner.Corners(side, ahead, degrees * Math.PI / 180, 3.85, 1.75);
+            bool centre = Math.Abs(side) <= 2.05;
+            bool corner = at.Any(p => p.y >= 0 && p.y < 19 && Math.Abs(p.x) <= 2.05);
+            Assert.IsFalse(centre, "the centre alone is seen");
+            Assert.AreEqual(seen, corner, string.Join(" ", at.Select(p => $"({p.x:0.00}, {p.y:0.00})")));
+        }
+}
+}

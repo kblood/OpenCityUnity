@@ -1,0 +1,402 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using OpenCity.City;
+using OpenCity.Crowd;
+using OpenCity.CrowdData;
+using OpenCity.Look;
+using OpenCity.Missions;
+using OpenCity.MissionCars;
+using OpenCity.Player;
+using OpenCity.Tiers;
+using OpenCity.Traffic;
+using OpenCity.TwoWheel.Ride;
+using OpenCity.Vehicles;
+using UnityEngine;
+using TrafficGraph = GameSystems.Traffic.TrafficGraph;
+
+namespace OpenCity.Session
+{
+    /// <summary>
+    /// The game: one playable session in the streamed city. Everything Unity has so far, put together once: the player on foot
+    /// downtown, the pedestrians, the traffic and its signals, three cars at the kerb and the bikes (F gets in or on), the missions with
+    /// their cars, the HUD and the pause menu. <see cref="PlayBoot"/> starts it when the game starts; the play-session smoke starts the same one.
+    ///
+    /// One component lives in DontDestroyOnLoad (this, the loading screen and the menu); all world objects live in the city's boot
+    /// scene, where the floating origin moves them. The player's root moves with whatever it sits in or on, so the origin, the streamer,
+    /// the crowd and the traffic all follow that one transform. <see cref="StreetLife"/> lets the systems see each other.
+    /// </summary>
+    public sealed class PlaySession : MonoBehaviour
+    {
+        public static PlaySession Active { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Active = null;
+
+        public sealed class Options
+        {
+            /// <summary>A smoke plays it: nothing is read from or written to the player's settings and the mouse is never captured.</summary>
+            public bool Unattended;
+            public float Night, Hour = -1f;
+            public long TrafficSeed = 7;
+            /// <summary>Tiles load within this of the player (m; the smoke's --load-radius makes the streamer work on the ride).</summary>
+            public float LoadRadius = PlaySession.LoadRadius;
+        }
+
+        /// <summary>A vehicle's or the player's place, JS frame (x east, z south), heading radians (0 = +z).</summary>
+        public readonly struct Place
+        {
+            public readonly string Id;
+            public readonly double X, Z, Yaw;
+            public Place(string id, double x, double z, double yaw) { Id = id; X = x; Z = z; Yaw = yaw; }
+        }
+
+        /// <summary>
+        /// The kerb strip of the street at the player's spawn, beside its southbound lane (x 301.5): out of the traffic's way, the
+        /// bikes of <see cref="BikeCity.Spots"/> stand on the sidewalk just north of them, with room to ride off into the lane before the first car.
+        /// </summary>
+        public static readonly Place[] CarSpots =
+        {
+            new Place("halden_suv", 298.65, 282, 0),
+            new Place("vireo_coupe", 298.65, 290.5, 0),
+            new Place("mote_hatch", 298.65, 299, 0),
+        };
+
+        /// <summary>The sidewalk beside the first car, looking along the row to the crossing (the player routes' spot); the second is for when something stands in the first.</summary>
+        public static readonly Place[] Starts = { new Place("spawn", 295.598, 277.679, Math.PI), new Place("kerb", 295.6, 290, Math.PI) };
+
+        /// <summary>Tiles load within this of the player and go beyond the second (m). The far skyline is gone past it, so it is
+        /// further out than the streamer's own default; a motorcycle at 40 m/s still has 10 s of city loaded ahead.</summary>
+        public const float LoadRadius = 640f, UnloadRadius = 800f;
+
+        /// <summary>A car nobody uses rests (no solver, kinematic) beyond the first distance from the player and wakes within the second (m).</summary>
+        public const float RestBeyond = 40f, WakeWithin = 30f;
+
+        public const string TierKey = "opencity.tier";
+
+        public Options Setup { get; private set; }
+        public CitySetup City { get; private set; }
+        public PlayerMotor Motor { get; private set; }
+        public FootIK Feet { get; private set; }
+        public PlayerCamera Follow { get; private set; }
+        public CarEntry CarEntry { get; private set; }
+        public BikeEntry BikeEntry { get; private set; }
+        public readonly List<PlayerCar> Cars = new List<PlayerCar>();
+        public TrafficRunner Runner { get; private set; }
+        public TrafficGraph Roads { get; private set; }
+        public CrowdDirector Crowd { get; private set; }
+        public StreetLife Street { get; private set; }
+        /// <summary>Where the imported city ends.</summary>
+        public CityEdge Edge { get; private set; }
+        public MissionHost Missions { get; private set; }
+        public SessionLeg Leg { get; private set; }
+        public PauseMenu Menu { get; private set; }
+        public LoadingScreen Loading { get; private set; }
+
+        /// <summary>The city is up and the player has the controls.</summary>
+        public bool Ready { get; private set; }
+        public string Problem { get; private set; }
+        /// <summary>The smoke's exit code for <see cref="Problem"/> (9 content missing, 1 the rest).</summary>
+        public int Code { get; private set; }
+        public float StartSeconds { get; private set; }
+        public int OriginShifts { get; private set; }
+
+        /// <summary>The car or bike the player is in or on, null on foot.</summary>
+        public PlayerCar Car => CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot && CarEntry.State != CarEntry.Phase.Approach ? CarEntry.Car : null;
+        public PlayerBike Bike => BikeEntry != null && BikeEntry.Bike != null && BikeEntry.Bike.Ridden ? BikeEntry.Bike : null;
+
+        /// <summary>Starts the session (once): the loading screen is up from this frame, the rest follows over the next seconds.</summary>
+        public static PlaySession Begin(Options options = null)
+        {
+            if (Active != null) return Active;
+            var go = new GameObject("[PlaySession]");
+            DontDestroyOnLoad(go);
+            Active = go.AddComponent<PlaySession>();
+            Active.Setup = options ?? new Options();
+            Active.Loading = LoadingScreen.Create(go.transform);
+            Active.StartCoroutine(Active.Run());
+            return Active;
+        }
+
+        /// <summary><paramref name="root"/> with the enumerators it yields run in place, so an exception in any of them reaches the caller (in
+        /// Unity's own nested coroutines it ends the inner one and the outer waits for ever).</summary>
+        public static IEnumerator Flat(IEnumerator root)
+        {
+            var stack = new Stack<IEnumerator>();
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
+                if (stack.Peek().Current is IEnumerator inner) { stack.Push(inner); continue; }
+                yield return stack.Peek().Current;
+            }
+        }
+
+        IEnumerator Run()
+        {
+            float from = Time.realtimeSinceStartup;
+            var steps = Flat(Compose());
+            while (Problem == null)
+            {
+                bool more;
+                try { more = steps.MoveNext(); }
+                catch (Exception e) { Debug.LogException(e); Fail(1, e.Message); break; }
+                if (!more) break;
+                yield return steps.Current;
+            }
+            if (Problem != null)
+            {
+                Debug.LogError("[session] " + Problem);
+                Loading.ShowProblem(Problem);
+                yield break;
+            }
+            StartSeconds = Time.realtimeSinceStartup - from;
+            Debug.Log(FormattableString.Invariant($"[session] ready in {StartSeconds:0.0} s: tier {QualityTiers.Current}, {City.Streamer.States.Count} tiles, {Cars.Count} cars, {PlayerBike.All.Count} bikes, {Runner.Traffic.Count} traffic cars, {Crowd.Visible} pedestrians"));
+            Loading.Close();
+            Ready = true;
+            Hold(false);
+        }
+
+        void Fail(int code, string problem)
+        {
+            if (Problem != null) return;
+            Code = code;
+            Problem = problem;
+        }
+
+        IEnumerator Compose()
+        {
+            yield return null; // a smoke's harness sets its tier in this frame
+            if (!Setup.Unattended)
+            {
+                string tier = PlayerPrefs.GetString(TierKey, "");
+                if (tier.Length > 0 && tier != QualityTiers.Current) QualityTiers.Apply(tier);
+                Application.targetFrameRate = -1;
+            }
+
+            // ---- the city round the start ----
+            var start = Starts[0];
+            City = new CitySetup();
+            yield return City.Load(Setup.Night, Setup.Hour, new Vector2((float)start.X, (float)start.Z), p => Loading.Progress(p * 0.8f, "Loading the city"),
+                s => { s.loadRadius = Setup.LoadRadius; s.unloadRadius = Setup.LoadRadius + (UnloadRadius - LoadRadius); });
+            if (!City.Ok) { Fail(City.Code, City.Problem); yield break; }
+
+            Edge = new CityEdge(City.Manifest.tiles);
+            Edge.Build(City.Origin);
+
+            // ---- the vehicles, before the player: a start spot may be blocked by one ----
+            Loading.Progress(0.82f, "Parking the cars");
+            yield return null;
+            foreach (var spot in CarSpots)
+            {
+                var car = PlayerCar.Spawn(spot.Id, City.Ground(spot.X, spot.Z) + Vector3.up * 0.1f, CitySetup.UnityYaw(spot.Yaw));
+                CarVehicleLeg.Park(car);
+                CarEntry.Register(car);
+                Cars.Add(car);
+                yield return null;
+            }
+
+            // ---- the player ----
+            if (!SpawnPlayer()) yield break;
+            CarEntry = Motor.gameObject.AddComponent<CarEntry>();
+            CarEntry.origin = City.Origin;
+            CarEntry.follow = Follow;
+            BikeEntry = BikeCity.Install(Motor, City.Cam, City.Origin, QualityTiers.Current);
+            Hold(true);
+
+            // ---- the street: traffic, pedestrians, and what lets them see each other ----
+            Loading.Progress(0.86f, "Starting the traffic");
+            yield return null;
+            var graph = TrafficRoute.LoadGraph();
+            Runner = new GameObject("Traffic").AddComponent<TrafficRunner>();
+            Runner.origin = City.Origin;
+            Runner.observer = Motor.transform;
+            Runner.ProxyFocus = Motor.transform;
+            Runner.View = City.Cam;
+            Runner.Record = false;
+            Runner.SignalTiming = StreetJunctions.CrowdSignals;
+            if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
+            Roads = Runner.Traffic.Network;
+            Street = Runner.gameObject.AddComponent<StreetLife>();
+            Street.Session = this;
+            Street.Look(true); // the standing vehicles, before any car comes by
+            Runner.FastForward(60);
+            StartCrowd();
+
+            // ---- the missions and the HUD ----
+            Loading.Progress(0.9f, "Placing the missions");
+            yield return null;
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
+            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true);
+            Missions.ReadKeys = false;
+            City.Origin.Shifted += OnShifted;
+
+            // ---- until the street is peopled and the cars have settled ----
+            for (float until = Time.realtimeSinceStartup + 20f, least = Time.realtimeSinceStartup + 1.5f; ;)
+            {
+                if (Crowd.Problem != null) { Fail(1, Crowd.Problem); yield break; }
+                bool full = Crowd.Running && Crowd.PeopleCap > 0 && Crowd.Visible >= Crowd.PeopleCap * 0.5;
+                if (full && Time.realtimeSinceStartup >= least) break;
+                if (Time.realtimeSinceStartup > until)
+                {
+                    if (!Crowd.Running) { Fail(1, "the crowd did not start in 20 s"); yield break; }
+                    Debug.LogWarning($"[session] the street holds {Crowd.Visible} of {Crowd.PeopleCap} pedestrians after 20 s");
+                    break;
+                }
+                Loading.Progress(0.92f + 0.08f * Mathf.Clamp01(Crowd.PeopleCap > 0 ? Crowd.Visible / (Crowd.PeopleCap * 0.5f) : 0f), "Waking the street");
+                yield return null;
+            }
+            Menu = PauseMenu.Create(this);
+        }
+
+        bool SpawnPlayer()
+        {
+            Place at = Starts[Starts.Length - 1];
+            foreach (var s in Starts)
+            {
+                Vector3 p = City.Ground(s.X, s.Z);
+                if (Physics.CheckCapsule(p + Vector3.up * (PlayerMotor.Radius + 0.3f), p + Vector3.up * (PlayerMotor.Height - PlayerMotor.Radius), PlayerMotor.Radius + 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                at = s;
+                break;
+            }
+            if (!PlayerSpawn.At(City.Ground(at.X, at.Z) + Vector3.up * 0.02f, CitySetup.UnityYaw(at.Yaw).eulerAngles.y, out var motor, out var feet, out string problem)) { Fail(9, problem); return false; }
+            Motor = motor;
+            Feet = feet;
+            City.Origin.focus = motor.transform;
+            City.Streamer.focus = motor.transform;
+            Follow = PlayerSpawn.Follow(City.Cam, motor);
+            return true;
+        }
+
+        void StartCrowd()
+        {
+            var go = new GameObject("Crowd");
+            Crowd = go.AddComponent<CrowdDirector>();
+            Crowd.focus = Motor.transform;
+        }
+
+        void OnShifted(Vector3 delta) => OriginShifts++;
+
+        /// <summary>The controls off (loading, the menu) or on; where the player was in a car or on a bike, they come back there.</summary>
+        public void Hold(bool on)
+        {
+            if (Motor == null) return;
+            if (on == held) return;
+            held = on;
+            if (on) { motorRead = Motor.readDevices; heldCar = null; heldBike = null; }
+            Motor.readDevices = !on && motorRead;
+            if (on) Motor.Intent = default;
+            if (CarEntry != null) CarEntry.readKeys = !on;
+            if (BikeEntry != null) BikeEntry.readKeys = !on;
+            if (Missions != null) Missions.ReadKeys = !on;
+            if (on)
+            {
+                if (Car != null && Car.AcceptInput) { heldCar = Car; heldCar.AcceptInput = false; }
+                if (Bike != null && Bike.AcceptInput) { heldBike = Bike; heldBike.AcceptInput = false; }
+            }
+            else
+            {
+                if (heldCar != null) heldCar.AcceptInput = true;
+                if (heldBike != null) heldBike.AcceptInput = true;
+            }
+            if (Setup.Unattended) return;
+            Cursor.lockState = on ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = on;
+        }
+
+        bool held, motorRead = true;
+        PlayerCar heldCar;
+        PlayerBike heldBike;
+
+        /// <summary>Another quality tier while playing: the city's look follows by itself, the traffic and the feet are told, the crowd (its
+        /// rigs and figures are made for a tier) starts again. Vehicles keep the dynamics they were made with.</summary>
+        public void SetTier(string tier)
+        {
+            if (tier == QualityTiers.Current || !QualityTiers.Apply(tier)) return;
+            if (!Setup.Unattended) { PlayerPrefs.SetString(TierKey, tier); PlayerPrefs.Save(); }
+            if (!Ready) return;
+            Runner.SetQuality(TrafficRoute.CurrentQuality());
+            Feet.quality = FootIK.QualityForTier(tier);
+            Destroy(Crowd.gameObject);
+            StartCrowd();
+        }
+
+        /// <summary>Drops a car out of the physics while it stands unused far off, and back in when the player comes near and its street is there.</summary>
+        void RestCars()
+        {
+            Vector3 me = Motor.transform.position;
+            for (int i = CarEntry.Cars.Count - 1; i >= 0; i--)
+            {
+                var car = CarEntry.Cars[i];
+                if (car == null || car.Rig == null || car == CarEntry.Car) continue;
+                Vector3 to = car.Model.position - me;
+                float far = new Vector2(to.x, to.z).magnitude;
+                if (car.enabled && far > RestBeyond && car.Rig.Body.linearVelocity.sqrMagnitude < 0.25f)
+                {
+                    car.enabled = false;
+                    car.Rig.Body.isKinematic = true;
+                }
+                else if (!car.enabled && far < WakeWithin && Physics.Raycast(car.Model.position + Vector3.up * 1.5f, Vector3.down, 4f, Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
+                {
+                    car.Rig.Body.isKinematic = false;
+                    car.enabled = true;
+                }
+            }
+        }
+
+        void Update()
+        {
+            if (!Ready || Time.timeScale <= 0f) return;
+            RestCars();
+            BackOnTheStreet();
+        }
+
+        string EdgeNotice()
+        {
+            Rigidbody body = Runner.PlayerBody;
+            Vector2 at = City.Js(Motor.transform.position);
+            Vector3 v = body != null ? body.linearVelocity : Motor.Velocity;
+            return Edge.Near(at.x, at.y, -v.x, v.z) ? CityEdge.Notice : "";
+        }
+
+        /// <summary>Times the player was put back on the street after falling through it.</summary>
+        public int Rescues { get; private set; }
+        Vector2 goodAt;
+        bool good;
+
+        /// <summary>
+        /// The city's ground is a sheet with nothing under it. Whatever gets the player or the vehicle off it, nobody falls for
+        /// ever: with no ground below, back to the last place that had some.
+        /// </summary>
+        void BackOnTheStreet()
+        {
+            Transform mine = Car != null ? Car.Model : Bike != null ? Bike.transform : Motor.transform;
+            Vector3 at = mine.position;
+            const int mask = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask;
+            if (Physics.Raycast(at + Vector3.up * 0.4f, Vector3.down, out RaycastHit under, 60f, mask, QueryTriggerInteraction.Ignore) && !under.collider.transform.IsChildOf(mine))
+            {
+                if (under.distance < 1.5f) { goodAt = City.Js(at); good = true; }
+                return;
+            }
+            if (!good || CarEntry.State is not (CarEntry.Phase.OnFoot or CarEntry.Phase.Seated) || BikeEntry.State is not (BikeEntry.Phase.OnFoot or BikeEntry.Phase.Riding)) return;
+            Vector3 ground = City.Ground(goodAt.x, goodAt.y);
+            Rescues++;
+            Debug.LogWarning(FormattableString.Invariant($"[session] no street under the {(Car != null ? Car.Data.Id : Bike != null ? Bike.Data.Id : "player")} at JS ({City.Js(at).x:0.0}, {City.Js(at).y:0.0}), y {at.y:0.0}: back to ({goodAt.x:0.0}, {goodAt.y:0.0})"));
+            if (Car != null) Car.Place(ground + Vector3.up * 0.1f, Upright(mine));
+            else if (Bike != null) Bike.Place(ground + Vector3.up * 0.05f, Upright(mine));
+            else Motor.Teleport(ground + Vector3.up * 0.05f, mine.eulerAngles.y);
+        }
+
+        static Quaternion Upright(Transform t)
+        {
+            Vector3 f = Vector3.ProjectOnPlane(t.forward, Vector3.up);
+            return f.sqrMagnitude < 1e-4f ? Quaternion.identity : Quaternion.LookRotation(f, Vector3.up);
+        }
+
+        void OnDestroy()
+        {
+            if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
+            if (Active == this) Active = null;
+        }
+    }
+}

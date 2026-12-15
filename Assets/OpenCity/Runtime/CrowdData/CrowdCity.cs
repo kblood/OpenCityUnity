@@ -159,6 +159,12 @@ namespace OpenCity.CrowdData
 
         /// <summary>How long (s) a walker on a crossing gets no further (by <see cref="Headway"/> metres) before it turns back, and one that is more than half way over.</summary>
         public const double TurnBackAfter = 2.5, TurnBackLate = 5, Headway = 0.4;
+        /// <summary>
+        /// How long (s) a walker stepping onto a crossing (its entry, from a spot or a queue at the corner) may be held up by the
+        /// people round it before it gives the crossing up. The kit turns back nobody on a crossing or on the way onto one; at a
+        /// busy HIGH corner they stood there 270 s on the kerb line, in the way of the turning cars, and held all four approaches.
+        /// </summary>
+        public const double EntryGiveUp = 5;
 
         private struct Pace { public WalkLink Edge; public double Left, Since; }
         private readonly Dictionary<CrowdActor, Pace> crossers = new Dictionary<CrowdActor, Pace>();
@@ -182,7 +188,22 @@ namespace OpenCity.CrowdData
             foreach (var a in over) crossers.Remove(a);
             foreach (var a in sim.Visible)
             {
-                if (a.Dead || !a.OnCrossing || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
+                if (a.Dead || !a.OnCrossing || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
+                if (a.HasEntry)
+                {
+                    if (a.BodyBlocked < EntryGiveUp) continue;
+                    // back to the corner it set out from, and on from there another way
+                    crossers.Remove(a);
+                    a.HasEntry = false;
+                    a.BodyBlocked = 0;
+                    a.Edge = a.Edge.Twin;
+                    a.Goal = a.Edge.To;
+                    a.Route.Clear();
+                    a.Escape.Clear();
+                    a.IdleUntil = 0;
+                    turned++;
+                    continue;
+                }
                 double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
                 if (!crossers.TryGetValue(a, out var pace) || left < pace.Left - Headway) { crossers[a] = new Pace { Edge = a.Edge, Left = left, Since = now }; continue; }
                 if (now - pace.Since < (left < a.Edge.Length / 2 ? TurnBackLate : TurnBackAfter) || !OnRoad(a.X, a.Z)) continue;

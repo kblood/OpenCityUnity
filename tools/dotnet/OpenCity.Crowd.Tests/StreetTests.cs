@@ -36,7 +36,16 @@ namespace OpenCity.Crowd.Tests
         // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
         [TestCase("HIGH", 4, 150, 150)]
         [TestCase("HIGH", 510, 8, 150)]
-        public void NoCarStandsForEver(string name, double X, double Z, double limit)
+        public void NoCarStandsForEver(string name, double X, double Z, double limit) => Run(name, X, Z, limit);
+
+        /// <summary>
+        /// The junction south of the mission street where a HIGH play-session ended with 11 cars standing 150 s on every approach,
+        /// held by walkers standing still at the ends of its crossings while the walk was off.
+        /// </summary>
+        [Test]
+        public void TheMissionStreetsEndJunction() => Run("HIGH", 448.4, 129.8, 150);
+
+        static void Run(string name, double X, double Z, double limit)
         {
             var data = CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false);
             var city = CrowdCity.Load(data);
@@ -57,7 +66,7 @@ namespace OpenCity.Crowd.Tests
             var stood = new Dictionary<string, (double x, double z, double since, bool told)>();
             var told = new List<string>();
             var blocked = new Dictionary<string, int>();
-            double longest = 0, moved = 0, nextJunctions = 0;
+            double longest = 0, moved = 0, nextJunctions = 0, kerb = 0;
             int samples = 0, turned = 0;
             for (int frame = 0; frame < 60 * 600; frame++)
             {
@@ -68,6 +77,7 @@ namespace OpenCity.Crowd.Tests
                 var seen = new HashSet<int>();
                 foreach (var a in crowd.Visible)
                 {
+                    if (a.HasEntry && a.OnCrossing) kerb = Math.Max(kerb, a.BodyBlocked);
                     bool road = city.OnRoad(a.X, a.Z);
                     if (a.Dead || !(road || a.Edge != null && a.Edge.IsCrossing)) continue;
                     seen.Add(a.Index);
@@ -101,13 +111,17 @@ namespace OpenCity.Crowd.Tests
                     if (s.told) continue;
                     stood[car.Id] = (s.x, s.z, s.since, true);
                     told.Add($"{now:0} s: {car.Id} on {car.Edge} {edge.Length - car.S:0.0} m before its end at ({car.Pose.X:0.0}, {car.Pose.Z:0.0}): {why}; walkers on its junction's crossings: " +
-                        string.Join(", ", crowd.Visible.Where(a => a.Edge != null && a.Edge.IsCrossing && a.Edge.Crossing == at).Select(a => $"{a.Index} {a.Mode} at ({a.X:0.0}, {a.Z:0.0}) {a.GroundSpeed:0.0} m/s").Take(6)));
+                        string.Join(", ", crowd.Visible.Where(a => a.Edge != null && a.Edge.IsCrossing && a.Edge.Crossing == at).OrderBy(a => a.GroundSpeed).Select(a =>
+                            $"{a.Index} {a.Mode}{(a.HasEntry ? " entry" : "")}{(a.HasSpot ? " spot" : "")}{(a.OnCrossing ? " on" : "")} at ({a.X:0.0}, {a.Z:0.0}) {a.GroundSpeed:0.0} m/s, " +
+                            $"{GameSystems.Crowd.WalkGraph.Flat(a.X, a.Z, a.Edge.From.X, a.Edge.From.Z):0.0}/{a.Edge.Length:0.0} m over, blocked {a.BodyBlocked:0.0}, road {city.OnRoad(a.X, a.Z)}").Take(8)));
                 }
             }
-            TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s, {junctions.Gaps} gaps, {turned} turned back, {city.Signals.Calls} calls");
+            TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s, {junctions.Gaps} gaps, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
+            // held up on the kerb line on the way onto a crossing, it stood in the turning cars' way (270 s here before CrowdCity.EntryGiveUp)
+            Assert.That(kerb, Is.LessThan(CrowdCity.EntryGiveUp + 1), "a walker stood this long (s) stepping onto a crossing");
         }
 
         /// <summary>A signalled junction far behind the observer still shows its walkers the signal: without it they crossed on every green.</summary>

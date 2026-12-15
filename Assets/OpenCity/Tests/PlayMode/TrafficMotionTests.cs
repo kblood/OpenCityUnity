@@ -1,0 +1,141 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using GameSystems.Traffic;
+using NUnit.Framework;
+using OpenCity.Traffic;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace OpenCity.Tests
+{
+    /// <summary>
+    /// Traffic cars move like cars (GameSystems.Traffic bicycle bodies through TrafficRunner): a car finds the player standing in its lane,
+    /// brakes and stops at least 1 m short, its drawn body never moving sideways (the rear axle's velocity across the heading ~0) and its
+    /// proxy collider never touching him; a player at the lane's edge is passed slowly, by steering round, with room to spare.
+    /// </summary>
+    public class TrafficMotionTests
+    {
+        const float LaneM = 300, PlayerAtM = 110, PlayerRadius = 0.35f, PlayerHeight = 1.8f;
+        readonly List<GameObject> made = new List<GameObject>();
+
+        [TearDown]
+        public void Clean()
+        {
+            foreach (var go in made) if (go != null) UnityEngine.Object.Destroy(go);
+            made.Clear();
+        }
+
+        /// <summary>One straight lane along +z (JS frame, Unity x is -x), no junctions.</summary>
+        static LaneGraph Straight()
+        {
+            var graph = new LaneGraph();
+            graph.Nodes.Add(new LaneNode { Id = "n0", X = 0, Z = 0 });
+            graph.Nodes.Add(new LaneNode { Id = "n1", X = 0, Z = LaneM });
+            graph.Edges.Add(new LaneEdge
+            {
+                Id = "lane:test#0:f0", Kind = "lane", From = "n0", To = "n1", SpeedLimit = 13.4, DirectionX = 0, DirectionZ = 1,
+                Path = new List<GraphPoint> { new GraphPoint(0, 0), new GraphPoint(0, LaneM) }, Class = "local", LaneIndex = 0, Lanes = 1, Next = new List<string>(),
+            });
+            return graph;
+        }
+
+        struct Run
+        {
+            public double MinBumperM, MaxSlip, MinClearM, PassSpeed, EndSpeed;
+            public bool Touched, Passed;
+        }
+
+        IEnumerator Drive(GameSystems.Traffic.Quality quality, float playerSide, float seconds, Action<Run> done)
+        {
+            var player = new GameObject("Player");
+            made.Add(player);
+            player.transform.position = new Vector3(-playerSide, 0, PlayerAtM); // JS x = playerSide
+            var capsule = player.AddComponent<CapsuleCollider>();
+            capsule.radius = PlayerRadius;
+            capsule.height = PlayerHeight;
+            capsule.center = new Vector3(0, PlayerHeight / 2, 0);
+
+            var host = new GameObject("TrafficMotionTest");
+            made.Add(host);
+            var runner = host.AddComponent<TrafficRunner>();
+            runner.observer = player.transform;
+            runner.ProxyFocus = player.transform;
+            runner.Density = 0;
+            runner.TimeScale = 2;
+            runner.Begin(Straight(), 5, quality);
+            var car = runner.Traffic.Spawn("lane:test#0:f0", 8, new SpawnOptions { Speed = 13.4 });
+            Assert.That(car, Is.Not.Null, "spawned");
+
+            var run = new Run { MinBumperM = double.PositiveInfinity, MinClearM = double.PositiveInfinity };
+            Transform view = null;
+            Vector3 lastRear = default;
+            float lastYaw = 0;
+            double lastAt = double.NaN;
+            var box = new Collider[8];
+            for (float t = 0; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                runner.SetAgent("player", "player", playerSide, PlayerAtM, 0, 0, 0.6);
+                yield return null;
+                if (runner.Traffic.Get(car.Id) == null) break;
+                // the drawn body: its rear axle's velocity across the heading
+                if (view == null) foreach (Transform c in host.transform.Find("Traffic")) if (c.name == "Car" && c.gameObject.activeSelf) { view = c; break; }
+                if (view != null)
+                {
+                    Vector3 fwd = view.forward, rear = view.position - fwd * (float)(car.Wheelbase / 2);
+                    float yaw = view.eulerAngles.y;
+                    if (!double.IsNaN(lastAt) && runner.SimTime > lastAt)
+                    {
+                        Vector3 mid = Quaternion.Euler(0, lastYaw + Mathf.DeltaAngle(lastYaw, yaw) / 2, 0) * Vector3.forward;
+                        Vector3 right = new Vector3(mid.z, 0, -mid.x);
+                        double slip = Math.Abs(Vector3.Dot(rear - lastRear, right)) / (runner.SimTime - lastAt);
+                        run.MaxSlip = Math.Max(run.MaxSlip, slip);
+                    }
+                    lastRear = rear; lastYaw = yaw; lastAt = runner.SimTime;
+                    // bumper to the player's capsule along the car, and the side clearance once alongside
+                    Vector3 to = player.transform.position - view.position;
+                    to.y = 0;
+                    float ahead = Vector3.Dot(to, fwd), across = Mathf.Abs(Vector3.Dot(to, new Vector3(fwd.z, 0, -fwd.x)));
+                    if (ahead > 0 && across < TrafficRunner.CarWidthM / 2 + PlayerRadius) run.MinBumperM = Math.Min(run.MinBumperM, ahead - car.Length / 2 - PlayerRadius);
+                    if (Mathf.Abs(ahead) < (float)car.Length / 2 + PlayerRadius)
+                    {
+                        run.MinClearM = Math.Min(run.MinClearM, across - TrafficRunner.CarWidthM / 2 - PlayerRadius);
+                        run.PassSpeed = Math.Max(run.PassSpeed, car.Speed);
+                    }
+                    if (ahead < -(car.Length / 2 + 2)) run.Passed = true;
+                }
+                int hits = Physics.OverlapCapsuleNonAlloc(player.transform.position + Vector3.up * PlayerRadius, player.transform.position + Vector3.up * (PlayerHeight - PlayerRadius), PlayerRadius, box);
+                for (int i = 0; i < hits; i++) if (box[i] != capsule && box[i].gameObject.layer == TrafficRunner.ProxyLayer) run.Touched = true;
+                if (run.Passed && car.S > PlayerAtM + 15) break;
+            }
+            run.EndSpeed = car.Speed;
+            Debug.Log($"[traffic-motion] {quality} side {playerSide} m: bumper {run.MinBumperM:0.00} m, slip {run.MaxSlip:0.0000} m/s (runner {runner.MaxLateralSlip:0.0000}), " +
+                $"clear {run.MinClearM:0.00} m at {run.PassSpeed:0.0} m/s, passed {run.Passed}, end speed {run.EndSpeed:0.00}, touched {run.Touched}, hard stops {runner.Traffic.HardStops}");
+            done(run);
+        }
+
+        [UnityTest]
+        public IEnumerator CarStopsShortOfThePlayerInItsLane([Values(GameSystems.Traffic.Quality.Minimal, GameSystems.Traffic.Quality.High)] GameSystems.Traffic.Quality quality)
+        {
+            Run run = default;
+            yield return Drive(quality, 0.2f, 9f, r => run = r);
+            Assert.That(run.EndSpeed, Is.LessThan(0.05), "stopped");
+            Assert.That(run.MinBumperM, Is.GreaterThanOrEqualTo(1.0), "stops at least 1 m short");
+            Assert.That(run.MaxSlip, Is.LessThan(0.05), "no sideways motion (m/s)");
+            Assert.That(run.Touched, Is.False, "its collider never reaches the player");
+            Assert.That(run.Passed, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator CarSteersSlowlyRoundThePlayerAtTheLaneEdge()
+        {
+            Run run = default;
+            yield return Drive(GameSystems.Traffic.Quality.High, 1.45f, 12f, r => run = r);
+            Assert.That(run.Passed, Is.True, "passes him");
+            Assert.That(run.MinClearM, Is.GreaterThan(0.3), "with room to spare");
+            Assert.That(run.PassSpeed, Is.LessThan(5.5), "slowly");
+            Assert.That(run.MaxSlip, Is.LessThan(0.05), "by steering, not sliding (m/s)");
+            Assert.That(run.Touched, Is.False);
+        }
+    }
+}

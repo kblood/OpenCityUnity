@@ -140,10 +140,27 @@ namespace OpenCity.Traffic
             public MeshFilter Filter;
             public MeshRenderer Renderer;
             public int Model = -1, Lod = -1, Stamp;
-            public double X, Z, Yaw, Stamped, Speed;
+            public double X, Z, Yaw, Stamped, Speed, Accel, Curvature, Wheelbase;
+            /// <summary>Last drawn rear axle and heading (JS frame) and when, for the slip metric.</summary>
+            public double RearX, RearZ, DrawnYaw, DrawnAt = double.NaN;
             public uint Value = uint.MaxValue;
             public bool Visible;
         }
+
+        /// <summary>
+        /// Cars move as kinematic bicycles (GameSystems.Traffic TrafficSystemOptions.Bicycle, set before <see cref="Begin"/>): bounded
+        /// steering, steer rate and braking, no sideways motion; they brake for people in the lane and only steer round at low speed.
+        /// </summary>
+        public bool Bicycle = true;
+
+        /// <summary>
+        /// The drawn cars' worst sideways slip this session: the rear axle's velocity across the heading (m/s), over the cars drawn with the
+        /// near mesh, frame to frame. A car body's rear axle only rolls along its heading, so this stays ~0; sliding cars show up here.
+        /// </summary>
+        public double MaxLateralSlip { get; private set; }
+        public string MaxLateralSlipCar { get; private set; }
+        public long SlipSamples { get; private set; }
+        public const double SlipWheelbase = 2.68;
 
         /// <summary>The timing of the signals (set before <see cref="Begin"/>; null: the kit's own).</summary>
         public ActuatedOptions SignalTiming;
@@ -156,7 +173,7 @@ namespace OpenCity.Traffic
             Traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter,
+                SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter, Bicycle = Bicycle,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;
@@ -432,9 +449,12 @@ namespace OpenCity.Traffic
                 if (!views.TryGetValue(car.Id, out var v)) views[car.Id] = v = Spawn();
                 v.Stamp = frame;
                 // a fresh pose from the sim: re-anchor, then extrapolate along the heading at the car's speed
-                if (v.X != pose.X || v.Z != pose.Z || v.Yaw != pose.Yaw) { v.X = pose.X; v.Z = pose.Z; v.Yaw = pose.Yaw; v.Stamped = SimTime; v.Speed = car.Speed; }
-                double ahead = Math.Min(SimTime - v.Stamped, 0.3) * v.Speed;
-                double x = v.X + Math.Sin(v.Yaw) * ahead, z = v.Z + Math.Cos(v.Yaw) * ahead;
+                if (v.X != pose.X || v.Z != pose.Z || v.Yaw != pose.Yaw)
+                {
+                    v.X = pose.X; v.Z = pose.Z; v.Yaw = pose.Yaw; v.Stamped = SimTime; v.Speed = car.Speed;
+                    v.Accel = car.Body ? car.Accel : 0; v.Curvature = car.Body ? car.Curvature : 0; v.Wheelbase = car.Wheelbase > 0.5 ? car.Wheelbase : SlipWheelbase;
+                }
+                Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out double x, out double z, out double yaw);
                 int model = CarCatalog.ModelOf(car.Id);
                 int lod = d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
                 if (model != v.Model || lod != v.Lod)
@@ -449,8 +469,9 @@ namespace OpenCity.Traffic
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
                 double y = pose.HasY ? pose.Y : 0;
                 var p = origin != null ? origin.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);
-                v.Tf.SetPositionAndRotation(p, Quaternion.Euler(0f, CityPlacement.YawDegrees(v.Yaw), 0f));
+                v.Tf.SetPositionAndRotation(p, Quaternion.Euler(0f, CityPlacement.YawDegrees(yaw), 0f));
                 if (!v.Visible) { v.Go.SetActive(true); v.Visible = true; }
+                MeasureSlip(car, v, x, z, yaw, lod == 0);
                 drawn++;
                 if (lod == 1) far++;
             }
@@ -467,9 +488,46 @@ namespace OpenCity.Traffic
             }
         }
 
+        /// <summary>
+        /// A car's view between sim steps: its body carried on along the arc it was turning on (the step's curvature), at its speed and
+        /// acceleration, never past where a braking car comes to rest. The rear axle rolls along the heading; the centre leads it by half a
+        /// wheelbase, as the kit's body step has it.
+        /// </summary>
+        static void Carry(CarView v, double t, out double x, out double z, out double yaw)
+        {
+            double travel = v.Speed * t + 0.5 * v.Accel * t * t;
+            if (v.Accel < 0 && v.Speed > 0) travel = Math.Min(travel, v.Speed * v.Speed / (-2 * v.Accel));
+            travel = Math.Max(0, travel);
+            double half = v.Wheelbase / 2, turn = travel * v.Curvature, mid = v.Yaw + turn / 2;
+            double rx = v.X - Math.Sin(v.Yaw) * half + Math.Sin(mid) * travel, rz = v.Z - Math.Cos(v.Yaw) * half + Math.Cos(mid) * travel;
+            yaw = v.Yaw + turn;
+            x = rx + Math.Sin(yaw) * half;
+            z = rz + Math.Cos(yaw) * half;
+        }
+
+        /// <summary>The rear axle's velocity across the heading since the last frame this car was drawn (see <see cref="MaxLateralSlip"/>).</summary>
+        void MeasureSlip(TrafficCar car, CarView v, double x, double z, double yaw, bool near)
+        {
+            double half = (v.Wheelbase > 0.5 ? v.Wheelbase : SlipWheelbase) / 2;
+            double rx = x - Math.Sin(yaw) * half, rz = z - Math.Cos(yaw) * half;
+            double now = SimTime, dt = now - v.DrawnAt;
+            if (near && dt > 1e-4 && dt < 0.25)
+            {
+                double dx = rx - v.RearX, dz = rz - v.RearZ;
+                if (dx * dx + dz * dz < 9)
+                {
+                    double mid = v.DrawnYaw + Math.Atan2(Math.Sin(yaw - v.DrawnYaw), Math.Cos(yaw - v.DrawnYaw)) / 2;
+                    double slip = Math.Abs(dx * Math.Cos(mid) - dz * Math.Sin(mid)) / dt;
+                    SlipSamples++;
+                    if (slip > MaxLateralSlip) { MaxLateralSlip = slip; MaxLateralSlipCar = car.Id + " on " + car.Edge; }
+                }
+            }
+            v.RearX = rx; v.RearZ = rz; v.DrawnYaw = yaw; v.DrawnAt = near ? now : double.NaN;
+        }
+
         CarView Spawn()
         {
-            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; return reuse; }
+            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; return reuse; }
             var go = new GameObject("Car");
             go.transform.SetParent(root, false);
             var v = new CarView { Go = go, Tf = go.transform, Filter = go.AddComponent<MeshFilter>(), Renderer = go.AddComponent<MeshRenderer>(), X = double.NaN, Visible = true };

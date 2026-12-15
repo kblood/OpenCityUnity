@@ -29,6 +29,7 @@ namespace OpenCity.Crowd.Tests
         [TestCase("HIGH", 295.6, 277.7, 120)]
         // the junction north of the start, where the play-session drive comes back from the west
         [TestCase("HIGH", 302, 378, 120)]
+        [TestCase("MEDIUM", 302, 378, 120)]
         // the arterials round the district, four lanes and a median to cross; two of their junctions are 21 m apart with room for one car
         // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
         [TestCase("HIGH", 4, 150, 150)]
@@ -47,7 +48,7 @@ namespace OpenCity.Crowd.Tests
             {
                 Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals, Adapter = adapter,
             });
-            var quality = name == "HIGH" ? Quality.High : Quality.Minimal;
+            var quality = (Quality)Enum.Parse(typeof(Quality), name, true);
             traffic.SetQuality(quality);
             var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };
             var agents = new Dictionary<int, SpatialAgent>();
@@ -105,6 +106,21 @@ namespace OpenCity.Crowd.Tests
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
+        }
+
+        /// <summary>A signalled junction far behind the observer still shows its walkers the signal: without it they crossed on every green.</summary>
+        [Test]
+        public void AFarJunctionKeepsItsWalkSignal()
+        {
+            var scheduler = new SimulationScheduler();
+            var traffic = new TrafficSystem(new TrafficSystemOptions
+            {
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals,
+            });
+            scheduler.Tick(0.05, new SchedulerContext { Active = true, Ambient = true, ObserverX = 452, ObserverZ = 20, Density = 1 });
+            var states = new StreetJunctions().Read(traffic, new List<StreetJunctions.Walker>(), 0.05, 452, 20);
+            Assert.That(states.Walk.ContainsKey("j:303.198:379.579"), "383 m away");
+            Assert.That(states.Walk.ContainsKey("j:303.198:252.679"), "the start's junction");
         }
 
         static LaneGraph Graph() => CityLaneGraph.Parse(File.ReadAllText(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~", "graph.json")));

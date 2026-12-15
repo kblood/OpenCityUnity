@@ -13,8 +13,12 @@ namespace OpenCity.CrowdData
     /// </summary>
     public sealed class StreetJunctions
     {
-        /// <summary>Junctions further from the observer than this are nobody's (m): the crowd is drawn and simulated nearer.</summary>
-        public double Range = 320;
+        /// <summary>
+        /// Junctions further from the observer than this get no walk signal (m). The crowd's far walkers reach 800 m (MEDIUM) and 1,500 m
+        /// (HIGH): at 320 m a junction 383 m behind the player had no walk state, its walkers crossed on every green, and its cars stood
+        /// 150 s. So it covers the whole city.
+        /// </summary>
+        public double Range = 2000;
         /// <summary>A car held at a crossing this long (s) gets a gap until it can go, and this long (s) after: a busy sidewalk could otherwise hold a junction for ever.</summary>
         public double HeldLimit = 4, GapSeconds = 5;
         /// <summary>The same after-time where no signal parts the two (s): the whole queue goes, one car at a time, not its first car only.</summary>

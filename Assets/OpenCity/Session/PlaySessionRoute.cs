@@ -465,7 +465,8 @@ namespace OpenCity.Session
                     foreach (var c in s.Cars) { c.enabled = on; c.Model.gameObject.SetActive(on); }
                     foreach (var b in bikes) b.gameObject.SetActive(on);
                 }
-                void Hud(bool on) { s.Missions.Panel.gameObject.SetActive(on); s.Missions.enabled = on; }
+                // hidden, not switched off: a UIDocument switched on again builds a new tree, and the HUD's elements were gone for the rest of the run
+                void Hud(bool on) { s.Missions.Panel.View.Root.style.display = on ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None; s.Missions.enabled = on; }
                 var parts = new (string name, Action<bool> on)[] { ("crowd", on => s.Crowd.Pause(!on)), ("traffic", Traffic), ("vehicles", Vehicles), ("hud-missions", Hud) };
                 string Key(string name) => "cost:" + name;
                 IEnumerator Window(string name)
@@ -510,6 +511,7 @@ namespace OpenCity.Session
                 s.Feet.enabled = true;
                 for (int i = parts.Length - 1; i >= 0; i--) On(i);
                 yield return rig.Seconds(1.5f);
+                if (s.Missions.Panel.View.Root.panel == null) Fail("the HUD is off the screen after the costs");
 
                 double P50(List<double> v) => FrameStats.Summarize(v).P50;
                 var rows = new List<string>();

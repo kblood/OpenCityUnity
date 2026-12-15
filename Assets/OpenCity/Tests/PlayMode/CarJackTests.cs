@@ -231,7 +231,8 @@ namespace OpenCity.Tests
             Keys(Key.W);
             yield return Seconds(2f);
             Keys(Key.Space);
-            yield return Seconds(3f);
+            yield return Until(() => CarEntry.Stopped(car), 8f, () => "stops: " + Where);
+            yield return Seconds(0.3f);
             Keys();
             float moved = (car.Model.position - from).magnitude;
             Line($"drove {moved:0.0} m");
@@ -253,9 +254,11 @@ namespace OpenCity.Tests
         public IEnumerator FAtAFastCarDoesNothing()
         {
             Vector3 door = Door(out Vector3 outward);
-            yield return Stand(door + outward * 0.9f, -outward);
             const float speed = 6f; // 22 km/h
             float z = -14f;
+            street.Car.Position = new Vector3(0f, 0f, z);
+            street.Car.Speed = speed;
+            yield return Stand(door + outward * 0.9f, -outward);
             bool prompted = false;
             int presses = 0;
             while (z < 14f)

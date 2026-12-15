@@ -146,6 +146,7 @@ namespace OpenCity.Session
                 if (meter.BadFrames > 0) Fail($"{meter.BadFrames} frames with the player nowhere or under the street");
                 if (s.Rescues > 0) Fail($"the player fell through the street {s.Rescues} times");
                 if (meter.OverlapFrames > 0) Fail($"{meter.OverlapFrames} frames with a traffic car in the player's vehicle: " + meter.Overlaps[0]);
+                foreach (string wait in meter.LongWaits) Say("traffic " + wait);
                 if (meter.Stuck.Count > 0) Fail($"{meter.Stuck.Count} traffic cars stood {SessionMeter.StuckSeconds:0} s: " + meter.Stuck[0]);
                 if (meter.LateFrames > 0) Fail($"{meter.LateFrames} frames with a tile within {SessionMeter.StreamMetres:0} m not loaded: " + meter.Late[0]);
                 if (impacts > 0) Fail($"the player's car crashed {impacts} times");

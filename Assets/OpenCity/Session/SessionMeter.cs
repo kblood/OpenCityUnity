@@ -34,6 +34,28 @@ namespace OpenCity.Session
         public string Phase { get; private set; } = "start";
         public readonly List<string> Order = new List<string>();
         public readonly Dictionary<string, Times> Phases = new Dictionary<string, Times>();
+        /// <summary>The first traffic cars that stood 60 s, and what their junction showed then.</summary>
+        public readonly List<string> LongWaits = new List<string>();
+        readonly HashSet<string> told = new HashSet<string>();
+
+        /// <summary>What a standing traffic car's junction shows: its signal's interval and green, walkers on its crossings.</summary>
+        string Waiting(GameSystems.Traffic.TrafficCar car)
+        {
+            var roads = Session.Runner.Traffic.Network;
+            var edge = roads.Edge(car.Edge);
+            if (edge == null) return "no edge";
+            string at = edge.IsLane ? (edge.Next.Count > 0 ? roads.Edge(edge.Next[0])?.Intersection : null) : edge.Intersection;
+            if (at == null) return "no junction ahead";
+            var turn = car.Route.Count > 1 ? roads.Edge(car.Route[1]) : null;
+            string signal = Session.Runner.Traffic.Phase(at) is GameSystems.Traffic.SignalState p ? string.Format(Inv, "{0} green {1} for {2}", p.Interval, p.Green, turn?.Group) : "no signal";
+            int walkers = 0, still = 0;
+            foreach (var w in Session.Crowd.OnStreet) if (w.Crossing == at) { walkers++; if (w.Speed < 0.3) still++; }
+            int ahead = 0;
+            foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
+            return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still)",
+                car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still);
+        }
+
         public readonly List<string> Errors = new List<string>(), Stuck = new List<string>(), Overlaps = new List<string>(), Late = new List<string>();
         public int ErrorCount, ExceptionCount, WarningCount, OverlapFrames, LateFrames, BadFrames;
         public double MinGapM = double.PositiveInfinity, LongestStandS, WorstLateM = double.PositiveInfinity;
@@ -166,9 +188,10 @@ namespace OpenCity.Session
                 if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now); continue; }
                 double stands = now - s.since;
                 LongestStandS = Math.Max(LongestStandS, stands);
+                if (stands >= 60 && LongWaits.Count < 8 && told.Add(car.Id)) LongWaits.Add(string.Format(Inv, "{0:0} s: {1} stood 60 s at JS ({2:0.0}, {3:0.0}): {4}", Time.time, car.Id, car.Pose.X, car.Pose.Z, Waiting(car)));
                 if (stands < StuckSeconds) continue;
                 stood[car.Id] = (car.Pose.X, car.Pose.Z, now);
-                Stuck.Add(string.Format(Inv, "{0} on {1} at JS ({2:0.0}, {3:0.0}) stood {4:0} s", car.Id, car.Edge, car.Pose.X, car.Pose.Z, stands));
+                Stuck.Add(string.Format(Inv, "{0} on {1} at JS ({2:0.0}, {3:0.0}) stood {4:0} s: {5}", car.Id, car.Edge, car.Pose.X, car.Pose.Z, stands, Waiting(car)));
             }
             foreach (string id in gone) stood.Remove(id);
 
@@ -217,7 +240,7 @@ namespace OpenCity.Session
             b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));
-            b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck));
+            b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck)).Append(",\"longWaits\":").Append(List(LongWaits));
             b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"honks\":").Append(Session.Runner.Honks);
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
             b.Append("},\"streaming\":{\"lateFrames\":").Append(LateFrames).Append(",\"nearestMissingM\":").Append(N(WorstLateM)).Append(",\"late\":").Append(List(Late)).Append(",\"tileLoads\":").Append(Session.City.Streamer.LoadTimes.Count);

@@ -171,6 +171,13 @@ sequences. `-- --interactive` hands you the player: W/A/S/D and the mouse, F at 
 `test-results/` back. It refuses to start with less than 50 GB free on the slot disk. See the header of
 `tools/unity-run.mjs`.
 
+Automated runs are silent (`Assets/OpenCity/Runtime/Audio/AutomationMute.cs`, 2026-12-15: a hidden PlayMode editor played
+game audio into the user's headset). An editor or player in batch mode, with `-runTests`, `--smoke`, `-opencity-mute`,
+`OPENCITY_MUTE=1` (unity-run sets it for every editor) or `OPENCITY_DESKTOP` (set by `private-desktop.ps1`, so every
+gpu-run player on a private desktop) gets `AudioListener.volume = 0`, and an editor also the master mute; `OPENCITY_MUTE=0`
+or `-opencity-unmute` opts a run out. A person who starts the game or the editor normally still hears it. Game code sets
+the master volume only through `AutomationMute.SetMasterVolume` (an EditMode test refuses direct `AudioListener` writes).
+
 The editor never touches the user's desktop: it runs `-batchmode -nographics` on a private desktop
 (`tools/private-desktop.ps1`). Three guards keep an out-of-date copy from doing otherwise:
 - `tools/launcher-version.mjs` is the editor launcher marker (bump it with any change to how the editor is started).

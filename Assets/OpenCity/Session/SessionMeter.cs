@@ -61,8 +61,25 @@ namespace OpenCity.Session
             if (shared != null) stillAt.Append(string.Format(Inv, "; walk {0}, gap {1}, busy {2}", shared.Walk.TryGetValue(at, out bool walk) ? walk.ToString() : "-", shared.Yield.Contains(at), shared.Busy.Contains(at)));
             int ahead = 0;
             foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
+            stillAt.Append(Controller(at));
             return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
                 car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt);
+        }
+
+        /// <summary>The junction's signal controller: its interval, the stages called, the walk, and its last changes (newest first).</summary>
+        string Controller(string at)
+        {
+            var signals = Session.Runner.Traffic.Signals;
+            if (signals == null || !signals.Controllers.TryGetValue(at, out var controller)) return "";
+            var s = controller.Snapshot();
+            double step = controller.Step, now = s.Tick * step;
+            var b = new System.Text.StringBuilder();
+            b.Append(string.Format(Inv, "; signal {0} {1} for {2:0.0} s, calls", s.Mode, controller.Plan.Stages[s.At].Id, s.Elapsed * step));
+            for (int i = 0; i < s.Calls.Length; i++) b.Append(' ').Append(controller.Plan.Stages[i].Id).Append(s.Calls[i] ? "+" : "-");
+            b.Append(string.Format(Inv, ", walk called {0}, last walk {1:0} s ago, history", s.PedCall, (s.Tick - s.LastPed) * step));
+            for (int i = s.History.Length - 1, n = 0; i >= 0 && n < 14; i--, n++)
+                b.Append(string.Format(Inv, " -{0:0.0} {1}", now - s.History[i].Tick * step, s.History[i].Pedestrian ? "walk" : s.History[i].Green ?? "clear"));
+            return b.ToString();
         }
 
         public readonly List<string> Errors = new List<string>(), Stuck = new List<string>(), Overlaps = new List<string>(), Late = new List<string>();

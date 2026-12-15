@@ -125,7 +125,8 @@ namespace OpenCity.Crowd.Tests
         /// <summary>
         /// A walker still on its way onto a crossing's strip (its entry) does not hold the junction's cars, though it stands on the
         /// kerb line: at j:448.433:129.791 such walkers, held up by the people at the corner, stood up to 270 s there, and in a HIGH
-        /// play-session 11 cars on all four approaches stood 150 s behind them. Once on the strip it holds them.
+        /// play-session 11 cars on all four approaches stood 150 s behind them. Once on the strip it holds them, and once over it
+        /// (a spot by the corner, a little on the road) no longer.
         /// </summary>
         [Test]
         public void AWalkerSteppingOntoACrossingDoesNotHoldTheCars()
@@ -141,6 +142,9 @@ namespace OpenCity.Crowd.Tests
             a.HasEntry = true;
             Assert.That(city.CrossingOf(a), Is.Null, "on its way onto the strip");
             a.HasEntry = false;
+            a.Crossing = null;
+            Assert.That(city.CrossingOf(a), Is.Null, "over, its crossing done, standing on the road outline by the corner");
+            a.Crossing = link.Crossing;
             a.Dead = true;
             Assert.That(city.CrossingOf(a), Is.Null, "dead");
         }

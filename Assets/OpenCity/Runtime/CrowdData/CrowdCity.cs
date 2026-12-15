@@ -128,9 +128,11 @@ namespace OpenCity.CrowdData
         /// The junction whose crossing <paramref name="a"/> is on, out on the carriageway, for the traffic (StreetJunctions.Walker), or
         /// null. Not while it is still on its way onto the strip (its entry, from a spot or a queue at the corner): held up there by the
         /// people round it, such walkers stood up to 270 s on the kerb line, never on the strip, and held all four approaches of a busy
-        /// HIGH junction for 150 s. They stay obstacles to the cars like anybody on the road.
+        /// HIGH junction for 150 s. Nor once it is over (its crossing done, the link still the crossing's): standing at a spot by the
+        /// corner a few centimetres onto the road, such walkers held j:152.24:379.579 for 150 s. They stay obstacles to the cars like
+        /// anybody on the road.
         /// </summary>
-        public string CrossingOf(CrowdActor a) => !a.Dead && !a.HasEntry && a.Edge != null && a.Edge.IsCrossing && OnRoad(a.X, a.Z) ? a.Edge.Crossing : null;
+        public string CrossingOf(CrowdActor a) => !a.Dead && a.OnCrossing && !a.HasEntry && a.Edge != null && a.Edge.IsCrossing && OnRoad(a.X, a.Z) ? a.Edge.Crossing : null;
 
         /// <summary>Whether a person standing at (x, y, z) has their knee inside a solid (expanded by <paramref name="clearance"/>).</summary>
         public bool InSolid(double x, double y, double z, double clearance = 0) => Solids.Inside(x, y + KneeHeight, z, -clearance, out _);

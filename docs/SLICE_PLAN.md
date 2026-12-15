@@ -1479,6 +1479,47 @@ Branch `lane/join-1214`: `lane/u5e-entry` (`2ae44dd`) and `lane/two-wheel` (`1ed
 - No frame time comparison with main was made, and `player-crowd` was not run (red on main too).
 - Not run: Linux, an RTX 5090, MEDIUM.
 
+### 6.15 The playable session: starting the game plays it (2026-12-15)
+
+Branch `lane/play-session` from the join `9e364c2`, with main `2c67371` merged in. All player runs are of ONE build, IL2CPP `0c53479` (`umxoyaukvb4cd`), on the shared RTX 3080 Ti at 1920x1080, headless on a private desktop through gpu-run, real input through the Input System, limits unchanged. Final zip: `Builds/win64-0c53479f81.zip` (201 MB). Pictures: [`docs/evidence/play-session/`](evidence/play-session/README.md).
+
+| Check | Result | Numbers |
+|---|---|---|
+| `play-session` HIGH, MEDIUM, LOW, MINIMAL | **PASS** | exit 0 on all four (`jmxoydgs3ea72`, `jmxoz8qgd872d`, `jmxoztwsed1d1`, `jmxp0bz9db0d1`); HIGH again `jmxp2dkat5cce`, exit 0. Each: walk, pause and resume, car, 703 m round the blocks past traffic, out, across the street, motorcycle 2,136 to 2,146 m (up to 51 km/h, 2 origin shifts, 24 tile loads, 0 late frames), off, Corner Courier passed with `CarVehicleLeg`. 0 exceptions, 0 errors, 0 warnings, 0 crashes with traffic, 0 overlap frames |
+| Plain start reaches the session | **PASS** | `plain-start` (`jmxp0uqip84d6`): the session `PlayBoot` makes was ready in 3.4 s, W walked 3.91 m, pause opened and closed. `SessionTests.StartingTheGameStartsTheSessionAndASmokeDoesNot` covers the start with no arguments at all (the headless guard wants a `--smoke` on every unattended player, so the one difference from a double-click is that word) |
+| `car-entry`, `bike-ride`, `mission-drive`, `traffic-drive`, `player-city`, HIGH, same build | **PASS** | `jmxp0w1no1639`, `jmxp116oz814b`, `jmxp14k560e12`, `jmxp16izncac5`, `jmxp1900a1c45`, all exit 0 |
+| Suites | **PASS** | EditMode 187 of 187 (`umxp1a58y0abd`), PlayMode 302 of 302 (`umxp1bzib8d28`), dotnet Crowd 26 of 26 (`umxogyhknc796`, same crowd code) |
+
+**One session, one set-up.** `PlaySession` (`Assets/OpenCity/Session/`) builds the streamed city with its look (`CitySetup`), the player on the sidewalk (`PlayerSpawn`), the crowd, the traffic with actuated signals, the Mote, Vireo and Halden parked at the kerb, both bikes (`BikeCity.Install`), the missions with `CarVehicleLeg`, the HUD, a loading screen and a pause menu (Resume, Quality kept for the next start, Quit). `PlayBoot` starts it when the player has no `--smoke`, and for `--smoke plain-start`. The routes `car-entry`, `car-drive`, `car-look`, `traffic`, `traffic-drive`, `bike-ride` and the player routes call `CitySetup` and `PlayerSpawn` instead of their own copies. How to play: README, "Playing".
+
+**The systems see each other** (`StreetLife`): the traffic gets the player's car or bike, the player on foot, the parked cars and bikes, and the walkers on the carriageway; the crowd gets every vehicle; one junction state (`StreetJunctions`) decides when walkers may step out and when cars may enter. Floating-origin shifts reach all of them; one camera owner at a time; the mission car looks for a free spot; a crashed bike is pushed out of a car's footprint; F needs ground underfoot; the bikes show "F Ride". The city is a slice of 23 tiles and ends at a wall (`CityEdge`).
+
+**Frame cost per system**, HIGH, from the same run (`jmxoydgs3ea72`): each system off for 120 frames between two windows with everything on, three rounds; the middle round, ms at the median frame.
+
+| System | Main thread | Render thread | GPU |
+|---|---|---|---|
+| City and its look (everything else off) | 3.89 | 2.48 | 1.98 |
+| Crowd (1,860 walkers) | 2.59 (2.29 to 3.49) | 1.03 | 0.58 (-2.06 to 1.10) |
+| Traffic (26 cars) | 0.58 | 0.05 | noise (-0.42) |
+| Player's vehicles (3 cars, 4 bikes) | 0.39 | 0.14 | noise |
+| HUD and missions | 0.36 | 0.08 | 0.14 |
+| Whole session | 7.01 | 3.94 | |
+
+The three most expensive: the city and its look, the crowd, the traffic. The second HIGH run gave the same order (main 4.07, 2.55, 0.50; vehicles 0.53 there, within the noise of traffic). The GPU deltas are noise on the shared PC; the main thread is the reliable column.
+
+**Frame time** (whole run, p95, frame / main / render / GPU ms): HIGH 17.4 / 8.7 / 4.6 / 4.2, MEDIUM 10.3 / 7.3 / 4.3 / 2.9, LOW 8.0 / 5.6 / 3.1 / 2.2, MINIMAL 6.9 / 4.7 / 2.2 / 1.8. On HIGH the ride, the quietest long stretch, had p95 17.4 ms; the drive 30.9 ms and short phases (getting out 52 ms, mounting 47 ms) are over 33 ms with main thread p95 at 10 ms: the waits are in presentation (`WaitForLastPresentation`, `FinishFrameRendering`, stalls of 500 to 600 ms logged by the meter), on a PC in use. No tier is unplayable on a quiet stretch. Peak memory (total used / GPU): HIGH 1.8 and 2.0 GB / 2.2 GB, MEDIUM 1.7 / 2.0, LOW 1.7 / 1.7, MINIMAL 1.6 / 1.6 GB; GC heap at most 184 MB.
+
+**Faults found on the way and fixed** (each failed a run first): cars that stood 150 s behind walkers who stood still on a crossing, or behind walkers kept from stepping onto it (a walker held up gives up after 5 s; one whose crossing is over no longer holds the junction); the player's car waiting for a protected left that never came (GameSystems traffic 0.2.2 at `2add65b`: a player's car waiting at the line calls every movement of its lane); traffic seeing the player's car by its centre only (now by its corners); a crowd that let no car through any junction; the test rider weaving at cruise speed. The meter now prints a standing car's signal controller: its interval, the stages called, the walk and the last 14 changes.
+
+**Open:**
+- **HIGH traffic is the weak spot.** Before the last fixes HIGH failed seven runs in a row on 150-s stands (`h30` to `h37`, 1,860 walkers at the downtown junctions); on this build it passed twice, longest stand 125 and 116 s against the 150-s gate. Walkers who stand still on a crossing during a car's green still hold it (seen in the 60-s logs at `j:303.198:379.579` and `j:152.24:379.579`).
+- **The player crossing mid-block ends up against a traffic car** in every tier (`play-08-crossing`): the car's box reaches him and pushes him aside in three of the five runs (`footPushes` 17 frames LOW, 15 MINIMAL, 7 in the second HIGH; 0 in the first HIGH and MEDIUM). Nobody is driven through, but a car should stop short of him.
+- **Corner Courier's 160 s ran out** on the first try on HIGH (both runs) and MEDIUM; the test driver passed it on the retry (175 to 187 s from the first try). The drive leg waits at the lights in heavy traffic; on LOW and MINIMAL it passed first time (91 and 134 s).
+- Nearest traffic to the player's car -0.12 and -0.10 m on HIGH (boxes touching while both moved slowly), 0 impacts.
+- The traffic kit at `2add65b` is on GameSystems `lane/play-left`, not yet on its main.
+- No paired comparison with a main build: main has no session to compare. `player-crowd` not run (red on main).
+- Not run: Linux/Mint, the RTX 5090 (held), a window on the user's desktop (the README steps are for that).
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

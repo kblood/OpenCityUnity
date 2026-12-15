@@ -237,7 +237,7 @@ namespace OpenCity.Session
                     rig.Set(Key.S, !halt && speed > pilot.WantMps + 0.9f);
                     rig.Set(Key.Space, halt);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
-                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the {car.Data.Id} stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go)");
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the {car.Data.Id} stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing})");
                     else if (pilot.OffLaneM > 6f) Fail($"the {car.Data.Id} is {pilot.OffLaneM:0.0} m off its way");
                     else if (car.Rig.Crashes.Impacts > before)
                     {
@@ -263,11 +263,12 @@ namespace OpenCity.Session
                 if (Failed) yield break;
                 meter.Begin("drive");
                 Vector2 pos = s.City.Js(car.Model.position);
-                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 300);
+                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
                 yield return LookBack(South, pull);
                 var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
                 if (!pilot.Lanes(South, pull + 18, West, 100) || !pilot.Lanes(West, 100.5, North, home)) { Fail("no lane route round the blocks"); yield break; }
-                pilot.Point(306.4, 293).Point(FarKerbX, 287).Point(FarKerbX, 283.5);
+                // parked 40 m short of the stop line: a queue at the red there does not stand beside it when the courier pulls out
+                pilot.Point(306.4, 309).Point(FarKerbX, 303).Point(FarKerbX, 299.5);
                 float whole = pilot.Length;
                 int shots = 0;
                 bool passed = false;
@@ -294,7 +295,7 @@ namespace OpenCity.Session
                 bool Coming() => s.Runner.Traffic.Cars.Any(c => (c.Edge == North || c.Edge == South) && Math.Abs(c.Pose.Z - 277.6) < 25 && c.Speed > 1);
                 for (float until = Time.time + 40f; Coming() && Time.time < until;) yield return null;
                 // round the front of the car just left, and over north of the parked ones
-                yield return rig.WalkTo(Js(309.6, 278.2), 0.6f, 15f);
+                yield return rig.WalkTo(Js(309.6, 278.2), 0.6f, 30f);
                 yield return rig.WalkTo(Js(303.2, 277.6), 0.6f, 15f);
                 yield return Shot("08-crossing");
                 yield return rig.WalkTo(Js(296.2, 277), 0.6f, 20f);
@@ -320,7 +321,7 @@ namespace OpenCity.Session
                 yield return Shot("10-mounted");
 
                 Vector2 pos = s.City.Js(bike.transform.position);
-                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 308);
+                double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 294);
                 string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
@@ -335,7 +336,7 @@ namespace OpenCity.Session
                     leg = next;
                     s0 = s1 + 0.5;
                 }
-                pilot.Point(306.4, 302).Point(FarKerbX, 297).Point(FarKerbX, 293);
+                pilot.Point(306.4, 289).Point(FarKerbX, 285).Point(FarKerbX, 282); // in front of the car
                 float whole = pilot.Length, start = (float)bike.DistanceM, fastest = 0f, movedAt = Time.time;
                 int shifts = s.OriginShifts, loads = s.City.Streamer.LoadTimes.Count, shots = 0;
                 Vector2 anchor = pos;
@@ -359,7 +360,7 @@ namespace OpenCity.Session
                     else rig.Pad(rig.StickFor(pilot.Error, pilot.LookAhead, speed), over < 0f ? Mathf.Clamp(-over * 0.35f, 0.12f, 0.7f) : 0f, over > 0.6f ? Mathf.Clamp(over * 0.3f, 0.1f, 0.8f) : 0f);
                     if (shots < 6 && pilot.At > whole * (0.08f + 0.16f * shots)) yield return Shot("11-ride-" + ++shots);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
-                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go)");
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing})");
                     else if (pilot.OffLaneM > 6f) Fail($"the motorcycle is {pilot.OffLaneM:0.0} m off its way");
                 }
                 rode = (float)bike.DistanceM - start;

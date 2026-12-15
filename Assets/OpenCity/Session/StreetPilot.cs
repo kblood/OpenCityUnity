@@ -154,6 +154,9 @@ namespace OpenCity.Session
         }
 
         readonly Dictionary<string, float> waits = new Dictionary<string, float>();
+        /// <summary>The stand it is in now: seconds for each reason so far.</summary>
+        public string Standing => waitingSince < 0f ? "moving" : string.Join(", ", waits.OrderByDescending(w => w.Value).Select(w => FormattableString.Invariant($"{w.Key} {w.Value:0}")));
+
         /// <summary>Where it stood longer than 10 s, and the seconds for each reason.</summary>
         public readonly List<string> Stands = new List<string>();
 

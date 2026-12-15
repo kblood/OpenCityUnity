@@ -637,7 +637,7 @@ namespace OpenCity.Crowd
             {
                 bool crossing = a.Edge != null && a.Edge.IsCrossing;
                 if (!a.Dead && (crossing || City.OnRoad(a.X, a.Z)))
-                    onStreet.Add(new StreetWalker { Slot = a.Index, Generation = a.Generation, X = a.X, Z = a.Z, Yaw = a.Yaw, Speed = a.GroundSpeed, Crossing = crossing && City.OnRoad(a.X, a.Z) ? a.Edge.Crossing : null });
+                    onStreet.Add(new StreetWalker { Slot = a.Index, Generation = a.Generation, X = a.X, Z = a.Z, Yaw = a.Yaw, Speed = a.GroundSpeed, Crossing = City.CrossingOf(a) });
             }
             if (onStreet.Count > 0 || OnStreet.Length > 0) OnStreet = onStreet.ToArray();
             if (back.Length < visible.Count) back = new Walker[Math.Max(visible.Count, back.Length * 2)];

@@ -124,6 +124,14 @@ namespace OpenCity.CrowdData
         /// <summary>A point a walker may stand on without being in traffic: on pavement, or off every carriageway.</summary>
         public bool OnRoad(double x, double z, double margin = 0.05) => Roads.Contains(x, z, margin) && !Pavement.Contains(x, z, -margin);
 
+        /// <summary>
+        /// The junction whose crossing <paramref name="a"/> is on, out on the carriageway, for the traffic (StreetJunctions.Walker), or
+        /// null. Not while it is still on its way onto the strip (its entry, from a spot or a queue at the corner): held up there by the
+        /// people round it, such walkers stood up to 270 s on the kerb line, never on the strip, and held all four approaches of a busy
+        /// HIGH junction for 150 s. They stay obstacles to the cars like anybody on the road.
+        /// </summary>
+        public string CrossingOf(CrowdActor a) => !a.Dead && !a.HasEntry && a.Edge != null && a.Edge.IsCrossing && OnRoad(a.X, a.Z) ? a.Edge.Crossing : null;
+
         /// <summary>Whether a person standing at (x, y, z) has their knee inside a solid (expanded by <paramref name="clearance"/>).</summary>
         public bool InSolid(double x, double y, double z, double clearance = 0) => Solids.Inside(x, y + KneeHeight, z, -clearance, out _);
 
@@ -159,12 +167,6 @@ namespace OpenCity.CrowdData
 
         /// <summary>How long (s) a walker on a crossing gets no further (by <see cref="Headway"/> metres) before it turns back, and one that is more than half way over.</summary>
         public const double TurnBackAfter = 2.5, TurnBackLate = 5, Headway = 0.4;
-        /// <summary>
-        /// How long (s) a walker stepping onto a crossing (its entry, from a spot or a queue at the corner) may be held up by the
-        /// people round it before it gives the crossing up. The kit turns back nobody on a crossing or on the way onto one; at a
-        /// busy HIGH corner they stood there 270 s on the kerb line, in the way of the turning cars, and held all four approaches.
-        /// </summary>
-        public const double EntryGiveUp = 5;
 
         private struct Pace { public WalkLink Edge; public double Left, Since; }
         private readonly Dictionary<CrowdActor, Pace> crossers = new Dictionary<CrowdActor, Pace>();
@@ -188,22 +190,7 @@ namespace OpenCity.CrowdData
             foreach (var a in over) crossers.Remove(a);
             foreach (var a in sim.Visible)
             {
-                if (a.Dead || !a.OnCrossing || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
-                if (a.HasEntry)
-                {
-                    if (a.BodyBlocked < EntryGiveUp) continue;
-                    // back to the corner it set out from, and on from there another way
-                    crossers.Remove(a);
-                    a.HasEntry = false;
-                    a.BodyBlocked = 0;
-                    a.Edge = a.Edge.Twin;
-                    a.Goal = a.Edge.To;
-                    a.Route.Clear();
-                    a.Escape.Clear();
-                    a.IdleUntil = 0;
-                    turned++;
-                    continue;
-                }
+                if (a.Dead || !a.OnCrossing || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
                 double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
                 if (!crossers.TryGetValue(a, out var pace) || left < pace.Left - Headway) { crossers[a] = new Pace { Edge = a.Edge, Left = left, Since = now }; continue; }
                 if (now - pace.Since < (left < a.Edge.Length / 2 ? TurnBackLate : TurnBackAfter) || !OnRoad(a.X, a.Z)) continue;

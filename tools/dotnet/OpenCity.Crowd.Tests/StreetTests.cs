@@ -86,7 +86,7 @@ namespace OpenCity.Crowd.Tests
                     agent.Speed = a.GroundSpeed;
                     agent.Stationary = a.GroundSpeed < 0.3;
                     scheduler.Spatial.Set(agent.Id, a.X, a.Z, agent);
-                    if (road && a.Edge != null && a.Edge.IsCrossing) walkers.Add(new StreetJunctions.Walker { Crossing = a.Edge.Crossing, X = a.X, Z = a.Z, Moving = a.GroundSpeed > 0.3 });
+                    if (city.CrossingOf(a) is string on) walkers.Add(new StreetJunctions.Walker { Crossing = on, X = a.X, Z = a.Z, Moving = a.GroundSpeed > 0.3 });
                 }
                 foreach (int gone in agents.Keys.Where(k => !seen.Contains(k)).ToList()) { scheduler.Spatial.Remove(agents[gone].Id); agents.Remove(gone); }
                 if (now >= nextJunctions)
@@ -120,8 +120,29 @@ namespace OpenCity.Crowd.Tests
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
-            // held up on the kerb line on the way onto a crossing, it stood in the turning cars' way (270 s here before CrowdCity.EntryGiveUp)
-            Assert.That(kerb, Is.LessThan(CrowdCity.EntryGiveUp + 1), "a walker stood this long (s) stepping onto a crossing");
+        }
+
+        /// <summary>
+        /// A walker still on its way onto a crossing's strip (its entry) does not hold the junction's cars, though it stands on the
+        /// kerb line: at j:448.433:129.791 such walkers, held up by the people at the corner, stood up to 270 s there, and in a HIGH
+        /// play-session 11 cars on all four approaches stood 150 s behind them. Once on the strip it holds them.
+        /// </summary>
+        [Test]
+        public void AWalkerSteppingOntoACrossingDoesNotHoldTheCars()
+        {
+            var data = CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false);
+            var city = CrowdCity.Load(data);
+            var link = city.Graph.Edges.First(l => l.Crossing == "j:448.433:129.791" && city.OnRoad(l.From.X + (l.To.X - l.From.X) * 0.5, l.From.Z + (l.To.Z - l.From.Z) * 0.5));
+            var a = new GameSystems.Crowd.CrowdActor("walker", 0, 0, false, GameSystems.Crowd.CrowdRng.Create(1))
+            {
+                Edge = link, Goal = link.To, Crossing = link.Crossing, X = link.From.X + (link.To.X - link.From.X) * 0.5, Z = link.From.Z + (link.To.Z - link.From.Z) * 0.5,
+            };
+            Assert.That(city.CrossingOf(a), Is.EqualTo("j:448.433:129.791"), "on the strip, out on the road");
+            a.HasEntry = true;
+            Assert.That(city.CrossingOf(a), Is.Null, "on its way onto the strip");
+            a.HasEntry = false;
+            a.Dead = true;
+            Assert.That(city.CrossingOf(a), Is.Null, "dead");
         }
 
         /// <summary>A signalled junction far behind the observer still shows its walkers the signal: without it they crossed on every green.</summary>

@@ -333,6 +333,28 @@
       "author": "OpenCityUnity contributors",
       "source": "Original Tallow and Basalt 650 assets from tools/blender/two-wheel/build_bikes.py and Ci.BuildTwoWheelAssets",
       "notes": "Two rig-ready model FBXs, a procedural rubber and saddle normal map, URP Lit slots, model-only prefabs, a compressed Tallow source, and studio review renders."
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/"
+      ],
+      "licence": "Apache-2.0",
+      "author": "OpenCity contributors (generated with ACE-Step v1, Apache-2.0 code and weights)",
+      "source": "OpenCity public/audio/radio/tracks at 6a3255b9be069a52565b476b44c54199cdb33b6c: the five non-placeholder stations (Chrome Hours, Low Tide, Rustline, Sol y Asfalto, Quiet Hours), two tracks each; genre and mood prompts only, original lyrics",
+      "notes": "Per-track model, seed, prompt, lyrics and loudness: Assets/OpenCity/Radio/provenance.json. The placeholder test-signal stations and their dj/ads clips were not copied. No real artists, songs or brands.",
+      "processing": "none (the browser build's Ogg Vorbis files, copied byte for byte; Unity re-encodes them as Vorbis on import)",
+      "sha256": {
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/chrome-hours/afterglow-district.ogg": "ef08b211446c169dcfd7e4b6ec27369f182272843682cb19cbb8d3469c08d1f4",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/chrome-hours/night-lane.ogg": "092cb7a47f06e2190c42373cb56a2a65dfb9f80dd230702b7a0eecacb9e673d7",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/low-tide/corner-store-sunrise.ogg": "94ef70299797d03acc3e0a505af3f5f278386f43da58ae454f4413a8983c8908",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/low-tide/red-light-rain.ogg": "7d921970c2fa87bc405dd3d1cc98d39ed588891a1f6cbc07ba0fd2b409e1d0a2",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/quiet-hours/empty-overpass.ogg": "0b28ac1a8496d0500a5f1375aae44a31d783f0c7a04806807cee15e70a2f326f",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/quiet-hours/harbour-haze.ogg": "a81fcfdb3f94c14b555f3702fa5b5be09ec3a5d56e0897c1002a4fb8d7db002b",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/rustline/highway-nine.ogg": "a615a895d774fcc95534243bc2a3405616db1f5c1d9332181b7f0eb1beb05734",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/rustline/last-bus-home.ogg": "e09d28f5a3d457525403cca68da6cc885d25aa3ca9afd6e34100977c48ad0878",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/sol-y-asfalto/calle-verano.ogg": "1357e02e67f6d4fc22e7879b402811f3fd0d4b924d97c97a4bfef1736df89f74",
+        "Assets/OpenCity/Radio/Resources/Radio/tracks/sol-y-asfalto/malecon-nocturno.ogg": "0e336a99e6cf587d1ebe57f996afd9ee2ee9296208d2f7805fb554563589cf29"
+      }
     }
   ]
 }

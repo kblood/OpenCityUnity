@@ -32,6 +32,8 @@ namespace OpenCity.Missions
         public Action<HudModel> ModelHook;
         /// <summary>Off while a menu is up: J does nothing.</summary>
         public bool ReadKeys = true;
+        /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J still interacts.</summary>
+        public Func<bool> PadBusy;
 
         string districtCandidate;
         float districtSince;
@@ -73,7 +75,7 @@ namespace OpenCity.Missions
             if (Director == null) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame)) Director.Interact();
+            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false))) Director.Interact();
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "2add65bdefadc91df488d5129e797c3a3163c0c2",
+  "commit": "f49e2cb36d5d6a0284ea79b41462f7fed4819f05",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -266,6 +266,22 @@
         "Runtime/Unity/TwoWheelRig.cs.meta": "78e6c3b008bfa20e1d987640d4cb17d70398cfe3f17cf0ba664a43bdfa5470b9",
         "package.json": "863f79cd2ec32c4c978e6865187327df501277e447d8e68c3a543205c66813f5",
         "package.json.meta": "582f98b62a48339d9822f86e2ac5dcc6e334b7f351b597609d5154c43c179972"
+      }
+    },
+    "com.gamesystems.radio": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.radio/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "3d1e5a340705ec49d702e032a3e6b56b0bb4c0f5f2afee7b14701f7680a3f209",
+        "LICENSE-NOTES.md.meta": "8a9c98fe9ca4ea0f949d539f1a17ad3d74b59f7bf40981848bc53e5030e2c5c0",
+        "Runtime.meta": "ca20245152d850be90caccadbeff8990b57d4e114285c301fac40866db99d0f1",
+        "Runtime/Core.meta": "1b8d88d6037a48d71007515235d37f4fa7acd8beaaa3c6692e89806127c43fb8",
+        "Runtime/Core/GameSystems.Radio.asmdef": "bc91056156113ee28fe085422b6f2e3cbb099ea34e356d32e92716cc0f2ec9cd",
+        "Runtime/Core/GameSystems.Radio.asmdef.meta": "57ed5cfee5221718e367c7dcc98761d72435abb9cf1f2f330c40d7ac131f0064",
+        "Runtime/Core/RadioSchedule.cs": "2996d61a3165d25d0235080e340c4440c2f27e79a203ba8897d0f8386e2b174b",
+        "Runtime/Core/RadioSchedule.cs.meta": "190ee9df88de9a38da68f71bcea7a803a645fe6566126e479f44b5aba4ded227",
+        "package.json": "d80cbda9abab8c2c256e0a5a1522cc1007a6356459145b5578fea96b396a2277",
+        "package.json.meta": "22f0f3c3e06f6cc0ef72519577a73de4397ec8bf492c39f0d120dd2770d74b39"
       }
     }
   }

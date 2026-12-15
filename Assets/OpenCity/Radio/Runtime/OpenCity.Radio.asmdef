@@ -1,0 +1,19 @@
+{
+    "name": "OpenCity.Radio",
+    "rootNamespace": "OpenCity.Radio",
+    "references": [
+        "GameSystems.Radio",
+        "OpenCity.CityData",
+        "OpenCity.Hud",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

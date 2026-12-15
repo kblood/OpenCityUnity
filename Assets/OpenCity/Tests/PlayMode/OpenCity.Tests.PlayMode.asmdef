@@ -20,7 +20,9 @@
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",
         "OpenCity.CrowdData",
-        "GameSystems.Crowd"
+        "GameSystems.Crowd",
+        "OpenCity.Radio",
+        "GameSystems.Radio"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

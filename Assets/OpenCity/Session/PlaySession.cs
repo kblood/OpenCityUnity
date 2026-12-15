@@ -8,6 +8,7 @@ using OpenCity.Look;
 using OpenCity.Missions;
 using OpenCity.MissionCars;
 using OpenCity.Player;
+using OpenCity.Radio;
 using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
@@ -91,6 +92,8 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
+        /// <summary>The car radio: on while the player sits in a car.</summary>
+        public CarRadio Radio { get; private set; }
         public LoadingScreen Loading { get; private set; }
 
         /// <summary>The city is up and the player has the controls.</summary>
@@ -229,6 +232,10 @@ namespace OpenCity.Session
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true);
             Missions.ReadKeys = false;
+            // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
+            Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
+            Radio.Paused = () => Menu != null && Menu.Open;
+            Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -289,6 +296,7 @@ namespace OpenCity.Session
             if (CarEntry != null) CarEntry.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
+            if (Radio != null) Radio.ReadKeys = !on;
             if (on)
             {
                 if (Car != null && Car.AcceptInput) { heldCar = Car; heldCar.AcceptInput = false; }
@@ -317,6 +325,7 @@ namespace OpenCity.Session
             if (!Ready) return;
             Runner.SetQuality(TrafficRoute.CurrentQuality());
             Feet.quality = FootIK.QualityForTier(tier);
+            Radio?.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }

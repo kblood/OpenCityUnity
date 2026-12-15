@@ -21,7 +21,8 @@ Corner Courier's ring across the street.
 3. Double-click `C:\Games\OpenCity\OpenCity.exe`, or start it from a terminal. Add
    `-screen-fullscreen 0 -screen-width 1920 -screen-height 1080` for a window instead of full screen.
 4. Esc or P (Start on a gamepad) pauses: Resume, Quality (MINIMAL, LOW, MEDIUM, HIGH; left and right, or click either
-   side; the choice is kept for the next start) and Quit to desktop.
+   side; the choice is kept for the next start), Master volume and Music (radio) volume (10 % steps, kept) and Quit to
+   desktop.
 
 | Keyboard and mouse | Gamepad | What |
 |---|---|---|
@@ -30,11 +31,13 @@ Corner Courier's ring across the street.
 | F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
 | Space | A | in a vehicle: handbrake |
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
-| J | d-pad right | start a mission at its ring; after a failed one, try again |
+| J | d-pad right (on foot) | start a mission at its ring; after a failed one, try again |
+| , / . | d-pad left / right | in a car: the radio, previous / next station (off is on the dial too) |
 | Esc or P | Start | pause |
 
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
-says what to do next. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
+says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
+station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
 "The city ends here". Not in Unity yet, so not in the game: combat, police, saves, interiors and weather changes.
 
 A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,

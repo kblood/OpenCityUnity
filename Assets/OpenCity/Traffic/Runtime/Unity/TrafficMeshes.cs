@@ -262,7 +262,8 @@ namespace OpenCity.Traffic
                 mesh.SetColors(col);
                 mesh.SetTriangles(tri, 0);
                 mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
+                // kept readable (a few hundred vertices): the tests read the lamp flags back
+                mesh.UploadMeshData(false);
                 return mesh;
             }
         }

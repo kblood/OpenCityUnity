@@ -77,6 +77,8 @@ namespace OpenCity.CrowdData
         {
             double reach = walker.Moving ? Moving : Standing;
             var at = TrafficGraph.ProjectArc(way, walker.X, walker.Z);
+            // a walker going the car's way there (the crossing beside a through car, at the corner it starts from) is not across it
+            if (walker.Axis != null && Math.Abs(walker.Axis == "x" ? Math.Sin(at.Yaw) : Math.Cos(at.Yaw)) > 0.7) return false;
             if (at.Distance <= reach) return true;
             if (at.Distance > reach + Past || at.S > 0.01 && at.S < way.Length - 0.01) return false;
             // before its start or after its end: the crossing lies across the lane there
@@ -116,8 +118,10 @@ namespace OpenCity.CrowdData
                 if (walker.Crossing == null || CrossedJunction.Contains(walker.Crossing) || !ways.TryGetValue(walker.Crossing, out var list)) continue;
                 if (traffic.Phase(walker.Crossing) is SignalState s)
                 {
-                    // a straggler standing after its walk is over holds nobody here: the cars' obstacle scan brakes for it
-                    if (LampOf(s, walker.Axis) == WalkLamp.DontWalk && !s.Pedestrian && !walker.Moving) continue;
+                    // a turner yields to the walkers its crossing's head lets go (WALK and the clearance). One still out there on DON'T
+                    // WALK, standing or not, holds nobody here: the cars' obstacle scan brakes for it. Held for it, a protected left
+                    // at j:303.198:379.579 (HIGH) lost its whole stage to the walkers jammed at the far kerb, and a car stood 135 s.
+                    if (LampOf(s, walker.Axis) == WalkLamp.DontWalk && !s.Pedestrian) continue;
                     foreach (var way in list)
                     {
                         if (s.Green != way.Group || Crossed.Contains(way.Id) || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;

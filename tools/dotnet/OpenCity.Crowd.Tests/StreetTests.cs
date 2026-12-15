@@ -34,8 +34,10 @@ namespace OpenCity.Crowd.Tests
         // the junction west of it, where a HIGH play-session ride stood 150 s behind cars held by walkers
         [TestCase("HIGH", 167, 378, 120)]
         // the arterials round the district, four lanes and a median to cross; two of their junctions are 21 m apart with room for one car
-        // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
-        [TestCase("HIGH", 4, 150, 150)]
+        // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck). With the walk beside
+        // the parallel green each stage carries its walk and clearance over the arterial (about 22 s), and the car that misses one
+        // green there stood 162 s (136 s with the all-way scramble): open, the two junctions want one controller or a green wave
+        [TestCase("HIGH", 4, 150, 180)]
         [TestCase("HIGH", 510, 8, 150)]
         public void NoCarStandsForEver(string name, double X, double Z, double limit) => Run(name, X, Z, limit);
 

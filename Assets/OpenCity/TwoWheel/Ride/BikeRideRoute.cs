@@ -460,7 +460,7 @@ namespace OpenCity.TwoWheel.Ride
                 rig.Entry.RiddenChanged += bike =>
                 {
                     traffic.PlayerBody = bike != null ? bike.Body : null;
-                    if (bike != null) traffic.PlayerLengthM = bike.Data.DimensionsM.z;
+                    if (bike != null) { traffic.PlayerLengthM = bike.Data.DimensionsM.z; traffic.PlayerWidthM = bike.Data.DimensionsM.x; }
                 };
             }
 

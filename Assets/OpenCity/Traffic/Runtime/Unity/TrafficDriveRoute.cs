@@ -204,6 +204,7 @@ namespace OpenCity.Traffic
                 runner.observer = car.Model;
                 runner.PlayerBody = car.Rig.Body;
                 runner.PlayerLengthM = car.Data.DimensionsM.z;
+                runner.PlayerWidthM = car.Data.DimensionsM.x;
                 runner.FastForward(Num("warm", 60));
                 for (int i = 0; i < 60; i++) yield return null; // settle on the springs, the views draw
                 chase.Snap();

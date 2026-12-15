@@ -49,6 +49,8 @@ namespace OpenCity.Traffic
         /// </summary>
         public Rigidbody PlayerBody;
         public double PlayerLengthM = 4.4;
+        /// <summary>The player vehicle's width (m): a car's four corners go into the spatial hash too (<see cref="Corners"/>).</summary>
+        public double PlayerWidthM = 1.8;
         /// <summary>Whom the proxies stand round while <see cref="PlayerBody"/> is null: the player on foot, so cars are solid to him
         /// too (null: no proxies on foot).</summary>
         public Transform ProxyFocus;
@@ -236,6 +238,7 @@ namespace OpenCity.Traffic
             if (PlayerBody == null)
             {
                 if (playerAgent != null) { scheduler.Spatial.Remove(playerAgent.Id); playerAgent = null; }
+                ClearCorners();
                 return;
             }
             var t = PlayerBody.transform;
@@ -246,10 +249,46 @@ namespace OpenCity.Traffic
             Vector3 v = PlayerBody.linearVelocity;
             double speed = Math.Sqrt(v.x * v.x + v.z * v.z);
             if (playerAgent == null) playerAgent = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = PlayerLengthM };
+            playerAgent.Length = PlayerLengthM;
             playerAgent.Pose = new TrafficPose(-wx, wz, yaw);
             playerAgent.Speed = speed;
             playerAgent.Stationary = speed < 0.3;
             scheduler.Spatial.Set(playerAgent.Id, playerAgent.Pose.X, playerAgent.Pose.Z, playerAgent);
+            if (PlayerWidthM < CornerMinWidthM) { ClearCorners(); return; }
+            var points = Corners(-wx, wz, yaw, PlayerLengthM, PlayerWidthM);
+            for (int i = 0; i < 4; i++)
+            {
+                if (corners[i] == null) corners[i] = new SpatialAgent { Id = "player-car:corner" + i, Kind = "player-car-corner", Obstacle = true, Length = CornerLengthM };
+                corners[i].Pose = new TrafficPose(points[i].x, points[i].y, yaw);
+                corners[i].Speed = speed;
+                corners[i].Stationary = speed < 0.3;
+                scheduler.Spatial.Set(corners[i].Id, points[i].x, points[i].y, corners[i]);
+            }
+        }
+
+        /// <summary>
+        /// The kit's drivers look for an obstacle's centre within 2.05 m of their own line, so a player car that stands at an angle (half
+        /// way round a turn) put its nose in a passing car's way 2.7 m from its centre, and the car drove into it. Its corners, a little
+        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own.
+        /// </summary>
+        public static Vector2[] Corners(double x, double z, double yaw, double length, double width)
+        {
+            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = width / 2 - CornerInsetM;
+            var at = new Vector2[4];
+            int i = 0;
+            foreach (double f in new[] { a, -a })
+                foreach (double r in new[] { b, -b })
+                    at[i++] = new Vector2((float)(x + sin * f + cos * r), (float)(z + cos * f - sin * r));
+            return at;
+        }
+
+        public const double CornerInsetM = 0.35, CornerLengthM = 0.4, CornerMinWidthM = 1.2;
+        readonly SpatialAgent[] corners = new SpatialAgent[4];
+
+        void ClearCorners()
+        {
+            for (int i = 0; i < 4; i++)
+                if (corners[i] != null) { scheduler.Spatial.Remove(corners[i].Id); corners[i] = null; }
         }
 
         /// <summary>

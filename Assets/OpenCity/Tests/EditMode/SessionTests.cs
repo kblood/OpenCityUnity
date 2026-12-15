@@ -84,5 +84,25 @@ namespace OpenCity.Tests
                 Assert.Greater(SessionMeter.BoxGap(cars[i].X, cars[i].Z, cars[i].Yaw, 4.9, 2, 301.5, cars[i].Z, 0, 4.5, 1.9), 0.5, cars[i].Id);
             }
         }
-    }
+    
+        /// <summary>
+        /// What the traffic kit's drivers see of the player's car: an obstacle's point within 2.05 m of their line and 0 to 19 m ahead.
+        /// A car standing half way round a turn, its centre 2.7 m to the side of a passing car's line, is seen by a corner; one parked at
+        /// the kerb beside the lane (centre 2.85 m off its middle) is not, so the lane is not stopped by it.
+        /// </summary>
+        [TestCase(2.7, 1.8, 50, true)]
+        [TestCase(-2.7, 1.8, -50, true)]
+        [TestCase(2.85, 6, 0, false)]
+        [TestCase(-2.85, 6, 180, false)]
+        [TestCase(4.5, 6, 0, false)]
+        public void ThePlayersCarIsSeenByItsCorners(double side, double ahead, double degrees, bool seen)
+        {
+            // a traffic car at the origin heading +z (JS yaw 0): forward (sin, cos), its right (cos, -sin)
+            var at = OpenCity.Traffic.TrafficRunner.Corners(side, ahead, degrees * Math.PI / 180, 3.85, 1.75);
+            bool centre = Math.Abs(side) <= 2.05;
+            bool corner = at.Any(p => p.y >= 0 && p.y < 19 && Math.Abs(p.x) <= 2.05);
+            Assert.IsFalse(centre, "the centre alone is seen");
+            Assert.AreEqual(seen, corner, string.Join(" ", at.Select(p => $"({p.x:0.00}, {p.y:0.00})")));
+        }
+}
 }

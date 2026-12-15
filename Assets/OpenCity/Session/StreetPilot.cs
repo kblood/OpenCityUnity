@@ -204,7 +204,8 @@ namespace OpenCity.Session
             {
                 var edge = session.Roads.Edge(car.Edge);
                 if (edge == null) continue;
-                if (edge.IsLane) edge = car.Committed != null && (car.Speed > 1 || stop.Junction.Mode != "signal") && edge.Length - car.S < 14 ? session.Roads.Edge(car.Committed) : null;
+                // a car still on its lane counts once it is committed and near: 14 m, or 3 s at its speed (a turn at walking pace takes that long)
+                if (edge.IsLane) edge = car.Committed != null && (car.Speed > 1 || stop.Junction.Mode != "signal") && edge.Length - car.S < Math.Max(14, car.Speed * 3) ? session.Roads.Edge(car.Committed) : null;
                 if (edge == null || edge.IsLane || edge.Intersection != stop.Junction.Id || edge.Id == stop.Turn.Id) continue;
                 if (TrafficSystem.EdgesCross(edge, stop.Turn)) return "junction";
             }

@@ -27,6 +27,8 @@ namespace OpenCity.Crowd.Tests
 
         [TestCase("MINIMAL", 295.6, 277.7, 120)]
         [TestCase("HIGH", 295.6, 277.7, 120)]
+        // the junction north of the start, where the play-session drive comes back from the west
+        [TestCase("HIGH", 302, 378, 120)]
         // the arterials round the district, four lanes and a median to cross; two of their junctions are 21 m apart with room for one car
         // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
         [TestCase("HIGH", 4, 150, 150)]

@@ -49,11 +49,20 @@ namespace OpenCity.Session
             var turn = car.Route.Count > 1 ? roads.Edge(car.Route[1]) : null;
             string signal = Session.Runner.Traffic.Phase(at) is GameSystems.Traffic.SignalState p ? string.Format(Inv, "{0} green {1} for {2}", p.Interval, p.Green, turn?.Group) : "no signal";
             int walkers = 0, still = 0;
-            foreach (var w in Session.Crowd.OnStreet) if (w.Crossing == at) { walkers++; if (w.Speed < 0.3) still++; }
+            var stillAt = new System.Text.StringBuilder();
+            foreach (var w in Session.Crowd.OnStreet)
+                if (w.Crossing == at)
+                {
+                    walkers++;
+                    if (w.Speed >= 0.3) continue;
+                    if (still++ < 4) stillAt.Append(string.Format(Inv, " ({0:0.0}, {1:0.0})", w.X, w.Z));
+                }
+            var shared = Session.Crowd.City?.Signals.Shared;
+            if (shared != null) stillAt.Append(string.Format(Inv, "; walk {0}, gap {1}, busy {2}", shared.Walk.TryGetValue(at, out bool walk) ? walk.ToString() : "-", shared.Yield.Contains(at), shared.Busy.Contains(at)));
             int ahead = 0;
             foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
-            return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still)",
-                car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still);
+            return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
+                car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt);
         }
 
         public readonly List<string> Errors = new List<string>(), Stuck = new List<string>(), Overlaps = new List<string>(), Late = new List<string>();

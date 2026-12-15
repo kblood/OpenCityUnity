@@ -30,6 +30,8 @@ namespace OpenCity.Crowd.Tests
         // the junction north of the start, where the play-session drive comes back from the west
         [TestCase("HIGH", 302, 378, 120)]
         [TestCase("MEDIUM", 302, 378, 120)]
+        // the junction west of it, where a HIGH play-session ride stood 150 s behind cars held by walkers
+        [TestCase("HIGH", 167, 378, 120)]
         // the arterials round the district, four lanes and a median to cross; two of their junctions are 21 m apart with room for one car
         // a lane between them, and a car there can miss a green (150 s: what the play-session smoke calls stuck)
         [TestCase("HIGH", 4, 150, 150)]
@@ -121,6 +123,54 @@ namespace OpenCity.Crowd.Tests
             var states = new StreetJunctions().Read(traffic, new List<StreetJunctions.Walker>(), 0.05, 452, 20);
             Assert.That(states.Walk.ContainsKey("j:303.198:379.579"), "383 m away");
             Assert.That(states.Walk.ContainsKey("j:303.198:252.679"), "the start's junction");
+        }
+
+        /// <summary>
+        /// A gap the cars got for walkers in their way does not run on into the walk: it took 5 of the walk's 5.5 s, the corners filled,
+        /// and the walkers coming over stood on the road in front of the cars (a HIGH play-session stood 150 s at j:152.24:379.579).
+        /// </summary>
+        [Test]
+        public void TheWalkIsNotEatenByAGap()
+        {
+            const string at = "j:152.24:379.579";
+            double X = 167, Z = 378;
+            var junctions = new StreetJunctions();
+            var adapter = new Adapter { X = X, Z = Z, Crossings = junctions.Crossed };
+            var scheduler = new SimulationScheduler();
+            var traffic = new TrafficSystem(new TrafficSystemOptions
+            {
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals, Adapter = adapter,
+            });
+            traffic.SetQuality(Quality.High);
+            var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };
+            // a walker standing in the middle of every way through the junction: the cars are held whenever they have green
+            var walkers = new List<StreetJunctions.Walker>();
+            foreach (var edge in traffic.Network.ById.Values)
+                if (edge.IsConnector && edge.Intersection == at)
+                {
+                    var mid = TrafficGraph.SampleArc(edge, edge.Length / 2);
+                    walkers.Add(new StreetJunctions.Walker { Crossing = at, X = mid.X, Z = mid.Z, Moving = false });
+                }
+            Assert.That(walkers, Is.Not.Empty, "ways through " + at);
+            int walkReads = 0, gapsBefore = -1;
+            for (int frame = 0; frame < 60 * 240 && walkReads < 20; frame++)
+            {
+                double now = frame / 60.0;
+                if (frame % 6 == 0)
+                {
+                    traffic.CallPedestrian(at);
+                    var states = junctions.Read(traffic, walkers, now, X, Z);
+                    if (states.Walk.TryGetValue(at, out bool walk) && walk && junctions.Gaps > 0)
+                    {
+                        if (gapsBefore < 0) gapsBefore = junctions.Gaps;
+                        walkReads++;
+                        Assert.That(states.Yield.Contains(at), Is.False, $"{now:0.0} s: a gap in the walk");
+                    }
+                }
+                scheduler.Tick(now, context);
+            }
+            Assert.That(gapsBefore, Is.GreaterThan(0), "the cars were held and got a gap before a walk");
+            Assert.That(walkReads, Is.GreaterThanOrEqualTo(20), "readings in the walk");
         }
 
         static LaneGraph Graph() => CityLaneGraph.Parse(File.ReadAllText(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~", "graph.json")));

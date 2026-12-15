@@ -19,7 +19,7 @@ namespace OpenCity.CrowdData
         /// 150 s. So it covers the whole city.
         /// </summary>
         public double Range = 2000;
-        /// <summary>A car held at a crossing this long (s) gets a gap until it can go, and this long (s) after: a busy sidewalk could otherwise hold a junction for ever.</summary>
+        /// <summary>A car held at a crossing this long (s) gets a gap until it can go, and this long (s) after: a busy sidewalk could otherwise hold a junction for ever. Not during the walk.</summary>
         public double HeldLimit = 4, GapSeconds = 5;
         /// <summary>The same after-time where no signal parts the two (s): the whole queue goes, one car at a time, not its first car only.</summary>
         public double OpenGapSeconds = 14;
@@ -126,7 +126,9 @@ namespace OpenCity.CrowdData
                 gapUntil[kv.Key] = now + (net.Intersections.Get(kv.Key)?.Mode == "signal" ? GapSeconds : OpenGapSeconds);
             }
             foreach (string id in scratch) heldSince.Remove(id);
-            foreach (var kv in gapUntil) if (kv.Value > now) states.Yield.Add(kv.Key);
+            // the walk is the walkers' own turn, every car has red: a gap left over from the last green ate 5 of its 5.5 s, the
+            // corner filled up, the next walkers over found no room to step onto it and stood on the road in front of the cars
+            foreach (var kv in gapUntil) if (kv.Value > now && !(states.Walk.TryGetValue(kv.Key, out bool walk) && walk)) states.Yield.Add(kv.Key);
             return states;
         }
     }

@@ -49,6 +49,22 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void InteractiveSmokeOnTheUsersDesktopIsAudible()
+        {
+            // `-- --smoke --interactive`: a person drives the player in a window and must hear it.
+            var drive = new[] { "OpenCity.exe", "--", "--smoke", "--interactive" };
+            var d = AutomationMute.Decide(drive, Env(), false);
+            Assert.IsFalse(d.Muted);
+            Assert.AreEqual("--interactive", d.Reason);
+            Assert.IsFalse(AutomationMute.Decide(drive, Env(("OPENCITY_DESKTOP", "")), false).Muted);
+            // ... but not on a private desktop, in batch mode, or when muted explicitly.
+            Assert.IsTrue(AutomationMute.Decide(drive, Env(("OPENCITY_DESKTOP", "OpenCitySmoke-7")), false).Muted);
+            Assert.IsTrue(AutomationMute.Decide(drive, Env(), true).Muted);
+            Assert.IsTrue(AutomationMute.Decide(drive, Env(("OPENCITY_MUTE", "1")), false).Muted);
+            Assert.IsTrue(AutomationMute.Decide(drive.Append("-opencity-mute").ToArray(), Env(), false).Muted);
+        }
+
+        [Test]
         public void ExplicitFlagAndVariableMute()
         {
             Assert.IsTrue(AutomationMute.Decide(new[] { "OpenCity.exe", "-OpenCity-Mute" }, Env(), false).Muted);
@@ -80,14 +96,16 @@ namespace OpenCity.Tests
             if (!AutomationMute.Active && AutomationMute.Current.Reason != "interactive") Assert.Ignore($"opted out: {AutomationMute.Current}");
             Assert.IsTrue(AutomationMute.Active, AutomationMute.Current.ToString());
             Assert.AreEqual(0f, AudioListener.volume);
-            Assert.IsTrue(UnityEditor.EditorUtility.audioMasterMute);
             AutomationMute.SetMasterVolume(0.8f);
             Assert.AreEqual(0f, AudioListener.volume, "a settings write must not un-mute an automated run");
             Assert.AreEqual(0.8f, AutomationMute.MasterVolume, 1e-6f);
             AutomationMute.SetMasterVolume(1f);
         }
 
-        static readonly Regex DirectWrite = new Regex(@"AudioListener\s*\.\s*(volume|pause)\s*(=(?!=)|\+=|-=|\*=)", RegexOptions.Compiled);
+        // Only volume writes: AudioListener.pause (the pause menu) cannot un-mute an automated run.
+        static readonly Regex DirectWrite = new Regex(@"AudioListener\s*\.\s*volume\s*(=(?!=)|\+=|-=|\*=|/=)", RegexOptions.Compiled);
+        // The editor's master mute is one per-user registry value shared by every Unity editor: never written.
+        static readonly Regex MasterMuteWrite = new Regex(@"audioMasterMute\s*(=(?!=)|\|=|&=|\^=)", RegexOptions.Compiled);
 
         [Test]
         public void NoGameCodeWritesTheListenerVolumeDirectly()
@@ -106,6 +124,30 @@ namespace OpenCity.Tests
                     if (DirectWrite.IsMatch(lines[i])) offenders.Add($"{Path.GetFileName(file)}:{i + 1}");
             }
             CollectionAssert.IsEmpty(offenders, "set the master volume through OpenCity.Audio.AutomationMute.SetMasterVolume");
+        }
+
+        [Test]
+        public void TheListenerPauseIsNotAVolumeWrite()
+        {
+            Assert.IsFalse(DirectWrite.IsMatch("AudioListener.pause = on;"));
+            Assert.IsFalse(DirectWrite.IsMatch("if (AudioListener.volume == 0f) return;"));
+            Assert.IsTrue(DirectWrite.IsMatch("AudioListener.volume = 0.5f;"));
+            Assert.IsTrue(DirectWrite.IsMatch("AudioListener . volume *= 2;"));
+        }
+
+        [Test]
+        public void NothingWritesTheEditorsSharedMasterMute()
+        {
+            string root = Path.Combine(Application.dataPath, "OpenCity");
+            var offenders = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                var lines = File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                    if (MasterMuteWrite.IsMatch(lines[i])) offenders.Add($"{Path.GetFileName(file)}:{i + 1}");
+            }
+            CollectionAssert.IsEmpty(offenders, "EditorUtility.audioMasterMute is shared by every editor of this user; set AudioListener.volume = 0 instead");
+            Assert.IsTrue(MasterMuteWrite.IsMatch("EditorUtility.audioMaster" + "Mute = true;"), "the scan finds a write");
         }
     }
 }

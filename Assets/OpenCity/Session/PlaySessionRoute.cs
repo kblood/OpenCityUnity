@@ -33,6 +33,8 @@ namespace OpenCity.Session
         const string South = "lane:downtown.v2.0#2:f0", North = "lane:downtown.v2.0#2:b0", West = "lane:downtown.u3.0#1:b0", DropLane = "lane:downtown.v3.0#0:b0", FarLanes = "lane:arterial.ns#13:b0,lane:arterial.ew#9:f0,lane:downtown.v4.0#1:f0";
         /// <summary>The kerb strip across the street, beside the northbound lane.</summary>
         const double FarKerbX = 307.75;
+        /// <summary>How far ahead (s) the test rider reads the motorcycle's heading from its turn rate at cruise speed.</summary>
+        const float RideLeadS = 0.35f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Register() => SmokeRoutes.Register(Name, ctx => PlaySession.Flat(new Play(ctx).Run()));
@@ -343,17 +345,25 @@ namespace OpenCity.Session
                 Vector2 anchor = pos;
                 var trail = new Queue<string>();
                 float sampled = 0f;
+                // The rider steers for where the bike will point a moment from now, not where it points: the bike turns only once it has leaned,
+                // so it answers the stick late, and steering on the heading alone at cruise speed swung it from side to side, wider each time,
+                // until it was 6 m off its way (twice, on the west street at JS x 0..10). Only at cruise speed: in a slow corner the turn is the point.
+                float lastYaw = CitySetup.JsYaw(bike.transform), yawRate = 0f;
                 while (!pilot.Done && !Failed)
                 {
                     yield return null;
                     pos = s.City.Js(bike.transform.position);
                     float speed = rig.Speed;
+                    float yaw = CitySetup.JsYaw(bike.transform);
+                    if (Time.deltaTime > 0f) yawRate = Mathf.Lerp(yawRate, Mathf.DeltaAngle(lastYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad / Time.deltaTime, 0.25f);
+                    lastYaw = yaw;
+                    float lead = RideLeadS * Mathf.InverseLerp(7f, 11f, speed);
                     if (Time.time - sampled > 0.25f)
                     {
                         // the last 8 s, told when it leaves its way
                         sampled = Time.time;
                         if (trail.Count >= 32) trail.Dequeue();
-                        trail.Enqueue(FormattableString.Invariant($"{Time.time:0.00} s ({pos.x:0.0}, {pos.y:0.0}) {speed:0.0} m/s want {pilot.WantMps:0.0} {pilot.Why} error {pilot.Error:0.00} off {pilot.OffLaneM:0.0} lean {Vector3.SignedAngle(Vector3.up, bike.transform.up, bike.transform.forward):0} traffic {s.Runner.NearestToPlayerM:0.0} m"));
+                        trail.Enqueue(FormattableString.Invariant($"{Time.time:0.00} s ({pos.x:0.0}, {pos.y:0.0}) {speed:0.0} m/s want {pilot.WantMps:0.0} {pilot.Why} error {pilot.Error:0.00} off {pilot.OffLaneM:0.0} turn {yawRate:0.00} rad/s lean {(float)bike.Output.LeanRad * Mathf.Rad2Deg:0} traffic {s.Runner.NearestToPlayerM:0.0} m"));
                     }
                     fastest = Mathf.Max(fastest, speed);
                     if (bike.Crashed)
@@ -362,7 +372,7 @@ namespace OpenCity.Session
                         Fail(FormattableString.Invariant($"the motorcycle crashed at {bike.CrashSpeedMps:0.0} m/s ({bike.CrashCause}), the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
                         break;
                     }
-                    pilot.Look(pos, CitySetup.JsYaw(bike.transform), speed);
+                    pilot.Look(pos, yaw + yawRate * lead, speed);
                     bool halt = pilot.WantMps < 0.5f && speed < 0.6f;
                     rig.Set(Key.Space, halt);
                     float over = speed - pilot.WantMps;

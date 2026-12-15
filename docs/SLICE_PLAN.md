@@ -1523,6 +1523,7 @@ The three most expensive: the city and its look, the crowd, the traffic. The sec
 ### 6.16 Small fixes: bus shelters, car radio, bicycle sound (2026-12-15)
 
 1. Bus shelters: the crowd skipped hidden solid boxes, and a shelter's back and end walls are hidden colliders, so walkers went through them. Hidden solids are now crowd obstacles (tagged `shelter` or `collider`); benches, bins, hydrants and lamps already were. Tests: dotnet `ShelterTests` (5530 overlaps before, 0 after) and PlayMode `ShelterCrowdTests` (PhysX capsules against the real colliders).
+3. Bicycle sound: `cy_chain` was synthesised as a 24-harmonic buzz at the tooth-pass rate (65 % of its power under 150 Hz, periodicity 0.95, the car engine loop's profile), so pedalling sounded like a small motor. It is now a roller tick-rattle (gated 2.2 to 8 kHz noise, nothing under 800 Hz) at under half the gain; `tyre_roll` lost its 1200 Hz whine. Parked or resting cars stop their engine source instead of looping it at volume 0. Tests: `tools/tests/two-wheel-audio.test.mjs`, PlayMode `BicycleSoundsLikeABicycle`.
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

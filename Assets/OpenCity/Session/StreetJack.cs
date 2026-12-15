@@ -3,6 +3,7 @@ using GameSystems.Crowd;
 using OpenCity.Crowd;
 using OpenCity.Vehicles;
 using UnityEngine;
+using CrowdLook = GameSystems.Crowd.Look;
 using TrafficCatalog = OpenCity.Traffic.CarCatalog;
 
 namespace OpenCity.Session
@@ -25,7 +26,7 @@ namespace OpenCity.Session
         sealed class Who
         {
             public int Cast;
-            public Look Look;
+            public CrowdLook Look;
         }
 
         public void Near(Vector3 at, float radius, List<CarJack.TrafficCar> into)

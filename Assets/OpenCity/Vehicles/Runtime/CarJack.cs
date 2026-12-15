@@ -13,6 +13,7 @@
 using System;
 using System.Collections.Generic;
 using OpenCity.Player;
+using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -233,7 +234,7 @@ namespace OpenCity.Vehicles
         void LateUpdate()
         {
             if (body == null) return;
-            if (car == null || car.Model == null) { StartStumble(); }
+            if ((car == null || car.Model == null) && state != DriverState.Stumbling) StartStumble();
             float dt = Time.deltaTime;
             switch (state)
             {

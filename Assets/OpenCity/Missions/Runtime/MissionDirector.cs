@@ -41,6 +41,15 @@ namespace OpenCity.Missions
         public string LastPassed { get; private set; }
         public int LastPayout { get; private set; }
         public double StartRadius => content.Catalog.Rules.StartRadius;
+        /// <summary>Missions this build cannot run (<see cref="IMissionVehicleLeg.Refusal"/>) have no ring, blip or prompt: the game
+        /// offers only what can be finished. Off (the mission smokes) they show and say why.</summary>
+        public bool HideRefused;
+
+        /// <summary>The missions the player is offered.</summary>
+        public IEnumerable<MissionDefinition> Offered()
+        {
+            foreach (var m in content.Catalog.Missions) if (!HideRefused || Vehicles.Refusal(m) == null) yield return m;
+        }
 
         public MissionDirector(MissionContent content, Func<JsPoint> player, IMissionVehicleLeg vehicles = null)
         {
@@ -95,7 +104,7 @@ namespace OpenCity.Missions
         {
             if (runner.Mission != null) return null;
             var me = player();
-            foreach (var m in content.Catalog.Missions)
+            foreach (var m in Offered())
                 if (JsPoint.Distance(me, content.Place(m.Start)) < StartRadius) return m;
             return null;
         }
@@ -159,7 +168,7 @@ namespace OpenCity.Missions
         {
             if (runner.Mission == null)
             {
-                foreach (var m in content.Catalog.Missions)
+                foreach (var m in Offered())
                 {
                     var p = content.Place(m.Start);
                     into.Add(new MapBlip { X = p.X, Z = p.Z, Kind = BlipKind.MissionStart });

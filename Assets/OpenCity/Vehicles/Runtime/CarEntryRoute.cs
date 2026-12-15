@@ -157,26 +157,13 @@ namespace OpenCity.Vehicles
                 var ids = (ctx.Option("cars") ?? string.Join(",", CarCatalog.Slice)).Split(',');
                 var passes = (ctx.Option("passes") ?? "driver,passenger,starts,live").Split(',');
 
-                if (CityManifest.Load() == null) { ctx.Fail(9, "no CityManifest in the build (a --no-city build has no city)"); yield break; }
-                var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-                if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-                while (!load.isDone) yield return null;
-                streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-                origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-                look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-                cam = Camera.main;
-                if (streamer == null || origin == null || cam == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin or main camera"); yield break; }
-                if (look != null && CityDressing.Enabled)
-                {
-                    look.Night = night;
-                    look.ClockHour = night >= 0.5f ? 0f : 12f;
-                    if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-                }
-                streamer.streamInUpdate = false;
-                var loading = streamer.LoadAll();
-                while (loading.MoveNext()) yield return loading.Current;
-                if (look != null && look.Ready) { look.DressPending(); look.Apply(); }
-                Physics.SyncTransforms();
+                var city = new CitySetup();
+                yield return city.Load(night);
+                if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+                streamer = city.Streamer;
+                origin = city.Origin;
+                look = city.Look;
+                cam = city.Cam;
 
                 if (!interactive)
                 {
@@ -187,8 +174,6 @@ namespace OpenCity.Vehicles
                 }
 
                 // ---- the player and the cars ----
-                var prefab = Resources.Load<GameObject>(PlayerRoute.PrefabResource);
-                if (prefab == null) { ctx.Fail(9, $"no Resources/{PlayerRoute.PrefabResource} prefab in the build (Ci.BuildPlayerAssets)"); yield break; }
                 try
                 {
                     foreach (var id in ids)
@@ -203,20 +188,11 @@ namespace OpenCity.Vehicles
                     }
                 }
                 catch (Exception e) { ctx.Fail(9, e.Message); yield break; }
-                var player = UnityEngine.Object.Instantiate(prefab, Ground(StartX - 4, StartZ - 4), Quaternion.identity);
-                player.name = "Player";
-                foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2; // Ignore Raycast
-                motor = player.GetComponent<PlayerMotor>();
-                feet = player.GetComponentInChildren<FootIK>();
-                if (motor == null || feet == null) { ctx.Fail(9, "the player prefab lacks PlayerMotor or FootIK"); yield break; }
-                feet.quality = FootIK.QualityForTier(QualityTiers.Current);
-                motor.Teleport(player.transform.position, 0f);
+                if (!PlayerSpawn.At(Ground(StartX - 4, StartZ - 4), 0f, out motor, out feet, out string problem)) { ctx.Fail(9, problem); yield break; }
                 origin.focus = motor.transform;
                 streamer.focus = motor.transform;
-                cam.nearClipPlane = 0.05f;
-                follow = cam.gameObject.AddComponent<PlayerCamera>();
-                follow.target = motor;
-                entry = player.AddComponent<CarEntry>();
+                follow = PlayerSpawn.Follow(cam, motor);
+                entry = motor.gameObject.AddComponent<CarEntry>();
                 entry.follow = follow;
                 entry.origin = origin;
                 entry.measureOverlap = !interactive;

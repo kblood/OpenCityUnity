@@ -305,6 +305,7 @@ namespace OpenCity.Vehicles
                 {
                     Prompt = null;
                     if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
+                    if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) break; // in mid-air no door is in reach (as at the bikes)
                     if (!Candidate(out var car, out var data, out var seat, out float metres)) break;
                     EntryClaims.Offer(this, metres);
                     if (!EntryClaims.Wins(this)) break;

@@ -50,6 +50,8 @@ namespace OpenCity.Vehicles
         /// ticks (<see cref="VehicleClock.Owner"/>) and the cars stand braked in them.
         /// </summary>
         static readonly List<PlayerCar> active = new List<PlayerCar>();
+        /// <summary>The enabled cars (read only).</summary>
+        public static IReadOnlyList<PlayerCar> Active => active;
         static double accumulator;
         static int steppedFrame = -1;
         static readonly VehicleControls Held = new VehicleControls(0, 1, 0, 1, true);

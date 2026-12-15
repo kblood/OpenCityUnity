@@ -92,17 +92,6 @@ namespace OpenCity.Traffic
         static string Hex(Color32 c) => $"#{c.r:x2}{c.g:x2}{c.b:x2}";
         static float Num(SmokeRouteContext ctx, string name, float fallback) => float.TryParse(ctx.Option(name), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : fallback;
 
-        static Quality CurrentQuality()
-        {
-            switch (QualityTiers.Current.ToUpperInvariant())
-            {
-                case "HIGH": return Quality.High;
-                case "MEDIUM": return Quality.Medium;
-                case "LOW": return Quality.Low;
-                default: return Quality.Minimal;
-            }
-        }
-
         static GameObject NewCar(Transform parent)
         {
             var go = new GameObject("Car");
@@ -122,24 +111,14 @@ namespace OpenCity.Traffic
             LaneGraph graph;
             try { graph = TrafficRoute.LoadGraph(); }
             catch (Exception e) { ctx.Fail(9, "city-graph.json: " + e.Message); yield break; }
-            var load = SceneManager.LoadSceneAsync(CityRoute.BootScene, LoadSceneMode.Single);
-            if (load == null) { ctx.Fail(9, $"scene {CityRoute.BootScene} is not in the build"); yield break; }
-            while (!load.isDone) yield return null;
-            var streamer = UnityEngine.Object.FindAnyObjectByType<CityStreamer>();
-            var origin = UnityEngine.Object.FindAnyObjectByType<FloatingOrigin>();
-            var look = UnityEngine.Object.FindAnyObjectByType<CityLook>();
-            var cam = Camera.main;
-            if (streamer == null || origin == null || cam == null || look == null) { ctx.Fail(9, "CityBoot lacks its CityStreamer, FloatingOrigin, CityLook or main camera"); yield break; }
-            look.Night = Num(ctx, "night", 0);
-            look.ClockHour = Num(ctx, "hour", look.Night >= 0.5f ? 0 : 12);
-            if (!look.Init()) { ctx.Fail(1, "look init failed: " + look.Problem); yield break; }
-            streamer.streamInUpdate = false;
-            var loading = streamer.LoadAll();
-            while (loading.MoveNext()) yield return loading.Current;
-            look.DressPending();
-            look.Apply();
-
-            var manifest = CityManifest.Load();
+            var city = new CitySetup();
+            yield return city.Load(Num(ctx, "night", 0), Num(ctx, "hour", -1));
+            if (!city.Ok) { ctx.Fail(city.Code, city.Problem); yield break; }
+            var origin = city.Origin;
+            var look = city.Look;
+            var cam = city.Cam;
+            if (look == null) { ctx.Fail(9, "CityBoot lacks its CityLook"); yield break; }
+            var manifest = city.Manifest;
             var junction = CityLaneGraph.NearestSignal(graph, manifest.spawnX, manifest.spawnZ);
             if (junction == null) { ctx.Fail(8, "the lane graph has no signalled junction"); yield break; }
             ctx.Note("look.junction", junction.Id);
@@ -344,7 +323,7 @@ namespace OpenCity.Traffic
                 try { before = CarSet.Load(ctx.Option("cost-dir") ?? throw new ArgumentException("--parts cost needs --cost-dir")); }
                 catch (Exception e) { ctx.Fail(9, "cost meshes: " + e.Message); yield break; }
                 report.Append(",\"cost\":[");
-                int budget = TrafficQualityConfig.For(CurrentQuality()).Cars;
+                int budget = TrafficQualityConfig.For(TrafficRoute.CurrentQuality()).Cars;
                 for (int k = 0; k < 2; k++)
                 {
                     if (k > 0) report.Append(',');
@@ -374,7 +353,7 @@ namespace OpenCity.Traffic
         {
             const int Skip = 40, Frames = 120;
             int pairs = Math.Max(2, (int)Num(ctx, "cost-pairs", 16));
-            double draw = TrafficQualityConfig.For(CurrentQuality()).Draw;
+            double draw = TrafficQualityConfig.For(TrafficRoute.CurrentQuality()).Draw;
             cam.fieldOfView = 59f;
             Vector3 At(double x, double y, double z) => origin.ToEngine(-(junction.X + x), y, junction.Z + z);
             cam.transform.SetPositionAndRotation(At(0, 3.4, 24), Quaternion.LookRotation(At(0, 2.4, 0) - At(0, 3.4, 24), Vector3.up));

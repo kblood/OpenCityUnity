@@ -328,7 +328,7 @@ namespace OpenCity.Session
                 string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
-                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 6f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
+                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
                 string leg = South;
                 double s0 = pull + 16;
                 foreach (string next in by.Append(North))
@@ -358,9 +358,9 @@ namespace OpenCity.Session
                     if (Time.deltaTime > 0f) yawRate = Mathf.Lerp(yawRate, Mathf.DeltaAngle(lastYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad / Time.deltaTime, 0.25f);
                     lastYaw = yaw;
                     float lead = RideLeadS * Mathf.InverseLerp(7f, 11f, speed);
-                    if (Time.time - sampled > 0.25f)
+                    if (Time.time - sampled > 0.25f && Time.time - movedAt < 4f)
                     {
-                        // the last 8 s, told when it leaves its way
+                        // the last 8 s on the move, told when it leaves its way or stands
                         sampled = Time.time;
                         if (trail.Count >= 32) trail.Dequeue();
                         trail.Enqueue(FormattableString.Invariant($"{Time.time:0.00} s ({pos.x:0.0}, {pos.y:0.0}) {speed:0.0} m/s want {pilot.WantMps:0.0} {pilot.Why} error {pilot.Error:0.00} off {pilot.OffLaneM:0.0} turn {yawRate:0.00} rad/s lean {(float)bike.Output.LeanRad * Mathf.Rad2Deg:0} traffic {s.Runner.NearestToPlayerM:0.0} m"));
@@ -380,7 +380,12 @@ namespace OpenCity.Session
                     else rig.Pad(rig.StickFor(pilot.Error, pilot.LookAhead, speed), over < 0f ? Mathf.Clamp(-over * 0.35f, 0.12f, 0.7f) : 0f, over > 0.6f ? Mathf.Clamp(over * 0.3f, 0.1f, 0.8f) : 0f);
                     if (shots < 6 && pilot.At > whole * (0.08f + 0.16f * shots)) yield return Shot("11-ride-" + ++shots);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
-                    if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing})");
+                    if (Time.time - movedAt > SessionMeter.StuckSeconds)
+                    {
+                        foreach (string line in trail) Say("  " + line);
+                        yield return Shot("bike-stood");
+                        Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing}; {pilot.OffLaneM:0.0} m off its way)");
+                    }
                     else if (pilot.OffLaneM > 6f)
                     {
                         foreach (string line in trail) Say("  " + line);

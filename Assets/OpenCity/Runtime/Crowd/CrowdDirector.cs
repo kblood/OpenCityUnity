@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -587,6 +588,83 @@ namespace OpenCity.Crowd
             Sim.SetPlayer(true, v.X + fx * lead, v.Z + fz * lead, v.VX, v.VZ);
         }
 
+        /// <summary>Someone who joins the crowd where they stand, browser frame: a driver the player pulled out of his car, who runs
+        /// from (<see cref="FromX"/>, <see cref="FromZ"/>) in the look of cast <see cref="Cast"/> where the crowd has one.</summary>
+        public struct Joiner
+        {
+            public double X, Y, Z, FromX, FromZ;
+            public int Cast;
+            /// <summary>Their look (null: the crowd gives them one).</summary>
+            public Look Look;
+        }
+
+        readonly ConcurrentQueue<Joiner> joiners = new ConcurrentQueue<Joiner>();
+        int joined, lastJoined = -1;
+        /// <summary>People who joined so far, and the slot of the last one (-1: none yet).</summary>
+        public int Joined => System.Threading.Volatile.Read(ref joined);
+        public int LastJoinedSlot => System.Threading.Volatile.Read(ref lastJoined);
+
+        /// <summary>Puts someone into the crowd at the next tick (any thread): the walker of their cast farthest from them (a free
+        /// slot first) becomes them, standing there, and runs along the sidewalks from the danger.</summary>
+        public void Join(Joiner who) => joiners.Enqueue(who);
+
+        /// <summary>The worker's half of <see cref="Join"/>.</summary>
+        void Place(Joiner who, double now)
+        {
+            CrowdActor pick = null;
+            for (int pass = 0; pass < 2 && pick == null; pass++)
+            {
+                double far = -1;
+                foreach (var a in Sim.Ambient)
+                {
+                    if (pass == 0 && a.CastIndex != who.Cast) continue;
+                    if (a.Expired) { pick = a; break; }
+                    if (a.FleeUntil > now || a.Fixture != null || a.Conversation != null) continue;
+                    double d = WalkGraph.Flat(a.X, a.Z, who.X, who.Z);
+                    if (d > far) { far = d; pick = a; }
+                }
+            }
+            var line = City.Graph.Nearest(who.X, who.Z);
+            if (pick == null || line.Edge == null) return;
+            Sim.Recycle(pick, who.X, who.Y, who.Z, line.Edge, true, line.X, line.Y, line.Z);
+            if (who.Look != null) pick.Look = who.Look;
+            Sim.Flee(pick, who.FromX, who.FromZ, now);
+            System.Threading.Volatile.Write(ref lastJoined, pick.Index);
+            System.Threading.Interlocked.Increment(ref joined);
+        }
+
+        /// <summary>
+        /// A rig of cast <paramref name="cast"/> (the stand-in when the build lacks it) in <paramref name="look"/>, drawn as a near
+        /// walker but driven by nobody here (no foot IK, no slot): someone the crowd does not walk yet, a driver being pulled out of
+        /// his car. The caller owns it. Null before the crowd's rigs are made.
+        /// </summary>
+        public CrowdBody Extra(string name, int cast, Look look)
+        {
+            if (Rigs == null || !Rigs.Ready) return null;
+            var body = Rigs.Make(name, cast);
+            body.Init(true, cast, Rigs.HasCast(cast) ? CrowdBody.CastColors : CrowdBody.StandInColors, Rigs.StrideOf(cast));
+            body.Bind(-1, 0, CrowdBody.NearBand, look, body.transform.position, 0f, 0f);
+            if (body.Feet != null) body.Feet.enabled = false;
+            body.enabled = false;
+            return body;
+        }
+
+        /// <summary>Where the walker in <paramref name="slot"/> was drawn at the last tick (browser frame), and whether it is.</summary>
+        public bool WalkerOf(int slot, out double x, out double z, out string mode)
+        {
+            x = z = 0;
+            mode = null;
+            for (int i = 0; i < frontCount; i++)
+            {
+                if (front[i].Slot != slot) continue;
+                x = front[i].X;
+                z = front[i].Z;
+                mode = front[i].Mode;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Walkers in a fast vehicle's way run; one it has reached is shoved to its nearer side (there is no knocking down yet: without
         /// this a car would drive through them).
@@ -623,6 +701,7 @@ namespace OpenCity.Crowd
             var clock = Stopwatch.StartNew();
             var figureJobs = jobs;
             SetPlayer(vehicle, onFoot, px, pz, pvx, pvz);
+            while (joiners.TryDequeue(out var joiner)) Place(joiner, now);
             if (now >= nextSignals)
             {
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);

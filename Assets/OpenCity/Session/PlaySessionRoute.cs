@@ -340,11 +340,20 @@ namespace OpenCity.Session
                 float whole = pilot.Length, start = (float)bike.DistanceM, fastest = 0f, movedAt = Time.time;
                 int shifts = s.OriginShifts, loads = s.City.Streamer.LoadTimes.Count, shots = 0;
                 Vector2 anchor = pos;
+                var trail = new Queue<string>();
+                float sampled = 0f;
                 while (!pilot.Done && !Failed)
                 {
                     yield return null;
                     pos = s.City.Js(bike.transform.position);
                     float speed = rig.Speed;
+                    if (Time.time - sampled > 0.25f)
+                    {
+                        // the last 8 s, told when it leaves its way
+                        sampled = Time.time;
+                        if (trail.Count >= 32) trail.Dequeue();
+                        trail.Enqueue(FormattableString.Invariant($"{Time.time:0.00} s ({pos.x:0.0}, {pos.y:0.0}) {speed:0.0} m/s want {pilot.WantMps:0.0} {pilot.Why} error {pilot.Error:0.00} off {pilot.OffLaneM:0.0} lean {Vector3.SignedAngle(Vector3.up, bike.transform.up, bike.transform.forward):0} traffic {s.Runner.NearestToPlayerM:0.0} m"));
+                    }
                     fastest = Mathf.Max(fastest, speed);
                     if (bike.Crashed)
                     {
@@ -361,7 +370,12 @@ namespace OpenCity.Session
                     if (shots < 6 && pilot.At > whole * (0.08f + 0.16f * shots)) yield return Shot("11-ride-" + ++shots);
                     if ((pos - anchor).magnitude > 1f) { anchor = pos; movedAt = Time.time; }
                     if (Time.time - movedAt > SessionMeter.StuckSeconds) Fail($"the motorcycle stood {SessionMeter.StuckSeconds:0} s ({pilot.Why}, {pilot.Left:0} m to go; {pilot.Standing})");
-                    else if (pilot.OffLaneM > 6f) Fail($"the motorcycle is {pilot.OffLaneM:0.0} m off its way");
+                    else if (pilot.OffLaneM > 6f)
+                    {
+                        foreach (string line in trail) Say("  " + line);
+                        yield return Shot("bike-off-its-way");
+                        Fail($"the motorcycle is {pilot.OffLaneM:0.0} m off its way");
+                    }
                 }
                 rode = (float)bike.DistanceM - start;
                 reds += pilot.Reds;

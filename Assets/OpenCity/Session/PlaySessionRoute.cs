@@ -488,6 +488,13 @@ namespace OpenCity.Session
                     double dx = o.Pose.X - c.Pose.X, dz = o.Pose.Z - c.Pose.Z, sin = Math.Sin(c.Pose.Yaw), cos = Math.Cos(c.Pose.Yaw);
                     double ahead = dx * sin + dz * cos, side = Math.Abs(dx * cos - dz * sin);
                     return ahead > 0 && ahead < 16 && side < 2.5;
+                }) && !CarEntry.Cars.Any(o =>
+                {
+                    if (o == null || o.Model == null) return false; // the session's own parked cars stand in lanes too
+                    s.Runner.EnginePose(c, out Vector3 p, out Quaternion r);
+                    Vector3 d = o.Model.position - p, way = r * Vector3.forward;
+                    float ahead = Vector3.Dot(d, way);
+                    return ahead > 0f && ahead < 16f && Vector3.Cross(way, d).magnitude < 2.5f;
                 });
                 GameSystems.Traffic.TrafficCar target = null;
                 for (float until = Time.time + 90f; target == null && Time.time < until;)
@@ -546,13 +553,14 @@ namespace OpenCity.Session
                 float Room(Vector3 way)
                 {
                     float room = 30f;
-                    foreach (var o in s.Runner.Traffic.Cars)
+                    void By(Vector3 p)
                     {
-                        s.Runner.EnginePose(o, out Vector3 p, out _);
                         Vector3 d = p - from;
                         float along = Vector3.Dot(d, way), side = Vector3.Cross(way, d).magnitude;
                         if (along > 0f && side < 2.5f) room = Mathf.Min(room, along);
                     }
+                    foreach (var o in s.Runner.Traffic.Cars) { s.Runner.EnginePose(o, out Vector3 p, out _); By(p); }
+                    foreach (var o in CarEntry.Cars) if (o != car && o != null && o.Model != null) By(o.Model.position); // the session's own parked cars
                     return room;
                 }
                 float ahead = Room(car.Model.forward), behind = Room(-car.Model.forward);

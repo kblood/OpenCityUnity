@@ -91,7 +91,7 @@ namespace OpenCity.Vehicles
         int ticks;
         int offsetChangesBefore;
         bool dentsWorking;
-        AudioSource engine;
+        CarEngineAudio engine;
         int previousGear;
         float shiftUntil;
 
@@ -260,7 +260,7 @@ namespace OpenCity.Vehicles
         void OnDisable()
         {
             // a car resting far off (PlaySession.RestCars) or switched off stops its Update: its engine must not hold the last volume
-            if (engine != null) { engine.volume = 0f; engine.Stop(); }
+            engine?.Silence();
             EngineGain = 0f;
             active.Remove(this);
             VehicleClock.Leave(this);
@@ -551,28 +551,25 @@ namespace OpenCity.Vehicles
         public Vector3 BeamPoint => Model.TransformPoint(0f, 0.72f, Data.DimensionsM.z * 0.5f);
         public Vector3 BeamForward => Model.forward;
 
-        // ---- engine sound (OpenCity src/game/sound/city.js own-engine loop) ----
+        // ---- engine sound: recorded CC0 loops layered by rpm and load (CarEngineAudio, tools/vehicles/engine-recordings.py) ----
         void SetupAudio()
         {
-            var clip = Resources.Load<AudioClip>("CarAudio/engine-loop");
-            if (clip == null) { Debug.LogWarning("PlayerCar: no Resources/CarAudio/engine-loop clip"); return; }
-            engine = Model.gameObject.AddComponent<AudioSource>();
-            engine.clip = clip;
-            engine.loop = true;
-            engine.spatialBlend = 0f;
-            engine.playOnAwake = false;
-            engine.volume = 0f;
+            var table = CarEngineAudio.Load();
+            if (table == null) { Debug.LogWarning("PlayerCar: no Resources/CarAudio/car-engine.json"); return; }
+            engine = new CarEngineAudio(Model.gameObject, table, Data.Id);
         }
 
-        /// <summary>The clip's fundamental is 4x the browser buffer's (tools/vehicles/engine-audio.mjs): Unity's pitch tops out at 3.</summary>
-        public const float ClipRateScale = 4f;
-
         public float EngineGain { get; private set; }
+        /// <summary>The loudest engine layer's pitch (1 = the speed it was recorded at).</summary>
         public float EnginePitch { get; private set; }
-        /// <summary>The engine loop is playing (a parked car's never is).</summary>
-        public bool EngineAudible => engine != null && engine.isPlaying && engine.volume > 0f;
-        /// <summary>The engine's AudioSource (tests mute it).</summary>
-        public AudioSource EngineSource => engine;
+        /// <summary>The loudest engine layer: its clip and its rank by rpm (0 idle, 1 low, 2 mid, 3 high).</summary>
+        public string EngineLayer => engine?.Layer;
+        public int EngineLayerRank => engine?.LayerRank ?? 0;
+        /// <summary>An engine loop is playing (a parked car's never is).</summary>
+        public bool EngineAudible => engine != null && engine.Audible;
+        /// <summary>The engine's loop sources (none until the engine first runs) and the starter/shutdown source.</summary>
+        public IReadOnlyList<AudioSource> EngineSources => engine != null ? engine.Sources : System.Array.Empty<AudioSource>();
+        public CarEngineAudio EngineAudio => engine;
 
         void UpdateAudio()
         {
@@ -582,13 +579,10 @@ namespace OpenCity.Vehicles
             bool on = Running && c.Rpm > 0;
             float load = Mathf.Clamp01((float)(System.Math.Abs(c.DriveN) / 10000.0));
             EngineGain = on ? (0.23f + load * 0.27f) * (Time.time < shiftUntil ? 0.44f : 1f) * (float)Data.EngineGain : 0f;
-            EnginePitch = Mathf.Clamp((float)(c.Rpm / 820.0), 0.8f, 7f) / ClipRateScale;
-            if (engine == null) return;
-            engine.volume = EngineGain;
-            engine.pitch = EnginePitch;
+            if (engine == null) { EnginePitch = 0f; return; }
             // a parked car (engine off) plays nothing at all, not a silent loop
-            if (EngineGain > 0f && !engine.isPlaying) engine.Play();
-            else if (EngineGain <= 0f && engine.isPlaying) engine.Stop();
+            engine.Update(EngineGain, (float)c.Rpm, (float)System.Math.Abs(Controls.Throttle), Running && Data.EngineGain > 0, Time.deltaTime, Time.time);
+            EnginePitch = engine.Pitch;
         }
     }
 }

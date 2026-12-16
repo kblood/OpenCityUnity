@@ -1,17 +1,18 @@
 #!/usr/bin/env node
-// Two-wheel audio (CC0, synthesised, no recordings, seeded and deterministic): the motorcycle "Basalt 650" and the bicycle "Tallow".
+// Two-wheel audio: the motorcycle "Basalt 650" and the bicycle "Tallow".
 //   node tools/vehicles/two-wheel-audio.mjs   ->  Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/*.wav + two-wheel-audio.json
-// 48 kHz, 16-bit mono (the WAV writer and the sample rate are the car's, tools/vehicles/engine-audio.mjs), peaks at -3.4 dBFS.
-// Every loop is built as a PERIODIC signal over a whole number of engine cycles / ticks / tooth passes: pulses are added into a
-// circular buffer (tails wrap) and noise is filtered circularly (the buffer is tiled three times, the last copy is kept), so
-// sample N is exactly sample 0 and the loop joins without a click (checked by tools/vehicles/two-wheel-audio-analyse.py).
-//
-// ENGINE: parallel twin, 270 deg crank. Firings at 0 and 270 deg of the 720 deg four-stroke cycle, so the gaps alternate
-//   270 / 450 deg (0.375 and 0.625 of a cycle): the lumpy "burble" beat of a 270 twin. Mean firing rate = rpm / 60 Hz (2 firings
-//   per 2 crank revolutions), the pattern repeats at rpm / 120 Hz. The second firing is 0.82 of the first in strength.
-//   Low loop recorded at 3000 rpm (25 Hz cycle, 50 Hz mean firing), high loop at 7500 rpm (62.5 Hz cycle, 125 Hz firing),
-//   overrun loop at 4000 rpm. Rig: pitch = rpm / baseRpm (AudioSource pitch limit 3 is never exceeded, see the json).
-import { mkdirSync, writeFileSync } from 'node:fs';
+// BICYCLE, tyre, brake, crash: CC0, synthesised here, seeded and deterministic. 48 kHz, 16-bit mono (the WAV writer and the sample
+// rate are tools/vehicles/engine-audio.mjs's), peaks at -3.4 dBFS. Every loop is built as a PERIODIC signal over a whole number of
+// ticks / tooth passes: pulses are added into a circular buffer (tails wrap) and noise is filtered circularly (the buffer is tiled
+// three times, the last copy is kept), so sample N is exactly sample 0 and the loop joins without a click (checked by
+// tools/vehicles/two-wheel-audio-analyse.py).
+// ENGINE (2026-12-16): real CC0 recordings, cut by tools/vehicles/engine-recordings.py into mc_engine_idle/low/high/overrun.ogg
+//   (a V-twin's idle, a 75 cm3 bike's on-throttle and closed-throttle notes; sources and cuts in engine-recordings.out.json and
+//   asset-ledger.json). The owner found the synthesised parallel twin did not sound like a motor. Those recordings turn far
+//   slower than the Basalt's 1250..9500 rpm, so the table maps the bike's rpm onto the recordings' speed with a power law,
+//   recRpm = idleRpm * (rpm / idleRpm)^rpmExponent, and plays each loop within -23 %..+30 % of the speed it was cut at.
+//   engineLoop() below stays only as the test's yardstick of what an engine's spectrum is (nothing ships from it).
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RATE, wav } from './engine-audio.mjs';
@@ -61,7 +62,7 @@ function finish(x, peak = PEAK) {
 }
 const rms = (x) => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / x.length); };
 
-// ---------- engine ----------
+// ---------- engine (the test's yardstick only) ----------
 function engineLoop({ rpm, secs, seed, thumpRatio, thumpTauRel, midGain, midRatio, noiseGain, noiseBand, noiseTauMs, lpHz, drive, mech, second = 0.82 }) {
   const N = Math.round(secs * RATE), r = rng(seed), cycleT = 120 / rpm, fb = rpm / 60;
   const cycles = secs * rpm / 120;
@@ -88,25 +89,6 @@ function engineLoop({ rpm, secs, seed, thumpRatio, thumpTauRel, midGain, midRati
   const y = circ(x, biquad('hp', 22), biquad('lp', lpHz), biquad('lp', lpHz * 1.6));
   let m = 0; for (const v of y) m = Math.max(m, Math.abs(v));
   for (let i = 0; i < N; i++) y[i] = Math.tanh(drive * y[i] / m);
-  return y;
-}
-
-// overrun: engine braking. Pumping thumps, dull, plus seeded exhaust pops and a gurgle; base 4000 rpm
-function overrunLoop({ rpm, secs, seed, pops }) {
-  const N = Math.round(secs * RATE), r = rng(seed);
-  const base = engineLoop({ rpm, secs, seed: seed + 1, thumpRatio: 1.1, thumpTauRel: 0.22, midGain: 0.25, midRatio: 2.3, noiseGain: 0.25, noiseBand: [150, 900], noiseTauMs: 3, lpHz: 900, drive: 1.1, mech: 0.02, second: 0.7 });
-  const pz = circ(white(N, r), ...band(500, 3500));
-  const popEnv = new Float64Array(N), pt = new Float64Array(N);
-  for (let p = 0; p < pops; p++) {
-    const s = ((p + 0.15 + 0.7 * r.u()) / pops) * N, i0 = Math.floor(s), amp = 0.5 + 0.5 * r.u(), tau = 0.004 + 0.004 * r.u(), f = 110 + 60 * r.u();
-    for (let k = 0; k < 0.06 * RATE; k++) { const t = k / RATE, j = (i0 + k) % N; popEnv[j] += amp * Math.exp(-t / tau) * (1 - Math.exp(-t / 0.0002)); pt[j] += 0.8 * amp * Math.sin(TAU * f * t) * Math.exp(-t / 0.012); }
-  }
-  const gz = circ(white(N, r), ...band(250, 1400)), cyc = rpm / 120;
-  const x = new Float64Array(N);
-  for (let i = 0; i < N; i++) x[i] = 0.9 * base[i] / 1 + 1.3 * pz[i] * popEnv[i] + pt[i] * 0.5 + 0.18 * gz[i] * (0.6 + 0.4 * Math.sin(TAU * cyc * i / RATE * 2 + 1));
-  const y = circ(x, biquad('hp', 30));
-  let m = 0; for (const v of y) m = Math.max(m, Math.abs(v));
-  for (let i = 0; i < N; i++) y[i] = Math.tanh(1.3 * y[i] / m);
   return y;
 }
 
@@ -201,17 +183,13 @@ function crashOneShot({ secs, seed }) {
 const clips = [];
 function add(name, x, secs, meta) { clips.push({ name, pcm: finish(x), secs, ...meta }); }
 
+/** A synthetic engine tone (the old parallel-twin loop at 3000 rpm): the test's yardstick of an engine's low end and pitch. */
+export function engineYardstick() {
+  return finish(engineLoop({ rpm: 3000, secs: 2, seed: 101, thumpRatio: 1.5, thumpTauRel: 0.3, midGain: 0.6, midRatio: 3.1, noiseGain: 0.5, noiseBand: [300, 1800], noiseTauMs: 2.5, lpHz: 3500, drive: 1.5, mech: 0.03 }));
+}
+
 export function build() {
   clips.length = 0;
-  const lo = engineLoop({ rpm: 3000, secs: 2, seed: 101, thumpRatio: 1.5, thumpTauRel: 0.3, midGain: 0.6, midRatio: 3.1, noiseGain: 0.5, noiseBand: [300, 1800], noiseTauMs: 2.5, lpHz: 3500, drive: 1.5, mech: 0.03 });
-  const hi = engineLoop({ rpm: 7500, secs: 2, seed: 202, thumpRatio: 1.35, thumpTauRel: 0.34, midGain: 0.7, midRatio: 2.9, noiseGain: 0.9, noiseBand: [500, 3200], noiseTauMs: 1.6, lpHz: 5200, drive: 1.9, mech: 0.06 });
-  // equal RMS for the pair so the crossfade holds level; one common gain puts the higher peak at PEAK
-  const k = rms(lo) / rms(hi); for (let i = 0; i < hi.length; i++) hi[i] *= k;
-  const peakOf = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), f = PEAK / Math.max(peakOf(lo), peakOf(hi));
-  const toPcm = (x) => Int16Array.from(x, (v) => Math.round(v * f * 32767));
-  clips.push({ name: 'mc_engine_low', pcm: toPcm(lo), secs: 2, kind: 'engineLoop', baseRpm: 3000 });
-  clips.push({ name: 'mc_engine_high', pcm: toPcm(hi), secs: 2, kind: 'engineLoop', baseRpm: 7500 });
-  add('mc_engine_overrun', overrunLoop({ rpm: 4000, secs: 3, seed: 303, pops: 7 }), 3, { kind: 'engineLoop', baseRpm: 4000 });
   add('cy_freewheel', freewheelLoop({ wheelRpm: 180, ticksPerRev: 36, secs: 2, seed: 404 }), 2, { kind: 'ticks', baseWheelRpm: 180, ticksPerWheelRev: 36 });
   add('cy_chain', chainLoop({ cadence: 80, teeth: 44, secs: 3, seed: 505 }), 3, { kind: 'chain', baseCadenceRpm: 80, chainringTeeth: 44 });
   add('tyre_roll', tyreLoop({ secs: 3, seed: 606 }), 3, { kind: 'tyre', baseSpeedMps: 8 });
@@ -220,25 +198,39 @@ export function build() {
   return clips;
 }
 
-// the rig reads this instead of hard-coding numbers (clip files are named <name>.wav, Resources.Load path TwoWheelAudio/<name>)
+// the recorded engine loops (tools/vehicles/engine-recordings.py writes their table)
+export const RECORDINGS = resolve(ROOT, 'tools/vehicles/engine-recordings.out.json');
+const recorded = () => Object.fromEntries(JSON.parse(readFileSync(RECORDINGS, 'utf8')).layers.filter((l) => l.name.startsWith('mc_')).map((l) => [l.name, l]));
+// sim rpm -> the recordings' rpm: 1250 stays 1250, 9500 (redline) becomes 5384 (the high loop at pitch 1.27)
+const REC = { recRpm: 'idleRpm * pow(rpm / idleRpm, rpmExponent)', idleRpm: 1250, rpmExponent: 0.72, pitchClamp: [0.77, 1.3] };
+
+// the rig reads this instead of hard-coding numbers (Resources.Load path TwoWheelAudio/<name>)
 export function mapping() {
+  const rec = recorded();
   const seconds = Object.fromEntries(clips.map((c) => [c.name, c.secs]));
   const C = (name, o) => ({ file: `${name}.wav`, resourcePath: `TwoWheelAudio/${name}`, seconds: seconds[name], loop: o.kind !== 'oneShot', ...o });
+  const R = (name, o) => {
+    const r = rec[name];
+    if (!r) throw new Error(`${name}: not in ${RECORDINGS} (run tools/vehicles/engine-recordings.py)`);
+    return { file: `${name}.ogg`, resourcePath: `TwoWheelAudio/${name}`, seconds: Math.round(r.seconds * 1000) / 1000, loop: true, kind: 'engineLoop', bike: 'motorcycle',
+      baseRpm: r.nativeRpm, recorded: `CC0 recording ${r.source.join(', ')} (asset-ledger.json)`, ...o };
+  };
   return {
     schema: 'opencity-unity.two-wheel-audio.v1',
-    note: 'Generated by tools/vehicles/two-wheel-audio.mjs (CC0, synthesised). Rates are the rate the clip was synthesised at; the rig sets AudioSource.pitch = rate / baseRate clamped to pitchRange (Unity AudioSource.pitch is limited to -3..3). All gains are linear 0..1 multipliers on top of the clip (peaks are -3.4 dBFS, the pair mc_engine_low/high has equal RMS).',
+    note: 'Generated by tools/vehicles/two-wheel-audio.mjs. Bicycle, tyre, brake and crash clips are CC0 and synthesised; the motorcycle engine loops (mc_engine_*.ogg) are CC0 recordings cut by tools/vehicles/engine-recordings.py at baseRpm (the rpm of the recording). The rig sets AudioSource.pitch from the pitch formula, clamped to the clip pitchClamp and to pitchRange (Unity AudioSource.pitch is limited to -3..3). All gains are linear 0..1 multipliers on top of the clip (the engine loops have equal RMS).',
     sampleRate: RATE, pitchRange: [0.25, 3],
     clips: [
-      C('mc_engine_low', { kind: 'engineLoop', bike: 'motorcycle', baseRpm: 3000, firingIntervalDeg: [270, 450], cycleHz: 25, meanFiringHz: 50,
-        pitch: { formula: 'rpm / baseRpm', rpmRange: [1250, 5200], pitchAtRange: [1250 / 3000, 5200 / 3000] },
-        gain: { crossfadeRpm: [4000, 5000], formula: 'cos(t * pi/2), t = clamp01((rpm - 4000) / 1000); stop the source below 1250 and play it all the way up to 4000' },
+      R('mc_engine_idle', { note: 'idle of a V-twin; fades out as the revs rise',
+        pitch: { formula: 'recRpm / baseRpm', ...REC, rpmRange: [1000, 4100] },
+        gain: { formula: 'cos(t * pi/2), t = clamp01((recRpm - 1500) / 1400); stop the source below 1000' } }),
+      R('mc_engine_low', { pitch: { formula: 'recRpm / baseRpm', ...REC, rpmRange: [1600, 9500] },
+        gain: { formula: 'sin(u * pi/2) * cos(v * pi/2), u = clamp01((recRpm - 1500) / 1400), v = clamp01((recRpm - 3600) / 650); in from the idle, out to the high loop' },
         loadGain: { formula: '0.55 + 0.45 * throttle', note: 'on-throttle loops; the overrun loop covers throttle 0' } }),
-      C('mc_engine_high', { kind: 'engineLoop', bike: 'motorcycle', baseRpm: 7500, firingIntervalDeg: [270, 450], cycleHz: 62.5, meanFiringHz: 125,
-        pitch: { formula: 'rpm / baseRpm', rpmRange: [4000, 9500], pitchAtRange: [4000 / 7500, 9500 / 7500] },
-        gain: { crossfadeRpm: [4000, 5000], formula: 'sin(t * pi/2), t = clamp01((rpm - 4000) / 1000); stop the source below 4000' },
+      R('mc_engine_high', { pitch: { formula: 'recRpm / baseRpm', ...REC, rpmRange: [5400, 9500] },
+        gain: { formula: 'sin(v * pi/2), v = clamp01((recRpm - 3600) / 650); stop the source below 5400' },
         loadGain: { formula: '0.55 + 0.45 * throttle' } }),
-      C('mc_engine_overrun', { kind: 'engineLoop', bike: 'motorcycle', baseRpm: 4000, cycleHz: 33.333, meanFiringHz: 66.667, note: 'engine braking: dull pumping beat plus seeded exhaust pops; played in addition to the loops above',
-        pitch: { formula: 'rpm / baseRpm', rpmRange: [1250, 9000], pitchAtRange: [1250 / 4000, 9000 / 4000] },
+      R('mc_engine_overrun', { note: 'engine braking: the closed-throttle fall of the same bike; played in addition to the loops above',
+        pitch: { formula: 'recRpm / baseRpm', ...REC, rpmRange: [1250, 9500] },
         gain: { formula: '0.6 * (1 - throttle) * smoothstep(1800, 3500, rpm) * (1 - smoothstep(7500, 9500, rpm))', note: 'throttle below 0.15 counts as closed; the on-throttle loops are multiplied by loadGain so they fall to 0.55 when it closes' } }),
       C('cy_freewheel', { kind: 'ticks', bike: 'bicycle', baseWheelRpm: 180, ticksPerWheelRev: 36, ticksPerSecond: 108,
         pitch: { formula: 'wheelRpm / baseWheelRpm', wheelRpm: 'speedMps / (2 pi wheelRadiusM) * 60', pitchClamp: [0.3, 3], note: 'ticks per second scale with the pitch; speed at pitch 3: 3 * 180 rpm = 540 rpm = 19.8 m/s on the 0.35 m wheel' },

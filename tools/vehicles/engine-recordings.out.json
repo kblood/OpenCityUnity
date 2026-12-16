@@ -1,0 +1,434 @@
+{
+  "schema": "opencity-unity.engine-recordings.v1",
+  "note": "written by tools/vehicles/engine-recordings.py",
+  "sampleRate": 48000,
+  "sources": {
+    "0187": {
+      "page": "https://bigsoundbank.com/car-arrival-stop-departure-s0187.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0187.wav",
+      "title": "Car (Arrival, Stop, Departure)",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "6aa3301ee38260ed25f94624cb0f85debde5b441d99b939fe58da1fa24b23ebd"
+    },
+    "0189": {
+      "page": "https://bigsoundbank.com/car-starting-and-departure-s0189.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0189.wav",
+      "title": "Car, Starting and Departure",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "0c357b9a202f292fb54ba794a25f242963cc11a042a3ec846205c02416419a0a"
+    },
+    "0291": {
+      "page": "https://bigsoundbank.com/car-engine-2-s0291.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0291.wav",
+      "title": "Car Engine #2",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "e4f9d8c586198f9ab743328a68b8d153294c64c904e560749fd836beb196dcda"
+    },
+    "0290": {
+      "page": "https://bigsoundbank.com/motor-car-1-s0290.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0290.wav",
+      "title": "Motor car #1",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "7b318c16bf306c6d14398c2206c09d6b7921b228c140b731ec55953f02fed2c6"
+    },
+    "0674": {
+      "page": "https://bigsoundbank.com/damaged-muffler-2-parked-car-s0674.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0674.wav",
+      "title": "Damaged muffler #2 (parked car)",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "5e5434c2f8e02e86b51207ea3cb2a9b8e68682a2e76fb90c502cd0aeefb6fd8c"
+    },
+    "0966": {
+      "page": "https://bigsoundbank.com/small-gasoline-engine-s0966.html",
+      "file": "https://bigsoundbank.com/UPLOAD/flac/0966.flac",
+      "title": "Small gasoline engine",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "93abcde1285d3d255d1cec28006b6735d0bc3d7dc536a1400360b3be130577fe"
+    },
+    "0603": {
+      "page": "https://bigsoundbank.com/75-cm3-motorcycle-acceleration-s0603.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0603.wav",
+      "title": "75 cm3 Motorcycle Acceleration",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "8f4e365afd25258bd32e19f269e2b6125020da7f4cf54e1eda1a56b47299d468"
+    },
+    "0884": {
+      "page": "https://bigsoundbank.com/starting-a-motorcycle-s0884.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0884.wav",
+      "title": "Starting a motorcycle",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "1531f26805bd726075944e39e68032bd250d4fcedfd26ad45b857a5b945ece35"
+    }
+  },
+  "layers": [
+    {
+      "name": "car_idle_a",
+      "kind": "idle",
+      "source": [
+        "0187"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_idle_a.ogg",
+      "nativeRpm": 820,
+      "rpmPerHz": 10,
+      "note": "neutral idle of a 1.1 l 4-cylinder petrol hatchback, 22.0-28.0 s of the recording",
+      "sha256": "4e87466404019bdf6e268cff1e6f02276eb4523a006b2a3abef907b58a7aad8e",
+      "seconds": 2.9268125,
+      "grains": [
+        [
+          "0187",
+          22.0,
+          28.0,
+          6.001
+        ]
+      ],
+      "cycles": 20
+    },
+    {
+      "name": "car_idle_b",
+      "kind": "idle",
+      "source": [
+        "0674"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_idle_b.ogg",
+      "nativeRpm": 1080,
+      "rpmPerHz": 6,
+      "note": "idle of a petrol car with a holed silencer (throaty), 19-27 s; line 180 Hz is order 10 of a 36 Hz firing rate",
+      "sha256": "37fb9e4a1034c2e05679e6aef8a8ad38a7835923b98d812545b153e8d2cd9682",
+      "seconds": 3.0,
+      "grains": [
+        [
+          "0674",
+          19.0,
+          27.0,
+          8.016
+        ]
+      ],
+      "cycles": 27
+    },
+    {
+      "name": "car_on_low",
+      "kind": "on",
+      "source": [
+        "0290",
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_on_low.ogg",
+      "nativeRpm": 2500,
+      "rpmPerHz": 15,
+      "sha256": "9ee4824f12f28095f723062e20d8ec96b68927be68e20edcb4622029066506bb",
+      "seconds": 0.576,
+      "grains": [
+        [
+          "0291",
+          0.6,
+          1.6,
+          0.563
+        ],
+        [
+          "0291",
+          2.75,
+          3.76,
+          0.066
+        ],
+        [
+          "0290",
+          0.3,
+          1.6,
+          0.177
+        ]
+      ],
+      "cycles": 12
+    },
+    {
+      "name": "car_on_mid",
+      "kind": "on",
+      "source": [
+        "0290",
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_on_mid.ogg",
+      "nativeRpm": 3500,
+      "rpmPerHz": 15,
+      "sha256": "7705a594f59809e70a8c5997ea0296db263caec2ab11b721b8ac76f1d51d55c5",
+      "seconds": 1.2,
+      "grains": [
+        [
+          "0291",
+          0.6,
+          1.6,
+          0.305
+        ],
+        [
+          "0291",
+          2.75,
+          3.76,
+          0.463
+        ],
+        [
+          "0290",
+          0.3,
+          1.6,
+          0.655
+        ]
+      ],
+      "cycles": 35
+    },
+    {
+      "name": "car_on_high",
+      "kind": "on",
+      "source": [
+        "0290",
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_on_high.ogg",
+      "nativeRpm": 4800,
+      "rpmPerHz": 15,
+      "sha256": "e1025867ab80e8f566581c84d752ca6f4bfd665b8dcb94d46295dc4d66693c18",
+      "seconds": 0.7,
+      "grains": [
+        [
+          "0291",
+          2.75,
+          3.76,
+          0.374
+        ],
+        [
+          "0290",
+          0.3,
+          1.6,
+          0.434
+        ],
+        [
+          "0291",
+          0.6,
+          1.6,
+          0.099
+        ]
+      ],
+      "cycles": 28
+    },
+    {
+      "name": "car_off_low",
+      "kind": "off",
+      "source": [
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_low.ogg",
+      "nativeRpm": 2700,
+      "rpmPerHz": 30,
+      "sha256": "bddb145ecee49e3f4d73a189f2db94faf91d0086f11630c361714af8ee2a777f",
+      "seconds": 0.35554166666666664,
+      "grains": [
+        [
+          "0291",
+          3.9,
+          5.1,
+          0.479
+        ]
+      ],
+      "cycles": 8
+    },
+    {
+      "name": "car_off_mid",
+      "kind": "off",
+      "source": [
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_mid.ogg",
+      "nativeRpm": 3600,
+      "rpmPerHz": 30,
+      "sha256": "f1ab78b2756d66ebf483cde83916ecf1d5c39c2900ed37587e3f08dcfefac28d",
+      "seconds": 0.5,
+      "grains": [
+        [
+          "0291",
+          3.9,
+          5.1,
+          0.623
+        ]
+      ],
+      "cycles": 15
+    },
+    {
+      "name": "car_off_high",
+      "kind": "off",
+      "source": [
+        "0291"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_high.ogg",
+      "nativeRpm": 4500,
+      "rpmPerHz": 30,
+      "sha256": "095cb8e21ff823cf2a88bfe8cf123b183bdf0f4d82eb42c41476cc3e54d3d47e",
+      "seconds": 0.32,
+      "grains": [
+        [
+          "0291",
+          3.9,
+          5.1,
+          0.448
+        ]
+      ],
+      "cycles": 12
+    },
+    {
+      "name": "car_starter",
+      "kind": "oneshot",
+      "source": [
+        "0189"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_starter.ogg",
+      "note": "starter motor, catch and settle of the same hatchback as car_idle_a, 0.0-1.55 s",
+      "sha256": "8018b7b2c62be1c4b9ec77145093699f7678912a9dc144bb34e50b37ff0efc82",
+      "seconds": 1.55,
+      "cut": [
+        0.0,
+        1.55
+      ]
+    },
+    {
+      "name": "car_shutdown",
+      "kind": "oneshot",
+      "source": [
+        "0966"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg",
+      "note": "ignition off of a 1.0 l 3-cylinder petrol car, 47.7-50.6 s",
+      "sha256": "c91950714824d96a62f210bffe1c9f616ddf801aefb13c05bdc3ac37d6b5fdd6",
+      "seconds": 2.9,
+      "cut": [
+        47.7,
+        50.6
+      ]
+    },
+    {
+      "name": "mc_engine_idle",
+      "kind": "idle",
+      "source": [
+        "0884"
+      ],
+      "file": "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_idle.ogg",
+      "nativeRpm": 1250,
+      "note": "idle of a 90-degree V-twin, 4-30 s; steady, cut on its own 720-degree cycle (autocorrelation), not flattened",
+      "sha256": "e7cfbbf70be53e7e9e093f0a09acb1e5a034a85c8011bf0be95726e87d21540d",
+      "seconds": 2.984020833333333,
+      "cut": [
+        4.0,
+        30.0
+      ],
+      "cycleMs": 69.39583333333333
+    },
+    {
+      "name": "mc_engine_low",
+      "kind": "on",
+      "source": [
+        "0603"
+      ],
+      "file": "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_low.ogg",
+      "nativeRpm": 3600,
+      "rpmPerHz": 20.0,
+      "sha256": "d2393c52c2adc0404bbb6eb072b8536cb7a41afd44d25590f9ceecc74fd135f4",
+      "seconds": 1.2,
+      "grains": [
+        [
+          "0603",
+          0.3,
+          0.75,
+          0.295
+        ],
+        [
+          "0603",
+          2.0,
+          2.5,
+          0.189
+        ],
+        [
+          "0603",
+          2.95,
+          4.05,
+          0.948
+        ],
+        [
+          "0603",
+          4.7,
+          5.0,
+          0.196
+        ]
+      ],
+      "cycles": 36
+    },
+    {
+      "name": "mc_engine_high",
+      "kind": "on",
+      "source": [
+        "0603"
+      ],
+      "file": "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_high.ogg",
+      "nativeRpm": 4250,
+      "rpmPerHz": 20.0,
+      "sha256": "f4dfbab0f94966f8dd2767162937645249a93f078482d919604c81021e767706",
+      "seconds": 0.8752916666666667,
+      "grains": [
+        [
+          "0603",
+          0.3,
+          0.75,
+          0.211
+        ],
+        [
+          "0603",
+          2.0,
+          2.5,
+          0.39
+        ],
+        [
+          "0603",
+          2.95,
+          4.05,
+          0.407
+        ],
+        [
+          "0603",
+          4.7,
+          5.0,
+          0.206
+        ]
+      ],
+      "cycles": 31
+    },
+    {
+      "name": "mc_engine_overrun",
+      "kind": "off",
+      "source": [
+        "0603"
+      ],
+      "file": "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_overrun.ogg",
+      "nativeRpm": 3800,
+      "rpmPerHz": 20.0,
+      "sha256": "289adad1e0a03fcfecf742007571a2e11a7f703d2efec5332b5ba751f4ccc276",
+      "seconds": 1.1368333333333334,
+      "grains": [
+        [
+          "0603",
+          0.8,
+          1.9,
+          1.04
+        ],
+        [
+          "0603",
+          4.1,
+          4.6,
+          0.3
+        ]
+      ],
+      "cycles": 36
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "b753228525a157efd1281ef8d8363b0009c38d1e",
+  "commit": "20d487c09f72a4bb86e7482634e0f3002c3cd18e",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -92,9 +92,9 @@
         "Runtime/Core/TrafficModel.cs.meta": "1273e163aabc5c8ab690140013d15c983e945e787382b9b1256b1038ad07785b",
         "Runtime/Core/TrafficRun.cs": "f618c561e6819ab7608762112ea1acee0eb022814cb921152aa086d0bd3a2be5",
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
-        "Runtime/Core/TrafficSystem.Bicycle.cs": "8342ba1ace1f8a222a99e97270c38e80f9a5b813fa370ee07f89fc68f4e4e831",
+        "Runtime/Core/TrafficSystem.Bicycle.cs": "266c834b87c20527c47224c8db2e32be0c640009f6880e64984820d1e2815a73",
         "Runtime/Core/TrafficSystem.Bicycle.cs.meta": "657892c2dfcc1a2c2d0ffda6352e807dd6b66ca434d0d93f4986f1d584bd308f",
-        "Runtime/Core/TrafficSystem.cs": "70f7f15ee1262f6578f3217e752022a57867f9b3f3d5a090bd0109b10682bf7c",
+        "Runtime/Core/TrafficSystem.cs": "3c9087b177aa5aeedda0a786589afae80a8cd2b7b6d5831ab514ebdc793bf9cd",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
         "package.json": "3f6d5b96f1a138ad613b5689d0f46e5cfe0d7497c98d110d1c8a08495ecd6d99",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"

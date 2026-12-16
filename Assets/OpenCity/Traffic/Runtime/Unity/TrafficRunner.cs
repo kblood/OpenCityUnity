@@ -226,6 +226,7 @@ namespace OpenCity.Traffic
             SyncView();
             SyncPlayer();
             HoldLaneChanges();
+            ReleaseAlarmed();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
             double tickMs = tick.Elapsed.TotalMilliseconds;
@@ -312,6 +313,64 @@ namespace OpenCity.Traffic
         {
             for (int i = 0; i < 4; i++)
                 if (corners[i] != null) { scheduler.Spatial.Remove(corners[i].Id); corners[i] = null; }
+        }
+
+        /// <summary>Lane shooting: the seconds a driver near a gunshot runs signals and ignores yields (then drives on, still fleeing).</summary>
+        public const double PanicSeconds = 6, FleeSeconds = 12;
+        readonly Dictionary<string, (double until, CriminalState state)> alarmed = new Dictionary<string, (double, CriminalState)>();
+        /// <summary>Drivers who heard a gunshot so far (each counted once per panic).</summary>
+        public int Alarmed { get; private set; }
+        public int Panicking => alarmed.Count;
+
+        /// <summary>
+        /// Lane shooting (BACKLOG 10; full driver reactions are BACKLOG 12): civilian drivers within <paramref name="radius"/> metres of
+        /// a gunshot at engine point <paramref name="at"/> speed away from the player (GameSystems.Traffic React "flee": a route
+        /// away, a higher desired speed) and for <see cref="PanicSeconds"/> run red lights and ignore yields (a reckless
+        /// CriminalState). Returns how many drivers reacted.
+        /// </summary>
+        public int Alarm(Vector3 at, float radius)
+        {
+            if (Traffic == null) return 0;
+            double wx, wz;
+            if (origin != null) origin.ToWorld(at, out wx, out _, out wz); else { wx = at.x; wz = at.z; }
+            double x = -wx, z = wz, r2 = (double)radius * radius;
+            var hit = new List<TrafficCar>();
+            foreach (var car in Traffic.Cars)
+            {
+                if (car.Role != "civilian" || car.Stationary || car.Abandoning) continue;
+                if (car.Criminal != null && !alarmed.ContainsKey(car.Id)) continue; // somebody else's
+                double dx = car.Pose.X - x, dz = car.Pose.Z - z;
+                if (dx * dx + dz * dz <= r2) hit.Add(car);
+            }
+            foreach (var car in hit)
+            {
+                if (!Traffic.React(car.Id, "flee", FleeSeconds)) continue;
+                if (!alarmed.TryGetValue(car.Id, out var held))
+                {
+                    held.state = new CriminalState { Pace = 1.3, Reckless = true };
+                    Traffic.SetCriminal(car.Id, held.state);
+                    Alarmed++;
+                }
+                alarmed[car.Id] = (SimTime + PanicSeconds, held.state);
+            }
+            return hit.Count;
+        }
+
+        readonly List<string> released = new List<string>();
+
+        void ReleaseAlarmed()
+        {
+            if (alarmed.Count == 0) return;
+            released.Clear();
+            foreach (var kv in alarmed)
+            {
+                var car = Traffic.Get(kv.Key);
+                if (car == null || car.Criminal != kv.Value.state) { released.Add(kv.Key); continue; }
+                if (SimTime < kv.Value.until) continue;
+                Traffic.SetCriminal(kv.Key, null);
+                released.Add(kv.Key);
+            }
+            foreach (var id in released) alarmed.Remove(id);
         }
 
         /// <summary>

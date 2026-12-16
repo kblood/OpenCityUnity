@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Crowd;
@@ -90,6 +91,8 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
+        /// <summary>Lane shooting (BACKLOG 15): the ammunition boxes near the spawn (null without weapons).</summary>
+        public AmmoPickups Pickups { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
         public TrafficGraph Roads { get; private set; }
@@ -259,7 +262,15 @@ namespace OpenCity.Session
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Menu != null && Menu.Open;
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
-            if (Weapons != null) WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+            if (Weapons != null)
+            {
+                WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+                Weapons.Fired += OnFired;
+                // the browser's three boxes (combat/index.js): beside the spawn, 15 m behind it and across the plaza
+                var spawn = Starts[0];
+                Pickups = AmmoPickups.Create(Weapons, new[] { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) }
+                    .Select(o => City.Ground(spawn.X + o.Item1, spawn.Z + o.Item2)));
+            }
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -307,6 +318,18 @@ namespace OpenCity.Session
         }
 
         void OnShifted(Vector3 delta) => OriginShifts++;
+
+        /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
+        /// landing among people startles those right there too.</summary>
+        void OnFired(ShotReport shot)
+        {
+            if (Crowd != null) Crowd.Alarm(shot.Origin, shot.Loudness);
+            if (Runner != null) Runner.Alarm(shot.Origin, shot.Loudness);
+            if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
+        }
+
+        /// <summary>The radius startled where a round lands (m).</summary>
+        public const float HitAlarmRadius = 8f;
 
         /// <summary>The controls off (loading, the menu) or on; where the player was in a car or on a bike, they come back there.</summary>
         public void Hold(bool on)

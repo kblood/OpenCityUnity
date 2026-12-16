@@ -31,8 +31,11 @@ Corner Courier's ring across the street.
 | F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
 | Space | A | in a vehicle: handbrake |
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
-| J | d-pad right (on foot) | start a mission at its ring; after a failed one, try again |
+| J | d-pad right | start a mission at its ring; after a failed one, try again |
 | , / . | d-pad left / right | in a car: the radio, previous / next station (off is on the dial too) |
+| 1 / 2 / 3, mouse wheel | d-pad left / right | on foot: pistol / shotgun / rifle (the same key again holsters) |
+| right mouse / left mouse | LT / RT | aim over the shoulder / fire (from the hip the gun comes up first; the rifle fires while held) |
+| R / Q | X while aiming / R3 | reload / swap the aim shoulder |
 | Esc or P | Start | pause |
 | F9 | - | debug: hurt the player by 15 (armour takes 65 % of it first) |
 
@@ -40,12 +43,16 @@ HUD: top right the FPS, tier and position, under them the cash ($350 at the star
 counter rolls up) and the health (100) and armour (40) bars. In a car the speedometer also shows the car's health, the engine
 (OK, SMOKING, FAILING, ON FIRE, DEAD, OFF) and the four tyres seen from above. Only car crashes (from about 25 km/h of
 delta-v, at most 40 points) and F9 hurt the player so far; at zero health the player is put back on full health after 3 s
-(death and the hospital come later).
+(death and the hospital come later). On foot with a gun out, the ammunition (magazine / reserve) shows under the bars.
+
+Guns: three ammunition boxes lie near the start (beside it, behind it and across the plaza): walk over one for a magazine
+for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people
+do not hurt them yet. No shooting from a car or a bike.
 
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
 station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: combat, police, saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: damage to people, police, saves, interiors and weather changes.
 
 A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,
 Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start

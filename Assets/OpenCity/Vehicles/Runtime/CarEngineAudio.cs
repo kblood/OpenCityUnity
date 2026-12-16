@@ -230,6 +230,7 @@ namespace OpenCity.Vehicles
         public void Silence()
         {
             wasAudible = false;
+            seen = false; // resync wasRunning on the next frame: no starter for a switch made while disabled
             Voices = 0;
             if (sources != null) foreach (var s in sources) if (s != null) { s.volume = 0f; s.Stop(); }
             if (oneShot != null) oneShot.Stop(); // Unity null: destroyed on quit

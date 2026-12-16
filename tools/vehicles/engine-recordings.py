@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engine loops from real CC0 recordings (BigSoundBank, Joseph Sardin, CC0 1.0), for the cars and the motorcycle.
+"""Engine loops from real CC0 recordings (BigSoundBank: Joseph Sardin, and DenisChardonnet for 0290/0291; CC0 1.0), for the cars and the motorcycle.
 
   python tools/vehicles/engine-recordings.py            # fetch (cached, sha256-checked), cut, write the loops + tables
   python tools/vehicles/engine-recordings.py --plots D  # also write per-layer diagnostic spectrograms to folder D
@@ -56,6 +56,7 @@ SOURCES = {
                  title='Starting a motorcycle', sha256='1531f26805bd726075944e39e68032bd250d4fcedfd26ad45b857a5b945ece35'),
 }
 AUTHOR = 'Joseph Sardin (BigSoundBank / LaSonotheque)'
+AUTHORS = {'0290': 'DenisChardonnet (BigSoundBank / LaSonotheque)', '0291': 'DenisChardonnet (BigSoundBank / LaSonotheque)'}  # per the sound pages
 
 # Rev ramps of two recordings of the same engine (0291, 0290). On load (throttle opening) the clearest line is order 4 (twice
 # the firing rate, rpm = 15 * Hz); the closed-throttle fall (off load) is tracked on the firing rate itself (rpm = 30 * Hz).
@@ -264,7 +265,7 @@ def main():
     ap.add_argument('--plots', help='folder for diagnostic PNGs')
     args = ap.parse_args()
     table = {'schema': 'opencity-unity.engine-recordings.v1', 'note': 'written by tools/vehicles/engine-recordings.py', 'sampleRate': SR,
-             'sources': {k: dict(page=v['page'], file=v['file'], title=v['title'], author=AUTHOR, licence='CC0-1.0', sha256=v['sha256'])
+             'sources': {k: dict(page=v['page'], file=v['file'], title=v['title'], author=AUTHORS.get(k, AUTHOR), licence='CC0-1.0', sha256=v['sha256'])
                          for k, v in SOURCES.items()},
              'layers': []}
     for layer in LAYERS:

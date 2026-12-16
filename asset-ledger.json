@@ -446,13 +446,14 @@
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg"
       ],
       "licence": "CC0-1.0",
-      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "author": "Joseph Sardin (0187, 0189, 0674, 0966) and DenisChardonnet (0290, 0291), BigSoundBank / LaSonotheque",
       "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-16: 0187 Car (Arrival, Stop, Departure) <https://bigsoundbank.com/car-arrival-stop-departure-s0187.html>, 0189 Car, Starting and Departure <https://bigsoundbank.com/car-starting-and-departure-s0189.html>, 0290 Motor car #1 <https://bigsoundbank.com/motor-car-1-s0290.html>, 0291 Car Engine #2 <https://bigsoundbank.com/car-engine-2-s0291.html>, 0674 Damaged muffler #2 (parked car) <https://bigsoundbank.com/damaged-muffler-2-parked-car-s0674.html>, 0966 Small gasoline engine <https://bigsoundbank.com/small-gasoline-engine-s0966.html>",
       "fetched": "2026-12-16",
       "originals": [
         {
           "id": "0187",
           "title": "Car (Arrival, Stop, Departure)",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/car-arrival-stop-departure-s0187.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0187.wav",
           "sha256": "6aa3301ee38260ed25f94624cb0f85debde5b441d99b939fe58da1fa24b23ebd",
@@ -462,6 +463,7 @@
         {
           "id": "0189",
           "title": "Car, Starting and Departure",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/car-starting-and-departure-s0189.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0189.wav",
           "sha256": "0c357b9a202f292fb54ba794a25f242963cc11a042a3ec846205c02416419a0a",
@@ -471,6 +473,7 @@
         {
           "id": "0290",
           "title": "Motor car #1",
+          "author": "DenisChardonnet (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/motor-car-1-s0290.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0290.wav",
           "sha256": "7b318c16bf306c6d14398c2206c09d6b7921b228c140b731ec55953f02fed2c6",
@@ -480,6 +483,7 @@
         {
           "id": "0291",
           "title": "Car Engine #2",
+          "author": "DenisChardonnet (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/car-engine-2-s0291.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0291.wav",
           "sha256": "e4f9d8c586198f9ab743328a68b8d153294c64c904e560749fd836beb196dcda",
@@ -489,6 +493,7 @@
         {
           "id": "0674",
           "title": "Damaged muffler #2 (parked car)",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/damaged-muffler-2-parked-car-s0674.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0674.wav",
           "sha256": "5e5434c2f8e02e86b51207ea3cb2a9b8e68682a2e76fb90c502cd0aeefb6fd8c",
@@ -498,6 +503,7 @@
         {
           "id": "0966",
           "title": "Small gasoline engine",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/small-gasoline-engine-s0966.html",
           "file": "https://bigsoundbank.com/UPLOAD/flac/0966.flac",
           "sha256": "93abcde1285d3d255d1cec28006b6735d0bc3d7dc536a1400360b3be130577fe",
@@ -535,6 +541,7 @@
         {
           "id": "0603",
           "title": "75 cm3 Motorcycle Acceleration",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/75-cm3-motorcycle-acceleration-s0603.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0603.wav",
           "sha256": "8f4e365afd25258bd32e19f269e2b6125020da7f4cf54e1eda1a56b47299d468",
@@ -544,6 +551,7 @@
         {
           "id": "0884",
           "title": "Starting a motorcycle",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
           "page": "https://bigsoundbank.com/starting-a-motorcycle-s0884.html",
           "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0884.wav",
           "sha256": "1531f26805bd726075944e39e68032bd250d4fcedfd26ad45b857a5b945ece35",

@@ -672,9 +672,8 @@ namespace OpenCity.Session
                     if (target == null) yield return rig.Seconds(0.5f);
                 }
                 if (target == null) { Fail("no traffic car stood with room ahead within 150 m for 90 s"); yield break; }
-                // it stands until the player is at its door: Collision only keeps it from being culled, Halt keeps it from driving
-                // off when its light turns green (it did, both tiers, once the session took a few seconds longer)
-                s.Runner.Traffic.Collision(target.Id, s.Runner.SimTime + 40);
+                // it stands until the player is at its door: Halt stops it in place (Collision only keeps it from being taken away, and the
+                // car the HIGH run picked, waiting at a red, drove off on the green before the player got to it)
                 s.Runner.Traffic.Halt(target.Id, 40);
                 string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id)];
                 var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);

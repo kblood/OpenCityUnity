@@ -32,6 +32,9 @@ namespace OpenCity.Vehicles
         public const float DragOut = 0.85f, DragBack = 0.25f;
         /// <summary>The stumble: this long (s), this far on (m), this much lean (degrees).</summary>
         public const float StumbleSeconds = 0.9f, StumbleM = 0.9f, StumbleDeg = 16f;
+        /// <summary>Added to the door distance it claims F with: a parked car's door at about the same distance wins (a traffic car
+        /// queued beside a parked one).</summary>
+        public const float ParkedFirst = 0.5f;
 
         /// <summary>A traffic car as the street hands it over: id, model (Mote, Vireo or Halden), paint (hex), place (engine frame, road
         /// height) and speed (m/s).</summary>
@@ -116,7 +119,7 @@ namespace OpenCity.Vehicles
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
             if (!Candidate(out var target, out float metres)) return;
-            EntryClaims.Offer(this, metres);
+            EntryClaims.Offer(this, metres + ParkedFirst);
             if (!EntryClaims.Wins(this)) return;
             Prompt = StealPrompt;
             if (press || (readKeys && FootPressed())) Steal(target);

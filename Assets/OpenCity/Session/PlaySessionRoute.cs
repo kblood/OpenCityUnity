@@ -189,7 +189,7 @@ namespace OpenCity.Session
                 }
                 yield return rig.WalkTo(Door, 0.7f, 25f);
                 yield return rig.Seconds(0.3f);
-                if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id}"); yield break; }
+                if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id} (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged})"); yield break; }
                 yield return Shot(shot + "-door");
                 yield return rig.Tap(Key.F);
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Crowd;
 using OpenCity.CrowdData;
@@ -14,6 +15,7 @@ using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using TrafficGraph = GameSystems.Traffic.TrafficGraph;
 
 namespace OpenCity.Session
@@ -81,6 +83,8 @@ namespace OpenCity.Session
         public FootIK Feet { get; private set; }
         public PlayerCamera Follow { get; private set; }
         public CarEntry CarEntry { get; private set; }
+        /// <summary>F at a slow traffic car steals it (<see cref="Vehicles.CarJack"/>); a stolen car joins <see cref="Cars"/>.</summary>
+        public CarJack Jack { get; private set; }
         public BikeEntry BikeEntry { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
@@ -94,6 +98,16 @@ namespace OpenCity.Session
         public PauseMenu Menu { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
+        /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
+        public readonly Vitals Vitals = new Vitals();
+        /// <summary>The player's cash: $350 at the start, the missions pay into it.</summary>
+        public readonly Wallet Wallet = new Wallet();
+        /// <summary>The driver's injury in a crash of the car the player drives: modest, nothing below 7 m/s of delta-v.</summary>
+        public readonly CrashInjury Injury = new CrashInjury();
+        /// <summary>The debug key's hit (F9), in points before armour.</summary>
+        public const float DebugHit = 15f;
+        /// <summary>Until death and the hospital exist (backlog 14): at zero health the player is restored after this long (s).</summary>
+        public const float ReviveSeconds = 3f;
         public LoadingScreen Loading { get; private set; }
 
         /// <summary>The city is up and the player has the controls.</summary>
@@ -219,6 +233,10 @@ namespace OpenCity.Session
             Runner.Record = false;
             Runner.SignalTiming = StreetJunctions.CrowdSignals(graph, SignalHeadLayout.HalfKerb);
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
+            Jack = Motor.gameObject.AddComponent<CarJack>();
+            Jack.Street = new StreetJack(this);
+            Jack.CarStolen += car => Cars.Add(car);
+            Jack.readKeys = !held;
             Roads = Runner.Traffic.Network;
             Street = Runner.gameObject.AddComponent<StreetLife>();
             Street.Session = this;
@@ -229,8 +247,8 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
-            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true);
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
+            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
@@ -294,6 +312,7 @@ namespace OpenCity.Session
             Motor.readDevices = !on && motorRead;
             if (on) Motor.Intent = default;
             if (CarEntry != null) CarEntry.readKeys = !on;
+            if (Jack != null) Jack.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
             if (Radio != null) Radio.ReadKeys = !on;
@@ -358,6 +377,38 @@ namespace OpenCity.Session
             if (!Ready || Time.timeScale <= 0f) return;
             RestCars();
             BackOnTheStreet();
+            Hurt();
+        }
+
+        PlayerCar injuring;
+        float deadFor;
+
+        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit). At zero health the player
+        /// is put back on full health after <see cref="ReviveSeconds"/>; the Wasted screen and the hospital come with backlog 14.</summary>
+        void Hurt()
+        {
+            var car = Car != null && CarEntry.State == CarEntry.Phase.Seated ? Car : null;
+            if (car != injuring)
+            {
+                if (injuring != null) injuring.Impact -= OnImpact;
+                injuring = car;
+                Injury.Clear();
+                if (car != null) car.Impact += OnImpact;
+            }
+            var kb = Keyboard.current;
+            if (!held && kb != null && kb.f9Key.wasPressedThisFrame) Vitals.Damage(DebugHit, "debug");
+            if (!Vitals.Dead) { deadFor = 0f; return; }
+            deadFor += Time.deltaTime;
+            if (deadFor < ReviveSeconds) return;
+            Debug.Log("[session] health ran out: restored (no death or hospital yet)");
+            Vitals.Restore();
+            deadFor = 0f;
+        }
+
+        void OnImpact(int crash, double deltaV)
+        {
+            double hurt = Injury.Report(crash, deltaV);
+            if (hurt > 0) Vitals.Damage(hurt, "crash");
         }
 
         string EdgeNotice()
@@ -404,6 +455,7 @@ namespace OpenCity.Session
 
         void OnDestroy()
         {
+            if (injuring != null) injuring.Impact -= OnImpact;
             if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
             if (Active == this) Active = null;
         }

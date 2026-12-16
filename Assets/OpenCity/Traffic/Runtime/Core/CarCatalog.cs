@@ -29,6 +29,9 @@ namespace OpenCity.Traffic
             return Weights.Length - 1;
         }
 
+        /// <summary>The catalogue's paints as hex (OC_CAR_PAINT in OpenCityCar.hlsl), for a car that leaves the traffic.</summary>
+        public static readonly string[] PaintHex = { "#396c6b", "#a1493d", "#2d4664", "#b08b45", "#d2cec0", "#405643", "#514858", "#353a40" };
+
         public static int PaintOf(double paint) => Math.Min(Paints - 1, Math.Max(0, (int)Math.Floor(paint * Paints)));
 
         /// <summary>A car's user value: paint (bits 0-2), shade 0..15 (bits 3-6), brake lamps lit (bit 7).</summary>

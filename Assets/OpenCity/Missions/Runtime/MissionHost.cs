@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Hud;
 using OpenCity.Player;
@@ -34,6 +35,16 @@ namespace OpenCity.Missions
         public bool ReadKeys = true;
         /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J still interacts.</summary>
         public Func<bool> PadBusy;
+        /// <summary>The player's health and armour the HUD shows (the session's; a full one of the host's own otherwise).</summary>
+        public Vitals Vitals = new Vitals();
+        /// <summary>The wallet the HUD shows, the director's purse.</summary>
+        public Wallet Wallet => Director?.Purse;
+        /// <summary>The HUD's rolling cash counter and its "+$115" popup.</summary>
+        public readonly CashTicker Cash = new CashTicker();
+        /// <summary>How long the health bar flashes after a hit (s).</summary>
+        public const float HurtSeconds = 0.6f;
+        float hurtLeft;
+        Vitals watched;
 
         string districtCandidate;
         float districtSince;
@@ -42,14 +53,16 @@ namespace OpenCity.Missions
         int fpsFrames;
         Texture2D minimap;
 
-        public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false)
+        public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false,
+            Wallet wallet = null, Vitals vitals = null)
         {
             var go = new GameObject("OpenCity Missions");
             var host = go.AddComponent<MissionHost>();
             host.Motor = motor;
             host.Origin = origin;
             host.Content = content ?? MissionContent.Load();
-            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles) { HideRefused = hideRefused };
+            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles, wallet) { HideRefused = hideRefused };
+            if (vitals != null) host.Vitals = vitals;
             host.Panel = HudPanel.Create(hudTarget);
             host.minimap = host.Content.MinimapTexture();
             host.Panel.View.Minimap.SetBase(host.minimap, host.Content.MinimapMinX, host.Content.MinimapMinZ, host.Content.MinimapPpm);
@@ -93,6 +106,9 @@ namespace OpenCity.Missions
             var car = Director.Vehicles.Hud();
             m.VehiclePrompt = car.Prompt ?? "";
             m.Gear = car.Gear ?? "N";
+            m.CarStatus = car.Car;
+            if (car.Car) { m.CarHealth = car.Health; m.Engine = car.Engine ?? ""; m.EngineLevel = car.EngineLevel; m.Tyres = car.Tyres; }
+            FillVitals(m, Time.unscaledDeltaTime);
             Director.Fill(m);
             UpdateDistrict(me);
             m.District = District;
@@ -107,6 +123,31 @@ namespace OpenCity.Missions
             Redraws++;
         }
 
+        /// <summary>Health, armour, the hurt flash and the cash counter into the model (the counter steps by <paramref name="dt"/>).</summary>
+        public void FillVitals(HudModel m, float dt)
+        {
+            if (watched != Vitals)
+            {
+                if (watched != null) watched.Damaged -= OnHurt;
+                watched = Vitals;
+                if (watched != null) watched.Damaged += OnHurt;
+            }
+            if (Vitals != null) { m.Health = Vitals.Health; m.HealthMax = Vitals.MaxHealth; m.Armour = Vitals.Armour; m.ArmourMax = Vitals.MaxArmour; }
+            hurtLeft = Mathf.Max(0f, hurtLeft - dt);
+            m.Hurt = hurtLeft / HurtSeconds;
+            if (Wallet != null)
+            {
+                Cash.Step(dt, Wallet.Cash);
+                m.Cash = Cash.ShownText;
+                m.CashDelta = Cash.DeltaText;
+                m.CashDeltaAlpha = (float)Cash.DeltaAlpha;
+                m.CashFlash = (float)Cash.Flash;
+                m.CashGain = Cash.FlashGain;
+            }
+        }
+
+        void OnHurt(HitResult hit, string cause) => hurtLeft = HurtSeconds;
+
         void UpdateDistrict(JsPoint me)
         {
             string here = Content.Districts.NameAt(me.X, me.Z);
@@ -118,6 +159,7 @@ namespace OpenCity.Missions
 
         void OnDestroy()
         {
+            if (watched != null) watched.Damaged -= OnHurt;
             Director?.Dispose();
             if (minimap != null) Destroy(minimap);
             if (Panel != null) Destroy(Panel.gameObject);

@@ -1,0 +1,288 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using OpenCity.Player;
+using OpenCity.Vehicles;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace OpenCity.Tests
+{
+    /// <summary>
+    /// The carjack (<see cref="CarJack"/>) with the production player on a flat ground and a street of one traffic car (no traffic sim, no
+    /// crowd: <see cref="Street"/> stands in for both and plays the driver with a copy of the player's body). F at a stopped car takes it
+    /// out of the traffic, pulls the driver out (he ends up beside the car, handed to the street as a pedestrian), seats the player,
+    /// and the car drives and stays parked where he leaves it; F at a car going by fast does nothing.
+    /// </summary>
+    public class CarJackTests
+    {
+        GameObject ground, player, cameraObject;
+        PlayerMotor motor;
+        CarEntry cars;
+        CarJack jack;
+        Street street;
+        Keyboard keyboard;
+        InputSettings.BackgroundBehavior background;
+#if UNITY_EDITOR
+        InputSettings.EditorInputBehaviorInPlayMode editorInput;
+#endif
+
+        /// <summary>One traffic car; the driver is a copy of the player's body without its behaviours.</summary>
+        sealed class Street : CarJack.IStreet
+        {
+            public CarJack.TrafficCar Car;
+            public bool Gone;
+            public string Taken;
+            public int Joined;
+            public Vector3 JoinedAt, JoinedFrom;
+            public readonly List<GameObject> Bodies = new List<GameObject>();
+
+            public void Near(Vector3 at, float radius, List<CarJack.TrafficCar> into)
+            {
+                if (!Gone && (Car.Position - at).magnitude < radius) into.Add(Car);
+            }
+
+            public bool Take(string id, out CarJack.TrafficCar car)
+            {
+                car = Car;
+                if (Gone || id != Car.Id) return false;
+                Gone = true;
+                Taken = id;
+                return true;
+            }
+
+            public GameObject Driver(out object who)
+            {
+                who = "driver";
+                var body = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource));
+                body.name = "Driver";
+                var parts = body.GetComponents<Component>();
+                for (int i = parts.Length - 1; i >= 0; i--)
+                    if (!(parts[i] is Transform)) Object.DestroyImmediate(parts[i]);
+                foreach (var b in body.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
+                foreach (var t in body.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+                Bodies.Add(body);
+                return body;
+            }
+
+            public void Joins(GameObject body, object who, Vector3 feet, float yaw, Vector3 from)
+            {
+                Joined++;
+                JoinedAt = feet;
+                JoinedFrom = from;
+                Object.Destroy(body);
+            }
+        }
+
+        [UnitySetUp]
+        public IEnumerator Scene()
+        {
+            Time.captureFramerate = 60;
+            background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            EntryClaims.Reset();
+            ground = new GameObject("Ground");
+            var box = ground.AddComponent<BoxCollider>();
+            box.size = new Vector3(2000f, 2f, 2000f);
+            box.center = new Vector3(0f, -1f, 0f);
+            cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+            cameraObject.AddComponent<Camera>();
+            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), new Vector3(0f, 0.02f, -20f), Quaternion.identity);
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            motor = player.GetComponent<PlayerMotor>();
+            cameraObject.AddComponent<PlayerCamera>().target = motor;
+            cars = player.AddComponent<CarEntry>();
+            jack = player.AddComponent<CarJack>();
+            street = new Street { Car = new CarJack.TrafficCar { Id = "traffic-3", Model = "mote_hatch", Paint = "#a1493d", Position = Vector3.zero, Rotation = Quaternion.identity } };
+            jack.Street = street;
+            yield return Seconds(1f);
+        }
+
+        [UnityTearDown]
+        public IEnumerator Clean()
+        {
+            Time.captureFramerate = 0;
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.settings.backgroundBehavior = background;
+#if UNITY_EDITOR
+            InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
+#endif
+            var stolen = jack != null ? jack.Stolen : null;
+            Object.Destroy(player);
+            if (stolen != null)
+            {
+                CarEntry.Unregister(stolen);
+                if (stolen.Model != null) Object.Destroy(stolen.Model.gameObject);
+                Object.Destroy(stolen.gameObject);
+            }
+            foreach (var b in street.Bodies) if (b != null) Object.Destroy(b);
+            Object.Destroy(cameraObject);
+            Object.Destroy(ground);
+            yield return null;
+            yield return null;
+            Assert.IsNull(EntryClaims.Engaged);
+        }
+
+        static void Line(FormattableString s) => TestContext.WriteLine(s.ToString(CultureInfo.InvariantCulture));
+
+        void Keys(params Key[] keys) => InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+
+        static IEnumerator Seconds(float s)
+        {
+            for (int i = Mathf.CeilToInt(s * 60f); i > 0; i--) yield return null;
+        }
+
+        static IEnumerator Until(Func<bool> done, float seconds, Func<string> what)
+        {
+            for (int i = Mathf.CeilToInt(seconds * 60f); i > 0 && !done(); i--) yield return null;
+            Assert.IsTrue(done(), what());
+        }
+
+        IEnumerator Tap(Key key)
+        {
+            Keys(key);
+            yield return null;
+            yield return null;
+            Keys();
+            yield return null;
+        }
+
+        string Where => FormattableString.Invariant($"entry {cars.State} ({cars.Message}), jack {jack.Driver} prompt '{jack.Prompt}', player {motor.transform.position}, claim {EntryClaims.Engaged}");
+
+        /// <summary>The traffic car's driver's door (the entry point on the ground) and the way out from the car there.</summary>
+        Vector3 Door(out Vector3 outward)
+        {
+            var c = street.Car;
+            Vector3 door = c.Position + c.Rotation * CarFrame.Point(CarEntryData.Car(c.Model).Seat(CarEntry.Driver).entry);
+            outward = door - c.Position;
+            outward.y = 0f;
+            outward = Vector3.Project(outward, c.Rotation * Vector3.right).normalized;
+            door.y = 0.02f;
+            return door;
+        }
+
+        IEnumerator Stand(Vector3 at, Vector3 facing)
+        {
+            motor.Teleport(new Vector3(at.x, 0.02f, at.z), Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg);
+            yield return Seconds(0.4f);
+        }
+
+        [UnityTest]
+        public IEnumerator StealsAStoppedTrafficCarDrivesItAndLeavesItParked()
+        {
+            Vector3 door = Door(out Vector3 outward);
+            yield return Stand(door + outward * 1.2f, -outward);
+            Assert.AreEqual(CarJack.StealPrompt, jack.Prompt, Where);
+            Assert.IsNull(cars.Prompt, "no parked car here: " + Where);
+
+            yield return Tap(Key.F);
+            Assert.AreEqual(1, jack.Steals, Where);
+            Assert.AreEqual("traffic-3", street.Taken);
+            var car = jack.Stolen;
+            Assert.IsNotNull(car);
+            Assert.AreEqual("mote_hatch", car.Data.Id);
+            Assert.AreEqual("#a1493d", car.Paint, "the traffic car's paint");
+            Assert.IsTrue(CarEntry.Cars.Contains(car));
+            Assert.AreEqual(CarEntry.Phase.Approach, cars.State, Where);
+            Assert.AreEqual(CarJack.DriverState.Seated, jack.Driver, "the driver sits in the car");
+
+            // at the door: the take holds with the door open while the driver is pulled out
+            yield return Until(() => cars.Pulling, 12f, () => "the pull: " + Where);
+            Assert.AreEqual(CarJack.DriverState.Pulled, jack.Driver, Where);
+            Assert.Greater(cars.DoorFraction, 0.5f, "the door is open");
+            var hips = motor.Animator.GetBoneTransform(HumanBodyBones.Hips);
+            float closest = float.MaxValue;
+            for (int i = 0; i < 60 * 8 && cars.State != CarEntry.Phase.Seated; i++)
+            {
+                var body = jack.DriverBody;
+                if (body != null && jack.Driver != CarJack.DriverState.Seated)
+                {
+                    var anim = body.GetComponentInChildren<Animator>();
+                    Vector3 d = anim.GetBoneTransform(HumanBodyBones.Hips).position - hips.position;
+                    d.y = 0f;
+                    closest = Mathf.Min(closest, d.magnitude);
+                }
+                yield return null;
+            }
+            yield return Until(() => cars.State == CarEntry.Phase.Seated, 12f, () => "into the seat: " + Where);
+            yield return Until(() => street.Joined == 1, 3f, () => "the driver to the street: " + Where);
+            Vector3 fromCar = street.JoinedAt - car.Model.position;
+            fromCar.y = 0f;
+            Line($"driver's hips came within {closest:0.00} m of the player's; joined the street {fromCar.magnitude:0.00} m from the car's centre, {Vector3.Dot(fromCar, outward):0.00} m out");
+            Assert.AreEqual(1, jack.DriversOut);
+            Assert.AreEqual(CarJack.DriverState.None, jack.Driver);
+            Assert.Greater(Vector3.Dot(fromCar, outward), car.Data.DimensionsM.x / 2f + 0.3f, "the driver stands clear of the car's side");
+            Assert.Greater(closest, 0.2f, "the driver went through the player");
+            Assert.AreSame(car, cars.Car);
+            Assert.IsTrue(car.AcceptInput);
+
+            // drive it
+            Vector3 from = car.Model.position;
+            Keys(Key.W);
+            yield return Seconds(2f);
+            Keys(Key.Space);
+            yield return Until(() => CarEntry.Stopped(car), 8f, () => "stops: " + Where);
+            yield return Seconds(0.3f);
+            Keys();
+            float moved = (car.Model.position - from).magnitude;
+            Line($"drove {moved:0.0} m");
+            Assert.Greater(moved, 2f, "W drives the stolen car");
+
+            // out, and it stays parked
+            yield return Tap(Key.F);
+            yield return Until(() => cars.State == CarEntry.Phase.OnFoot, 12f, () => "out: " + Where);
+            Vector3 left = car.Model.position;
+            yield return Seconds(1.5f);
+            Assert.IsTrue(car != null && car.Model != null, "the stolen car is gone");
+            Assert.IsTrue(CarEntry.Cars.Contains(car), "the stolen car is no longer a car the player can get into");
+            Assert.IsTrue(car.Parked);
+            Assert.Less((car.Model.position - left).magnitude, 0.2f, "the stolen car rolled away");
+            Assert.AreEqual(1, jack.Steals);
+        }
+
+        [UnityTest]
+        public IEnumerator FAtAFastCarDoesNothing()
+        {
+            Vector3 door = Door(out Vector3 outward);
+            const float speed = 6f; // 22 km/h
+            float z = -14f;
+            street.Car.Position = new Vector3(0f, 0f, z);
+            street.Car.Speed = speed;
+            yield return Stand(door + outward * 0.9f, -outward);
+            bool prompted = false;
+            int presses = 0;
+            while (z < 14f)
+            {
+                street.Car.Position = new Vector3(0f, 0f, z);
+                street.Car.Speed = speed;
+                prompted |= jack.Prompt != null;
+                if (Mathf.Abs(z) < 2f && presses++ % 6 == 0) Keys(Key.F); else Keys();
+                yield return null;
+                z += speed * Time.deltaTime;
+            }
+            Keys();
+            yield return Seconds(0.5f);
+            Assert.IsFalse(prompted, "a prompt at a fast car");
+            Assert.AreEqual(0, jack.Steals);
+            Assert.IsNull(street.Taken);
+            Assert.AreEqual(CarEntry.Phase.OnFoot, cars.State, Where);
+            Assert.IsNull(jack.Stolen);
+
+            // the same car stopped where it is: now it can be stolen
+            street.Car.Speed = 0f;
+            street.Car.Position = Vector3.zero;
+            yield return Seconds(0.3f);
+            Assert.AreEqual(CarJack.StealPrompt, jack.Prompt, Where);
+        }
+    }
+}

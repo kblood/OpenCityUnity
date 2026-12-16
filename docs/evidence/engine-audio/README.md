@@ -1,7 +1,7 @@
 # Engine audio: CC0 recordings instead of synthesis (lane engine-audio, 2026-12-16)
 
 The owner said the engines did not sound like a motor. The car played three sines (`engine-loop.wav`). The motorcycle played a synthetic
-parallel twin. Both are now real recordings. All of them are CC0 from BigSoundBank (Joseph Sardin): the public-domain
+parallel twin. Both are now real recordings. All of them are CC0 from BigSoundBank (Joseph Sardin; 0290 and 0291, the car on/off-load ramps, by DenisChardonnet): the public-domain
 dedication is on each sound page, the files came over plain HTTPS without an account, and their sha256 is pinned. Each source is
 listed in `asset-ledger.json` with its page, file URL, sha256, fetch date and the cut taken from it. The shipped files carry no
 brand or model name.

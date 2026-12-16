@@ -64,7 +64,9 @@
 //    they stand this frame; the overlap probe and the cameras (0 and later) read the final pose. The wheel is part of the body
 //    mesh and does not turn (in the browser neither), so the grips stay put.
 //  - FloatingOrigin: one Shifted handler shifts every registered car's rig, the feet and snaps both cameras.
-//  - Not ported: Shift+F passenger seat, rear seats, tipped-car escape exits, carjacking, interrupt before seat_contact.
+//  - Carjack (CarJack): EnterTaken walks to the driver's door of a car whatever its speed and plays the enter take with a pull-out
+//    hook (IPullOut): once the take has the door open (95 % of its swing) it holds there while the hook pulls the driver out.
+//  - Not ported: Shift+F passenger seat, rear seats, tipped-car escape exits, interrupt before seat_contact.
 
 using System;
 using System.Collections.Generic;
@@ -125,6 +127,24 @@ namespace OpenCity.Vehicles
         public const string Driver = "driver", Passenger = "front-passenger";
         /// <summary>Hips over the feet when standing (m), when it cannot be measured.</summary>
         public const float StandingHips = 0.94f;
+
+        /// <summary>
+        /// A carjack's pull-out (<see cref="CarJack"/>): the enter take holds where the door is open while <see cref="Pulling"/>
+        /// says the seat is not free yet.
+        /// </summary>
+        public interface IPullOut
+        {
+            /// <summary>Called each frame the take holds at the open door (dt seconds); false once the seat is free.</summary>
+            bool Pulling(float dt);
+        }
+
+        /// <summary>The door is open at this much of its swing when the take holds for a pull-out.</summary>
+        public const float PullDoorOpen = 0.95f;
+
+        /// <summary>The take holds at the open door while a carjack pulls the driver out.</summary>
+        public bool Pulling { get; private set; }
+        IPullOut pull;
+        float pullAt = -1f;
 
         /// <summary>The cars the player can get into (the spawner adds them; destroyed ones are dropped).</summary>
         public static readonly List<PlayerCar> Cars = new List<PlayerCar>();
@@ -288,6 +308,24 @@ namespace OpenCity.Vehicles
 
         /// <summary>An F tap from code (a HUD button, a test): acted on in the next Update like the key.</summary>
         public void Press() => queuedPress = true;
+
+        /// <summary>
+        /// Into the driver's seat of <paramref name="car"/> through its driver's door, whatever its speed (a carjack): the walk
+        /// there, then the enter take, which holds with the door open while <paramref name="pullOut"/> pulls the driver out.
+        /// False when the player cannot start (not on foot, held by another vehicle, no takes for the car).
+        /// </summary>
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut)
+        {
+            if (State != Phase.OnFoot || car == null || car.Data == null || car.Model == null) return false;
+            var data = CarEntryData.Car(car.Data.Id);
+            var seat = data?.Seat(Driver);
+            if (seat == null || seat.entry == null || !seat.HasAnchors) return false;
+            pull = pullOut;
+            BeginEntry(car, data, seat);
+            if (State != Phase.OnFoot) return true;
+            pull = null;
+            return false;
+        }
 
         // ---------------------------------------------------------------- frame
 
@@ -673,7 +711,21 @@ namespace OpenCity.Vehicles
                 }
             }
             BindDoor(clip);
+            if (clip == enterClip && pull != null) pullAt = OpenAt(clip);
             PoseRoot();
+        }
+
+        /// <summary>When the take's door first stands open <see cref="PullDoorOpen"/> of its swing (a third of the take without a door).</summary>
+        static float OpenAt(VehicleClip clip)
+        {
+            if (clip.door == null || clip.door.Length == 0) return clip.duration * 0.3f;
+            const int n = 120;
+            float most = 0f;
+            for (int i = 0; i <= n; i++) most = Mathf.Max(most, clip.Float(clip.door, clip.duration * i / n));
+            if (most <= 0.01f) return clip.duration * 0.3f;
+            for (int i = 0; i <= n; i++)
+                if (clip.Float(clip.door, clip.duration * i / n) >= most * PullDoorOpen) return clip.duration * i / n;
+            return clip.duration * 0.3f;
         }
 
         void StepClips(float dt)
@@ -685,6 +737,13 @@ namespace OpenCity.Vehicles
                 fadeT += dt;
                 if (prev != null) prevT += dt * prev.speed;
                 if (!cur.loop) curT = Mathf.Min(curT, cur.duration + 1f);
+            }
+            if (pull != null && cur == enterClip && pullAt >= 0f && curT >= pullAt)
+            {
+                // the door is open: hold there while the driver is pulled out
+                curT = pullAt;
+                Pulling = true;
+                if (!pull.Pulling(dt)) EndPull();
             }
             FireEvents();
             if (prev != null && FadeWeight >= 1f) { prev = null; prevLog = null; }
@@ -957,10 +1016,18 @@ namespace OpenCity.Vehicles
             SetPhase(Phase.OnFoot);
         }
 
+        void EndPull()
+        {
+            pull = null;
+            pullAt = -1f;
+            Pulling = false;
+        }
+
         /// <summary>Stops whatever the entry is doing and stands the player where its root is (the car went away, or a caller
         /// needs the player back): the browser's abortEntry without the message.</summary>
         public void Cancel()
         {
+            EndPull();
             if (State == Phase.OnFoot) return;
             if (Car != null)
             {

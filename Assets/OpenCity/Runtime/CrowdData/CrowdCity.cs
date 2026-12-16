@@ -431,6 +431,51 @@ namespace OpenCity.CrowdData
             return Is(b.Height, 1.92) && Is(b.Width, 1.32) && Is(b.Depth, 0.14);
         }
 
+        /// <summary>
+        /// Each shelter's footprint: its back wall (0.08 x 4.2 m) widened over the end wall beside it (1.45 x 0.08 m) to one box.
+        /// <paramref name="walls"/> gets the indices of the walls the boxes stand for. A back wall with no end wall within 3 m
+        /// stays a wall.
+        /// </summary>
+        public static List<(double X, double Z, double Width, double Depth, double Yaw, double MinY, double MaxY)> ShelterFootprints(BoxRow[] boxes, out HashSet<int> walls)
+        {
+            var result = new List<(double, double, double, double, double, double, double)>();
+            walls = new HashSet<int>();
+            static bool Is(double v, double want) => Math.Abs(v - want) < 0.01;
+            var ends = new List<int>();
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var b = boxes[i];
+                if (b.IsSolid && Is(b.Height, 2.42) && Is(b.Width, 1.45) && Is(b.Depth, 0.08)) ends.Add(i);
+            }
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var back = boxes[i];
+                if (!back.IsSolid || !Is(back.Height, 2.42) || !Is(back.Width, 0.08) || !Is(back.Depth, 4.2)) continue;
+                int end = -1;
+                double best = 9;
+                foreach (int j in ends)
+                {
+                    var e = boxes[j];
+                    double d2 = (e.X - back.X) * (e.X - back.X) + (e.Z - back.Z) * (e.Z - back.Z);
+                    if (d2 < best && !walls.Contains(j)) { best = d2; end = j; }
+                }
+                if (end < 0) continue;
+                var en = boxes[end];
+                // local x (the back wall's thin axis) is (cos, -sin) in the JS frame, local z (its length) (sin, cos)
+                double c = Math.Cos(back.Yaw), sn = Math.Sin(back.Yaw);
+                double t = (en.X - back.X) * c - (en.Z - back.Z) * sn;
+                double lo = Math.Min(-back.Width / 2, t - en.Width / 2), hi = Math.Max(back.Width / 2, t + en.Width / 2);
+                // the end wall stands at the back wall's end, half its thickness past it
+                double u = (en.X - back.X) * sn + (en.Z - back.Z) * c;
+                double near = Math.Min(-back.Depth / 2, u - en.Depth / 2), far = Math.Max(back.Depth / 2, u + en.Depth / 2);
+                double mid = (lo + hi) / 2, along = (near + far) / 2;
+                result.Add((back.X + mid * c + along * sn, back.Z - mid * sn + along * c, hi - lo, far - near, back.Yaw, back.Y - back.Height / 2, back.Y + back.Height / 2));
+                walls.Add(i);
+                walls.Add(end);
+            }
+            return result;
+        }
+
         private static void AddSolids(List<CityTile> tiles, WalkGraph graph, double curb, SolidList solids)
         {
             // Walk strips widened by 2 m, on a 2 m raster: a tile box is a walker's obstacle only where a walker can reach it.
@@ -491,11 +536,20 @@ namespace OpenCity.CrowdData
                     }
                 }
                 if (tile.Boxes == null) continue;
-                foreach (var b in tile.Boxes)
+                // A bus shelter is one solid: the box round its back and end walls (the player meets those as hidden colliders
+                // behind the glass). Walkers go round it; steering between thin walls made them slide.
+                var shelters = ShelterFootprints(tile.Boxes, out var walls);
+                foreach (var (x, z, width, depth, yaw, minY, maxY) in shelters)
                 {
-                    // A bus shelter's hidden walls (behind its glass) are colliders the player meets too: walkers keep off them.
+                    if (maxY < curb + 0.2 || minY > curb + 1.8) continue;
+                    if (!Near(x, z, Math.Sqrt(width * width + depth * depth) / 2)) continue;
+                    solids.Box(x, z, width, depth, yaw, minY, maxY, "shelter");
+                }
+                for (int i = 0; i < tile.Boxes.Length; i++)
+                {
+                    var b = tile.Boxes[i];
                     // Other hidden solids (building shells, interiors) stay out; the graph already routes walkers round buildings.
-                    if (!b.IsSolid || b.IsHidden && !IsShelterPart(b)) continue;
+                    if (!b.IsSolid || walls.Contains(i) || b.IsHidden && !IsShelterPart(b)) continue;
                     double minY = b.Y - b.Height / 2, maxY = b.Y + b.Height / 2;
                     if (maxY < curb + 0.2 || minY > curb + 1.8) continue; // nothing at a walker's knee
                     double radius = Math.Sqrt(b.Width * b.Width + b.Depth * b.Depth) / 2;

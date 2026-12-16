@@ -529,7 +529,9 @@ namespace OpenCity.Session
                 yield return rig.Tap(Key.F);
                 if (s.Jack.Steals != 1 || s.Jack.Stolen == null) { Fail("F at the traffic car's door did not take it out of the traffic"); yield break; }
                 var car = s.Jack.Stolen;
-                if (s.Runner.Traffic.Get(target.Id) != null) Fail("the stolen car is still in the traffic");
+                // F takes whichever slow car's door is nearest: one that pulled up in the near lane may stand between the player and the target
+                if (s.Jack.StolenId != target.Id) Say($"carjack: F took {s.Jack.StolenId} ({car.Data.Id}), which pulled up nearer than {target.Id}");
+                if (s.Runner.Traffic.Get(s.Jack.StolenId) != null) Fail($"the stolen car {s.Jack.StolenId} is still in the traffic");
                 for (float until = Time.time + 12f; !s.CarEntry.Pulling && Time.time < until;) yield return null;
                 if (!s.CarEntry.Pulling) { Fail($"the player did not open the door to pull the driver out ({s.CarEntry.State}, {s.Jack.Driver})"); yield break; }
                 yield return rig.Seconds(0.45f);

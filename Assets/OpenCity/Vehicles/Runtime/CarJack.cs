@@ -69,6 +69,8 @@ namespace OpenCity.Vehicles
         public string Prompt { get; private set; }
         /// <summary>The last car stolen, cars stolen, drivers handed to the street.</summary>
         public PlayerCar Stolen { get; private set; }
+        /// <summary>The traffic id of the last car taken (the one F picked, which need not be the one the player aimed at).</summary>
+        public string StolenId { get; private set; }
         public int Steals { get; private set; }
         public int DriversOut { get; private set; }
         /// <summary>Where the last driver joined the street.</summary>
@@ -184,6 +186,7 @@ namespace OpenCity.Vehicles
             if (spawned.Rig?.Body != null && taken.Speed > 0.05f) spawned.Rig.Body.linearVelocity = taken.Rotation * Vector3.forward * taken.Speed;
             CarEntry.Register(spawned);
             Stolen = spawned;
+            StolenId = target.Id;
             Steals++;
             EntryClaims.Release(this);
             CarStolen?.Invoke(spawned);

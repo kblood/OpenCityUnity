@@ -797,10 +797,19 @@ namespace OpenCity.Session
                 GameSystems.Police.PoliceUnit unit = null;
                 float sirenSeen = 0f, dispatched = Time.time;
                 bool shot = false;
+                float nextNote = Time.time + 10f;
+                string Unit()
+                {
+                    var uc = unit != null ? p.Force.Car(unit) : null;
+                    if (uc == null) return "no unit car";
+                    Vector2 me = s.City.Js(s.Motor.transform.position);
+                    return FormattableString.Invariant($"{unit} {new Vector2((float)uc.Pose.X - me.x, (float)uc.Pose.Z - me.y).magnitude:0} m off at JS ({uc.Pose.X:0}, {uc.Pose.Z:0}), {uc.Speed:0.0} m/s, on {uc.Edge} at {uc.S:0}, response {uc.Response?.Edge} at {uc.Response?.S:0}, route {uc.Route?.Count ?? 0}");
+                }
                 for (float until = Time.time + 75f; p.Busts == 0 && Time.time < until;)
                 {
                     unit = p.Force.Units.FirstOrDefault(u => u.Responding) ?? unit;
                     if (p.SirenPlaying) sirenSeen += Time.deltaTime;
+                    if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say("police: " + Unit()); }
                     var c = p.Force.Car(unit);
                     if (!shot && c != null && unit.Arrived)
                     {
@@ -823,7 +832,7 @@ namespace OpenCity.Session
                     yield return null;
                 }
                 if (!shot) Say("police: no unit arrived before the arrest");
-                if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), arrived {unit?.Arrived}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
+                if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), {Unit()}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
                 if (sirenSeen <= 0f) Fail("no siren while the units came");
                 yield return rig.Seconds(0.6f);
                 yield return Shot("26-busted");

@@ -542,8 +542,24 @@ namespace OpenCity.Session
                 yield return Shot("21-jack-seated");
                 meter.Begin("drive-stolen");
                 Vector3 from = car.Model.position;
-                rig.Keys(Key.W);
-                yield return rig.Seconds(2.2f);
+                // off the way there is room: forward, or back (S reverses from a stop) when the queue moved up ahead
+                float Room(Vector3 way)
+                {
+                    float room = 30f;
+                    foreach (var o in s.Runner.Traffic.Cars)
+                    {
+                        s.Runner.EnginePose(o, out Vector3 p, out _);
+                        Vector3 d = p - from;
+                        float along = Vector3.Dot(d, way), side = Vector3.Cross(way, d).magnitude;
+                        if (along > 0f && side < 2.5f) room = Mathf.Min(room, along);
+                    }
+                    return room;
+                }
+                float ahead = Room(car.Model.forward), behind = Room(-car.Model.forward);
+                bool back = ahead < 10f && behind > ahead;
+                Say(FormattableString.Invariant($"carjack: {ahead:0} m clear ahead, {behind:0} m behind: drives {(back ? "back" : "off")}"));
+                rig.Keys(back ? Key.S : Key.W);
+                yield return rig.Seconds(back ? 2.6f : 2.2f);
                 rig.Keys(Key.Space);
                 for (float until = Time.time + 5f; car.Rig.Body.linearVelocity.magnitude > 0.3f && Time.time < until;) yield return null;
                 rig.Keys();

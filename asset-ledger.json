@@ -342,7 +342,7 @@
       ],
       "licence": "MIT",
       "author": "Kestrel Service: Nightfall Contracts (owner), re-authored for the GameSystems library; Brant Pump: GameSystems W2 lane; Corvid AR: GameSystems W2 lane",
-      "source": "GameSystems export/weapons at 50709795e73d2b427b7c211fc1572154ca18c094 (kestrel.glb, brant.glb, corvid.glb); designs scripts/bpy/weapons/designs/kestrel.py, scripts/bpy/weapons/designs/brant.py, scripts/bpy/weapons/designs/corvid.py",
+      "source": "GameSystems export/weapons at 3c22a41f5445325dcf594a861e3abf63493c58e8 (kestrel.glb, brant.glb, corvid.glb); designs scripts/bpy/weapons/designs/kestrel.py, scripts/bpy/weapons/designs/brant.py, scripts/bpy/weapons/designs/corvid.py",
       "notes": "Original fictional firearms (no real makes, models or trademarks; export/weapons/CREDITS.json). Copied byte for byte by tools/weapons/import-weapons.mjs.",
       "processing": "none",
       "sha256": {
@@ -386,7 +386,7 @@
       ],
       "licence": "CC0-1.0",
       "author": "GameSystems contributors (OpenCity lane S1)",
-      "source": "GameSystems audio/gunshots at 50709795e73d2b427b7c211fc1572154ca18c094 (audio/synth_gunshots.py, seeded procedural synthesis; licences.json)",
+      "source": "GameSystems audio/gunshots at 3c22a41f5445325dcf594a861e3abf63493c58e8 (audio/synth_gunshots.py, seeded procedural synthesis; licences.json)",
       "notes": "Layered gunshot takes (crack, body, mechanics, street tail), no recordings. Copied byte for byte by tools/weapons/import-gunshots.mjs.",
       "processing": "none",
       "sha256": {

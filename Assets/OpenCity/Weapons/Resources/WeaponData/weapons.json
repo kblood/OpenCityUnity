@@ -1,9 +1,9 @@
 {
   "schema": "gamesystems.weapon-manifest.v1",
-  "note": "Written by tools/weapons/import-weapons.mjs from GameSystems 50709795e73d2b427b7c211fc1572154ca18c094 export/weapons/manifest.json: the weapons the game ships, LOD0 only (WeaponModels/<id>.glb). Do not edit.",
+  "note": "Written by tools/weapons/import-weapons.mjs from GameSystems 3c22a41f5445325dcf594a861e3abf63493c58e8 export/weapons/manifest.json: the weapons the game ships, LOD0 only (WeaponModels/<id>.glb). Do not edit.",
   "source": {
     "repo": "https://github.com/kblood/GameSystems.git",
-    "commit": "50709795e73d2b427b7c211fc1572154ca18c094"
+    "commit": "3c22a41f5445325dcf594a861e3abf63493c58e8"
   },
   "units": "metres, kilograms, seconds, radians",
   "frame": "w1: glTF space, +Y up, -Z forward (muzzle, blade tip, striking end), +X right; origin at the weapon root",

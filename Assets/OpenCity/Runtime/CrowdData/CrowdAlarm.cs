@@ -43,7 +43,8 @@ namespace OpenCity.CrowdData
                 double dx = a.X - x, dz = a.Z - z;
                 if (dx * dx + dz * dz > r2) continue;
                 reacted++;
-                bool cower = (cowering.ContainsKey(a) || Cowers(a, alarms)) && !a.OnCrossing;
+                // the choice is made once, when the walker first hears it: a runner keeps running, a cowering one stays down
+                bool cower = (cowering.ContainsKey(a) || (a.FleeUntil <= now && Cowers(a, alarms))) && !a.OnCrossing;
                 if (cower)
                 {
                     if (!cowering.ContainsKey(a)) Cowered++;

@@ -58,6 +58,7 @@ namespace OpenCity.Weapons
         readonly System.Random shotRng = new System.Random(4127);
         double raiseUntil = double.NegativeInfinity, pressedAt = double.NegativeInfinity;
         bool reloadQueued;
+        double lastShotAt = double.NegativeInfinity;
         string lastWeapon;
         float visualKick;
 
@@ -128,7 +129,13 @@ namespace OpenCity.Weapons
             bool up = Aim.Weight >= ReadyWeight;
             if (!up) return;
             if (!pending && !TriggerHeld && !a.Bursting) return;
-            var result = a.Fire(Clock, pending);
+            // held fire is timed from the last round, not from this frame, so a low frame rate does not slow the rifle down
+            // (still one round a frame at most)
+            double at = Clock;
+            if (!pending && lastShotAt > double.NegativeInfinity)
+                at = Math.Min(Clock, Math.Max(lastShotAt + stats.Interval, Clock - dt));
+            var result = a.Fire(at, pending);
+            if (result == TriggerResult.Shot) lastShotAt = at;
             // a press the gun was not ready for (the interval, a magazine change) stays latched a moment
             if (result != TriggerResult.None) pressedAt = double.NegativeInfinity;
             if (result == TriggerResult.Empty)

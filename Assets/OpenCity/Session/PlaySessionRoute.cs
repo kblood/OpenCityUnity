@@ -209,7 +209,12 @@ namespace OpenCity.Session
                 if (s.Follow.aimWeight < 0.999f || s.Follow.Distance > 2.8f) Fail("the right button did not aim over the shoulder: " + Now());
                 yield return Shot("04b-aim-pistol");
                 var ammo = w.CurrentAmmo;
-                string Ammo() => FormattableString.Invariant($"{ammo.Rounds} / {ammo.Reserve}{(ammo.Reloading ? " reloading" : "")}, shots {w.Shots}, pellets {w.PelletsFired} ({w.PelletHits} hit), dry {w.DryClicks}");
+                string Ammo()
+                {
+                    var a = w.CurrentAmmo;
+                    string held = a == null ? "holstered" : FormattableString.Invariant($"{w.Current.Id} {a.Rounds} / {a.Reserve}{(a.Reloading ? " reloading" : "")}");
+                    return FormattableString.Invariant($"{held}, shots {w.Shots}, pellets {w.PelletsFired} ({w.PelletHits} hit), dry {w.DryClicks}");
+                }
                 int heardBefore = s.Crowd != null ? s.Crowd.AlarmsHeard : 0;
                 Buttons(right: true, left: true);
                 yield return null;
@@ -261,9 +266,11 @@ namespace OpenCity.Session
                 Buttons(right: true, left: true);
                 yield return rig.Seconds(0.3f);
                 yield return Shot("04d2-rifle-auto");
+                yield return rig.Seconds(0.3f);
                 Buttons(right: true);
                 yield return rig.Seconds(0.3f);
-                if (w.Shots - before < 3) Fail("the rifle did not fire automatic: " + Ammo());
+                // 0.6 s held at 0.086 s a round: 7 at a steady 60 fps, fewer at a low frame rate (one round a frame at most)
+                if (w.Shots - before < 4) Fail("the rifle did not fire automatic: " + Ammo());
                 Say("weapons fired: " + Ammo() + (s.Pickups != null ? $"; ammo boxes taken {s.Pickups.Collected} of {s.Pickups.Count}" : ""));
                 Buttons();
                 yield return rig.Tap(Key.Q);

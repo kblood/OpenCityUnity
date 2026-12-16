@@ -7,6 +7,7 @@
         "OpenCity.Hud",
         "GameSystems.Missions",
         "GameSystems.PlayerState",
+        "GameSystems.Wanted",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

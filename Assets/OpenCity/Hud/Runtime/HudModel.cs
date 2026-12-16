@@ -68,6 +68,11 @@ namespace OpenCity.Hud
         /// <summary>Packs four tyre states (each 0..3) into a <see cref="Tyres"/> value.</summary>
         public static int PackTyres(int fl, int fr, int rl, int rr) => (fl & 3) | (fr & 3) << 2 | (rl & 3) << 4 | (rr & 3) << 6;
 
+        /// <summary>The wanted level: stars lit (0-5), the stars once the witnesses on the phone get through, whether one is on the phone now
+        /// (the stars to come blink) and whether the heat cools with the player out of sight (the stars grey).</summary>
+        public int WantedStars, WantedPending;
+        public bool WantedReporting, WantedCooling;
+
         public string District = "";
         /// <summary>The player on the map: JS frame x, z, and the heading (radians, yaw = atan2(x, z) in the JS frame).</summary>
         public double MapX, MapZ, Heading;

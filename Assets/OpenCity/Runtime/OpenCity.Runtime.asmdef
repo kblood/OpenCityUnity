@@ -11,6 +11,7 @@
         "GameSystems.Crowd",
         "GameSystems.Traffic",
         "GameSystems.Weapons",
+        "GameSystems.Wanted",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Mathematics"

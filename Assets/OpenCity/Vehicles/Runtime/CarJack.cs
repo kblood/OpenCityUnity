@@ -79,6 +79,9 @@ namespace OpenCity.Vehicles
         /// <summary>The driver's body while it plays (null otherwise).</summary>
         public Transform DriverBody => body != null ? body.transform : null;
         public event Action<PlayerCar> CarStolen;
+        /// <summary>A car was taken (after <see cref="CarStolen"/>, once its driver, if it had one, is in the seat): the car and whether a driver was pulled out of it
+        /// (the crime the wanted level hears of).</summary>
+        public event Action<PlayerCar, bool> Jacked;
 
         CarEntry entry;
         PlayerMotor motor;
@@ -191,6 +194,7 @@ namespace OpenCity.Vehicles
             EntryClaims.Release(this);
             CarStolen?.Invoke(spawned);
             SeatDriver(spawned);
+            Jacked?.Invoke(spawned, body != null);
             if (entry.EnterTaken(spawned, this)) return true;
             // the player cannot get in (no takes for it): the car stands there, its driver runs
             if (body != null) { StartStumble(); }

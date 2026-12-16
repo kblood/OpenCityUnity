@@ -18,6 +18,7 @@
         "GameSystems.Crowd",
         "GameSystems.Traffic",
         "GameSystems.Weapons",
+        "GameSystems.Wanted",
         "GameSystems.Missions",
         "GameSystems.PlayerState",
         "GameSystems.Vehicles",

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "49ee0fd3421468aa58c79d3e061e5b69c03d840f",
+  "commit": "09057bfccead9c53bfc6c070b41cda40549f718e",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -352,6 +352,26 @@
         "Runtime/Core/WantedLevel.cs.meta": "37dd1c1116080c2424d48fdb47bb7d560257ec315d126a9deec962798e099b2e",
         "package.json": "09dc064d3decde6213b65efbfa7d91c2964bf6dd511984090a32ef742e3562ae",
         "package.json.meta": "6d9c2e29c66653311bf503b3c20933358a2ade2e8dce8a040ebc3d4a46b949cb"
+      }
+    },
+    "com.gamesystems.police": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.police/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
+        "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
+        "Runtime.meta": "22b8a7e7cac2b5e507f092189c16f8f6f44d79cd8b70d1806a37a05410522737",
+        "Runtime/Core.meta": "a6eba435283690ebaa1d101e5bd0e62825e7226abea5659d1d51a8713bf7f703",
+        "Runtime/Core/GameSystems.Police.asmdef": "494085ef506967540aadb744524d922301bef6d419a86b6cda8e380eb83e8807",
+        "Runtime/Core/GameSystems.Police.asmdef.meta": "4fee148629d1dde530a4b8021e156d3d27da3a51af756a9583244c540900f2d1",
+        "Runtime/Core/PoliceDispatch.cs": "b0a9be505bbb0edfdda9c95c3118c803dd6f16e13c3ca6587dbafab246044c3c",
+        "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
+        "Runtime/Core/PoliceForce.cs": "56668f644e3c442ce448538a2db9c05ee08fe79271cb2e9f8f9a7094c39d85d2",
+        "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
+        "Runtime/Core/PoliceRules.cs": "4a9401fbae3678acdada9bd4b6b8725a3eb27d22d576f3e5b3297666663a2242",
+        "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
+        "package.json": "a908a245f8652e73a4e905a172e3d4db6864c3e8fd1871109739d4d950b9aecf",
+        "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     }
   }

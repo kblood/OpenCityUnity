@@ -29,7 +29,7 @@ namespace OpenCity.Session
     /// Last, a carjack: a traffic car that stands near the player is held there, the player is set down beside it, walks to its
     /// driver's door, F pulls the driver out (he runs off as a pedestrian), drives it a few metres and leaves it parked; the carjack
     /// must give a star (the wanted level is cleared of the shots' heat first: the driver, at least, calls it in).
-    /// Options: --skip=walk,weapons,car,bike,mission,jack,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,car,bike,mission,jack,police,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -141,10 +141,14 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
+                // the shots may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
+                // police leg starts from the carjack's own star.
+                if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
+                if (!Failed && !skip.Contains("police")) yield return Police();
                 rig.Release();
                 meter.Begin("end");
                 yield return rig.Seconds(1f);
@@ -672,14 +676,14 @@ namespace OpenCity.Session
                 GameSystems.Traffic.TrafficCar target = null;
                 for (float until = Time.time + 90f; target == null && Time.time < until;)
                 {
-                    target = s.Runner.Traffic.Cars.Where(c => c.Speed < 0.5 && !c.Stationary && Gap(c) < 150 && Clear(c)).OrderBy(Gap).FirstOrDefault();
+                    target = s.Runner.Traffic.Cars.Where(c => c.Speed < 0.5 && !c.Stationary && !OpenCity.Traffic.CarCatalog.IsPolice(c.Role) && Gap(c) < 150 && Clear(c)).OrderBy(Gap).FirstOrDefault();
                     if (target == null) yield return rig.Seconds(0.5f);
                 }
                 if (target == null) { Fail("no traffic car stood with room ahead within 150 m for 90 s"); yield break; }
                 // it stands until the player is at its door: Halt stops it in place (Collision only keeps it from being taken away, and the
                 // car the HIGH run picked, waiting at a red, drove off on the green before the player got to it)
                 s.Runner.Traffic.Halt(target.Id, 40);
-                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id)];
+                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id, target.Role)];
                 var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
                 Vector3 Door()
                 {
@@ -767,6 +771,76 @@ namespace OpenCity.Session
                 if (!CarEntry.Cars.Contains(car) || !s.Cars.Contains(car) || !car.Parked || (car.Model.position - left).magnitude > 0.3f)
                     Fail("the stolen car did not stay parked where the player left it");
             }
+
+            // ---- the police ----
+
+            /// <summary>
+            /// From the carjack's star: a unit comes with the lights and the siren (the player turned to watch it come), an officer gets out
+            /// and arrests the player standing by the stolen car, the bail goes, and he is back at the police station with no stars and the
+            /// units on patrol.
+            /// </summary>
+            IEnumerator Police()
+            {
+                meter.Begin("police");
+                var p = s.Police;
+                if (p == null || p.Force == null) { Fail("no police in the session"); yield break; }
+                if (s.Crime.Stars < 1)
+                {
+                    Say("police: no star left from the carjack: an officer's report of one");
+                    s.Crime.Level.Crime(GameSystems.Wanted.Crimes.Carjack, OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position),
+                        new[] { new GameSystems.Wanted.Witness("smoke-officer", 0.1, official: true) }, Time.time);
+                    for (float until = Time.time + 3f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                }
+                int cash = s.Wallet.Cash;
+                for (float until = Time.time + 20f; p.Force.Responding == 0 && Time.time < until;) yield return null;
+                if (p.Force.Responding == 0) { Fail($"no police unit responded in 20 s at {s.Crime.Stars} star(s)"); yield break; }
+                GameSystems.Police.PoliceUnit unit = null;
+                float sirenSeen = 0f, dispatched = Time.time;
+                bool shot = false;
+                for (float until = Time.time + 75f; p.Busts == 0 && Time.time < until;)
+                {
+                    unit = p.Force.Units.FirstOrDefault(u => u.Responding) ?? unit;
+                    if (p.SirenPlaying) sirenSeen += Time.deltaTime;
+                    var c = p.Force.Car(unit);
+                    if (!shot && c != null && unit.Arrived)
+                    {
+                        // face the unit: the camera behind the player looks at it
+                        s.Runner.EnginePose(c, out Vector3 at, out _);
+                        Vector3 me = s.Motor.transform.position, to = at - me;
+                        s.Motor.Teleport(me, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                        yield return rig.Seconds(0.3f);
+                        shot = true;
+                        Say(FormattableString.Invariant($"police: {unit.Id} arrived {Time.time - dispatched:0.0} s after the dispatch, {new Vector2(at.x - me.x, at.z - me.z).magnitude:0} m off, siren heard {sirenSeen:0.0} s, {p.Force.Responding} unit(s), {p.Force.Units.Count - p.Force.Responding} on patrol"));
+                        yield return Shot("24-police-arrive");
+                        continue;
+                    }
+                    if (p.Officers.Count > 0 && p.Officers[0].Body != null && !shotOfficer && (p.Officers[0].At - s.Motor.transform.position).magnitude < 6f)
+                    {
+                        shotOfficer = true;
+                        yield return Shot("25-police-officer");
+                        continue;
+                    }
+                    yield return null;
+                }
+                if (!shot) Say("police: no unit arrived before the arrest");
+                if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), arrived {unit?.Arrived}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
+                if (sirenSeen <= 0f) Fail("no siren while the units came");
+                yield return rig.Seconds(0.6f);
+                yield return Shot("26-busted");
+                for (float until = Time.time + 4f; p.Busting && Time.time < until;) yield return null;
+                yield return rig.Seconds(0.5f);
+                Vector2 now = s.City.Js(s.Motor.transform.position);
+                float fromStation = new Vector2(now.x - PoliceHost.StationJs.x, now.y - PoliceHost.StationJs.z).magnitude;
+                Say(FormattableString.Invariant($"police: busted, bail ${p.LastBail} (cash ${cash} -> ${s.Wallet.Cash}), {fromStation:0.0} m from the station, {s.Crime.Stars} star(s), {p.Force.Responding} responding, siren {p.SirenPlaying}"));
+                if (p.LastBail != Math.Min(cash, GameSystems.Police.PoliceRules.Bail) || s.Wallet.Cash != cash - p.LastBail) Fail($"the bail: took ${p.LastBail} of ${cash}, ${s.Wallet.Cash} left");
+                if (fromStation > 3f) Fail(FormattableString.Invariant($"not respawned at the police station: {fromStation:0.0} m off"));
+                if (s.Crime.Stars != 0 || p.Force.Responding != 0) Fail("still wanted after the arrest: " + Wanted("arrest"));
+                yield return Shot("27-station");
+                yield return rig.Seconds(2f);
+                if (p.SirenPlaying) Fail("the siren still sounds with no stars");
+            }
+
+            bool shotOfficer;
 
             // ---- what each system costs ----
 

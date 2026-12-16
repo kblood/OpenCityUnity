@@ -12,6 +12,7 @@
 //   bits 0-2  paint, one of the browser catalogue's 8 (src/game/vehicles/catalog.js PAINT)       (cars)
 //   bits 3-6  shade, 0..15: the paint's lightness varies +-4% round its catalogue colour          (cars)
 //   bit 7     brake lamps lit                                                                    (cars)
+//   bit 8     light bar flashing: parts 5 red / 6 blue with the vertex colour's blue at 255        (police light bar)
 //   bits 0-3  red, amber, green lamp, left arrow lit                                             (signal faces)
 //   bits 4-6  red figure lit, green figure lit, green figure flashing (1 Hz, in here)            (pedestrian heads)
 // A pedestrian head's figures are parts 5 (red) and 7 (green) with the vertex colour's green at 255 (every other mesh writes 0 there):
@@ -58,6 +59,16 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }
     else if (part == 10) { BaseColor = float3(0.55, 0.56, 0.57); Metallic = 1.0; Smoothness = 0.7; }
+    else if (Part.b > 0.5)
+    {
+        // a police light bar lens (OpenCity.Session PoliceHost): 5 red, 6 blue, lit in turn at 4 Hz while bit 8 is set (life.js)
+        bool blue = part == 6;
+        bool on = ((data >> 8) & 1u) != 0u && ((uint)floor(_Time.y * 4.0) & 1u) == (blue ? 1u : 0u);
+        float3 hue = blue ? float3(0.02, 0.12, 1.0) : OC_LAMP[0];
+        BaseColor = hue * (on ? 0.05 : 0.12);
+        Smoothness = 0.9;
+        Emission = on ? hue * 1.6 : float3(0.0, 0.0, 0.0);
+    }
     else if (Part.g > 0.5)
     {
         // a pedestrian head's figure: 5 the red standing one (bit 4), 7 the green walking one (bit 5; flashing while bit 6)

@@ -132,6 +132,9 @@ namespace OpenCity.Hud
             BlipKind.MissionEnemy => (Color)new Color32(0xfc, 0x69, 0x72, 255),
             BlipKind.MissionStart => (Color)new Color32(0xef, 0xbc, 0x65, 255),
             BlipKind.Safehouse => (Color)new Color32(0x9f, 0xe5, 0xfa, 255),
+            // a police car (the browser's map.js: #fc6972, blinking #fff4dc while the player is wanted)
+            BlipKind.Police => (Color)new Color32(0xfc, 0x69, 0x72, 255),
+            BlipKind.PoliceAlert => (Color)new Color32(0xff, 0xf4, 0xdc, 255),
             _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 

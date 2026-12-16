@@ -40,6 +40,34 @@ namespace OpenCity.Hud
         public string Report = "";
         public bool ReportFailed;
 
+        /// <summary>The player's health and armour, and their maximums (the browser's 100 and 40); the bars show the ratio, the number the value rounded up.</summary>
+        public double Health = 100, HealthMax = 100, Armour = 40, ArmourMax = 40;
+        /// <summary>0..1, 1 the moment the player was hurt: the health bar flashes red and fades.</summary>
+        public float Hurt;
+
+        /// <summary>The wallet as drawn ("$350", rolling to the new amount after a change), and the change popup beside it ("+$115", empty hides it) with its opacity.</summary>
+        public string Cash = "";
+        public string CashDelta = "";
+        public float CashDeltaAlpha;
+        /// <summary>0..1, 1 at a change: the counter flashes green for a gain (<see cref="CashGain"/>) or red for a loss, and fades.</summary>
+        public float CashFlash;
+        public bool CashGain = true;
+
+        /// <summary>True while driving a car (not on a bike): the car's health, engine and tyres show beside the speedometer.</summary>
+        public bool CarStatus;
+        /// <summary>The car's body health, 0..1.</summary>
+        public float CarHealth = 1;
+        /// <summary>The engine line ("OK", "SMOKING", "FAILING", "ON FIRE", "DEAD", "OFF") and how bad it is: 0 fine, 1 warning, 2 bad.</summary>
+        public string Engine = "OK";
+        public int EngineLevel;
+        /// <summary>The four tyres FL, FR, RL, RR, two bits each (see <see cref="Tyre"/>): 0 intact, 1 punctured, 2 flat or on the rim, 3 gone.</summary>
+        public int Tyres;
+
+        /// <summary>The state of tyre <paramref name="wheel"/> (0 FL, 1 FR, 2 RL, 3 RR) in a packed <see cref="Tyres"/> value.</summary>
+        public static int Tyre(int packed, int wheel) => (packed >> (wheel * 2)) & 3;
+        /// <summary>Packs four tyre states (each 0..3) into a <see cref="Tyres"/> value.</summary>
+        public static int PackTyres(int fl, int fr, int rl, int rr) => (fl & 3) | (fr & 3) << 2 | (rl & 3) << 4 | (rr & 3) << 6;
+
         public string District = "";
         /// <summary>The player on the map: JS frame x, z, and the heading (radians, yaw = atan2(x, z) in the JS frame).</summary>
         public double MapX, MapZ, Heading;

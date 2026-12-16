@@ -12,6 +12,7 @@
         "OpenCity.Vehicles",
         "OpenCity.Missions",
         "GameSystems.Missions",
+        "GameSystems.PlayerState",
         "GameSystems.Core",
         "Unity.InputSystem",
         "OpenCity.TwoWheel",

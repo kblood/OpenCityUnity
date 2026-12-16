@@ -270,6 +270,28 @@
         "package.json.meta": "582f98b62a48339d9822f86e2ac5dcc6e334b7f351b597609d5154c43c179972"
       }
     },
+    "com.gamesystems.playerstate": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.playerstate/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "ccf4c793bb00df66ecc77134a783fcf7f7424f6c18303678a310818961839d97",
+        "LICENSE-NOTES.md.meta": "7b33c1a801d273a13b6be7cb705a0ee426c5b7c26e2bde9ace3885e1df01db6c",
+        "Runtime.meta": "fc7c67c4c9153be28e922c52aa7c4f305f02759ce47f918f56ae893b3819223f",
+        "Runtime/Core.meta": "6d7da55a93d576d5fc7f9ebd24ec5971d8670e35c67d2262cf320c87bc8e0caa",
+        "Runtime/Core/CashTicker.cs": "c3c32e2910b30f80827aa32946a7b7b7536e9873a75c842613311ce14297eefd",
+        "Runtime/Core/CashTicker.cs.meta": "6642cb282461e0866e3d024b945b8009a7807ba526c2e2a01daa513b099dde1b",
+        "Runtime/Core/CrashInjury.cs": "d25ce72f41402234d96ba1b7cc0764d0e4154ac27ca4a72bb3d437c5aa73d562",
+        "Runtime/Core/CrashInjury.cs.meta": "8ae75918e7ca3dd1b3927f5da4acce0e689264d1a32edb748c7251d246792051",
+        "Runtime/Core/GameSystems.PlayerState.asmdef": "cc77fe30a535a3bbc60130985320a917195f98a47491a550c724806013dbeca0",
+        "Runtime/Core/GameSystems.PlayerState.asmdef.meta": "efa572fce5417a591ba4fa825636e55b26624b751c2651b70c725717974dc6f7",
+        "Runtime/Core/Vitals.cs": "8cb0c78bf862dea8e1783e690286c66ac522d037864e266dab71596d12c2c58b",
+        "Runtime/Core/Vitals.cs.meta": "dc791e476f4ef07ab7b8422999b37089fdd610457a9aab65e71188551255f8ef",
+        "Runtime/Core/Wallet.cs": "056b3a4536ab495b0ffc7126bcfeed48e9c528c9a35c80ca78359123084601f8",
+        "Runtime/Core/Wallet.cs.meta": "50d00b3e16f58081364b20dff14afb2178678e213814d5acf8e94adf32c7b4be",
+        "package.json": "a82e40a641f607104c338527c0178a0490bb3c70198401e8b2836ccf98069e2d",
+        "package.json.meta": "83acbe4b1929cfbb745c301e25c89659510ea8cb1b78a7122e82882889154584"
+      }
+    },
     "com.gamesystems.weapons": {
       "version": "0.1.0",
       "tag": "com.gamesystems.weapons/v0.1.0",

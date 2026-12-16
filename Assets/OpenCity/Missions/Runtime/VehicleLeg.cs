@@ -1,4 +1,5 @@
 using GameSystems.Missions;
+using OpenCity.Hud;
 
 namespace OpenCity.Missions
 {
@@ -34,6 +35,15 @@ namespace OpenCity.Missions
         public string Prompt, Gear;
         /// <summary>The driven car's heading in the JS frame (radians), or null on foot.</summary>
         public double? Heading;
+        /// <summary>True while a car (not a bike) is driven: the fields below are its damage for the HUD.</summary>
+        public bool Car;
+        /// <summary>Body health 0..1.</summary>
+        public float Health;
+        /// <summary>The engine line and its level (0 fine, 1 warning, 2 bad), see <see cref="HudModel.Engine"/>.</summary>
+        public string Engine;
+        public int EngineLevel;
+        /// <summary>The four tyres packed as <see cref="HudModel.Tyres"/>.</summary>
+        public int Tyres;
     }
 
     /// <summary>The leg of a build without cars: nothing to drive, so car missions are refused at the start and on-foot missions are unaffected.</summary>

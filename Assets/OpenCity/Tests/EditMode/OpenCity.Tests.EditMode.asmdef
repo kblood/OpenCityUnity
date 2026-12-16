@@ -13,6 +13,7 @@
         "OpenCity.Missions",
         "OpenCity.MissionCars",
         "GameSystems.Missions",
+        "GameSystems.PlayerState",
         "GameSystems.Core",
         "GameSystems.Weather",
         "GameSystems.Weather.Unity",

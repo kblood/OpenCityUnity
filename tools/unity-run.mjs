@@ -28,6 +28,8 @@
 //      OPENCITY_ALLOW_VISIBLE=1 (refused otherwise). There the editor and its shader compilers also run as background
 //      work (tools/editor-background.ps1): below normal priority, on 3 of every 4 CPU threads, because a cold build
 //      starved game runs on the same machine (2026-12-13). UNITY_RUN_CPU_THREADS=<n> sets the threads, 0 = all.
+//      Every editor gets OPENCITY_MUTE=1 (editorAudioEnv): with -batchmode that keeps it silent (AutomationMute.cs), a hidden
+//      PlayMode editor having played game audio into the user's headset (2026-12-15). OPENCITY_MUTE=0 opts a job out.
 //   5. Copies the slot's test-results/ back into the lane's test-results/, zips a build made under Builds/ into the
 //      lane's Builds/<name>-<sha10>.zip (gitignored), and writes test-results/unity-run/<job>.json (timings, slot,
 //      warm or cold Library, exit code).
@@ -89,20 +91,30 @@ export function editorAffinity(env = process.env, threads = availableParallelism
 }
 
 /**
+ * The editor's audio switch: OPENCITY_MUTE=1 (Assets/OpenCity/Runtime/Audio/AutomationMute.cs mutes the editor and
+ * PlayMode audio), because a hidden PlayMode editor played game audio into the user's headset (2026-12-15). A caller's
+ * explicit OPENCITY_MUTE=0 (a job that must hear audio) is passed on as it is.
+ */
+export function editorAudioEnv(env = process.env) {
+  return { OPENCITY_MUTE: /^(0|false|no)$/i.test(String(env.OPENCITY_MUTE ?? '').trim()) ? String(env.OPENCITY_MUTE).trim() : '1' };
+}
+
+/**
  * How unity-run starts the editor: [file, args, extra env, where]. Windows: on a private desktop through powershell and
  * tools/editor-background.ps1 + private-desktop.ps1 (only the editor in its kill-on-close job object: the Unity.Licensing.Client it may start is
  * shared by every editor and must outlive this run); the editor's pid lands in `pidFile`. Throws when the private desktop
  * is turned off without OPENCITY_ALLOW_VISIBLE=1 or the launcher is missing. Elsewhere: the editor as it is.
  */
 export function editorLaunch(exe, args, { platform = process.platform, env = process.env, pidFile = null, script = PRIVATE_DESKTOP_SCRIPT, exists = existsSync } = {}) {
-  if (platform !== 'win32') return [exe, args, {}, 'direct'];
+  const audio = editorAudioEnv(env);
+  if (platform !== 'win32') return [exe, args, audio, 'direct'];
   if (env.UNITY_RUN_PRIVATE_DESKTOP === '0') {
     if (env.OPENCITY_ALLOW_VISIBLE !== '1') throw new Error("UNITY_RUN_PRIVATE_DESKTOP=0 starts the editor on the user's desktop (a PlayMode run took the foreground there); that needs OPENCITY_ALLOW_VISIBLE=1 too");
-    return [exe, args, {}, 'USER DESKTOP'];
+    return [exe, args, audio, 'USER DESKTOP'];
   }
   if (!exists(script)) throw new Error(`${script} is missing: the editor never starts on the user's desktop`);
   return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', EDITOR_BACKGROUND_SCRIPT], {
-    OPENCITY_EDITOR_AFFINITY: editorAffinity(env),
+    ...audio, OPENCITY_EDITOR_AFFINITY: editorAffinity(env),
     OPENCITY_DESKTOP_ARGV: JSON.stringify([exe, ...args]), OPENCITY_DESKTOP_SHOW: 'hide', OPENCITY_DESKTOP_PREFIX: 'OpenCityUnityRun',
     OPENCITY_DESKTOP_BREAKAWAY: '1', ...(pidFile ? { OPENCITY_DESKTOP_PIDFILE: pidFile } : {}),
   }, 'private desktop'];

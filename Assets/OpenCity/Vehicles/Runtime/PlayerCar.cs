@@ -563,7 +563,7 @@ namespace OpenCity.Vehicles
         /// <summary>The loudest engine layer's pitch (1 = the speed it was recorded at).</summary>
         public float EnginePitch { get; private set; }
         /// <summary>The loudest engine layer: its clip and its rank by rpm (0 idle, 1 low, 2 mid, 3 high).</summary>
-        public string EngineLayer => engine?.Layer;
+        public string EngineLayer => engine?.LayerClip;
         public int EngineLayerRank => engine?.LayerRank ?? 0;
         /// <summary>An engine loop is playing (a parked car's never is).</summary>
         public bool EngineAudible => engine != null && engine.Audible;

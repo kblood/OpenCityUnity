@@ -90,26 +90,26 @@ namespace OpenCity.Tests
                 t += 0.05f;
                 engine.Update(0.4f, rpm, 1f, true, 0.05f, t + 5f);
                 Silent();
-                Assert.GreaterOrEqual(engine.LayerRank, rank, $"the layer fell back at {rpm} rpm ({engine.Layer})");
+                Assert.GreaterOrEqual(engine.LayerRank, rank, $"the layer fell back at {rpm} rpm ({engine.LayerClip})");
                 if (engine.LayerRank > rank) ranks++;
                 rank = engine.LayerRank;
                 foreach (var s in engine.Sources)
                     Assert.That(s.pitch, Is.InRange(0.77f - 1e-4f, 1.3f + 1e-4f), $"{s.clip.name} at {rpm} rpm");
                 Assert.Greater(engine.Voices, 0, $"{rpm} rpm");
                 // the loudest layer plays at the engine's speed (rpm / native) wherever its clamp allows
-                float rec = engine.Pitch * NativeOf(engine.Layer);
+                float rec = engine.Pitch * NativeOf(engine.LayerClip);
                 Assert.GreaterOrEqual(rec + 1f, lastRecRpm, $"the engine's note fell at {rpm} rpm");
                 lastRecRpm = rec;
                 if (((int)rpm) % 1000 == 0) yield return null;
             }
             Assert.AreEqual(3, rank, "6300 rpm is the high layer");
             Assert.AreEqual(3, ranks, "idle -> low -> mid -> high");
-            Assert.That(engine.Layer, Does.StartWith("car_on_"), "full throttle is on load");
+            Assert.That(engine.LayerClip, Does.StartWith("car_on_"), "full throttle is on load");
 
             // throttle closed at 4000 rpm: the off-load loops take over
             for (int i = 0; i < 30; i++) engine.Update(0.4f, 4000f, 0f, true, 0.05f, t + 6f + i * 0.05f);
-            Assert.That(engine.Layer, Does.StartWith("car_off_"), "a closed throttle is off load");
-            Assert.Less(engine.Load, 0.05f);
+            Assert.That(engine.LayerClip, Does.StartWith("car_off_"), "a closed throttle is off load");
+            Assert.Less(engine.LoadLevel, 0.05f);
 
             // gain 0: every loop stops
             engine.Update(0f, 4000f, 0f, true, 0.05f, t + 8f);

@@ -43,7 +43,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 29 | Mission autosave on pass | saves | missing | S | 28 | One call once saves exist | todo |
 | 30 | Parked cars along every kerb, lot and driveway (district density, varied models/paint, taken/broken-in) | parking | partial | L | 24 | Empty kerbs are the most visible gap; also supply for stealing | todo |
 | 31 | Audio mixer buses + volume sliders + mute | audio | missing | S | - | Radio, guns and ambience need levels | todo |
-| 32 | Car audio: engine by rpm/gear/damage, skid, impact, glass, scrape, doors; traffic cars audible | vehicle audio | partial | M | 31 | One engine loop only; driving feel | todo |
+| 32 | Car audio: engine by rpm/gear/damage, skid, impact, glass, scrape, doors; traffic cars audible | vehicle audio | partial | M | 31 | One engine loop only; driving feel | engine done lane/engine-audio (CC0 recordings layered by rpm and load, starter/shutdown, per-car idle and pitch; motorcycle loops recorded too; docs/evidence/engine-audio/); damage, skid, impact, glass, scrape, doors, traffic cars still todo |
 | 33 | Horn (H) | vehicle audio | missing | S | 31 | Tiny, players press it at once | todo |
 | 34 | City ambience, rain loop, thunder | audio | missing | M | 31 | The city is silent apart from the car | todo |
 | 35 | Running day/night clock (1 game min per s, day length) + clock on HUD | day/night | missing | S | - | Lighting is done; time just does not move | todo |

@@ -88,7 +88,8 @@ tools/
   fetch-opencity.mjs  fetch the OpenCity city export pinned in opencity.lock.json
   fetch-vehicles.mjs  fetch the GameSystems carkit cars (Mote, Vireo, Halden GLBs) pinned in vehicles.lock.json
   vehicles/           U5: car-lap.mjs (the drive smoke's lap from the browser's lane graph), browser-lap.mjs (the
-                      browser reference), engine-audio.mjs (the CC0 engine loop)
+                      browser reference), engine-recordings.py (the CC0 engine recordings cut into rpm loops),
+                      engine-audio-compare.py (offline old-vs-new spectra), engine-audio.mjs (WAV writer, retired synth)
   locked-content.mjs  shared by both and by unity-run: list, verify, copy and prune the pinned files
   make-meta.mjs       stable-GUID .meta files for new scripts, asmdefs and folders
   city-golden.mjs     the anchor round-trip golden (tools/golden/city-anchors.json) from the pinned export

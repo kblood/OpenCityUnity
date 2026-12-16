@@ -118,11 +118,11 @@ namespace OpenCity.Vehicles
         public float PitchScale => profile.PitchScale;
         public string IdleClip => layers[0].Clip;
         /// <summary>The loudest layer's clip, its rank by rpm (0 idle, 1 low, 2 mid, 3 high) and its pitch.</summary>
-        public string Layer { get; private set; }
+        public string LayerClip { get; private set; }
         public int LayerRank { get; private set; }
         public float Pitch { get; private set; }
         /// <summary>The smoothed throttle the on/off-load blend follows (0 off load, 1 on load).</summary>
-        public float Load => load;
+        public float LoadLevel => load;
         public bool Audible
         {
             get
@@ -185,7 +185,7 @@ namespace OpenCity.Vehicles
             int top = 0;
             for (int i = 0; i < weights.Length; i++) { weights[i] *= norm; if (weights[i] > weights[top]) top = i; }
             LayerRank = top == 0 ? 0 : 1 + (top - 1) % n;
-            Layer = layers[top].Clip;
+            LayerClip = layers[top].Clip;
             Pitch = Mathf.Clamp(r / layers[top].NativeRpm, data.PitchMin, data.PitchMax);
 
             // under the starter the loops come in once the engine has caught

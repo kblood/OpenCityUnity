@@ -5,6 +5,7 @@
         "GameSystems.Radio",
         "OpenCity.CityData",
         "OpenCity.Hud",
+        "OpenCity.Runtime",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

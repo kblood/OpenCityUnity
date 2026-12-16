@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GameSystems.Radio;
+using OpenCity.Audio;
 using OpenCity.Hud;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,7 +15,7 @@ namespace OpenCity.Radio
     /// the track, as a real one would. , and . (gamepad d-pad left and right) turn the dial through off and every station; each car
     /// remembers its station, a new one picks by its id. A short burst of static on every tune, the station's name on the HUD for
     /// 2.6 s, a crossfade between clips on HIGH and MEDIUM, the music dulled and quiet behind the pause menu, a fade as the door closes.
-    /// Plays at <see cref="RadioVolume.Radio"/> (master x music). Automated runs (tests, smokes, batch mode) are muted.
+    /// Plays at <see cref="RadioVolume.Radio"/> (music; master is on the listener). Automated runs (tests, smokes, batch mode) are muted.
     /// </summary>
     public sealed class CarRadio : MonoBehaviour
     {
@@ -102,6 +103,7 @@ namespace OpenCity.Radio
         void Awake()
         {
             Mute = Mute || Automated();
+            RadioVolume.Apply();
             var problems = new List<string>();
             stations.AddRange(RadioStations.Load(problems));
             if (problems.Count > 0) Problem = string.Join("; ", problems);
@@ -131,18 +133,8 @@ namespace OpenCity.Radio
             return s;
         }
 
-        /// <summary>The same rule as the automation mute (lane silent-tests): batch mode, a test run, a smoke, OPENCITY_MUTE, a private desktop.</summary>
-        public static bool Automated()
-        {
-            if (Application.isBatchMode) return true;
-            string mute = Environment.GetEnvironmentVariable("OPENCITY_MUTE")?.Trim();
-            if (mute == "0" || string.Equals(mute, "false", StringComparison.OrdinalIgnoreCase)) return false;
-            if (mute == "1" || string.Equals(mute, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(mute, "yes", StringComparison.OrdinalIgnoreCase)) return true;
-            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENCITY_DESKTOP"))) return true;
-            foreach (string a in Environment.GetCommandLineArgs())
-                if (a == "-runTests" || a == "--smoke" || a == "-opencity-mute") return true;
-            return false;
-        }
+        /// <summary>An automated run (tests, smokes, batch mode, a private desktop): <see cref="AutomationMute.Active"/>.</summary>
+        public static bool Automated() => AutomationMute.Active;
 
         // a 0.3 s burst of seeded white noise with a quick attack and an exponential tail (radio.js staticBurst)
         static AudioClip Static()

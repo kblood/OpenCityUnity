@@ -110,7 +110,9 @@ namespace OpenCity.Session
                 }
             }
             // the heads against the controller, settled: two street passes after a frame where nothing changed
+            // (a sample right after a lamp change is skipped: the controller's lamp must match the one 0.25 s before)
             yield return rig.Seconds(0.3f);
+            var before = new Dictionary<string, WalkLamp>();
             for (int i = 0; i < 20; i++)
             {
                 yield return null;
@@ -118,7 +120,9 @@ namespace OpenCity.Session
                 foreach (string a in new[] { "x", "z" })
                 {
                     var want = SignalFaces.Walker(now, a);
-                    if (heads.Shown(junction.Id, a) == want) continue;
+                    bool held = before.TryGetValue(a, out var was) && was == want;
+                    before[a] = want;
+                    if (!held || heads.Shown(junction.Id, a) == want) continue;
                     wrong++;
                     firstWrong ??= $"{a} shows {heads.Shown(junction.Id, a)}, the controller {want} ({now.Interval} {now.Green})";
                 }

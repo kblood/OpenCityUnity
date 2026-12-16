@@ -77,7 +77,8 @@ namespace OpenCity.Session
             int stepOuts0 = s.Crowd.City.Signals.WalkStepOuts, other0 = s.Crowd.City.Signals.OtherStepOuts;
             bool shotWalk = false, shotDont = false, shotWide = false;
             var stillSince = new Dictionary<int, float>();
-            float longestStill = 0f;
+            float longestStill = 0f, lampSince = 0f;
+            var lastLamp = WalkLamp.DontWalk;
             float end = Time.time + watch;
             while (Time.time < end && !(shotWalk && shotDont && shotWide && Time.time > end - watch + 90f))
             {
@@ -86,6 +87,9 @@ namespace OpenCity.Session
                 if (phase.Interval == "ped" && lastInterval != "ped") scrambles++;
                 lastInterval = phase.Interval;
                 var lamp = SignalFaces.Walker(phase, axis);
+                if (lamp != lastLamp) { lastLamp = lamp; lampSince = Time.time; }
+                // the heads follow the street's look at the junctions (every 0.1 s of game time): a shot a second into the lamp
+                bool settled = Time.time - lampSince > 1f && heads.Shown(junction.Id, axis) == lamp;
                 if (lamp == WalkLamp.Walk) walkSeen++;
                 if (lamp == WalkLamp.Clear) clearSeen++;
                 foreach (var w in s.Crowd.OnStreet)
@@ -95,8 +99,8 @@ namespace OpenCity.Session
                     if (!stillSince.TryGetValue(w.Slot, out float since)) stillSince[w.Slot] = since = Time.time;
                     longestStill = Mathf.Max(longestStill, Time.time - since);
                 }
-                if (!shotWalk && lamp == WalkLamp.Walk && Time.time > end - watch + 2f) { Across(); yield return rig.Shot($"junction-{tag}-walk"); shotWalk = true; }
-                else if (shotWalk && !shotDont && lamp == WalkLamp.DontWalk) { Across(); yield return rig.Shot($"junction-{tag}-dontwalk"); shotDont = true; }
+                if (!shotWalk && lamp == WalkLamp.Walk && settled && Time.time > end - watch + 2f) { Across(); yield return rig.Shot($"junction-{tag}-walk"); shotWalk = true; }
+                else if (shotWalk && !shotDont && lamp == WalkLamp.DontWalk && settled) { Across(); yield return rig.Shot($"junction-{tag}-dontwalk"); shotDont = true; }
                 else if (shotDont && !shotWide)
                 {
                     cam.transform.SetPositionAndRotation(high, Quaternion.LookRotation(centre - high, Vector3.up));

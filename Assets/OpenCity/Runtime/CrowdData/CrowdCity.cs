@@ -493,15 +493,16 @@ namespace OpenCity.CrowdData
                 if (tile.Boxes == null) continue;
                 foreach (var b in tile.Boxes)
                 {
-                    // Hidden solids are colliders the player meets too (a bus shelter's walls behind its glass): walkers keep off them.
-                    if (!b.IsSolid) continue;
+                    // A bus shelter's hidden walls (behind its glass) are colliders the player meets too: walkers keep off them.
+                    // Other hidden solids (building shells, interiors) stay out; the graph already routes walkers round buildings.
+                    if (!b.IsSolid || b.IsHidden && !IsShelterPart(b)) continue;
                     double minY = b.Y - b.Height / 2, maxY = b.Y + b.Height / 2;
                     if (maxY < curb + 0.2 || minY > curb + 1.8) continue; // nothing at a walker's knee
                     double radius = Math.Sqrt(b.Width * b.Width + b.Depth * b.Depth) / 2;
                     if (!Near(b.X, b.Z, radius)) continue;
                     // A pitched box (a ramp, a stair flight) is walked on, not into; its footprint stays a solid only above knee height.
                     if (Math.Abs(b.Pitch) > 0.02) continue;
-                    solids.Box(b.X, b.Z, b.Width, b.Depth, b.Yaw, minY, maxY, IsShelterPart(b) ? "shelter" : b.IsHidden ? "collider" : "box");
+                    solids.Box(b.X, b.Z, b.Width, b.Depth, b.Yaw, minY, maxY, IsShelterPart(b) ? "shelter" : "box");
                 }
             }
         }

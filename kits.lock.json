@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "370d27709fcabee0614ccaf850dbc51e1d9019da",
+  "commit": "acd56cd2c01256e37842df2462e9455584524066",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -290,6 +290,28 @@
         "Runtime/Core/Wallet.cs.meta": "50d00b3e16f58081364b20dff14afb2178678e213814d5acf8e94adf32c7b4be",
         "package.json": "a82e40a641f607104c338527c0178a0490bb3c70198401e8b2836ccf98069e2d",
         "package.json.meta": "83acbe4b1929cfbb745c301e25c89659510ea8cb1b78a7122e82882889154584"
+      }
+    },
+    "com.gamesystems.weapons": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.weapons/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "219afae64e1c1159cf73eb8237726230425fa8808c6a72c55e94b647d3b861e1",
+        "LICENSE-NOTES.md.meta": "2ab679e623404cd8c2b0ec32cf62e795dbd30597527d19a3329ef24b846ad17e",
+        "Runtime.meta": "b8e190f77fde7611cadd609c8afeb87b7f261b692ac9f4a2f075bedc701d5e7d",
+        "Runtime/Core.meta": "b41b282c5b9349f1946e93aee20d4326d267718c501b758c896d296f7a05f267",
+        "Runtime/Core/AimState.cs": "8c9872a67fb0c2ecea5dbc5e0eaaa280936c80294b37578ed0eebce93b53a128",
+        "Runtime/Core/AimState.cs.meta": "f664c229b280583a58bab068ba3660f8753f0a2a49b8ddcf42687e62754d7f01",
+        "Runtime/Core/GameSystems.Weapons.asmdef": "c4b1cc960a63a6848bdfdce27e657d21a5493b63f556f09032b53f44e5b539f8",
+        "Runtime/Core/GameSystems.Weapons.asmdef.meta": "d7a7c07d7aa61ae9deb443576d36f9595ff4c012d2683c1a3150e6fc42fb173d",
+        "Runtime/Core/WeaponJson.cs": "d90afb52bee3279e8f72a815cf7c39487a058b654db0a637316a5d7eff1c2ea8",
+        "Runtime/Core/WeaponJson.cs.meta": "eac5ce09a75648d3f082a3f45a277bb7a7a5423269cc50ad61976c1c1740a673",
+        "Runtime/Core/WeaponManifest.cs": "755a7260279b3ad10213263b1e92290a2ec4fad418a9fc86d4f9c71c08e491fe",
+        "Runtime/Core/WeaponManifest.cs.meta": "5c878d86480f49f3c0f2f12acd0319f06e7008d142d220d44be517f1e413e0fe",
+        "Runtime/Core/WeaponSlots.cs": "a89b862a57ca606c284579306e07888152a2c99f997a7f9d18125bf8808428a1",
+        "Runtime/Core/WeaponSlots.cs.meta": "2cb25c618e24604f414c0bb5ce77e1de0b81b7c67055efc3b27efa0e5c37577d",
+        "package.json": "4aafb857a3ee41a8af42d9b8d9e2be52a537ef88809a952b6015dc49f001930e",
+        "package.json.meta": "93c5f097133803629754b06f255852941e2f3aff5efa9bfe77f65fe349eea6b2"
       }
     }
   }

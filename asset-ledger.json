@@ -333,6 +333,23 @@
       "author": "OpenCityUnity contributors",
       "source": "Original Tallow and Basalt 650 assets from tools/blender/two-wheel/build_bikes.py and Ci.BuildTwoWheelAssets",
       "notes": "Two rig-ready model FBXs, a procedural rubber and saddle normal map, URP Lit slots, model-only prefabs, a compressed Tallow source, and studio review renders."
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/kestrel.glb",
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/brant.glb",
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/corvid.glb"
+      ],
+      "licence": "MIT",
+      "author": "Kestrel Service: Nightfall Contracts (owner), re-authored for the GameSystems library; Brant Pump: GameSystems W2 lane; Corvid AR: GameSystems W2 lane",
+      "source": "GameSystems export/weapons at e299031fda621f78842f3b756de4101d76a78c04 (kestrel.glb, brant.glb, corvid.glb); designs scripts/bpy/weapons/designs/kestrel.py, scripts/bpy/weapons/designs/brant.py, scripts/bpy/weapons/designs/corvid.py",
+      "notes": "Original fictional firearms (no real makes, models or trademarks; export/weapons/CREDITS.json). Copied byte for byte by tools/weapons/import-weapons.mjs.",
+      "processing": "none",
+      "sha256": {
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/kestrel.glb": "ab18a0dbec2752eba26467a8a73937b09014408d6063f348fca6a0f01969f699",
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/brant.glb": "497d034587cc2c415e6283185f9585a5fa9d1e3255a62d95dff6b652f9ba5990",
+        "Assets/OpenCity/Weapons/Resources/WeaponModels/corvid.glb": "0ceb7529fc695c07ffdb4b99e2aac9748594e7bf4e84b54bee80b7886e7fb7e3"
+      }
     }
   ]
 }

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "4127b0e2ee1de086283a4272ca8392ca961c0a51",
+  "commit": "a3199030c10c3a5ef7d92f1bcf6b6b5a19d66a59",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.4.0",
-      "tag": "com.gamesystems.traffic/v0.4.0",
+      "version": "0.5.0",
+      "tag": "com.gamesystems.traffic/v0.5.0",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
@@ -84,7 +84,7 @@
         "Runtime/Core/SignalController.cs.meta": "c0a4d9dc795e255d63b098421ef8af5b63ff803cce0e5fb2fb1cadd8791e9b76",
         "Runtime/Core/SignalFaces.cs": "0b017bfbf087be27847c00559aa21891dcc273e5f0033d78a76c62c26c1b4357",
         "Runtime/Core/SignalFaces.cs.meta": "a7a99af4a02decbb2fa08d420a80d52ac04b0077c8edc406a8b3cabefb74044b",
-        "Runtime/Core/TrafficCar.cs": "4611d2065283ef8338d962a3cd454e89c6e34a899f7912b91af933606e228e08",
+        "Runtime/Core/TrafficCar.cs": "6caa0d6f39dc0716e23953c73bea6b5573f442c885ab1f7072c873899a56e267",
         "Runtime/Core/TrafficCar.cs.meta": "4176fd8710bc640cbe47d59c8508e98475a673c57c3f714de8f73e0593b7e82f",
         "Runtime/Core/TrafficGraph.cs": "fb571c6b9562983684dc74240d12fdb7e6d7e765d49b67b1442a79e914b875e9",
         "Runtime/Core/TrafficGraph.cs.meta": "ad0aee5b19fc891d163173b6f3cf381c681d77f1a0410eb9e8fabe1950293180",
@@ -92,11 +92,11 @@
         "Runtime/Core/TrafficModel.cs.meta": "1273e163aabc5c8ab690140013d15c983e945e787382b9b1256b1038ad07785b",
         "Runtime/Core/TrafficRun.cs": "f618c561e6819ab7608762112ea1acee0eb022814cb921152aa086d0bd3a2be5",
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
-        "Runtime/Core/TrafficSystem.Bicycle.cs": "235765502cc2a25c9b5551b27cd7e80d16733ce3c12f84b66e92bbdbb93676e5",
+        "Runtime/Core/TrafficSystem.Bicycle.cs": "266c834b87c20527c47224c8db2e32be0c640009f6880e64984820d1e2815a73",
         "Runtime/Core/TrafficSystem.Bicycle.cs.meta": "657892c2dfcc1a2c2d0ffda6352e807dd6b66ca434d0d93f4986f1d584bd308f",
-        "Runtime/Core/TrafficSystem.cs": "e8e95eff2ce3dbf1192facce10df19f46d99677aa498c2d6d29eb2a599e8afed",
+        "Runtime/Core/TrafficSystem.cs": "3c9087b177aa5aeedda0a786589afae80a8cd2b7b6d5831ab514ebdc793bf9cd",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
-        "package.json": "fdff6bf8e1f5111f7bab777d081c1719721ae88f6376bb65393370904e58b555",
+        "package.json": "3f6d5b96f1a138ad613b5689d0f46e5cfe0d7497c98d110d1c8a08495ecd6d99",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },
@@ -316,6 +316,22 @@
         "Runtime/Core/WeaponSlots.cs.meta": "2cb25c618e24604f414c0bb5ce77e1de0b81b7c67055efc3b27efa0e5c37577d",
         "package.json": "ee2019c0d2736b9e21ffe573930c1a35d56f3a17988002c41f793bda6687d6b6",
         "package.json.meta": "93c5f097133803629754b06f255852941e2f3aff5efa9bfe77f65fe349eea6b2"
+      }
+    },
+    "com.gamesystems.radio": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.radio/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "3d1e5a340705ec49d702e032a3e6b56b0bb4c0f5f2afee7b14701f7680a3f209",
+        "LICENSE-NOTES.md.meta": "8a9c98fe9ca4ea0f949d539f1a17ad3d74b59f7bf40981848bc53e5030e2c5c0",
+        "Runtime.meta": "ca20245152d850be90caccadbeff8990b57d4e114285c301fac40866db99d0f1",
+        "Runtime/Core.meta": "1b8d88d6037a48d71007515235d37f4fa7acd8beaaa3c6692e89806127c43fb8",
+        "Runtime/Core/GameSystems.Radio.asmdef": "bc91056156113ee28fe085422b6f2e3cbb099ea34e356d32e92716cc0f2ec9cd",
+        "Runtime/Core/GameSystems.Radio.asmdef.meta": "57ed5cfee5221718e367c7dcc98761d72435abb9cf1f2f330c40d7ac131f0064",
+        "Runtime/Core/RadioSchedule.cs": "2996d61a3165d25d0235080e340c4440c2f27e79a203ba8897d0f8386e2b174b",
+        "Runtime/Core/RadioSchedule.cs.meta": "190ee9df88de9a38da68f71bcea7a803a645fe6566126e479f44b5aba4ded227",
+        "package.json": "d80cbda9abab8c2c256e0a5a1522cc1007a6356459145b5578fea96b396a2277",
+        "package.json.meta": "22f0f3c3e06f6cc0ef72519577a73de4397ec8bf492c39f0d120dd2770d74b39"
       }
     },
     "com.gamesystems.wanted": {

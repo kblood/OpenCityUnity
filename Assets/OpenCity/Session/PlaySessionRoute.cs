@@ -402,6 +402,8 @@ namespace OpenCity.Session
                 var car = s.Cars.First(c => c.Data.Id == "mote_hatch");
                 yield return GetIn(car, "04-car");
                 if (Failed) yield break;
+                yield return Radio();
+                if (Failed) yield break;
                 if (s.Weapons != null)
                 {
                     // no aim and no gun at the wheel
@@ -437,6 +439,25 @@ namespace OpenCity.Session
                 meter.Begin("leave-car");
                 yield return GetOut();
                 if (!Failed) yield return Shot("07-out");
+                yield return rig.Seconds(1f);
+                if (s.Radio.InCar || s.Radio.LiveSource != null && s.Radio.LiveSource.isPlaying) Fail("the radio played on after the player got out");
+            }
+
+            /// <summary>Seated: the radio is on a station, live (the clip the schedule has on air, at its second), and . turns the dial.</summary>
+            IEnumerator Radio()
+            {
+                var radio = s.Radio;
+                if (!radio.InCar || radio.Station == null) { Fail($"no radio in the car ({radio.Problem ?? "no station"})"); yield break; }
+                for (float until = Time.time + 6f; radio.OnAir == null && Time.time < until;) yield return null;
+                if (radio.OnAir == null) { Fail($"{radio.Station.Id}: nothing on air 6 s after getting in"); yield break; }
+                double drift = radio.LiveSource.time - radio.ScheduledOffset;
+                Say(FormattableString.Invariant($"radio {radio.Station.Frequency} {radio.Station.Name}: '{radio.OnAir.Title}' at {radio.LiveSource.time:0.0} s, schedule {radio.ScheduledOffset:0.0} s"));
+                if (Math.Abs(drift) > 2) Fail(FormattableString.Invariant($"the radio is {drift:0.0} s off the live schedule"));
+                string before = radio.Station.Id;
+                yield return rig.Tap(Key.Period);
+                yield return rig.Seconds(0.4f);
+                if (radio.Station?.Id == before || !radio.ToastShown) Fail($"'.' did not turn the dial ({before} to {radio.Station?.Id ?? "off"}, toast {radio.ToastShown})");
+                yield return Shot("04-car-radio");
             }
 
             // ---- the motorcycle ----
@@ -471,6 +492,7 @@ namespace OpenCity.Session
                 bike.Measure = false; // its samples of every tick would grow all the way
                 meter.Begin("ride");
                 yield return Shot("10-mounted");
+                if (s.Radio.InCar || s.Radio.LiveSource != null && s.Radio.LiveSource.isPlaying) Fail("the radio plays on the motorcycle");
 
                 Vector2 pos = s.City.Js(bike.transform.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 294);
@@ -654,7 +676,9 @@ namespace OpenCity.Session
                     if (target == null) yield return rig.Seconds(0.5f);
                 }
                 if (target == null) { Fail("no traffic car stood with room ahead within 150 m for 90 s"); yield break; }
-                s.Runner.Traffic.Collision(target.Id, s.Runner.SimTime + 40); // it stands until the player is at its door
+                // it stands until the player is at its door: Halt stops it in place (Collision only keeps it from being taken away, and the
+                // car the HIGH run picked, waiting at a red, drove off on the green before the player got to it)
+                s.Runner.Traffic.Halt(target.Id, 40);
                 string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id)];
                 var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
                 Vector3 Door()

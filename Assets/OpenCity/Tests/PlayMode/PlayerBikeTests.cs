@@ -957,5 +957,53 @@ namespace OpenCity.Tests
             for (int i = 0; i < 4; i++) { EntryClaims.Offer(car, 5f); if (i == 2) entry.Press(); yield return null; }
             Assert.AreEqual(BikeEntry.Phase.Walking, entry.State);
         }
+
+        /// <summary>
+        /// The owner heard a motor and car sounds on the bicycle (2026-12-15). Ridden past a parked car: the only sources that sound are
+        /// the bicycle's chain, freewheel, tyre and brake loops; the parked car's engine never plays. Every source is muted (silent run).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator BicycleSoundsLikeABicycle()
+        {
+            bike = PlayerBike.Spawn(BikeCatalog.Bicycle, At, Quaternion.identity);
+            probe.bike = bike;
+            var car = OpenCity.Vehicles.PlayerCar.Spawn("mote_hatch", At + new Vector3(-4.5f, 0.1f, 8f), Quaternion.identity);
+            OpenCity.MissionCars.CarVehicleLeg.Park(car);
+            var allowed = new HashSet<string> { "cy_chain", "cy_freewheel", "tyre_roll", "brake_rub", "crash_impact" };
+            var heard = new HashSet<string>();
+            var wrong = new List<string>();
+            bool engine = false;
+            void Listen()
+            {
+                foreach (var source in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
+                {
+                    source.mute = true;
+                    if (!source.isPlaying || source.volume <= 0.001f || source.clip == null) continue;
+                    heard.Add(source.clip.name);
+                    if (!allowed.Contains(source.clip.name)) wrong.Add($"{source.clip.name} on {source.gameObject.name} at {source.volume:0.00}");
+                }
+                engine |= car.EngineAudible;
+            }
+            Listen();
+            try
+            {
+                for (int i = 0; i < 18; i++) { Listen(); yield return null; }
+                yield return Tap(Key.F);
+                for (int i = 0; i < 12 * 60 && entry.State != BikeEntry.Phase.Riding; i++) { Listen(); yield return null; }
+                Assert.AreEqual(BikeEntry.Phase.Riding, entry.State, $"get on ({entry.Problem})");
+                Keys(Key.W);
+                for (int i = 0; i < 4 * 60; i++) { Listen(); yield return null; }
+                Keys();
+                for (int i = 0; i < 60; i++) { Listen(); yield return null; }
+                Keys(Key.S);
+                for (int i = 0; i < 2 * 60; i++) { Listen(); yield return null; }
+                Keys();
+            }
+            finally { if (car != null) Object.Destroy(car.gameObject); }
+            Line($"heard {string.Join(", ", heard)}; parked engine {(engine ? "played" : "silent")}");
+            Assert.IsEmpty(wrong, "a bicycle sounded like something else: " + string.Join("; ", wrong));
+            Assert.IsFalse(engine, "the parked car's engine played");
+            Assert.IsTrue(heard.Contains("cy_chain") && heard.Contains("tyre_roll"), "the ride made no chain or tyre sound: " + string.Join(", ", heard));
+        }
     }
 }

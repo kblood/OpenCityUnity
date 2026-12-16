@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "note": "OpenCity public/audio/radio/stations.json (OpenCity 6a3255b9) without the placeholder test-signal stations. Every track is ACE-Step v1 output under Apache-2.0: Assets/OpenCity/Radio/provenance.json. src is relative to Resources/Radio/; the game loads it without the extension.",
+  "stations": [
+    {
+      "id": "chrome-hours",
+      "name": "Chrome Hours",
+      "frequency": "107.3",
+      "genre": "Synthwave",
+      "mood": "Neon night drive",
+      "color": "#c06bff",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+        {
+          "title": "Night Lane",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/chrome-hours/night-lane.ogg"
+          ],
+          "duration": 108.745
+        },
+        {
+          "title": "Afterglow District",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/chrome-hours/afterglow-district.ogg"
+          ],
+          "duration": 109.97
+        }
+      ]
+    },
+    {
+      "id": "low-tide",
+      "name": "Low Tide",
+      "frequency": "93.9",
+      "genre": "Lo-fi hip hop",
+      "mood": "Rainy-window chill",
+      "color": "#7fd1b9",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+        {
+          "title": "Red Light Rain",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/low-tide/red-light-rain.ogg"
+          ],
+          "duration": 108.435
+        },
+        {
+          "title": "Corner Store Sunrise",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/low-tide/corner-store-sunrise.ogg"
+          ],
+          "duration": 109.803
+        }
+      ]
+    },
+    {
+      "id": "rustline",
+      "name": "Rustline",
+      "frequency": "89.5",
+      "genre": "Rock",
+      "mood": "Gritty and loud",
+      "color": "#ff7a3d",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+        {
+          "title": "Last Bus Home",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/rustline/last-bus-home.ogg"
+          ],
+          "duration": 107.8
+        },
+        {
+          "title": "Highway Nine",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/rustline/highway-nine.ogg"
+          ],
+          "duration": 109.173
+        }
+      ]
+    },
+    {
+      "id": "sol-y-asfalto",
+      "name": "Sol y Asfalto",
+      "frequency": "97.7",
+      "genre": "Latin urban (instrumental)",
+      "mood": "Sunny street party",
+      "color": "#ffd23f",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+        {
+          "title": "Calle Verano",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/sol-y-asfalto/calle-verano.ogg"
+          ],
+          "duration": 108.374
+        },
+        {
+          "title": "Malecon Nocturno",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/sol-y-asfalto/malecon-nocturno.ogg"
+          ],
+          "duration": 107.845
+        }
+      ]
+    },
+    {
+      "id": "quiet-hours",
+      "name": "Quiet Hours",
+      "frequency": "105.9",
+      "genre": "Ambient / chill",
+      "mood": "Empty highway at 3 a.m.",
+      "color": "#8fb8ff",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+        {
+          "title": "Empty Overpass",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/quiet-hours/empty-overpass.ogg"
+          ],
+          "duration": 109.933
+        },
+        {
+          "title": "Harbour Haze",
+          "artist": "AI-generated (ACE-Step)",
+          "src": [
+            "tracks/quiet-hours/harbour-haze.ogg"
+          ],
+          "duration": 109.622
+        }
+      ]
+    }
+  ]
+}

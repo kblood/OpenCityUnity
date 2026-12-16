@@ -25,7 +25,9 @@
         "GameSystems.Vehicles.Unity",
         "GameSystems.TwoWheel",
         "GameSystems.TwoWheel.Unity",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "OpenCity.Radio",
+        "GameSystems.Radio"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

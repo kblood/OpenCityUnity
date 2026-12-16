@@ -259,6 +259,9 @@ namespace OpenCity.Vehicles
 
         void OnDisable()
         {
+            // a car resting far off (PlaySession.RestCars) or switched off stops its Update: its engine must not hold the last volume
+            if (engine != null) { engine.volume = 0f; engine.Stop(); }
+            EngineGain = 0f;
             active.Remove(this);
             VehicleClock.Leave(this);
             CityLight.BeamSources.Remove(this);
@@ -559,7 +562,6 @@ namespace OpenCity.Vehicles
             engine.spatialBlend = 0f;
             engine.playOnAwake = false;
             engine.volume = 0f;
-            engine.Play();
         }
 
         /// <summary>The clip's fundamental is 4x the browser buffer's (tools/vehicles/engine-audio.mjs): Unity's pitch tops out at 3.</summary>
@@ -567,6 +569,10 @@ namespace OpenCity.Vehicles
 
         public float EngineGain { get; private set; }
         public float EnginePitch { get; private set; }
+        /// <summary>The engine loop is playing (a parked car's never is).</summary>
+        public bool EngineAudible => engine != null && engine.isPlaying && engine.volume > 0f;
+        /// <summary>The engine's AudioSource (tests mute it).</summary>
+        public AudioSource EngineSource => engine;
 
         void UpdateAudio()
         {
@@ -580,6 +586,9 @@ namespace OpenCity.Vehicles
             if (engine == null) return;
             engine.volume = EngineGain;
             engine.pitch = EnginePitch;
+            // a parked car (engine off) plays nothing at all, not a silent loop
+            if (EngineGain > 0f && !engine.isPlaying) engine.Play();
+            else if (EngineGain <= 0f && engine.isPlaying) engine.Stop();
         }
     }
 }

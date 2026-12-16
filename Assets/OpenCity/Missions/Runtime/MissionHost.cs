@@ -33,6 +33,8 @@ namespace OpenCity.Missions
         public Action<HudModel> ModelHook;
         /// <summary>Off while a menu is up: J does nothing.</summary>
         public bool ReadKeys = true;
+        /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J still interacts.</summary>
+        public Func<bool> PadBusy;
         /// <summary>The player's health and armour the HUD shows (the session's; a full one of the host's own otherwise).</summary>
         public Vitals Vitals = new Vitals();
         /// <summary>The player's wanted level, shown as the HUD's stars (null: none shown).</summary>
@@ -88,7 +90,7 @@ namespace OpenCity.Missions
             if (Director == null) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame)) Director.Interact();
+            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false))) Director.Interact();
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;

@@ -11,6 +11,7 @@ using OpenCity.Look;
 using OpenCity.Missions;
 using OpenCity.MissionCars;
 using OpenCity.Player;
+using OpenCity.Radio;
 using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
@@ -108,6 +109,8 @@ namespace OpenCity.Session
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
         public WitnessGestures Witnesses { get; private set; }
+        /// <summary>The car radio: on while the player sits in a car.</summary>
+        public CarRadio Radio { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
         public readonly Vitals Vitals = new Vitals();
         /// <summary>The player's cash: $350 at the start, the missions pay into it.</summary>
@@ -261,6 +264,10 @@ namespace OpenCity.Session
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
+            // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
+            Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
+            Radio.Paused = () => Menu != null && Menu.Open;
+            Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             if (Weapons != null)
             {
                 WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
@@ -370,6 +377,7 @@ namespace OpenCity.Session
             if (Jack != null) Jack.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
+            if (Radio != null) Radio.ReadKeys = !on;
             if (on)
             {
                 if (Car != null && Car.AcceptInput) { heldCar = Car; heldCar.AcceptInput = false; }
@@ -398,6 +406,7 @@ namespace OpenCity.Session
             if (!Ready) return;
             Runner.SetQuality(TrafficRoute.CurrentQuality());
             Feet.quality = FootIK.QualityForTier(tier);
+            Radio?.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }

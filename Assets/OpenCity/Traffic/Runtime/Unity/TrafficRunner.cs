@@ -626,7 +626,13 @@ namespace OpenCity.Traffic
             }
             double fx = Math.Sin(v.BodyYaw), fz = Math.Cos(v.BodyYaw);
             double travel = (tx - v.BodyX) * fx + (tz - v.BodyZ) * fz;
-            if (travel > 1e-6)
+            if (travel < -1e-6)
+            {
+                // backing off (a standoff with the player's vehicle): straight back along the heading
+                v.BodyX += fx * travel;
+                v.BodyZ += fz * travel;
+            }
+            else if (travel > 1e-6)
             {
                 double cx = tx + Math.Sin(yaw) * FollowLookM - v.BodyX, cz = tz + Math.Cos(yaw) * FollowLookM - v.BodyZ;
                 double side = cx * fz - cz * fx, d2 = Math.Max(0.3, cx * cx + cz * cz);

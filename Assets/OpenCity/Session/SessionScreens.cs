@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenCity.Hud;
+using OpenCity.Radio;
 using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -130,13 +131,13 @@ namespace OpenCity.Session
     /// <summary>
     /// The pause menu: Esc, P or the gamepad's Start opens and closes it, and it opens by itself when the game's window loses the focus. While
     /// it is up time stands still (physics, traffic, people, missions) and nothing but the menu reads the devices. Resume, the quality
-    /// tier, quit; the arrow keys or the d-pad and Enter or A, or the mouse. It reads the Input System's devices itself, so it needs no
+    /// tier, the master and music volumes, quit; the arrow keys or the d-pad and Enter or A, or the mouse. It reads the Input System's devices itself, so it needs no
     /// event system in the scene.
     /// </summary>
     public sealed class PauseMenu : MonoBehaviour
     {
-        public const string ResumeItem = "resume", TierItem = "tier", QuitItem = "quit";
-        static readonly string[] Items = { ResumeItem, TierItem, QuitItem };
+        public const string ResumeItem = "resume", TierItem = "tier", MasterItem = "master", MusicItem = "music", QuitItem = "quit";
+        static readonly string[] Items = { ResumeItem, TierItem, MasterItem, MusicItem, QuitItem };
 
         public bool Open { get; private set; }
         /// <summary>The item the keys act on.</summary>
@@ -148,7 +149,7 @@ namespace OpenCity.Session
         PanelSettings settings;
         VisualElement root;
         readonly VisualElement[] rows = new VisualElement[Items.Length];
-        Label tier;
+        readonly Label[] values = new Label[Items.Length];
         int selected;
         Vector2 pointer;
 
@@ -159,7 +160,8 @@ namespace OpenCity.Session
             ("F", "X", "get in, get on, get out"),
             ("Space", "A", "in a vehicle: handbrake"),
             ("R / C / L", "Y / R3 / d-pad up", "reverse (a fallen bike: upright) / look back / lights"),
-            ("J", "d-pad right", "start the mission at a ring"),
+            ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
+            (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
             ("Esc or P", "Start", "pause"),
         };
 
@@ -200,8 +202,8 @@ namespace OpenCity.Session
                 Page.Frame(row, Color.clear);
                 box.Add(row);
                 rows[i] = row;
-                Page.Text(row, row.name + "-label", Items[i] == ResumeItem ? "Resume" : Items[i] == TierItem ? "Quality" : "Quit to desktop", 21, Page.Ink, true);
-                if (Items[i] == TierItem) tier = Page.Text(row, "pause-tier-value", "", 21, Page.Accent, true);
+                Page.Text(row, row.name + "-label", Label(Items[i]), 21, Page.Ink, true);
+                if (Stepped(Items[i])) values[i] = Page.Text(row, "pause-" + Items[i] + "-value", "", 21, Page.Accent, true);
             }
             var rule = new VisualElement();
             rule.style.height = 1;
@@ -223,9 +225,28 @@ namespace OpenCity.Session
             Mark();
         }
 
+        static string Label(string item) => item switch
+        {
+            ResumeItem => "Resume", TierItem => "Quality", MasterItem => "Master volume", MusicItem => "Music (radio)", _ => "Quit to desktop",
+        };
+
+        static bool Stepped(string item) => item == TierItem || item == MasterItem || item == MusicItem;
+
+        /// <summary>The value a stepped row shows ("&lt;   HIGH   &gt;", "&lt;   70 %   &gt;").</summary>
+        public string Value(string item)
+        {
+            int i = Array.IndexOf(Items, item);
+            return i >= 0 && values[i] != null ? values[i].text : null;
+        }
+
         void Mark()
         {
-            tier.text = "<   " + QualityTiers.Current + "   >";
+            for (int i = 0; i < Items.Length; i++)
+            {
+                if (values[i] == null) continue;
+                string v = Items[i] == TierItem ? QualityTiers.Current : Items[i] == MasterItem ? Percent(RadioVolume.Master) : Percent(RadioVolume.Music);
+                values[i].text = "<   " + v + "   >";
+            }
             for (int i = 0; i < rows.Length; i++)
             {
                 rows[i].style.backgroundColor = i == selected ? new Color(240f / 255f, 199f / 255f, 126f / 255f, 0.16f) : Color.clear;
@@ -269,7 +290,7 @@ namespace OpenCity.Session
             {
                 if (!rows[i].worldBound.Contains(panel)) continue;
                 if (selected != i) { selected = i; Mark(); }
-                if (click) Do(panel.x < tier.worldBound.center.x ? -1f : 1f);
+                if (click) Do(values[i] != null && panel.x < values[i].worldBound.center.x ? -1f : 1f);
                 return;
             }
         }
@@ -280,8 +301,13 @@ namespace OpenCity.Session
             Mark();
         }
 
-        void Step(int by)
+        static string Percent(float v) => Mathf.RoundToInt(v * 100f) + " %";
+
+        /// <summary>The selected row one step left (-1) or right (+1): the tier, or a volume by 10 %.</summary>
+        public void Step(int by)
         {
+            if (Selected == MasterItem) { RadioVolume.Master += by * RadioVolume.Step; Mark(); return; }
+            if (Selected == MusicItem) { RadioVolume.Music += by * RadioVolume.Step; Mark(); return; }
             if (Selected != TierItem) return;
             int at = Mathf.Max(0, Array.IndexOf(QualityTiers.Names, QualityTiers.Current));
             session.SetTier(QualityTiers.Names[(at + by + QualityTiers.Names.Length) % QualityTiers.Names.Length]);
@@ -294,7 +320,7 @@ namespace OpenCity.Session
             switch (Selected)
             {
                 case ResumeItem: Show(false); break;
-                case TierItem: Step(side < 0f ? -1 : 1); break;
+                case TierItem: case MasterItem: case MusicItem: Step(side < 0f ? -1 : 1); break;
                 case QuitItem:
                     if (Quit != null) Quit(); else Application.Quit(0);
                     break;

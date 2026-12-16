@@ -151,6 +151,51 @@ namespace OpenCity.Tests
             Assert.That(run.Passed, Is.False);
         }
 
+        /// <summary>
+        /// A standoff (GameSystems traffic 0.5.0): the player's motorcycle stands head on in the lane. The car stops short, honks and backs
+        /// off about 2.5 m once; its drawn body goes back with it (no view snap) and stays with the sim's body.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CarBacksOffFromThePlayersBikeHeadOn()
+        {
+            var bike = new GameObject("Bike");
+            made.Add(bike);
+            bike.transform.SetPositionAndRotation(new Vector3(0, 0, PlayerAtM), Quaternion.Euler(0, 180, 0)); // facing the car (JS -z)
+            var body = bike.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            var host = new GameObject("TrafficStandoffTest");
+            made.Add(host);
+            var runner = host.AddComponent<TrafficRunner>();
+            runner.observer = bike.transform;
+            runner.PlayerBody = body;
+            runner.PlayerLengthM = 2.1;
+            runner.PlayerWidthM = 0.7;
+            runner.Density = 0;
+            runner.TimeScale = 2;
+            runner.Begin(Straight(), 5, GameSystems.Traffic.Quality.High);
+            var car = runner.Traffic.Spawn("lane:test#0:f0", 8, new SpawnOptions { Speed = 13.4 });
+            Assert.That(car, Is.Not.Null, "spawned");
+            double simStart = runner.SimTime, stoppedS = double.NaN, leastS = double.PositiveInfinity, worstView = 0;
+            float wallStart = Time.realtimeSinceStartup;
+            Transform view = null;
+            while (runner.SimTime - simStart < 24 && Time.realtimeSinceStartup - wallStart < 240)
+            {
+                yield return null;
+                if (double.IsNaN(stoppedS) && car.Speed < 0.05 && runner.SimTime - simStart > 4) stoppedS = car.S;
+                if (!double.IsNaN(stoppedS)) leastS = Math.Min(leastS, car.S);
+                if (view == null) foreach (Transform c in host.transform.Find("Traffic")) if (c.name == "Car" && c.gameObject.activeSelf) { view = c; break; }
+                if (view != null && !double.IsNaN(stoppedS)) worstView = Math.Max(worstView, Math.Abs(view.position.z - car.Pose.Z));
+            }
+            double backed = stoppedS - leastS, bumper = PlayerAtM - car.Pose.Z - car.Length / 2 - 1.05;
+            Debug.Log($"[traffic-motion] standoff: backed {backed:0.00} m, bumper to the bike {bumper:0.00} m, {runner.Honks} honks, {runner.Traffic.Reversals} reversals, view off the body by up to {worstView:0.00} m, view snaps {runner.ViewSnaps}");
+            Assert.That(backed, Is.InRange(2.0, 2.6), "backs off about 2.5 m");
+            Assert.That(runner.Traffic.Reversals, Is.EqualTo(1), "once");
+            Assert.That(runner.Honks, Is.GreaterThanOrEqualTo(1), "honks");
+            Assert.That(bumper, Is.GreaterThan(2.5), "and keeps its distance");
+            Assert.That(runner.ViewSnaps, Is.Zero, "the drawn body backs with it");
+            Assert.That(worstView, Is.LessThan(0.6), "and stays with the sim's body (m)");
+        }
+
         [UnityTest]
         public IEnumerator CarSteersSlowlyRoundThePlayerAtTheLaneEdge()
         {

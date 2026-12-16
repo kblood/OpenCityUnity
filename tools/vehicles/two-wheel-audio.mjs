@@ -129,23 +129,30 @@ function freewheelLoop({ wheelRpm, ticksPerRev, secs, seed }) {
   return circ(x, biquad('hp', 400));
 }
 
-// chain and drivetrain whirr at 80 rpm cadence: 44 tooth chainring -> 176 tooth passes per 4 crank revs (3 s) = 58.67 Hz
+// chain at 80 rpm cadence: 44 tooth chainring -> 176 tooth passes per 4 crank revs (3 s) = 58.67 Hz. A real chain is a quiet
+// metallic tick-rattle: each roller meeting a tooth is a tiny broadband click (2-8 kHz), not a tone. The first version summed 24
+// harmonics of the tooth-pass rate (a sawtooth buzz, 65 % of its energy under 150 Hz) and with its pitch following the cadence it
+// sounded like a small engine (owner, 2026-12-15). Here the tooth passes only gate noise: nothing tonal, nothing below 800 Hz.
 function chainLoop({ cadence, teeth, secs, seed }) {
-  const N = Math.round(secs * RATE), r = rng(seed), revs = cadence / 60 * secs, passes = revs * teeth, fT = passes / secs, fRev = revs / secs;
+  const N = Math.round(secs * RATE), r = rng(seed), revs = cadence / 60 * secs, passes = Math.round(revs * teeth), fRev = revs / secs;
   if (Math.abs(revs - Math.round(revs)) > 1e-9) throw new Error('chain loop needs whole crank revolutions');
-  const ph = Array.from({ length: 25 }, () => r.u() * TAU), x = new Float64Array(N);
-  const nz = circ(white(N, r), ...band(1500, 4500), biquad('lp', 4500)), rz = circ(white(N, r), ...band(180, 900));
-  for (let i = 0; i < N; i++) {
-    const t = i / RATE; let h = 0;
-    for (let k = 1; k <= 24; k++) h += Math.sin(TAU * k * fT * t + ph[k]) / Math.pow(k, 1.0);
-    const wob = 1 + 0.22 * Math.sin(TAU * fRev * t + 1) + 0.1 * Math.sin(TAU * 2 * fRev * t + 2.3);
-    const buzz = Math.pow(0.5 + 0.5 * Math.cos(TAU * fT * t + ph[0]), 2.5);
-    x[i] = wob * (0.55 * h + 0.3 * nz[i] * buzz + 0.35 * rz[i] * (0.7 + 0.3 * Math.cos(TAU * fT * t + 0.4)));
+  const step = N / passes, env = new Float64Array(N), L = Math.round(0.004 * RATE);
+  for (let k = 0; k < passes; k++) {
+    // roller clicks: uneven strength, a little timing jitter, a louder pair once per crank turn (the power stroke takes up slack)
+    const crank = (k % teeth) / teeth, stroke = 1 + 0.35 * Math.pow(Math.abs(Math.sin(Math.PI * 2 * crank)), 4);
+    const amp = stroke * (0.55 + 0.45 * r.u()), at = (k + 0.5) * step + 0.06 * step * r.g(), i0 = Math.floor(at);
+    for (let j = 0; j < L; j++) env[(i0 + j) % N] += amp * Math.exp(-j / RATE / 0.0007);
   }
-  return circ(x, biquad('hp', 60));
+  const click = circ(white(N, r), ...band(2200, 8000)), hiss = circ(white(N, r), ...band(1200, 6000));
+  const x = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const t = i / RATE, wob = 1 + 0.15 * Math.sin(TAU * fRev * t + 1);
+    x[i] = wob * (click[i] * env[i] + 0.12 * hiss[i]);
+  }
+  return circ(x, biquad('hp', 800), biquad('hp', 800));
 }
 
-// tyre roll on asphalt: broadband hiss with a mid peak, slow texture modulation; recorded at 8 m/s
+// tyre roll on asphalt: broadband hiss with a mid peak, slow texture modulation, no tone; recorded at 8 m/s
 function tyreLoop({ secs, seed }) {
   const N = Math.round(secs * RATE), r = rng(seed);
   const a = circ(white(N, r), biquad('hp', 180), biquad('hp', 180), biquad('lp', 2600), biquad('lp', 4200));
@@ -154,8 +161,8 @@ function tyreLoop({ secs, seed }) {
   const tex = circ(white(N, r), biquad('lp', 14), biquad('lp', 14)), tz = rms(tex);
   const x = new Float64Array(N);
   for (let i = 0; i < N; i++) {
-    const t = i / RATE, m = 1 + 0.3 * tex[i] / tz;
-    x[i] = (a[i] + 1.4 * pk[i] + 0.25 * hiss[i]) * Math.max(0.2, m) + 0.05 * Math.sin(TAU * 1200 * t) * (1 + 0.5 * Math.sin(TAU * 1.5 * t));
+    const m = 1 + 0.3 * tex[i] / tz;
+    x[i] = (a[i] + 1.4 * pk[i] + 0.25 * hiss[i]) * Math.max(0.2, m);
   }
   return x;
 }
@@ -238,7 +245,7 @@ export function mapping() {
         gain: { formula: 'coasting * clamp01(speedMps / 1.5) * 0.7', note: 'coasting = rider not pedalling forwards (the freewheel only ticks while the hub overruns the cranks); fade in 0.15 s' } }),
       C('cy_chain', { kind: 'chain', bike: 'bicycle', baseCadenceRpm: 80, chainringTeeth: 44, toothPassHz: 44 * 80 / 60,
         pitch: { formula: 'cadenceRpm / baseCadenceRpm', pitchClamp: [0.3, 2.5] },
-        gain: { formula: 'clamp01(cadenceRpm / 40) * (0.35 + 0.65 * pedalLoad) * 0.8', note: 'pedalLoad 0..1 (pedal force over maxPedalForceN); fades with a 0.2 s smoothing when the rider stops pedalling' } }),
+        gain: { formula: 'clamp01(cadenceRpm / 40) * (0.5 + 0.5 * pedalLoad) * 0.35', note: 'pedalLoad 0..1 (pedal force over maxPedalForceN); fades with a 0.2 s smoothing when the rider stops pedalling' } }),
       C('tyre_roll', { kind: 'tyre', bike: 'both', baseSpeedMps: 8,
         pitch: { formula: 'speedMps / baseSpeedMps', pitchClamp: [0.4, 3], note: 'motorcycle above 24 m/s stays at pitch 3 and gets louder instead' },
         gain: { formula: 'pow(clamp01(speedMps / 12), 0.8) * 0.8 * groundContact', note: 'groundContact 0 when both wheels are airborne; wet or rough surfaces may raise it up to 1.0' } }),

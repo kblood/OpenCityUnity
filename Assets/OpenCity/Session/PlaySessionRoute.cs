@@ -192,6 +192,17 @@ namespace OpenCity.Session
                 if (Mouse.current != null) InputSystem.QueueStateEvent(Mouse.current, state);
             }
 
+            /// <summary>The buttons held for <paramref name="seconds"/>, sent again every frame (a state event from the desktop's own
+            /// mouse would let them go).</summary>
+            IEnumerator HoldButtons(float seconds, bool right = false, bool left = false)
+            {
+                for (float end = Time.time + seconds; Time.time < end;)
+                {
+                    Buttons(right, left);
+                    yield return null;
+                }
+            }
+
             /// <summary>Slots 1-3, the wheel, aim over each shoulder and back, holstered again (BACKLOG 4-5); firing (BACKLOG 6, 10,
             /// 11): pistol shots and a reload, a shotgun blast, a rifle burst, and the crowd within earshot running.</summary>
             IEnumerator Arms()
@@ -263,14 +274,14 @@ namespace OpenCity.Session
                 if (w.Slots.Current != "corvid" || s.Follow.aimSide > -0.99f) Fail("3 and Q: the rifle over the left shoulder: " + Now());
                 yield return Shot("04d-aim-rifle-left");
                 int before = w.Shots;
-                Buttons(right: true, left: true);
-                yield return rig.Seconds(0.3f);
+                yield return HoldButtons(0.3f, right: true, left: true);
                 yield return Shot("04d2-rifle-auto");
-                yield return rig.Seconds(0.3f);
+                yield return HoldButtons(0.3f, right: true, left: true);
+                string held = FormattableString.Invariant($"held {w.TriggerHeld}, left {Mouse.current?.leftButton.isPressed}, aim {w.Aim.Weight:0.00}, mode {w.CurrentAmmo?.Mode}, ready {w.CurrentAmmo?.Ready(w.Clock)}");
                 Buttons(right: true);
                 yield return rig.Seconds(0.3f);
                 // 0.6 s held at 0.086 s a round: 7 at a steady 60 fps, fewer at a low frame rate (one round a frame at most)
-                if (w.Shots - before < 4) Fail("the rifle did not fire automatic: " + Ammo());
+                if (w.Shots - before < 4) Fail("the rifle did not fire automatic: " + Ammo() + "; " + held);
                 Say("weapons fired: " + Ammo() + (s.Pickups != null ? $"; ammo boxes taken {s.Pickups.Collected} of {s.Pickups.Count}" : ""));
                 Buttons();
                 yield return rig.Tap(Key.Q);

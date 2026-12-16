@@ -48,6 +48,17 @@ namespace OpenCity.Wanted
 
         public void Add(Gesture g)
         {
+            // one gesture per person: a call outranks pointing, a later one replaces an earlier one of the same kind
+            for (int i = 0; i < gestures.Count; i++)
+            {
+                var old = gestures[i];
+                if (old.Slot != g.Slot || old.Generation != g.Generation) continue;
+                if (old.Phone && !g.Phone) return;
+                gestures[i] = g;
+                Shown++;
+                if (g.Phone) Phoned++;
+                return;
+            }
             gestures.Add(g);
             Shown++;
             if (g.Phone) Phoned++;

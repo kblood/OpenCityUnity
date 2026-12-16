@@ -47,9 +47,14 @@ Guns: three ammunition boxes lie near the start (beside it, behind it and across
 for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people
 do not hurt them yet. No shooting from a car or a bike.
 
+Wanted: people who see a crime (within 30 m with a clear view) or hear a shot stop, point at it and phone it in; when the
+call goes through (1.25-1.9 s, a guard 0.35 s, the pulled-out driver 2.05 s) the heat rises and stars light under the bars
+(carjack 1 star, more crimes more). While a call is being made the stars to come blink; out of sight and 123 m away from
+where the player was last reported, after 12 s the stars turn grey and cool off. Carjacks and gunfire count so far; there
+are no police yet, so the stars only show what the police will know.
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: damage to people, police, saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: damage to people, police (the wanted level is there), saves, interiors and weather changes.
 
 A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,
 Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start

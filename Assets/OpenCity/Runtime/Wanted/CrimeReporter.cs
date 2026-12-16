@@ -80,7 +80,7 @@ namespace OpenCity.Wanted
         public int Seed = 7001;
 
         public WantedLevel Level { get; private set; }
-        /// <summary>Crimes reported to the level (a witness took each in) and crimes nobody could report.</summary>
+        /// <summary>Crimes reported to the level (a witness took each in) and crimes nobody saw (a report already being made is neither).</summary>
         public int Witnessed { get; private set; }
         public int Unwitnessed { get; private set; }
         /// <summary>The last crime's place, kind and the witnesses it had (for logs and tests).</summary>
@@ -219,7 +219,8 @@ namespace OpenCity.Wanted
             LastWitnesses.AddRange(list);
             crimeAt = at;
             bool taken = Level.Crime(kind, Js(at), list, Time.time, vehicle, CurrentHeading());
-            if (taken) Witnessed++; else Unwitnessed++;
+            // not taken with witnesses: the same report is already being called in (a burst of shots), not a crime nobody saw
+            if (taken) Witnessed++; else if (list.Count == 0) Unwitnessed++;
             // a couple of the others who saw it point at it for a moment
             if (taken && Witnesses != null)
             {
@@ -232,7 +233,8 @@ namespace OpenCity.Wanted
                     shown++;
                 }
             }
-            Debug.Log(FormattableString.Invariant($"[wanted] {kind} at JS {Js(at)}: {list.Count} witness(es){(taken ? $", {LastCaller.Id} calls in {LastCaller.Delay:0.00} s" : ", nobody can report it")}"));
+            if (taken || list.Count == 0 && kind != Crimes.Gunshot)
+                Debug.Log(FormattableString.Invariant($"[wanted] {kind} at JS {Js(at)}: {list.Count} witness(es){(taken ? $", {LastCaller.Id} calls in {LastCaller.Delay:0.00} s" : ", nobody can report it")}"));
             return taken;
         }
 

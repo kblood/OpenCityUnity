@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using GameSystems.Crowd;
+using GameSystems.Traffic;
 using NUnit.Framework;
 using OpenCity.CityData;
 using OpenCity.CrowdData;
@@ -80,20 +81,26 @@ namespace OpenCity.Crowd.Tests
             var signals = city.Signals;
             string id = signals.Signalled.First();
             var states = new JunctionStates();
-            states.Walk[id] = false;
+            states.Walk[id] = (WalkLamp.DontWalk, WalkLamp.DontWalk);
             signals.Shared = states;
-            Assert.That(signals.CanCross(id, false), Is.False, "no walk signal");
-            Assert.That(signals.PedestrianCalls.TryDequeue(out string called) && called == id, Is.True, "the walker presses the traffic's button");
-            Assert.That(signals.CanCross(id, true), Is.True, "a jaywalker at an empty junction");
+            Assert.That(signals.CanCross(id, 3, 0.5, false), Is.False, "don't walk");
+            Assert.That(signals.PedestrianCalls.TryDequeue(out string called) && called == id + "|x", Is.True, "the walker presses the traffic's button for its own crossing");
+            Assert.That(signals.CanCross(id, 3, 0.5, true), Is.True, "a jaywalker at an empty junction");
             states = new JunctionStates();
-            states.Walk[id] = true;
+            states.Walk[id] = (WalkLamp.Walk, WalkLamp.DontWalk);
             signals.Shared = states;
-            Assert.That(signals.CanCross(id, false), Is.True, "walk");
-            states.Committed.Add(id);
-            Assert.That(signals.CanCross(id, false), Is.True, "a car that waits for the walk interval");
-            Assert.That(signals.CanCross(id, true), Is.False, "a jaywalker before a car about to enter");
+            Assert.That(signals.CanCross(id, -3, 0.5, false), Is.True, "walk along x");
+            Assert.That(signals.CanCross(id, 0.2, -4, false), Is.False, "don't walk along z");
+            Assert.That(signals.PedestrianCalls.TryDequeue(out called) && called == id + "|z", Is.True, "pressed for z");
+            Assert.That(signals.CanCross(id, false), Is.False, "a walker of no known way: only an all-way walk");
             states.Busy.Add(id);
-            Assert.That(signals.CanCross(id, false), Is.False, "a car in the junction");
+            Assert.That(signals.CanCross(id, 3, 0, false), Is.True, "a car in the junction beside the walk: the turners yield");
+            states.Committed.Add(id);
+            Assert.That(signals.CanCross(id, 3, 0, true), Is.False, "a jaywalker before a car about to enter");
+            states.Walk[id] = (WalkLamp.Clear, WalkLamp.DontWalk);
+            int calls = signals.Calls;
+            Assert.That(signals.CanCross(id, 3, 0, false), Is.False, "the clearance: too late to start");
+            Assert.That(signals.Calls, Is.EqualTo(calls), "and no press for it");
             states = new JunctionStates();
             states.Yield.Add("unsignalled");
             signals.Shared = states;
@@ -125,22 +132,28 @@ namespace OpenCity.Crowd.Tests
             var signals = city.Signals;
             // The signalled junction nearest the downtown street.
             string id = signals.Signalled.OrderBy(j => { var n = signals.Network.Intersections.Get(j); return Math.Abs(n.X - 295.6) + Math.Abs(n.Z - 277.7); }).First();
+            foreach (var (dx, dz) in new[] { (1.0, 0.0), (0.0, 1.0) })
+            {
             double refusedFor = 0, walkAt = -1, walkLength = 0;
             bool refused = false;
+            var start = signals.Phase(id);
             for (double now = 0; now < 120; now += 0.1)
             {
                 signals.Update(now, 295.6, 277.7, 390);
-                bool open = signals.CanCross(id, false);
+                bool open = signals.CanCross(id, dx, dz, false);
+                var phase = signals.Phase(id).Value;
+                Assert.That(phase.Pedestrian, Is.False, "no all-way scramble");
+                if (open) Assert.That(phase.Green, Is.EqualTo(dx > 0 ? "x" : "z"), "walking beside the parallel green");
                 if (!open) { refused = true; if (walkAt < 0) refusedFor += 0.1; }
                 else if (refused && walkAt < 0) walkAt = now;
                 if (walkAt >= 0 && open) walkLength += 0.1;
                 if (walkAt >= 0 && !open) break;
             }
-            TestContext.Progress.WriteLine($"{id}: refused {refusedFor:F1} s, then walk from {walkAt:F1} s for {walkLength:F1} s ({signals.Calls} calls)");
-            Assert.That(refused, Is.True, "a resting signal refuses a walker");
-            Assert.That(walkAt, Is.GreaterThan(0), "the call brings a walk interval");
+            TestContext.Progress.WriteLine($"{id} along ({dx}, {dz}): refused {refusedFor:F1} s, then walk from {walkAt:F1} s for {walkLength:F1} s ({signals.Calls} calls)");
+            Assert.That(walkAt, Is.GreaterThan(0), "the call brings a walk");
             Assert.That(refusedFor, Is.LessThan(60));
             Assert.That(walkLength, Is.GreaterThan(3));
+            }
         }
     }
 

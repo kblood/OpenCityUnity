@@ -554,6 +554,8 @@ namespace OpenCity.Crowd
             public double X, Z, Yaw, Speed;
             /// <summary>The crossing it walks (the junction's id), null off one.</summary>
             public string Crossing;
+            /// <summary>The way along its crossing link (To - From; 0 off one).</summary>
+            public double DirX, DirZ;
         }
 
         /// <summary>Set each frame while the player drives or rides; default (not active) on foot.</summary>
@@ -637,7 +639,11 @@ namespace OpenCity.Crowd
             {
                 bool crossing = a.Edge != null && a.Edge.IsCrossing;
                 if (!a.Dead && (crossing || City.OnRoad(a.X, a.Z)))
-                    onStreet.Add(new StreetWalker { Slot = a.Index, Generation = a.Generation, X = a.X, Z = a.Z, Yaw = a.Yaw, Speed = a.GroundSpeed, Crossing = City.CrossingOf(a) });
+                    onStreet.Add(new StreetWalker
+                    {
+                        Slot = a.Index, Generation = a.Generation, X = a.X, Z = a.Z, Yaw = a.Yaw, Speed = a.GroundSpeed, Crossing = City.CrossingOf(a),
+                        DirX = crossing ? a.Edge.To.X - a.Edge.From.X : 0, DirZ = crossing ? a.Edge.To.Z - a.Edge.From.Z : 0,
+                    });
             }
             if (onStreet.Count > 0 || OnStreet.Length > 0) OnStreet = onStreet.ToArray();
             if (back.Length < visible.Count) back = new Walker[Math.Max(visible.Count, back.Length * 2)];

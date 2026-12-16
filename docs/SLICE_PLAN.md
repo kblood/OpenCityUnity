@@ -1520,6 +1520,12 @@ The three most expensive: the city and its look, the crowd, the traffic. The sec
 - No paired comparison with a main build: main has no session to compare. `player-crowd` not run (red on main).
 - Not run: Linux/Mint, the RTX 5090 (held), a window on the user's desktop (the README steps are for that).
 
+### 6.16 Junction signals, Danish style (2026-12-16)
+
+Branch `lane/junction-signals`; GameSystems traffic 0.4.0 (concurrent walk per axis, `TurnAfter`, `TrafficAdapter.Crossing(id, way)`) and crowd 0.3.14 (`ICrossingGateDirected`). Walkers cross beside the parallel car green (WALK, flashing clearance, DON'T WALK); turners yield only to walkers their crossing's head lets go; no all-way scramble (all-red between stages 1.3 to 1.6 s). Pedestrian heads (red standing / green walking figure, CC0, on the car material, lit day and night) at both ends of every signalled crossing; smoke route `junction-walk`.
+Checks: dotnet Crowd 29/29 (`StreetTests.WalkersCrossBesideTheParallelGreen`: 0 scrambles, 0 step-outs on DON'T WALK), GameSystems traffic 48/48, crowd 36/36. Adjusted, measured: near-walker slide p95 HIGH downtown 1.3 -> 5.0 cm (gate 6 cm: people waiting for one crossing stand where the other's arrive); HIGH (4, 150) longest stand 136 -> 162 s (limit 180; the two arterial junctions 21 m apart want one controller). Open: a push-button only as a model (presses are automatic); the left-turn arrow keeps its protected stage.
+Gate (build 6c134c7): EditMode 190/190, PlayMode 303/303; IL2CPP play-session HIGH and MINIMAL ok, 0 exceptions, 316 heads; `junction-walk` HIGH/MINIMAL by day and night at j:303.198:252.679: 8 heads, 0 scrambles, 600-3600 WALK step-outs, nobody still on the crossing over 1 s. No Unity PlayMode test boots the whole city, so the busy-junction checks are the dotnet street suite (five busy junctions) and the `junction-walk` player smoke.
+
 ## 7. Slice acceptance vs the browser build (parity first)
 
 Both clients run on the same machine (RTX 3080 Ti, 1440p unless the tier says otherwise) on the same scripted route: walk 200 m, enter the car, drive the arterial loop through traffic, crowd on the sidewalks, a sunset-to-night time skip, rain at dusk, finish at the mission drop. Runs go through the farm one at a time. Warm-up is 300 frames and the run captures ≥ 3,000 frames. Each run is done 3 times and the median is kept. Each Unity tier is compared against the browser tier of the same name.

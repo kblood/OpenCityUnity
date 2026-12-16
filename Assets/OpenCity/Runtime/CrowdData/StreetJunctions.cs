@@ -5,11 +5,14 @@ using GameSystems.Traffic;
 namespace OpenCity.CrowdData
 {
     /// <summary>
-    /// The junctions between running traffic and the walkers (life.js canCross, read once per step instead of by every walker): which
-    /// have the walk signal, which have a car in them or about to enter, and where cars have waited for walkers so long that no new
-    /// walker steps out (<see cref="CrossingSignals.Shared"/>); and which junctions the cars may not enter because a walker is in the
-    /// way of those whose turn it is (<see cref="Crossed"/>). The browser holds a junction while anybody is on any of its crossings;
-    /// with this city's crowd somebody always is, and nobody drove.
+    /// The junctions between running traffic and the walkers, read once per step instead of by every walker: what the pedestrian
+    /// heads of each signalled junction show (walk beside the parallel car green, per axis), which junctions have a car in them or
+    /// about to enter, and which ways through a junction a car may not take now because a walker is on the crossing it cuts
+    /// (<see cref="Crossed"/>): a turner yields to the walkers on its crossing while the through cars beside the walk go on.
+    /// At a signal a walker holds a turn while its walk runs (WALK and the flashing clearance) or while it still moves; one standing
+    /// after the clearance no longer does (the car's own obstacle scan still brakes for it), so a signal's cars are held at most the
+    /// clearance. At an unsignalled junction (stop, yield, a mid-block crossing) any walker in the way holds the junction, and a
+    /// car held there long gets a gap.
     /// </summary>
     public sealed class StreetJunctions
     {
@@ -19,29 +22,50 @@ namespace OpenCity.CrowdData
         /// 150 s. So it covers the whole city.
         /// </summary>
         public double Range = 2000;
-        /// <summary>A car held at a crossing this long (s) gets a gap until it can go, and this long (s) after: a busy sidewalk could otherwise hold a junction for ever. Not during the walk.</summary>
-        public double HeldLimit = 4, GapSeconds = 5;
-        /// <summary>The same after-time where no signal parts the two (s): the whole queue goes, one car at a time, not its first car only.</summary>
-        public double OpenGapSeconds = 14;
+        /// <summary>A car held at an unsignalled crossing this long (s) gets a gap until it can go, and this long (s) after: the whole queue goes, one car at a time.</summary>
+        public double HeldLimit = 4, OpenGapSeconds = 14;
         /// <summary>How near the middle of a car's way a standing and a moving walker is in it (m), and how far past the junction's line the crossing reaches (m).</summary>
         public double Standing = 1.4, Moving = 2, Past = 4;
         /// <summary>A car this near the junction (m) is about to enter it; the kit asks from 21 m on.</summary>
         public double Approach = 24;
         public int Gaps { get; private set; }
+        /// <summary>Ways held for a walker at a signal since the start (a way counted once per reading it is held in).</summary>
+        public int TurnHolds { get; private set; }
 
-        /// <summary>A walker on a crossing (its junction), in the browser's frame.</summary>
-        public struct Walker { public string Crossing; public double X, Z; public bool Moving; }
+        /// <summary>A walker on a crossing (its junction), in the browser's frame, and the axis it walks along ("x", "z"; null: not known).</summary>
+        public struct Walker { public string Crossing, Axis; public double X, Z; public bool Moving; }
 
-        /// <summary>The junctions no car may enter now; the traffic's question (TrafficAdapter.Crossing).</summary>
+        /// <summary>The ways (connector ids) at signals no car may take now: a walker is on the crossing they cut.</summary>
         public readonly HashSet<string> Crossed = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>The unsignalled junctions no car may enter now; and every junction with a way held (for notes).</summary>
+        public readonly HashSet<string> CrossedJunction = new HashSet<string>(StringComparer.Ordinal), HeldAt = new HashSet<string>(StringComparer.Ordinal);
         private Dictionary<string, List<TrafficEdge>> ways;
 
         /// <summary>
-        /// The walk interval for a street with a crowd (TrafficSystemOptions.Signals): as long to step out as the kit's own, then nothing
-        /// moves until the last walker is over (the kit's 1 s is for a handful who run; at 1.4 m/s a street takes 8 s, and the next green
-        /// went by behind their backs), and the walk comes round less often.
+        /// The signals for a street with a crowd (TrafficSystemOptions.Signals): the walk beside the parallel car green (no all-red
+        /// scramble), 7 s of WALK started at most 2 s into the green (or any time the green rests uncontested), then a flashing
+        /// clearance timed for the crossing at 1.4 m/s plus 1 s. A crossing walked along x crosses the streets whose lanes run along
+        /// z: its length is their kerb-to-kerb width (<paramref name="halfKerb"/> of their class, SignalHeadLayout.HalfKerb).
         /// </summary>
-        public static ActuatedOptions CrowdSignals => new ActuatedOptions { Pedestrian = new PedestrianConfig { Walk = 5.5, Clear = 8, Lockout = 45 } };
+        public static ActuatedOptions CrowdSignals(LaneGraph graph, Func<string, double> halfKerb)
+        {
+            var byId = new Dictionary<string, LaneEdge>(StringComparer.Ordinal);
+            foreach (var e in graph.Edges) byId[e.Id] = e;
+            return new ActuatedOptions
+            {
+                Pedestrian = new PedestrianConfig { Concurrent = true, Walk = 7, Clear = 10, LateWalk = 2 },
+                CrossingLength = (junction, axis) =>
+                {
+                    string across = axis == "x" ? "z" : "x";
+                    double half = 0;
+                    foreach (var list in new[] { junction.Incoming, junction.Outgoing })
+                        if (list != null)
+                            foreach (string id in list)
+                                if (byId.TryGetValue(id, out var lane) && lane.Axis == across) half = Math.Max(half, halfKerb(lane.Class));
+                    return 2 * half;
+                },
+            };
+        }
 
         private readonly Dictionary<string, double> heldSince = new Dictionary<string, double>(StringComparer.Ordinal), gapUntil = new Dictionary<string, double>(StringComparer.Ordinal);
         private readonly HashSet<string> heldNow = new HashSet<string>(StringComparer.Ordinal);
@@ -53,6 +77,8 @@ namespace OpenCity.CrowdData
         {
             double reach = walker.Moving ? Moving : Standing;
             var at = TrafficGraph.ProjectArc(way, walker.X, walker.Z);
+            // a walker going the car's way there (the crossing beside a through car, at the corner it starts from) is not across it
+            if (walker.Axis != null && Math.Abs(walker.Axis == "x" ? Math.Sin(at.Yaw) : Math.Cos(at.Yaw)) > 0.7) return false;
             if (at.Distance <= reach) return true;
             if (at.Distance > reach + Past || at.S > 0.01 && at.S < way.Length - 0.01) return false;
             // before its start or after its end: the crossing lies across the lane there
@@ -60,6 +86,10 @@ namespace OpenCity.CrowdData
             double dx = walker.X - end.X, dz = walker.Z - end.Z, sin = Math.Sin(at.Yaw), cos = Math.Cos(at.Yaw);
             return Math.Abs(dx * cos - dz * sin) <= reach && Math.Abs(dx * sin + dz * cos) <= Past;
         }
+
+        /// <summary>What the head of a walker's crossing shows: its axis's lamp; a walker of no known axis walks only in an all-way walk.</summary>
+        public static WalkLamp LampOf(SignalState phase, string axis) =>
+            axis == "x" ? phase.WalkX : axis == "z" ? phase.WalkZ : phase.WalkX == WalkLamp.Walk && phase.WalkZ == WalkLamp.Walk ? WalkLamp.Walk : WalkLamp.DontWalk;
 
         private void Cross(TrafficSystem traffic, List<Walker> walkers)
         {
@@ -81,18 +111,38 @@ namespace OpenCity.CrowdData
                 if (lane != null && lane.IsLane && lane.Length - car.S < Approach && car.Route != null && car.Route.Count > 1) wanted.Add(car.Route[1]);
             }
             Crossed.Clear();
+            CrossedJunction.Clear();
+            HeldAt.Clear();
             foreach (var walker in walkers)
             {
-                if (walker.Crossing == null || Crossed.Contains(walker.Crossing) || !ways.TryGetValue(walker.Crossing, out var list)) continue;
-                var phase = traffic.Phase(walker.Crossing);
+                if (walker.Crossing == null || CrossedJunction.Contains(walker.Crossing) || !ways.TryGetValue(walker.Crossing, out var list)) continue;
+                if (traffic.Phase(walker.Crossing) is SignalState s)
+                {
+                    // a turner yields to the walkers its crossing's head lets go (WALK and the clearance). One still out there on DON'T
+                    // WALK, standing or not, holds nobody here: the cars' obstacle scan brakes for it. Held for it, a protected left
+                    // at j:303.198:379.579 (HIGH) lost its whole stage to the walkers jammed at the far kerb, and a car stood 135 s.
+                    if (LampOf(s, walker.Axis) == WalkLamp.DontWalk && !s.Pedestrian) continue;
+                    foreach (var way in list)
+                    {
+                        if (s.Green != way.Group || Crossed.Contains(way.Id) || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
+                        Crossed.Add(way.Id);
+                        HeldAt.Add(walker.Crossing);
+                        TurnHolds++;
+                    }
+                    continue;
+                }
                 foreach (var way in list)
                 {
-                    if (phase is SignalState s && s.Green != way.Group || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
-                    Crossed.Add(walker.Crossing);
+                    if (!wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
+                    CrossedJunction.Add(walker.Crossing);
+                    HeldAt.Add(walker.Crossing);
                     break;
                 }
             }
         }
+
+        /// <summary>May a car take <paramref name="way"/> through junction <paramref name="junction"/> now (the traffic's TrafficAdapter.Crossing)?</summary>
+        public bool Holds(string junction, TrafficEdge way) => CrossedJunction.Contains(junction) || way != null && Crossed.Contains(way.Id);
 
         /// <summary>One reading at <paramref name="now"/> for an observer at (x, z); <paramref name="walkers"/>: everybody on a crossing.</summary>
         public JunctionStates Read(TrafficSystem traffic, List<Walker> walkers, double now, double x, double z)
@@ -103,7 +153,7 @@ namespace OpenCity.CrowdData
             foreach (var junction in net.Intersections.Values)
             {
                 if (junction.Mode != "signal" || Math.Abs(junction.X - x) > Range || Math.Abs(junction.Z - z) > Range) continue;
-                if (traffic.Phase(junction.Id) is SignalState phase) states.Walk[junction.Id] = phase.Pedestrian;
+                if (traffic.Phase(junction.Id) is SignalState phase) states.Walk[junction.Id] = (phase.WalkX, phase.WalkZ);
             }
             heldNow.Clear();
             foreach (var car in traffic.Cars)
@@ -113,7 +163,7 @@ namespace OpenCity.CrowdData
                 if (!edge.IsLane) { if (edge.Intersection != null) states.Busy.Add(edge.Intersection); continue; }
                 if (car.Committed != null && net.Edge(car.Committed)?.Intersection is string into) states.Committed.Add(into);
                 if (car.Speed > 0.5 || edge.Length - car.S > 9 || edge.Next.Count == 0) continue;
-                if (net.Edge(edge.Next[0])?.Intersection is string ahead && Crossed.Contains(ahead)) heldNow.Add(ahead);
+                if (net.Edge(edge.Next[0])?.Intersection is string ahead && CrossedJunction.Contains(ahead)) heldNow.Add(ahead);
             }
             foreach (string id in heldNow) if (!heldSince.ContainsKey(id)) heldSince[id] = now;
             scratch.Clear();
@@ -123,12 +173,10 @@ namespace OpenCity.CrowdData
                 if (now - kv.Value < HeldLimit) continue;
                 // until the cars are off: a four-lane crossing takes a walker longer to clear than any fixed gap
                 if (!gapUntil.TryGetValue(kv.Key, out double until) || until <= now) Gaps++;
-                gapUntil[kv.Key] = now + (net.Intersections.Get(kv.Key)?.Mode == "signal" ? GapSeconds : OpenGapSeconds);
+                gapUntil[kv.Key] = now + OpenGapSeconds;
             }
             foreach (string id in scratch) heldSince.Remove(id);
-            // the walk is the walkers' own turn, every car has red: a gap left over from the last green ate 5 of its 5.5 s, the
-            // corner filled up, the next walkers over found no room to step onto it and stood on the road in front of the cars
-            foreach (var kv in gapUntil) if (kv.Value > now && !(states.Walk.TryGetValue(kv.Key, out bool walk) && walk)) states.Yield.Add(kv.Key);
+            foreach (var kv in gapUntil) if (kv.Value > now) states.Yield.Add(kv.Key);
             return states;
         }
     }

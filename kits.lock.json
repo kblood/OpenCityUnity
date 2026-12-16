@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "9d1fec547d661e70bbdd914267c63a551cb1832a",
+  "commit": "b8c4a1486fae1f6887f5b8d81eac6f3ceba21ce3",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",

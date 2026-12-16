@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { EDITOR_BACKGROUND_SCRIPT, PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, defaultTimeoutMin, editorAffinity, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
+import { EDITOR_BACKGROUND_SCRIPT, PRIVATE_DESKTOP_SCRIPT, SlotSemaphore, argProblem, clearTree, defaultTimeoutMin, editorAffinity, editorAudioEnv, editorLaunch, freeGb, machineSlots, normalizeDotnetArgs, normalizeUnityArgs, seedSlot, unityRun } from '../unity-run.mjs';
 import { readFileSync } from 'node:fs';
 import { check, guidsIn, isStorePath } from '../check-asset-store.mjs';
 
@@ -51,7 +51,12 @@ test("unity-run: the editor starts on a private desktop on Windows, never on the
   assert.throws(() => editorLaunch(exe, args, { platform: 'win32', env: { UNITY_RUN_PRIVATE_DESKTOP: '0' }, exists: () => true }), /OPENCITY_ALLOW_VISIBLE=1/);
   assert.equal(editorLaunch(exe, args, { platform: 'win32', env: { UNITY_RUN_PRIVATE_DESKTOP: '0', OPENCITY_ALLOW_VISIBLE: '1' } })[3], 'USER DESKTOP');
   assert.throws(() => editorLaunch(exe, args, { platform: 'win32', env: {}, exists: () => false }), /missing/);
-  assert.deepEqual(editorLaunch('/u/Unity', ['-batchmode'], { platform: 'linux', env: {} }), ['/u/Unity', ['-batchmode'], {}, 'direct']);
+  assert.deepEqual(editorLaunch('/u/Unity', ['-batchmode'], { platform: 'linux', env: {} }), ['/u/Unity', ['-batchmode'], { OPENCITY_MUTE: '1' }, 'direct']);
+  // Every editor is silent (AutomationMute.cs): a hidden PlayMode editor played game audio into the user's headset.
+  assert.equal(env.OPENCITY_MUTE, '1');
+  assert.equal(editorLaunch(exe, args, { platform: 'win32', env: { UNITY_RUN_PRIVATE_DESKTOP: '0', OPENCITY_ALLOW_VISIBLE: '1' } })[2].OPENCITY_MUTE, '1');
+  assert.equal(editorLaunch(exe, args, { platform: 'win32', env: { OPENCITY_MUTE: '0' }, exists: () => true })[2].OPENCITY_MUTE, '0', 'an explicit opt-out is passed on');
+  assert.deepEqual(editorAudioEnv({ OPENCITY_MUTE: 'yes' }), { OPENCITY_MUTE: '1' });
   // The launcher is OpenCity's scripts/lib/private-desktop.ps1, kept identical (desktop prefix, breakaway and pid file options).
   const text = readFileSync(PRIVATE_DESKTOP_SCRIPT, 'utf8');
   assert.match(text, /OPENCITY_DESKTOP_BREAKAWAY/);

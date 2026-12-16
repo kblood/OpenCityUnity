@@ -13,6 +13,9 @@
 //   bits 3-6  shade, 0..15: the paint's lightness varies +-4% round its catalogue colour          (cars)
 //   bit 7     brake lamps lit                                                                    (cars)
 //   bits 0-3  red, amber, green lamp, left arrow lit                                             (signal faces)
+//   bits 4-6  red figure lit, green figure lit, green figure flashing (1 Hz, in here)            (pedestrian heads)
+// A pedestrian head's figures are parts 5 (red) and 7 (green) with the vertex colour's green at 255 (every other mesh writes 0 there):
+// part ids stop at 10, since red carries part x 25 in a byte.
 // Lamps: head and tail lamps glow after dark (_OC_Light.x), tail lamps harder when braking; a lit signal lamp glows day and night.
 // The emissions are solved backwards through the player's tone mapping (URP ACES, +0.8 EV by day and +0.5 at night, the same on every
 // tier): ACES turns a bright saturated light pale, so 4 x red showed as #ffc39d and 4 x green as #e9fbee. A little light in the channel
@@ -55,6 +58,17 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }
     else if (part == 10) { BaseColor = float3(0.55, 0.56, 0.57); Metallic = 1.0; Smoothness = 0.7; }
+    else if (Part.g > 0.5)
+    {
+        // a pedestrian head's figure: 5 the red standing one (bit 4), 7 the green walking one (bit 5; flashing while bit 6)
+        bool walk = part == 7;
+        bool lit = ((data >> (walk ? 5u : 4u)) & 1u) != 0u;
+        if (walk && ((data >> 6) & 1u) != 0u) lit = lit && frac(_Time.y) < 0.5;
+        float3 hue = OC_LAMP[walk ? 2 : 0];
+        BaseColor = hue * (lit ? 0.05 : 0.035);
+        Smoothness = 0.9;
+        Emission = lit ? hue : float3(0.0, 0.0, 0.0);
+    }
     else
     {
         // signal lamps: 5 red, 6 amber, 7 green, 9 the protected-left arrow; user value bits 0 to 3 say which is lit

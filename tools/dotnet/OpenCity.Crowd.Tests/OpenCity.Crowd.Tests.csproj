@@ -17,6 +17,7 @@
     <Compile Include="../../../Assets/OpenCity/Runtime/CityData/*.cs" LinkBase="Game/CityData" />
     <Compile Include="../../../Assets/OpenCity/Runtime/CrowdData/*.cs" LinkBase="Game/CrowdData" />
     <Compile Include="../../../Assets/OpenCity/Traffic/Runtime/Core/CityLaneGraph.cs" LinkBase="Game/Traffic" />
+    <Compile Include="../../../Assets/OpenCity/Traffic/Runtime/Core/SignalHeadLayout.cs" LinkBase="Game/Traffic" />
     <Compile Include="../../../Packages/com.gamesystems.core/Runtime/Core/*.cs" LinkBase="Kits/Core" />
     <Compile Include="../../../Packages/com.gamesystems.crowd/Runtime/Core/*.cs" LinkBase="Kits/Crowd" />
     <Compile Include="../../../Packages/com.gamesystems.traffic/Runtime/Core/*.cs" LinkBase="Kits/Traffic" />

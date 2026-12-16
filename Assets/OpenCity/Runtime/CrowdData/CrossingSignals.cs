@@ -13,29 +13,38 @@ namespace OpenCity.CrowdData
     /// </summary>
     public sealed class JunctionStates
     {
-        /// <summary>The signalled junctions in the traffic's range and whether their walk signal shows.</summary>
-        public readonly Dictionary<string, bool> Walk = new Dictionary<string, bool>(StringComparer.Ordinal);
+        /// <summary>The signalled junctions in the traffic's range and what the heads of their crossings walked along x and z show.</summary>
+        public readonly Dictionary<string, (WalkLamp X, WalkLamp Z)> Walk = new Dictionary<string, (WalkLamp X, WalkLamp Z)>(StringComparer.Ordinal);
         /// <summary>Junctions with a car in them, and those a car is committed to enter.</summary>
         public readonly HashSet<string> Busy = new HashSet<string>(StringComparer.Ordinal), Committed = new HashSet<string>(StringComparer.Ordinal);
-        /// <summary>Junctions whose cars have waited for walkers long enough: no new walker steps out.</summary>
+        /// <summary>Unsignalled junctions whose cars have waited for walkers long enough: no new walker steps out.</summary>
         public readonly HashSet<string> Yield = new HashSet<string>(StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// Whether walkers may step onto a crossing (life.js canCross on the browser's real profile): a signalled junction is run by
-    /// the traffic kit's actuated controller (SIG-1), and a walker refused at it presses the button, a pedestrian call that brings
-    /// the walk interval round; any other crossing (a stop or yield junction, a mid-block crossing) is open while no car is in it.
+    /// Whether walkers may step onto a crossing. A signalled junction is run by the traffic kit's actuated controller (SIG-1) with the
+    /// walk beside the parallel car green (European style, no all-red scramble): a walker steps out only while the head of its own
+    /// crossing (the axis it walks along) shows WALK; on DON'T WALK it presses the button for that axis, on the flashing clearance it
+    /// waits. Turning cars yield to the walkers (<see cref="StreetJunctions"/>). Any other crossing (a stop or yield junction, a
+    /// mid-block crossing) is open while no car is in it, as the browser's life.js canCross.
     /// Beside running traffic (the game session) the junctions are the traffic's own: <see cref="Shared"/> has their walk signals and
     /// cars, and the calls go to it through <see cref="PedestrianCalls"/>. Without it (a crowd alone) this runs the signals itself.
     /// </summary>
-    public sealed class CrossingSignals : ICrossingGate
+    public sealed class CrossingSignals : ICrossingGateDirected
     {
+        /// <summary>The walk of a crowd running its own signals (no traffic): beside the parallel green, 7 s, then 10 s to clear.</summary>
+        public static PedestrianConfig Walkers => new PedestrianConfig { Concurrent = true, Walk = 7, Clear = 10, LateWalk = 2 };
+
         private static readonly OrderedMap<string, List<TrafficCar>> NoCars = new OrderedMap<string, List<TrafficCar>>();
 
         public readonly TrafficGraph Network;
         public readonly ActuatedSignals Actuated;
         private readonly HashSet<string> signalled = new HashSet<string>(StringComparer.Ordinal);
         private double now;
+        // the presses already queued for the traffic since its last reading (the crowd's worker only): one per crossing and axis
+        private readonly HashSet<string> pressed = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, string>[] callKeys = { new Dictionary<string, string>(StringComparer.Ordinal), new Dictionary<string, string>(StringComparer.Ordinal) };
+        private JunctionStates pressedFor;
 
         /// <summary>A car in (or, when jaywalking, committed to) the junction: (junction id, jaywalk) to blocked.</summary>
         public Func<string, bool, bool> Occupied;
@@ -44,26 +53,31 @@ namespace OpenCity.CrowdData
         /// <summary>Walkers' presses of the button for the traffic's signals, while <see cref="Shared"/> is set.</summary>
         public readonly ConcurrentQueue<string> PedestrianCalls = new ConcurrentQueue<string>();
         public int Calls { get; private set; }
+        /// <summary>Step-outs allowed at a signalled crossing while its head showed WALK, and any other time (a scramble, or a walker without a way).</summary>
+        public int WalkStepOuts { get; private set; }
+        public int OtherStepOuts { get; private set; }
         public IReadOnlyCollection<string> Signalled => signalled;
 
         public CrossingSignals(Dictionary<string, object> graphJson)
         {
             Network = new TrafficGraph(ReadLaneGraph(graphJson));
             // traffic/index.js majorOf: the axis of the arterial through the junction, when exactly one arterial axis meets it.
-            Actuated = new ActuatedSignals(Network, intersection =>
+            Actuated = new ActuatedSignals(Network, MajorOf(Network), pedestrian: Walkers);
+            foreach (var item in Actuated.Signalled) signalled.Add(item.Id);
+        }
+
+        static Func<TrafficIntersection, string> MajorOf(TrafficGraph network) => intersection =>
             {
                 string axis = null;
                 foreach (string id in intersection.Incoming)
                 {
-                    var edge = Network.Edge(id);
+                    var edge = network.Edge(id);
                     if (edge == null || edge.Class != "arterial") continue;
                     if (axis == null) axis = edge.Axis;
                     else if (axis != edge.Axis) return null;
                 }
                 return axis;
-            });
-            foreach (var item in Actuated.Signalled) signalled.Add(item.Id);
-        }
+            };
 
         /// <summary>Run the signals near the observer up to <paramref name="time"/> (traffic/index.js tick: outer range + 60 m).</summary>
         public void Update(double time, double observerX, double observerZ, double range)
@@ -80,27 +94,66 @@ namespace OpenCity.CrowdData
             return Actuated.Phase(intersection, now);
         }
 
-        public bool CanCross(string crossing, bool jaywalk)
+        /// <summary>A walker who does not say which way it goes: only an all-way walk lets it out at a signal.</summary>
+        public bool CanCross(string crossing, bool jaywalk) => CanCross(crossing, null, jaywalk);
+
+        public bool CanCross(string crossing, double dirX, double dirZ, bool jaywalk) => CanCross(crossing, SignalFaces.WalkAxis(dirX, dirZ), jaywalk);
+
+        static WalkLamp Lamp((WalkLamp X, WalkLamp Z) lamps, string axis) =>
+            axis == "x" ? lamps.X : axis == "z" ? lamps.Z : lamps.X == WalkLamp.Walk && lamps.Z == WalkLamp.Walk ? WalkLamp.Walk : lamps.X == WalkLamp.Clear || lamps.Z == WalkLamp.Clear ? WalkLamp.Clear : WalkLamp.DontWalk;
+
+        bool Signal(string crossing, string axis, WalkLamp lamp, bool press)
+        {
+            if (lamp == WalkLamp.Walk) { WalkStepOuts++; return true; }
+            // the green figure flashing: too late to start, and the button is not pressed for it
+            if (lamp == WalkLamp.DontWalk && press)
+            {
+                Calls++;
+                var shared = Shared;
+                if (shared != null)
+                {
+                    if (!ReferenceEquals(shared, pressedFor)) { pressed.Clear(); pressedFor = shared; }
+                    string key = Key(crossing, axis);
+                    if (pressed.Add(key)) PedestrianCalls.Enqueue(key);
+                }
+                else if (axis != null) Actuated.CallPedestrian(crossing, axis);
+                else Actuated.CallPedestrian(crossing);
+            }
+            return false;
+        }
+
+        bool CanCross(string crossing, string axis, bool jaywalk)
         {
             var traffic = Shared;
             if (traffic != null)
             {
-                if (!jaywalk && traffic.Walk.TryGetValue(crossing, out bool walk) && !walk)
-                {
-                    PedestrianCalls.Enqueue(crossing);
-                    Calls++;
-                    return false;
-                }
+                if (!jaywalk && traffic.Walk.TryGetValue(crossing, out var lamps)) return Signal(crossing, axis, Lamp(lamps, axis), true);
                 // life.js canCross: a car in the junction holds everyone, one about to enter holds a jaywalker
-                return !traffic.Busy.Contains(crossing) && !traffic.Yield.Contains(crossing) && !(jaywalk && traffic.Committed.Contains(crossing));
+                bool open = !traffic.Busy.Contains(crossing) && !traffic.Yield.Contains(crossing) && !(jaywalk && traffic.Committed.Contains(crossing));
+                if (open) OtherStepOuts++;
+                return open;
             }
-            if (!jaywalk && Phase(crossing) is SignalState phase && !phase.Pedestrian)
-            {
-                Actuated.CallPedestrian(crossing);
-                Calls++;
-                return false;
-            }
-            return Occupied == null || !Occupied(crossing, jaywalk);
+            if (!jaywalk && Phase(crossing) is SignalState phase) return Signal(crossing, axis, Lamp((phase.WalkX, phase.WalkZ), axis), true);
+            bool free = Occupied == null || !Occupied(crossing, jaywalk);
+            if (free) OtherStepOuts++;
+            return free;
+        }
+
+        private string Key(string crossing, string axis)
+        {
+            if (axis == null) return crossing;
+            var keys = callKeys[axis == "x" ? 0 : 1];
+            if (!keys.TryGetValue(crossing, out string key)) keys[crossing] = key = crossing + "|" + axis;
+            return key;
+        }
+
+        /// <summary>A walker's press as queued: "junction|axis", or the junction alone (axis null: every crossing of it).</summary>
+        public static void SplitCall(string call, out string junction, out string axis)
+        {
+            int bar = call.LastIndexOf('|');
+            if (bar < 0) { junction = call; axis = null; return; }
+            junction = call.Substring(0, bar);
+            axis = call.Substring(bar + 1);
         }
 
         /// <summary>

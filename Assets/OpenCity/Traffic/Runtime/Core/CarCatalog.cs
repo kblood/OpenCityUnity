@@ -53,5 +53,16 @@ namespace OpenCity.Traffic
                 default: return 1u;
             }
         }
+
+        /// <summary>A pedestrian head's user value: bit 4 the red standing figure lit, bit 5 the green walking figure lit, bit 6 it flashes (the clearance).</summary>
+        public static uint PackWalk(GameSystems.Traffic.WalkLamp lamp)
+        {
+            switch (lamp)
+            {
+                case GameSystems.Traffic.WalkLamp.Walk: return 32u;
+                case GameSystems.Traffic.WalkLamp.Clear: return 32u | 64u;
+                default: return 16u;
+            }
+        }
     }
 }

@@ -261,7 +261,7 @@ Porting the generator would cost 25 to 40 lane-days, plus permanent double maint
 |---|---|---|
 | Vehicle dynamics and tyres | Yes | C# port with JS goldens, running on PhysX. Tolerance: 1e-6 relative per single step on recorded inputs; whole-run trajectories use 1e-4 relative on end state and summary stats (JS vs .NET libm last-bit differences) |
 | Vehicle damage (dents, glass) | Dents only | Dent maths ported; Burst or compute deformation |
-| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
+| Car entry/exit | Yes (carjack of slow traffic cars since 6.16) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
 | Traffic (IDM, MOBIL, signals, junctions) | Yes | C# port; goldens from `tools/real-traffic-sim.mjs` |
 | Pedestrians / crowd | Yes (walk, pairs, idles) | Kit logic in C#; presentation is native |
 | Weather core | Yes (clear and rain) | Port `weather/core.js` with seed goldens; native URP visuals |
@@ -1519,6 +1519,11 @@ The three most expensive: the city and its look, the crowd, the traffic. The sec
 - The traffic kit at `2add65b` is on GameSystems `lane/play-left`, not yet on its main.
 - No paired comparison with a main build: main has no session to compare. `player-crowd` not run (red on main).
 - Not run: Linux/Mint, the RTX 5090 (held), a window on the user's desktop (the README steps are for that).
+
+### 6.16 Carjacking traffic cars (2026-12-16)
+
+`lane/carjack`: F at the driver's door of a traffic car going 8 km/h or less (`CarJack`, prompt "F  Steal car", EntryClaims like `CarEntry`) takes it out of the traffic (`TrafficRunner.Take`) and puts a player car of the same model and paint in its place. The player's enter take holds with the door open while a crowd body plays the driver's exit take faster, is dragged clear, stumbles and becomes a fleeing walker of the same look (`CrowdDirector.Join`). The stolen car is an ordinary player car from then on and stays parked where it is left.
+No paired jack mocap (reused enter/exit takes); no heat or witnesses yet (#17); boarding a moving car is #46. Tests: `CarJackTests`; session leg `jack` (shots `play-18` to `play-23`).
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

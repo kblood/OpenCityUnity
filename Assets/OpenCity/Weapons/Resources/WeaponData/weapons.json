@@ -1,9 +1,9 @@
 {
   "schema": "gamesystems.weapon-manifest.v1",
-  "note": "Written by tools/weapons/import-weapons.mjs from GameSystems e299031fda621f78842f3b756de4101d76a78c04 export/weapons/manifest.json: the weapons the game ships, LOD0 only (WeaponModels/<id>.glb). Do not edit.",
+  "note": "Written by tools/weapons/import-weapons.mjs from GameSystems 50709795e73d2b427b7c211fc1572154ca18c094 export/weapons/manifest.json: the weapons the game ships, LOD0 only (WeaponModels/<id>.glb). Do not edit.",
   "source": {
     "repo": "https://github.com/kblood/GameSystems.git",
-    "commit": "e299031fda621f78842f3b756de4101d76a78c04"
+    "commit": "50709795e73d2b427b7c211fc1572154ca18c094"
   },
   "units": "metres, kilograms, seconds, radians",
   "frame": "w1: glTF space, +Y up, -Z forward (muzzle, blade tip, striking end), +X right; origin at the weapon root",
@@ -169,6 +169,7 @@
         "modes": [
           "semi"
         ],
+        "defaultMode": "semi",
         "interval": 0.12,
         "reload": 1.15,
         "damage": 38,
@@ -176,6 +177,8 @@
         "range": 70,
         "falloff": 0.55,
         "impulse": 3.8,
+        "vehicleDamage": 0.105,
+        "tireDamage": 0.28,
         "spread": {
           "hip": 0.0064,
           "aim": 0.0016,
@@ -214,7 +217,16 @@
         "mechanism": "slide",
         "loudness": 35,
         "casing": "casing-tap",
-        "dry": "dry-fire"
+        "dry": "dry-fire",
+        "mix": {
+          "crack": 1,
+          "body": 0.75,
+          "mech": 0.32,
+          "tail": 0.55,
+          "pitch": 0.04,
+          "gain": 0.08,
+          "farPop": 1400
+        }
       },
       "slots": {
         "optic": [
@@ -376,13 +388,17 @@
         "modes": [
           "semi"
         ],
+        "defaultMode": "semi",
         "interval": 0.78,
         "reload": 0.48,
+        "reloadPerRound": true,
         "damage": 15,
         "pellets": 9,
         "range": 32,
         "falloff": 0.3,
         "impulse": 2.4,
+        "vehicleDamage": 0.05,
+        "tireDamage": 0.3,
         "spread": {
           "hip": 0.034,
           "aim": 0.026,
@@ -416,7 +432,16 @@
         "mechanism": "pump",
         "loudness": 50,
         "casing": "casing-tap",
-        "dry": "dry-fire"
+        "dry": "dry-fire",
+        "mix": {
+          "crack": 0.9,
+          "body": 1,
+          "mech": 0.45,
+          "tail": 0.75,
+          "pitch": 0.03,
+          "gain": 0.06,
+          "farPop": 900
+        }
       },
       "slots": {
         "optic": [
@@ -604,6 +629,8 @@
           "burst",
           "auto"
         ],
+        "defaultMode": "auto",
+        "burst": 3,
         "interval": 0.086,
         "reload": 1.6,
         "damage": 47,
@@ -611,6 +638,8 @@
         "range": 140,
         "falloff": 0.6,
         "impulse": 5,
+        "vehicleDamage": 0.14,
+        "tireDamage": 0.52,
         "spread": {
           "hip": 0.0042,
           "aim": 0.001,
@@ -649,7 +678,16 @@
         "mechanism": "carrier",
         "loudness": 46,
         "casing": "casing-tap",
-        "dry": "dry-fire"
+        "dry": "dry-fire",
+        "mix": {
+          "crack": 1,
+          "body": 0.85,
+          "mech": 0.25,
+          "tail": 0.65,
+          "pitch": 0.04,
+          "gain": 0.08,
+          "farPop": 1600
+        }
       },
       "slots": {
         "optic": [

@@ -252,7 +252,11 @@ namespace OpenCity.Session
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
-            if (Weapons != null) WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+            if (Weapons != null)
+            {
+                WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+                Weapons.Fired += OnFired;
+            }
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -300,6 +304,18 @@ namespace OpenCity.Session
         }
 
         void OnShifted(Vector3 delta) => OriginShifts++;
+
+        /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
+        /// landing among people startles those right there too.</summary>
+        void OnFired(ShotReport shot)
+        {
+            if (Crowd != null) Crowd.Alarm(shot.Origin, shot.Loudness);
+            if (Runner != null) Runner.Alarm(shot.Origin, shot.Loudness);
+            if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
+        }
+
+        /// <summary>The radius startled where a round lands (m).</summary>
+        public const float HitAlarmRadius = 8f;
 
         /// <summary>The controls off (loading, the menu) or on; where the player was in a car or on a bike, they come back there.</summary>
         public void Hold(bool on)

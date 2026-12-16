@@ -11,6 +11,7 @@ using OpenCity.Smoke;
 using OpenCity.Tiers;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
+using OpenCity.Weapons;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -191,7 +192,8 @@ namespace OpenCity.Session
                 if (Mouse.current != null) InputSystem.QueueStateEvent(Mouse.current, state);
             }
 
-            /// <summary>Slots 1-3, the wheel, aim over each shoulder and back, a dry click, holstered again (BACKLOG 4-5).</summary>
+            /// <summary>Slots 1-3, the wheel, aim over each shoulder and back, holstered again (BACKLOG 4-5); firing (BACKLOG 6, 10,
+            /// 11): pistol shots and a reload, a shotgun blast, a rifle burst, and the crowd within earshot running.</summary>
             IEnumerator Arms()
             {
                 meter.Begin("weapons");
@@ -206,23 +208,63 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f);
                 if (s.Follow.aimWeight < 0.999f || s.Follow.Distance > 2.8f) Fail("the right button did not aim over the shoulder: " + Now());
                 yield return Shot("04b-aim-pistol");
+                var ammo = w.CurrentAmmo;
+                string Ammo() => FormattableString.Invariant($"{ammo.Rounds} / {ammo.Reserve}{(ammo.Reloading ? " reloading" : "")}, shots {w.Shots}, pellets {w.PelletsFired} ({w.PelletHits} hit), dry {w.DryClicks}");
+                int heardBefore = s.Crowd != null ? s.Crowd.AlarmsHeard : 0;
                 Buttons(right: true, left: true);
                 yield return null;
-                yield return null;
+                yield return Shot("04b2-pistol-shot"); // the flash is up for 3 frames
                 Buttons(right: true);
-                yield return null;
-                if (w.DryClicks != 1) Fail($"{w.DryClicks} dry clicks for one press of the trigger");
+                yield return rig.Seconds(0.3f);
+                if (w.Shots != 1 || ammo.Rounds != ammo.Capacity - 1) Fail("one press of the trigger did not fire one round: " + Ammo());
+                for (int i = 0; i < 2; i++)
+                {
+                    Buttons(right: true, left: true);
+                    yield return null;
+                    yield return null;
+                    Buttons(right: true);
+                    yield return rig.Seconds(0.25f);
+                }
+                yield return rig.Seconds(0.6f);
+                yield return Shot("04b3-pistol-after");
+                if (w.Shots != 3) Fail("three presses, not three shots: " + Ammo());
+                if (s.Crowd != null)
+                {
+                    int near = s.Crowd.Near(s.Motor.transform.position, 35f, out int fleeing, out int cowering);
+                    Say($"pistol: {Ammo()}; crowd heard {s.Crowd.AlarmsHeard - heardBefore} shots, {near} walkers within 35 m: {fleeing} fleeing, {cowering} cowering; drivers alarmed {(s.Runner != null ? s.Runner.Alarmed : 0)}; decals {ShotEffects.Get().DecalsLive}, sparks {ShotEffects.Get().SparkBursts}, gunshots heard {GunshotAudio.Get().Played}");
+                    if (s.Crowd.AlarmsHeard <= heardBefore) Fail("the crowd did not hear the shots");
+                    else if (near > 2 && fleeing + cowering == 0) Fail($"{near} walkers within 35 m of three shots and none ran or cowered");
+                }
+                yield return rig.Tap(Key.R);
+                if (!ammo.Reloading) Fail("R did not reload: " + Ammo());
+                yield return rig.Seconds(1.4f);
+                if (ammo.Reloading || ammo.Rounds != ammo.Capacity) Fail("the reload did not fill the magazine: " + Ammo());
                 Buttons(right: true, scroll: -120f);
                 yield return null;
                 Buttons(right: true);
                 yield return rig.Seconds(0.6f);
                 if (w.Slots.Current != "brant") Fail("the wheel did not take the shotgun: " + Now());
                 yield return Shot("04c-aim-shotgun");
+                int pellets = w.PelletsFired;
+                Buttons(right: true, left: true);
+                yield return null;
+                yield return Shot("04c2-shotgun-blast");
+                Buttons(right: true);
+                yield return rig.Seconds(0.3f);
+                if (w.PelletsFired - pellets != 9) Fail("the shotgun did not fire nine pellets: " + Ammo());
                 yield return rig.Tap(Key.Digit3);
                 yield return rig.Tap(Key.Q);
                 yield return rig.Seconds(0.7f);
                 if (w.Slots.Current != "corvid" || s.Follow.aimSide > -0.99f) Fail("3 and Q: the rifle over the left shoulder: " + Now());
                 yield return Shot("04d-aim-rifle-left");
+                int before = w.Shots;
+                Buttons(right: true, left: true);
+                yield return rig.Seconds(0.3f);
+                yield return Shot("04d2-rifle-auto");
+                Buttons(right: true);
+                yield return rig.Seconds(0.3f);
+                if (w.Shots - before < 3) Fail("the rifle did not fire automatic: " + Ammo());
+                Say("weapons fired: " + Ammo());
                 Buttons();
                 yield return rig.Tap(Key.Q);
                 yield return rig.Seconds(0.8f);

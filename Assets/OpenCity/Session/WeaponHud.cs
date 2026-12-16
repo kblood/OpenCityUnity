@@ -8,7 +8,8 @@ namespace OpenCity.Session
     /// Lane aim-weapons: the weapon's part of the HUD, added to the mission HUD's panel (HudPanel) so it shares its scale and
     /// font. The crosshair in the middle of the screen fades in with the aim (the aim camera looks along the screen centre): a dot
     /// and four ticks in the HUD's ink with a dark edge, so it reads on sky and on asphalt. Bottom left (where the speedometer is
-    /// while driving), the weapon in hand in the HUD's caption-over-value style: its slot and name, only on foot.
+    /// while driving), the weapon in hand in the HUD's caption-over-value style: its slot and name, only on foot. Lane shooting:
+    /// the ammunition under health and armour in the top-right column (magazine / reserve, RELOADING while it reloads).
     /// </summary>
     public sealed class WeaponHud : MonoBehaviour
     {
@@ -23,7 +24,10 @@ namespace OpenCity.Session
         public VisualElement Crosshair { get; private set; }
         public VisualElement Box { get; private set; }
         public Label Name { get; private set; }
-        string shownName;
+        public VisualElement AmmoBox { get; private set; }
+        public Label AmmoText { get; private set; }
+        static readonly Color Warn = (Color)new Color32(0xf0, 0xb4, 0x4c, 255);
+        string shownName, shownAmmo;
 
         public static WeaponHud Attach(PlayerWeapons weapons, VisualElement root)
         {
@@ -68,6 +72,33 @@ namespace OpenCity.Session
             Box.Add(Name);
             Box.style.display = DisplayStyle.None;
             root.Add(Box);
+
+            AmmoBox = new VisualElement { name = "ammo", pickingMode = PickingMode.Ignore };
+            AmmoBox.style.flexDirection = FlexDirection.Row; AmmoBox.style.alignItems = Align.Center;
+            AmmoBox.style.marginTop = 8;
+            AmmoBox.style.backgroundColor = Panel;
+            AmmoBox.style.borderTopWidth = AmmoBox.style.borderRightWidth = AmmoBox.style.borderBottomWidth = AmmoBox.style.borderLeftWidth = 1;
+            AmmoBox.style.borderTopColor = AmmoBox.style.borderRightColor = AmmoBox.style.borderBottomColor = AmmoBox.style.borderLeftColor = Rule;
+            AmmoBox.style.paddingTop = AmmoBox.style.paddingBottom = 6; AmmoBox.style.paddingLeft = AmmoBox.style.paddingRight = 12;
+            var ammoCaption = new Label("AMMO") { pickingMode = PickingMode.Ignore };
+            ammoCaption.style.fontSize = 10.5f; ammoCaption.style.letterSpacing = 1.26f; ammoCaption.style.color = Caption;
+            ammoCaption.style.unityFontStyleAndWeight = FontStyle.Bold;
+            NoSpace(ammoCaption);
+            ammoCaption.style.marginRight = 10;
+            AmmoText = new Label("") { name = "ammo-count", pickingMode = PickingMode.Ignore };
+            AmmoText.style.fontSize = 16f; AmmoText.style.color = Ink; AmmoText.style.unityFontStyleAndWeight = FontStyle.Bold;
+            NoSpace(AmmoText);
+            AmmoBox.Add(ammoCaption);
+            AmmoBox.Add(AmmoText);
+            AmmoBox.style.display = DisplayStyle.None;
+            var column = root.Q("top-right");
+            if (column != null) column.Add(AmmoBox);
+            else
+            {
+                AmmoBox.style.position = Position.Absolute;
+                AmmoBox.style.right = OpenCity.Hud.HudView.Inset; AmmoBox.style.top = OpenCity.Hud.HudView.Inset;
+                root.Add(AmmoBox);
+            }
         }
 
         static void NoSpace(VisualElement e)
@@ -99,6 +130,17 @@ namespace OpenCity.Session
             Box.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             string text = show ? $"{Weapons.Slots.Selected}  {info.Name.ToUpperInvariant()}" : null;
             if (show && text != shownName) { Name.text = text; shownName = text; }
+
+            var ammo = show ? Weapons.CurrentAmmo : null;
+            AmmoBox.style.display = ammo != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (ammo == null) return;
+            string count = ammo.Reloading ? $"RELOADING  {ammo.Rounds} / {ammo.Reserve}" : $"{ammo.Rounds} / {ammo.Reserve}";
+            if (count != shownAmmo)
+            {
+                AmmoText.text = count;
+                AmmoText.style.color = ammo.Reloading || ammo.Rounds == 0 ? Warn : Ink;
+                shownAmmo = count;
+            }
         }
     }
 }

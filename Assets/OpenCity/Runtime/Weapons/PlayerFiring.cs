@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using GameSystems.Weapons;
+using OpenCity.Player;
+using UnityEngine;
+
+namespace OpenCity.Weapons
+{
+    /// <summary>One shot the player fired (all its pellets): what the session tells the crowd and the traffic.</summary>
+    public struct ShotReport
+    {
+        public WeaponInfo Weapon;
+        /// <summary>The shooter's chest and the muzzle (engine frame).</summary>
+        public Vector3 Origin, Muzzle;
+        /// <summary>Where the first pellet ended (a hit, or the end of the range).</summary>
+        public Vector3 FirstEnd;
+        public int Pellets, Hits;
+        /// <summary>Whether the first pellet hit something, and the hearing radius of the shot (m; the browser's loudness).</summary>
+        public bool FirstHit;
+        public float Loudness;
+    }
+
+    /// <summary>
+    /// Lane shooting (BACKLOG 6, 10, 11): firing. Left mouse or the right trigger fires the weapon in hand: hitscan rounds for
+    /// the pistol and the rifle, nine pellets for the shotgun, each through the weapon's cone (hip or aimed, widened by recoil
+    /// heat: GameSystems.Weapons.RecoilState, ShotCone), from the camera's eye to find what the crosshair covers and then from
+    /// the muzzle to it (cover between the gun and the mark stops the round). The trigger from the hip raises the weapon first
+    /// (GTA style: a short forced aim, the shot when the gun is up). Each weapon keeps its own magazine and reserve
+    /// (FirearmState: the rifle fires automatic, the shotgun loads round by round); R (or the pad's X while aiming) reloads, an
+    /// empty trigger clicks dry and starts a reload. A shot kicks the camera up and a little sideways, flashes at the muzzle,
+    /// draws tracers, sparks and scorches where it hits (ShotEffects), pushes what moves, and sounds by distance (GunshotAudio).
+    /// No firing in or on a vehicle (not on foot), and putting the weapon away stops its reload. Time is the game clock.
+    /// </summary>
+    public sealed partial class PlayerWeapons
+    {
+        /// <summary>The forced aim of a trigger from the hip (s), how long a press waits for the gun to come up (s), and how far up it must be.</summary>
+        public const float RaiseSeconds = 0.8f, PressLatch = 0.5f, ReadyWeight = 0.5f;
+        /// <summary>Pellets of one shot drawn as tracers (a shotgun's nine would be a fan).</summary>
+        public const int TracersPerShot = 3;
+        /// <summary>The camera kick of one shot against the browser's (its camera is closer).</summary>
+        public const float KickScale = 1f;
+
+        /// <summary>Raised once per shot fired (all pellets), after its effects.</summary>
+        public event Action<ShotReport> Fired;
+        /// <summary>Shots fired, pellets fired, pellets that hit something, reloads started.</summary>
+        public int Shots { get; private set; }
+        public int PelletsFired { get; private set; }
+        public int PelletHits { get; private set; }
+        public int Reloads { get; private set; }
+        public ShotReport LastShot { get; private set; }
+        /// <summary>The trigger is held (read from the devices, or set by a test with <see cref="readDevices"/> off).</summary>
+        public bool TriggerHeld { get; set; }
+        /// <summary>The game clock of the weapons (s; Time.deltaTime summed, so it stops with the game).</summary>
+        public double Clock { get; private set; }
+        public RecoilState Recoil { get; } = new RecoilState();
+
+        readonly Dictionary<string, FirearmState> ammo = new Dictionary<string, FirearmState>();
+        readonly System.Random shotRng = new System.Random(4127);
+        double raiseUntil = double.NegativeInfinity, pressedAt = double.NegativeInfinity;
+        bool reloadQueued;
+        string lastWeapon;
+        float visualKick;
+
+        /// <summary>The ammunition of weapon <paramref name="id"/> (made full on first use; null: not a firearm).</summary>
+        public FirearmState Ammo(string id)
+        {
+            if (id == null) return null;
+            if (ammo.TryGetValue(id, out var a)) return a;
+            var info = Manifest?.Get(id);
+            if (info?.Fire == null || info.Fire.Capacity <= 0) return null;
+            a = new FirearmState(info.Fire);
+            ammo[id] = a;
+            return a;
+        }
+
+        /// <summary>The ammunition of the weapon in hand, null when holstered.</summary>
+        public FirearmState CurrentAmmo => Ammo(Current?.Id);
+
+        /// <summary>A fresh press of the trigger (as the left mouse button; for tests).</summary>
+        public void PullTrigger() => pressedAt = Clock;
+
+        /// <summary>The reload button (as R; for tests). Starts on the next update.</summary>
+        public void PressReload() => reloadQueued = true;
+
+        bool Raised => Clock < raiseUntil;
+
+        /// <summary>Called by Update before the aim eases: the trigger from the hip raises the weapon.</summary>
+        void TriggerInput(bool onFoot, bool pressed, bool reload)
+        {
+            if (pressed) pressedAt = Clock;
+            if (reload) reloadQueued = true;
+            var info = Current;
+            if (!onFoot || info == null) return;
+            bool pending = Clock - pressedAt <= PressLatch;
+            if ((pending || TriggerHeld) && !AimHeld && info.Fire != null) raiseUntil = Clock + RaiseSeconds;
+        }
+
+        /// <summary>Called by Update after the aim eased: reloads, the trigger, recoil recovery.</summary>
+        void UpdateFiring(bool onFoot, float dt)
+        {
+            var info = Current;
+            string id = info?.Id;
+            if (id != lastWeapon)
+            {
+                if (lastWeapon != null && ammo.TryGetValue(lastWeapon, out var put)) put.CancelReload();
+                Recoil.Clear();
+                lastWeapon = id;
+            }
+            var a = Ammo(id);
+            if (!onFoot || a == null)
+            {
+                a?.CancelReload();
+                pressedAt = double.NegativeInfinity;
+                raiseUntil = double.NegativeInfinity;
+                reloadQueued = false;
+                Recoil.Clear();
+                return;
+            }
+            var stats = a.Stats;
+            Recoil.Recover(dt, stats);
+            a.Update(Clock);
+            if (reloadQueued)
+            {
+                reloadQueued = false;
+                if (a.Reload(Clock)) Reloads++;
+            }
+            bool pending = Clock - pressedAt <= PressLatch;
+            bool up = Aim.Weight >= ReadyWeight;
+            if (!up) return;
+            if (!pending && !TriggerHeld && !a.Bursting) return;
+            var result = a.Fire(Clock, pending);
+            // a press the gun was not ready for (the interval, a magazine change) stays latched a moment
+            if (result != TriggerResult.None) pressedAt = double.NegativeInfinity;
+            if (result == TriggerResult.Empty)
+            {
+                DryClick();
+                if (a.Reload(Clock)) Reloads++;
+                return;
+            }
+            if (result == TriggerResult.Shot) Shoot(info, stats);
+        }
+
+        void Shoot(WeaponInfo info, FirearmStats stats)
+        {
+            Transform eye = follow != null ? follow.transform : (Camera.main != null ? Camera.main.transform : transform);
+            Vector3 chest = transform.position + Vector3.up * 1.4f;
+            Vector3 muzzle = chest + transform.forward * 0.5f, barrel = eye.forward;
+            if (held.TryGetValue(info.Id, out var h) && h != null && h.Root.activeInHierarchy)
+            {
+                muzzle = h.Root.transform.TransformPoint(h.Muzzle);
+                barrel = -h.Root.transform.forward;
+            }
+            bool aimed = Aim.Weight > 0.9 && AimHeld;
+            double spread = Recoil.Spread(stats, aimed);
+            int pellets = Mathf.Max(1, stats.Pellets);
+            float range = Mathf.Max(1f, (float)stats.Range);
+            var fx = ShotEffects.Get();
+            int hits = 0;
+            Vector3 firstEnd = muzzle;
+            bool firstHit = false;
+            const int mask = ~(1 << 2);
+            for (int p = 0; p < pellets; p++)
+            {
+                ShotCone.Sample(spread, shotRng.NextDouble(), shotRng.NextDouble(), out double right, out double upOff);
+                Vector3 dir = (eye.forward + eye.right * (float)right + eye.up * (float)upOff).normalized;
+                // what the crosshair covers, then the round from the muzzle to it
+                float eyeReach = range + Vector3.Distance(eye.position, muzzle);
+                Vector3 mark = Physics.Raycast(eye.position, dir, out var eyeHit, eyeReach, mask, QueryTriggerInteraction.Ignore)
+                    ? eyeHit.point : eye.position + dir * eyeReach;
+                Vector3 path = mark - muzzle;
+                if (Vector3.Dot(path, dir) <= 0.05f) path = dir; // the mark is behind the muzzle (pressed against a wall)
+                Vector3 shotDir = path.normalized;
+                float reach = Mathf.Min(range, path.magnitude + 0.015f);
+                bool hit = Physics.Raycast(muzzle, shotDir, out var rh, reach, mask, QueryTriggerInteraction.Ignore);
+                Vector3 end = hit ? rh.point : muzzle + shotDir * reach;
+                if (hit)
+                {
+                    hits++;
+                    var body = rh.rigidbody;
+                    if (body != null && !body.isKinematic)
+                        body.AddForceAtPosition(shotDir * (float)Math.Max(stats.Impulse, 0.5), rh.point, ForceMode.Impulse);
+                    bool markable = body == null && rh.collider.gameObject.layer != 8;
+                    fx.Impact(rh.point, rh.normal, shotDir, markable, shotRng);
+                }
+                if (p < TracersPerShot) fx.Tracer(muzzle, end, pellets > 1 ? 0.012f : 0.018f);
+                if (p == 0) { firstEnd = end; firstHit = hit; }
+            }
+            fx.Flash(muzzle, barrel, stats, shotRng);
+            GunshotAudio.Get().Shot(info, muzzle, true);
+            Recoil.Shot(stats);
+            RecoilState.Kick(stats, shotRng.NextDouble(), out double pitchUp, out double yaw);
+            if (motor != null)
+            {
+                motor.cameraPitch = Mathf.Max(motor.pitchMin, motor.cameraPitch - (float)pitchUp * KickScale);
+                motor.cameraYaw += (float)yaw * KickScale * Mathf.Rad2Deg;
+            }
+            visualKick = (float)stats.Kick;
+            Shots++;
+            PelletsFired += pellets;
+            PelletHits += hits;
+            var report = new ShotReport
+            {
+                Weapon = info, Origin = chest, Muzzle = muzzle, FirstEnd = firstEnd, FirstHit = firstHit,
+                Pellets = pellets, Hits = hits, Loudness = (float)(info.Loudness > 0 ? info.Loudness : 35),
+            };
+            LastShot = report;
+            Fired?.Invoke(report);
+        }
+
+        /// <summary>The weapon's kick back along the barrel, eased out over a tenth of a second (applied after the model is placed).</summary>
+        Vector3 VisualKick(Vector3 barrel, float dt)
+        {
+            if (visualKick <= 0f) return Vector3.zero;
+            Vector3 offset = -barrel * visualKick;
+            visualKick = Mathf.Max(0f, visualKick - dt * 0.18f);
+            return offset;
+        }
+    }
+}

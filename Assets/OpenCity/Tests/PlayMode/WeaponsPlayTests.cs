@@ -15,6 +15,7 @@ namespace OpenCity.Tests
     /// <summary>
     /// Lane aim-weapons (BACKLOG 4-5): the real player with <see cref="PlayerWeapons"/> on a flat floor. Slots 1-3 by key and
     /// wheel, holstered at the start, the gun in the hand; the over-the-shoulder camera blends in and out; no aim in a car.
+    /// Lane shooting (BACKLOG 6): magazine, reserve and reload, the shotgun's pellets, the rifle's automatic fire, no shot in a car.
     /// </summary>
     public class WeaponsPlayTests
     {
@@ -160,14 +161,17 @@ namespace OpenCity.Tests
             Assert.IsFalse(weapons.Shown, Where);
             Assert.IsFalse(model.activeSelf, "the pistol is put away");
 
-            // the trigger with a gun out: a dry click, no shot
+            // the trigger from the hip with the shotgun out: the gun comes up and fires once, nine pellets
             yield return Tap(Key.Digit2);
             Buttons(left: true);
             yield return null;
             yield return null;
             Buttons();
-            yield return null;
-            Assert.AreEqual(1, weapons.DryClicks, Where);
+            yield return Seconds(0.6f);
+            Assert.AreEqual(1, weapons.Shots, "one shot for one press from the hip: " + Where);
+            Assert.AreEqual(9, weapons.PelletsFired, "the shotgun's nine pellets: " + Where);
+            Assert.AreEqual(0, weapons.DryClicks, Where);
+            Assert.AreEqual(5, weapons.CurrentAmmo.Rounds, "6 in the tube, one fired");
         }
 
         [UnityTest]
@@ -250,6 +254,207 @@ namespace OpenCity.Tests
             Buttons();
             yield return null;
             Assert.AreEqual(0, weapons.DryClicks, "no trigger in the car: " + Where);
+            Assert.AreEqual(0, weapons.Shots, "no shot while driving: " + Where);
+            Assert.AreEqual(30, weapons.Ammo("corvid").Rounds, "the magazine untouched: " + Where);
+        }
+
+        IEnumerator Trigger(bool aim = true)
+        {
+            Buttons(right: aim, left: true);
+            yield return null;
+            yield return null;
+            Buttons(right: aim);
+            yield return null;
+        }
+
+        string Rounds => weapons.CurrentAmmo == null ? "holstered" : FormattableString.Invariant(
+            $"{weapons.CurrentAmmo.Rounds} / {weapons.CurrentAmmo.Reserve}{(weapons.CurrentAmmo.Reloading ? " reloading" : "")}, shots {weapons.Shots}, dry {weapons.DryClicks}, {Where}");
+
+        [UnityTest]
+        public IEnumerator PistolMagazineReserveAndReload()
+        {
+            Install();
+            yield return Tap(Key.Digit1);
+            Buttons(right: true);
+            yield return Seconds(0.5f);
+            var a = weapons.CurrentAmmo;
+            Assert.AreEqual(15, a.Rounds, Rounds);
+            Assert.AreEqual(30, a.Reserve, "two spare magazines: " + Rounds);
+            for (int i = 0; i < 3; i++) { yield return Trigger(); yield return Seconds(0.2f); }
+            Assert.AreEqual(3, weapons.Shots, Rounds);
+            Assert.AreEqual(12, a.Rounds, Rounds);
+            var fx = ShotEffects.Get();
+            Assert.Greater(fx.TracersDrawn, 0, "tracers");
+            Assert.Greater(fx.Flashes, 0, "muzzle flashes");
+            Assert.Greater(GunshotAudio.Get().Played, 0, "the gunshot sounded");
+
+            yield return Tap(Key.R);
+            Assert.IsTrue(a.Reloading, "R reloads: " + Rounds);
+            yield return Trigger();
+            Assert.AreEqual(3, weapons.Shots, "no shot during a magazine change: " + Rounds);
+            yield return Seconds(1.3f);
+            Assert.IsFalse(a.Reloading, Rounds);
+            Assert.AreEqual(15, a.Rounds, Rounds);
+            Assert.AreEqual(27, a.Reserve, "the three came out of the reserve: " + Rounds);
+
+            // empty: a dry click starts the reload
+            for (int i = 0; i < 15; i++) { yield return Trigger(); yield return Seconds(0.15f); }
+            Assert.AreEqual(0, a.Rounds, Rounds);
+            yield return Trigger();
+            Assert.AreEqual(1, weapons.DryClicks, "the empty trigger clicks: " + Rounds);
+            Assert.IsTrue(a.Reloading, "and reloads: " + Rounds);
+            yield return Seconds(1.3f);
+            Assert.AreEqual(15, a.Rounds, Rounds);
+            Assert.AreEqual(12, a.Reserve, Rounds);
+
+            // putting the gun away stops a reload; the rounds stay where they were
+            yield return Trigger();
+            yield return Tap(Key.R);
+            Assert.IsTrue(a.Reloading, Rounds);
+            yield return Tap(Key.Digit1);
+            yield return Seconds(1.5f);
+            Assert.AreEqual(14, a.Rounds, "holstered mid-reload: " + Rounds);
+            Buttons();
+        }
+
+        [UnityTest]
+        public IEnumerator ShotgunPelletsAndRifleAutomatic()
+        {
+            Install();
+            yield return Tap(Key.Digit2);
+            Buttons(right: true);
+            yield return Seconds(0.6f);
+            yield return Trigger();
+            Assert.AreEqual(1, weapons.Shots, Rounds);
+            Assert.AreEqual(9, weapons.PelletsFired, "nine pellets in one shot: " + Rounds);
+            Assert.Greater(weapons.PelletHits, 0, "the camera looks down at the floor: pellets hit it: " + Rounds);
+            Assert.Greater(ShotEffects.Get().SparkBursts, 0, "sparks where they hit");
+            yield return Trigger(); // the pump's interval (0.78 s) has not passed: the press is dropped after half a second
+            yield return Seconds(0.9f);
+            Assert.AreEqual(1, weapons.Shots, Rounds);
+            yield return Trigger();
+            yield return null;
+            Assert.AreEqual(2, weapons.Shots, Rounds);
+            Assert.AreEqual(4, weapons.CurrentAmmo.Rounds, Rounds);
+            yield return Tap(Key.R); // round by round
+            yield return Seconds(0.6f);
+            Assert.AreEqual(5, weapons.CurrentAmmo.Rounds, "one shell per 0.48 s: " + Rounds);
+            yield return Seconds(0.6f);
+            Assert.AreEqual(6, weapons.CurrentAmmo.Rounds, Rounds);
+
+            // the rifle fires automatic while the trigger is held
+            yield return Tap(Key.Digit3);
+            Buttons(right: true);
+            yield return Seconds(0.6f);
+            int before = weapons.Shots;
+            Buttons(right: true, left: true);
+            yield return Seconds(0.5f);
+            Buttons(right: true);
+            yield return Seconds(0.2f);
+            int burst = weapons.Shots - before;
+            Assert.That(burst, Is.InRange(4, 8), "0.5 s held at 0.086 s a round: " + Rounds);
+            Assert.AreEqual(30 - burst, weapons.CurrentAmmo.Rounds, Rounds);
+            Assert.Greater(weapons.Recoil.Heat, 0.0, "recoil heat after automatic fire");
+            Buttons();
+        }
+    }
+
+    /// <summary>
+    /// Lane shooting (BACKLOG 10): a gunshot among the real crowd (the pinned export's walk graph, the editor's tier) sends the
+    /// walkers within earshot running or cowering.
+    /// </summary>
+    public class GunshotCrowdPlayTests
+    {
+        GameObject ground, cameraObject, player, crowdObject;
+        Keyboard keyboard;
+        Mouse mouse;
+        InputSettings.BackgroundBehavior background;
+#if UNITY_EDITOR
+        InputSettings.EditorInputBehaviorInPlayMode editorInput;
+#endif
+
+        [UnitySetUp]
+        public IEnumerator Scene()
+        {
+            Time.captureFramerate = 60;
+            background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            keyboard.MakeCurrent();
+            mouse.MakeCurrent();
+            ground = new GameObject("Ground");
+            var box = ground.AddComponent<BoxCollider>();
+            box.size = new Vector3(2000f, 2f, 2000f);
+            box.center = new Vector3(-300f, -1f, 280f);
+            cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+            cameraObject.AddComponent<Camera>();
+            cameraObject.AddComponent<AudioListener>();
+            // the session's spawn on the plaza (browser 295.6, 277.7; the engine's x mirrored)
+            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), new Vector3(-295.6f, 0.02f, 277.7f), Quaternion.identity);
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            yield return null;
+        }
+
+        [UnityTearDown]
+        public IEnumerator Clean()
+        {
+            Time.captureFramerate = 0;
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.RemoveDevice(mouse);
+            InputSystem.settings.backgroundBehavior = background;
+#if UNITY_EDITOR
+            InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
+#endif
+            foreach (var o in new[] { crowdObject, player, cameraObject, ground }) if (o != null) Object.Destroy(o);
+            yield return null;
+        }
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator AShotSendsNearbyWalkersRunning()
+        {
+            var motor = player.GetComponent<PlayerMotor>();
+            var follow = cameraObject.AddComponent<PlayerCamera>();
+            follow.target = motor;
+            var weapons = PlayerWeapons.Install(motor, follow);
+            Assert.IsNotNull(weapons);
+            crowdObject = new GameObject("Crowd");
+            var crowd = crowdObject.AddComponent<OpenCity.Crowd.CrowdDirector>();
+            crowd.focus = player.transform;
+            weapons.Fired += shot => crowd.Alarm(shot.Origin, shot.Loudness);
+            Vector3 at = player.transform.position;
+            int near = 0, fleeing = 0, cowering = 0;
+            // the crowd loads the export on a worker, then fills in: counted in frames, not the wall clock
+            for (int i = 0; i < 60 * 60 && near < 4; i++)
+            {
+                yield return null;
+                if (crowd.Running) near = crowd.Near(at, 30f, out fleeing, out cowering);
+            }
+            Assert.IsNull(crowd.Problem, crowd.Problem);
+            Assert.GreaterOrEqual(near, 4, "walkers within 30 m of the plaza spawn");
+            Assert.AreEqual(0, fleeing + cowering, "nobody runs before the shot");
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right));
+            for (int i = 0; i < 30; i++) yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right).WithButton(MouseButton.Left));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return null;
+            Assert.AreEqual(1, weapons.Shots, "the pistol fired");
+            for (int i = 0; i < 45; i++) yield return null;
+            Assert.Greater(crowd.AlarmsHeard, 0, "the crowd heard it");
+            near = crowd.Near(at, 30f, out fleeing, out cowering);
+            Assert.GreaterOrEqual(fleeing + cowering, Mathf.Max(1, near / 2), $"{near} walkers within 30 m: {fleeing} fleeing, {cowering} cowering");
+            Assert.Greater(fleeing, 0, "most run");
         }
     }
 }

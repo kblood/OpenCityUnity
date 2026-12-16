@@ -261,7 +261,7 @@ Porting the generator would cost 25 to 40 lane-days, plus permanent double maint
 |---|---|---|
 | Vehicle dynamics and tyres | Yes | C# port with JS goldens, running on PhysX. Tolerance: 1e-6 relative per single step on recorded inputs; whole-run trajectories use 1e-4 relative on end state and summary stats (JS vs .NET libm last-bit differences) |
 | Vehicle damage (dents, glass) | Dents only | Dent maths ported; Burst or compute deformation |
-| Car entry/exit | Yes (no carjack) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
+| Car entry/exit | Yes (carjack of slow traffic cars since 6.17) | Seat and anchor JSON as data, played by our own pose player (`VehiclePose`) over Mecanim, hands by our own `LimbIK` (no Animation Rigging; user decision, §6.11) |
 | Traffic (IDM, MOBIL, signals, junctions) | Yes | C# port; goldens from `tools/real-traffic-sim.mjs` |
 | Pedestrians / crowd | Yes (walk, pairs, idles) | Kit logic in C#; presentation is native |
 | Weather core | Yes (clear and rain) | Port `weather/core.js` with seed goldens; native URP visuals |
@@ -1525,6 +1525,11 @@ The three most expensive: the city and its look, the crowd, the traffic. The sec
 Branch `lane/junction-signals`; GameSystems traffic 0.4.0 (concurrent walk per axis, `TurnAfter`, `TrafficAdapter.Crossing(id, way)`) and crowd 0.3.14 (`ICrossingGateDirected`). Walkers cross beside the parallel car green (WALK, flashing clearance, DON'T WALK); turners yield only to walkers their crossing's head lets go; no all-way scramble (all-red between stages 1.3 to 1.6 s). Pedestrian heads (red standing / green walking figure, CC0, on the car material, lit day and night) at both ends of every signalled crossing; smoke route `junction-walk`.
 Checks: dotnet Crowd 29/29 (`StreetTests.WalkersCrossBesideTheParallelGreen`: 0 scrambles, 0 step-outs on DON'T WALK), GameSystems traffic 48/48, crowd 36/36. Adjusted, measured: near-walker slide p95 HIGH downtown 1.3 -> 5.0 cm (gate 6 cm: people waiting for one crossing stand where the other's arrive); HIGH (4, 150) longest stand 136 -> 162 s (limit 180; the two arterial junctions 21 m apart want one controller). Open: a push-button only as a model (presses are automatic); the left-turn arrow keeps its protected stage.
 Gate (build 6c134c7): EditMode 190/190, PlayMode 303/303; IL2CPP play-session HIGH and MINIMAL ok, 0 exceptions, 316 heads; `junction-walk` HIGH/MINIMAL by day and night at j:303.198:252.679: 8 heads, 0 scrambles, 600-3600 WALK step-outs, nobody still on the crossing over 1 s. No Unity PlayMode test boots the whole city, so the busy-junction checks are the dotnet street suite (five busy junctions) and the `junction-walk` player smoke.
+
+### 6.17 Carjacking traffic cars (2026-12-16)
+
+`lane/carjack`: F at the driver's door of a traffic car going 8 km/h or less (`CarJack`, prompt "F  Steal car", EntryClaims like `CarEntry`) takes it out of the traffic (`TrafficRunner.Take`) and puts a player car of the same model and paint in its place. The player's enter take holds with the door open while a crowd body plays the driver's exit take faster, is dragged clear, stumbles and becomes a fleeing walker of the same look (`CrowdDirector.Join`). The stolen car is an ordinary player car from then on and stays parked where it is left.
+No paired jack mocap (reused enter/exit takes); no heat or witnesses yet (#17); boarding a moving car is #46. Tests: `CarJackTests`; session leg `jack` (shots `play-18` to `play-23`).
 
 ## 7. Slice acceptance vs the browser build (parity first)
 

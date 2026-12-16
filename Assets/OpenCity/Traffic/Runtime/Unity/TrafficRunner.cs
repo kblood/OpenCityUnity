@@ -379,6 +379,39 @@ namespace OpenCity.Traffic
             return best;
         }
 
+        /// <summary>A traffic car's place in the engine frame (road height), as it is drawn when it is drawn (the view runs a little
+        /// ahead of the sim's last pose).</summary>
+        public void EnginePose(TrafficCar car, out Vector3 position, out Quaternion rotation)
+        {
+            if (views.TryGetValue(car.Id, out var v) && v.Visible)
+            {
+                position = v.Tf.position;
+                rotation = v.Tf.rotation;
+                return;
+            }
+            var pose = car.Pose;
+            double y = pose.HasY ? pose.Y : 0;
+            position = origin != null ? origin.ToEngine(-pose.X, y, pose.Z) : new Vector3((float)-pose.X, (float)y, (float)pose.Z);
+            rotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(pose.Yaw), 0f);
+        }
+
+        /// <summary>Takes one car out of the traffic for good (the player stole it): out of the sim, and its view and proxy go at
+        /// once. Its place (<see cref="EnginePose"/>) and speed (m/s) as it left; false when there is no such car.</summary>
+        public bool Take(string id, out Vector3 position, out Quaternion rotation, out double speed)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            speed = 0;
+            var car = Traffic?.Get(id);
+            if (car == null) return false;
+            EnginePose(car, out position, out rotation);
+            speed = car.Speed;
+            Traffic.Remove(id, "carjack");
+            if (views.TryGetValue(id, out var v)) { views.Remove(id); Hide(v); pool.Push(v); }
+            if (proxies.TryGetValue(id, out var p)) { proxies.Remove(id); p.Go.SetActive(false); proxyPool.Push(p); }
+            return true;
+        }
+
         /// <summary>Kinematic box colliders on the cars within <see cref="ProxyMetres"/> of the player's car, or of
         /// <see cref="ProxyFocus"/> while there is none.</summary>
         void UpdateProxies()

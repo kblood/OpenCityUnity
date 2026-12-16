@@ -82,6 +82,8 @@ namespace OpenCity.Session
         public FootIK Feet { get; private set; }
         public PlayerCamera Follow { get; private set; }
         public CarEntry CarEntry { get; private set; }
+        /// <summary>F at a slow traffic car steals it (<see cref="Vehicles.CarJack"/>); a stolen car joins <see cref="Cars"/>.</summary>
+        public CarJack Jack { get; private set; }
         public BikeEntry BikeEntry { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
@@ -228,6 +230,10 @@ namespace OpenCity.Session
             Runner.Record = false;
             Runner.SignalTiming = StreetJunctions.CrowdSignals(graph, SignalHeadLayout.HalfKerb);
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
+            Jack = Motor.gameObject.AddComponent<CarJack>();
+            Jack.Street = new StreetJack(this);
+            Jack.CarStolen += car => Cars.Add(car);
+            Jack.readKeys = !held;
             Roads = Runner.Traffic.Network;
             Street = Runner.gameObject.AddComponent<StreetLife>();
             Street.Session = this;
@@ -238,7 +244,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             City.Origin.Shifted += OnShifted;
@@ -299,6 +305,7 @@ namespace OpenCity.Session
             Motor.readDevices = !on && motorRead;
             if (on) Motor.Intent = default;
             if (CarEntry != null) CarEntry.readKeys = !on;
+            if (Jack != null) Jack.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
             if (on)

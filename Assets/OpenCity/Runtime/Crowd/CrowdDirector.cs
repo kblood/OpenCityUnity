@@ -57,7 +57,8 @@ namespace OpenCity.Crowd
         public bool record;
         public double seed = 1704;
 
-        struct Walker
+        /// <summary>A walker as drawn at the last tick (browser frame; Slot and Generation say who it is).</summary>
+        public struct Walker
         {
             public int Slot, Generation, Band, Rank, Cast;
             public double X, Y, Z, SX, SY, SZ, SampleStart, SampleDuration;
@@ -702,6 +703,62 @@ namespace OpenCity.Crowd
             return false;
         }
 
+        // ---- witnesses (lane wanted) ------------------------------------------------------------------------------------------
+
+        /// <summary>A walker who saw a crime: stops, faces it and calls it in (<see cref="Witness"/>).</summary>
+        struct Caller { public int Slot, Generation; public double Seconds, FaceX, FaceZ; }
+        readonly ConcurrentQueue<Caller> callers = new ConcurrentQueue<Caller>();
+        int calls;
+        /// <summary>Witnesses held to make their call so far.</summary>
+        public int Calls => System.Threading.Volatile.Read(ref calls);
+
+        /// <summary>The walkers drawn at the last tick within <paramref name="radius"/> m (flat) of engine point <paramref name="at"/>, nearest first.</summary>
+        public void WalkersNear(Vector3 at, float radius, List<Walker> into)
+        {
+            Browser(at, out double x, out double z);
+            int first = into.Count;
+            double r2 = (double)radius * radius;
+            for (int i = 0; i < frontCount; i++)
+            {
+                double dx = front[i].X - x, dz = front[i].Z - z;
+                if (dx * dx + dz * dz <= r2) into.Add(front[i]);
+            }
+            into.Sort(first, into.Count - first, Comparer<Walker>.Create((a, b) =>
+                ((a.X - x) * (a.X - x) + (a.Z - z) * (a.Z - z)).CompareTo((b.X - x) * (b.X - x) + (b.Z - z) * (b.Z - z))));
+        }
+
+        /// <summary>A walker's feet as an engine position.</summary>
+        public Vector3 EngineOf(in Walker w) => Engine(w.X, w.Y, w.Z);
+
+        /// <summary>False once the person in <paramref name="slot"/> is someone else (the slot was recycled); a walker not drawn
+        /// now still counts as there.</summary>
+        public bool Still(int slot, int generation)
+        {
+            for (int i = 0; i < frontCount; i++) if (front[i].Slot == slot) return front[i].Generation == generation;
+            return true;
+        }
+
+        /// <summary>
+        /// Holds the walker in <paramref name="slot"/> (if still that person and not running from something) for
+        /// <paramref name="seconds"/>, facing engine point <paramref name="face"/>, in mode "report" (any thread; applied at the next tick):
+        /// a witness on the phone. The drawn pose is the caller's (<see cref="OpenCity.Wanted.WitnessGestures"/>).
+        /// </summary>
+        public void Witness(int slot, int generation, double seconds, Vector3 face)
+        {
+            Browser(face, out double x, out double z);
+            callers.Enqueue(new Caller { Slot = slot, Generation = generation, Seconds = seconds, FaceX = x, FaceZ = z });
+        }
+
+        void Call(Caller c, double now)
+        {
+            foreach (var a in Sim.Actors)
+            {
+                if (a.Index != c.Slot) continue;
+                if (a.Generation == c.Generation && Sim.Hold(a, c.Seconds, now, true, c.FaceX, c.FaceZ, "report")) System.Threading.Interlocked.Increment(ref calls);
+                return;
+            }
+        }
+
         /// <summary>
         /// Walkers in a fast vehicle's way run; one it has reached is shoved to its nearer side (there is no knocking down yet: without
         /// this a car would drive through them).
@@ -736,6 +793,7 @@ namespace OpenCity.Crowd
         void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz, StreetVehicle vehicle)
         {
             var clock = Stopwatch.StartNew();
+            while (callers.TryDequeue(out var caller)) Call(caller, now);
             var figureJobs = jobs;
             SetPlayer(vehicle, onFoot, px, pz, pvx, pvz);
             while (joiners.TryDequeue(out var joiner)) Place(joiner, now);

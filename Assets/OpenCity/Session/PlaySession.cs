@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using GameSystems.PlayerState;
+using GameSystems.Wanted;
 using OpenCity.City;
 using OpenCity.Crowd;
 using OpenCity.CrowdData;
@@ -15,6 +16,7 @@ using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
+using OpenCity.Wanted;
 using OpenCity.Weapons;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -103,6 +105,10 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
+        /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
+        /// The police read it.</summary>
+        public CrimeReporter Crime { get; private set; }
+        public WitnessGestures Witnesses { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -271,6 +277,14 @@ namespace OpenCity.Session
                 Pickups = AmmoPickups.Create(Weapons, new[] { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) }
                     .Select(o => City.Ground(spawn.X + o.Item1, spawn.Z + o.Item2)));
             }
+            var wanted = new GameObject("Wanted");
+            Witnesses = wanted.AddComponent<WitnessGestures>();
+            Crime = wanted.AddComponent<CrimeReporter>();
+            Crime.Player = Motor.transform;
+            Crime.Vehicle = () => Describe(Car);
+            Crime.Witnesses = new CrowdWitnesses(() => Crowd, Witnesses);
+            Missions.Wanted = Crime.Level;
+            Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? "jack:" + Jack.StolenId : null, Describe(car));
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -310,6 +324,23 @@ namespace OpenCity.Session
             return true;
         }
 
+        PlayerCar described;
+        string describedPaint;
+        VehicleDescription description;
+
+        /// <summary>A car as a witness describes it (model and paint); null on foot. A bike is not described yet (the browser's are not either).</summary>
+        VehicleDescription Describe(PlayerCar car)
+        {
+            if (car == null || car.Data == null) return null;
+            if (car != described || car.Paint != describedPaint)
+            {
+                described = car;
+                describedPaint = car.Paint;
+                description = VehicleDescription.Of("car-" + car.GetInstanceID(), car.Data.Id, car.Data.Name, car.Paint);
+            }
+            return description;
+        }
+
         void StartCrowd()
         {
             var go = new GameObject("Crowd");
@@ -326,6 +357,8 @@ namespace OpenCity.Session
             if (Crowd != null) Crowd.Alarm(shot.Origin, shot.Loudness);
             if (Runner != null) Runner.Alarm(shot.Origin, shot.Loudness);
             if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
+            // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
+            if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
         }
 
         /// <summary>The radius startled where a round lands (m).</summary>

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "3b2e8ea09746361835ac0ce5abe745f1f717d8f4",
+  "commit": "49ee0fd3421468aa58c79d3e061e5b69c03d840f",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -332,6 +332,26 @@
         "Runtime/Core/RadioSchedule.cs.meta": "190ee9df88de9a38da68f71bcea7a803a645fe6566126e479f44b5aba4ded227",
         "package.json": "d80cbda9abab8c2c256e0a5a1522cc1007a6356459145b5578fea96b396a2277",
         "package.json.meta": "22f0f3c3e06f6cc0ef72519577a73de4397ec8bf492c39f0d120dd2770d74b39"
+      }
+    },
+    "com.gamesystems.wanted": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.wanted/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "b362741fc179426ef9f84fc27a197c0a9b336a0701f7c1413ee7cc66be3d0829",
+        "LICENSE-NOTES.md.meta": "435e73bf967e538f4ecc106cd895ad09f61d3bbe12b0b4fb4178de1bc366353f",
+        "Runtime.meta": "035bcc7e0e74452dcd5cadc214d38d886df07aad97e3a9e305bc8d3aad87ca36",
+        "Runtime/Core.meta": "0c11399b9f0b7bd44f718f1030d3decd192c686a48043eb326a062597e7f2379",
+        "Runtime/Core/Crimes.cs": "f491e41b345690fe755d376815146194bfe6bf507c6b6d97e03c95e8660c8cc3",
+        "Runtime/Core/Crimes.cs.meta": "588bb741db8a3f40372fd7e679b4d1b8c37e96867e8e5ad2a53047e59582d4ab",
+        "Runtime/Core/GameSystems.Wanted.asmdef": "55787ce3f0e5f187e1321b73d033cfd20a22b1c7c64ea9041286afb93e8082e2",
+        "Runtime/Core/GameSystems.Wanted.asmdef.meta": "c930b50f9ada0dd604aac198fd2e4ad1e8615583d3fc1d72affa81066cb3488d",
+        "Runtime/Core/Suspect.cs": "93e151b647cb56eed62aba9a5b5bdce872380c6902fbc038da7dd69684e7075b",
+        "Runtime/Core/Suspect.cs.meta": "f8c1ad29443bab5fec386cb5a213a28b349e56c18b7e93798225c01759dfeecc",
+        "Runtime/Core/WantedLevel.cs": "bd5605ab76368b93f1089ee64d873f1950bd27c7265d1446e088ddab2440a1fb",
+        "Runtime/Core/WantedLevel.cs.meta": "37dd1c1116080c2424d48fdb47bb7d560257ec315d126a9deec962798e099b2e",
+        "package.json": "09dc064d3decde6213b65efbfa7d91c2964bf6dd511984090a32ef742e3562ae",
+        "package.json.meta": "6d9c2e29c66653311bf503b3c20933358a2ade2e8dce8a040ebc3d4a46b949cb"
       }
     }
   }

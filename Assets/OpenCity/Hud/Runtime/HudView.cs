@@ -33,6 +33,8 @@ namespace OpenCity.Hud
 
         public readonly VisualElement Root;
         public readonly Minimap Minimap = new Minimap();
+        /// <summary>The wanted stars under the vitals (hidden while nobody is after the player).</summary>
+        public readonly WantedStars Wanted = new WantedStars();
         readonly Label fps, quality, position, speed, gear, mission, report, district, vehicle;
         readonly Label cash, cashDelta, healthValue, armourValue, carHealth, engine;
         readonly VisualElement telemetry, drive, missionBox, reportBox, vehicleBox;
@@ -54,7 +56,7 @@ namespace OpenCity.Hud
             root.style.position = Position.Absolute;
             root.style.left = 0; root.style.top = 0; root.style.right = 0; root.style.bottom = 0;
 
-            // Top right, one column: FPS, Quality, Position; the cash; health and armour.
+            // Top right, one column: FPS, Quality, Position; the cash; health and armour; the wanted stars.
             topRight = new VisualElement { name = "top-right", pickingMode = PickingMode.Ignore };
             topRight.style.position = Position.Absolute;
             topRight.style.top = Inset; topRight.style.right = Inset;
@@ -87,6 +89,8 @@ namespace OpenCity.Hud
             armourRow = Bar(vitals, "vitals-armour", "Armour", ArmourFill, out armourFill, out armourValue);
             armourRow.style.marginTop = 5;
             topRight.Add(vitals);
+            Wanted.style.marginTop = 8;
+            topRight.Add(Wanted);
 
             // Bottom left: the speedometer, only while driving; in a car its health, engine and tyres.
             drive = Strip("drive-hud");
@@ -149,6 +153,7 @@ namespace OpenCity.Hud
             rects.Add(("wallet-cash", cash));
             rects.Add(("vitals-health", healthRow));
             rects.Add(("vitals-armour", armourRow));
+            rects.Add(("wanted-stars", Wanted));
             foreach (var e in drive.Children()) rects.Add((e.name, e));
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
@@ -257,6 +262,7 @@ namespace OpenCity.Hud
             SetText(speed, m.SpeedKmh.ToString());
             SetText(gear, m.Gear);
             ApplyVitals(m);
+            Show(Wanted, Wanted.Apply(m.WantedStars, m.WantedPending, m.WantedReporting, m.WantedCooling, Time.unscaledTime));
             ApplyCar(m);
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;

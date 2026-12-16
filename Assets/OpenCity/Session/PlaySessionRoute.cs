@@ -27,7 +27,8 @@ namespace OpenCity.Session
     /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
     /// Last, a carjack: a traffic car that stands near the player is held there, the player is set down beside it, walks to its
-    /// driver's door, F pulls the driver out (he runs off as a pedestrian), drives it a few metres and leaves it parked.
+    /// driver's door, F pulls the driver out (he runs off as a pedestrian), drives it a few metres and leaves it parked; the carjack
+    /// must give a star (the wanted level is cleared of the shots' heat first: the driver, at least, calls it in).
     /// Options: --skip=walk,weapons,car,bike,mission,jack,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
@@ -252,6 +253,7 @@ namespace OpenCity.Session
                     Say($"pistol: {Ammo()}; crowd heard {s.Crowd.AlarmsHeard - heardBefore} shots, {near} walkers within 35 m: {fleeing} fleeing, {cowering} cowering; drivers alarmed {(s.Runner != null ? s.Runner.Alarmed : 0)}; decals {ShotEffects.Get().DecalsLive}, sparks {ShotEffects.Get().SparkBursts}, gunshots heard {GunshotAudio.Get().Played}");
                     if (s.Crowd.AlarmsHeard <= heardBefore) Fail("the crowd did not hear the shots");
                     else if (near > 2 && fleeing + cowering == 0) Fail($"{near} walkers within 35 m of three shots and none ran or cowered");
+                    if (s.Crime != null) Say(Wanted("pistol"));
                 }
                 yield return rig.Tap(Key.R);
                 if (!ammo.Reloading) Fail("R did not reload: " + Ammo());
@@ -639,6 +641,8 @@ namespace OpenCity.Session
                 if (!Failed) yield return Shot("17-end");
             }
 
+            string Wanted(string when) => FormattableString.Invariant($"wanted after the {when}: {s.Crime.Stars} star(s), heat {s.Crime.Level.Heat:0}, {s.Crime.State}, {s.Crime.Witnessed} crime(s) reported, {s.Crime.Unwitnessed} unseen, {s.Crime.Level.PendingCount} call(s) pending; witnesses posed {s.Witnesses.Shown} ({s.Witnesses.Phoned} on the phone), {s.Witnesses.DrawnThisFrame} drawn now, crowd held {s.Crowd.Calls}");
+
             // ---- a carjack ----
 
             IEnumerator Jack()
@@ -695,6 +699,8 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.3f);
                 string prompt = s.Leg.Hud().Prompt;
                 if (prompt != CarJack.StealPrompt) { Fail($"the prompt at the traffic car's door is '{prompt}'"); yield break; }
+                // the carjack's own report, apart from what the shots earlier made
+                s.Crime.Level.Clear();
                 yield return Shot("18-jack-door");
                 meter.Begin("carjack");
                 yield return rig.Tap(Key.F);
@@ -703,6 +709,8 @@ namespace OpenCity.Session
                 // F takes whichever slow car's door is nearest: one that pulled up in the near lane may stand between the player and the target
                 if (s.Jack.StolenId != target.Id) Say($"carjack: F took {s.Jack.StolenId} ({car.Data.Id}), which pulled up nearer than {target.Id}");
                 if (s.Runner.Traffic.Get(s.Jack.StolenId) != null) Fail($"the stolen car {s.Jack.StolenId} is still in the traffic");
+                Say(FormattableString.Invariant($"carjack: {s.Crime.LastWitnesses.Count} witness(es) ({string.Join(", ", s.Crime.LastWitnesses.GetRange(0, Math.Min(6, s.Crime.LastWitnesses.Count)).ConvertAll(w => FormattableString.Invariant($"{w.Id} {w.Delay:0.00} s")))}{(s.Crime.LastWitnesses.Count > 6 ? ", ..." : "")}), caller {s.Crime.LastCaller.Id}"));
+                if (s.Crime.LastCrime != GameSystems.Wanted.Crimes.Carjack) Fail("the carjack was not reported to the wanted level (" + Wanted("carjack") + ")");
                 for (float until = Time.time + 12f; !s.CarEntry.Pulling && Time.time < until;) yield return null;
                 if (!s.CarEntry.Pulling) { Fail($"the player did not open the door to pull the driver out ({s.CarEntry.State}, {s.Jack.Driver})"); yield break; }
                 yield return rig.Seconds(0.45f);
@@ -720,6 +728,8 @@ namespace OpenCity.Session
                 bool walking = s.Crowd.WalkerOf(s.Crowd.LastJoinedSlot, out double wx, out double wz, out string mode);
                 Say(FormattableString.Invariant($"carjack: the driver joined the crowd at JS ({dropped.x:0.0}, {dropped.y:0.0}); {(walking ? $"drawn 0.8 s later {new Vector2((float)wx - dropped.x, (float)wz - dropped.y).magnitude:0.0} m on, {mode}" : "not drawn 0.8 s later")}"));
                 yield return Shot("21-jack-seated");
+                Say(Wanted("carjack"));
+                if (s.Crime.Stars < 1) Fail("no star for the carjack: " + Wanted("carjack"));
                 meter.Begin("drive-stolen");
                 Vector3 from = car.Model.position;
                 // off the way there is room: forward, or back (S reverses from a stop) when the queue moved up ahead

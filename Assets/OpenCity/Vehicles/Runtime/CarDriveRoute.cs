@@ -681,7 +681,8 @@ namespace OpenCity.Vehicles
                 sb.AppendFormat(inv, ",\"damageParts\":{{\"rigParts\":{0},\"open\":{1},\"cracked\":{2},\"detached\":{3},\"modes\":{{{4}}}}}",
                     car.Parts?.Count ?? 0, car.Parts?.Opened ?? 0, car.Parts?.Cracked ?? 0, car.Parts?.Detached ?? 0,
                     string.Join(",", modes.OrderBy(m => m.Key).Select(m => $"\"{m.Key}\":\"{m.Value}\"")));
-                sb.AppendFormat(inv, ",\"audio\":{{\"gain\":{0:0.000},\"pitch\":{1:0.000},\"clip\":\"CarAudio/engine-loop\"}}", car.EngineGain, car.EnginePitch);
+                sb.AppendFormat(inv, ",\"audio\":{{\"gain\":{0:0.000},\"pitch\":{1:0.000},\"layer\":\"CarAudio/{2}\",\"layerRank\":{3},\"idle\":\"{4}\"}}",
+                    car.EngineGain, car.EnginePitch, car.EngineLayer ?? "", car.EngineLayerRank, car.EngineAudio?.IdleClip ?? "");
                 sb.AppendFormat(inv, ",\"lamps\":{{\"beamsOn\":{0},\"lit\":{1},\"poolsOn\":{2}}}", look?.Lights?.BeamsOn ?? 0, car.Lights ? "true" : "false", look?.Lights?.PoolsOn ?? 0);
                 sb.AppendFormat(inv, ",\"input\":{{\"via\":\"InputSystem.QueueStateEvent\",\"keyboard\":{0}}}", keyboard != null ? "true" : "false");
                 sb.AppendFormat(inv, ",\"limits\":{{\"gapM\":{0},\"dentM\":{1},\"physicsMs\":{2}}}", GapLimitM, DentMinM, PhysicsBudgetMs);

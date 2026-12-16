@@ -106,7 +106,7 @@ namespace OpenCity.TwoWheel.Ride
 
     /// <summary>
     /// The bike's sound, every number from two-wheel-audio.json (formulas evaluated as written, <see cref="AudioFormula"/>):
-    /// Basalt: mc_engine_low/high cross-faded by rpm (cos/sin over crossfadeRpm, each stopped below its rpmRange) times the
+    /// Basalt: the recorded mc_engine_idle/low/high loops cross-faded by rpm (each stopped below its rpmRange) times the
     /// loadGain, plus the overrun loop on a closed throttle ("throttle below 0.15 counts as closed"); Tallow: cy_freewheel while
     /// coasting (fade from the note) and cy_chain by cadence (smoothing from the note); both: tyre_roll by speed while a wheel
     /// is down, brake_rub by lever (the motorcycle only above the note's 0.8 lever) and the crash_impact one-shot. Pitch is
@@ -151,7 +151,7 @@ namespace OpenCity.TwoWheel.Ride
                 else if (clip.File.StartsWith("cy_chain", StringComparison.Ordinal)) v.SmoothSeconds = clip.NoteNumber(@"([0-9.]+) s smoothing", 0.2);
                 voices[clip.File] = v;
             }
-            var overrun = config.Clip("mc_engine_overrun.wav");
+            var overrun = config.Clip("mc_engine_overrun.ogg") ?? config.Clip("mc_engine_overrun.wav");
             if (overrun != null) closedThrottle = overrun.NoteNumber(@"below ([0-9.]+) counts as closed", closedThrottle);
             var brake = config.Clip("brake_rub.wav");
             if (brake != null) brakeGate = brake.NoteNumber(@"above ([0-9.]+) lever", brakeGate);

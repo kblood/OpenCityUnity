@@ -1,0 +1,63 @@
+{
+  "schema": "opencity-unity.car-engine.v1",
+  "note": "written by tools/vehicles/engine-recordings.py; CC0 recordings, see asset-ledger.json",
+  "pitchClamp": [
+    0.77,
+    1.3
+  ],
+  "idle": [
+    {
+      "clip": "car_idle_a",
+      "nativeRpm": 820
+    },
+    {
+      "clip": "car_idle_b",
+      "nativeRpm": 1080
+    }
+  ],
+  "on": [
+    {
+      "clip": "car_on_low",
+      "nativeRpm": 2500
+    },
+    {
+      "clip": "car_on_mid",
+      "nativeRpm": 3500
+    },
+    {
+      "clip": "car_on_high",
+      "nativeRpm": 4800
+    }
+  ],
+  "off": [
+    {
+      "clip": "car_off_low",
+      "nativeRpm": 2700
+    },
+    {
+      "clip": "car_off_mid",
+      "nativeRpm": 3600
+    },
+    {
+      "clip": "car_off_high",
+      "nativeRpm": 4500
+    }
+  ],
+  "starter": "car_starter",
+  "shutdown": "car_shutdown",
+  "starterCatchS": 0.55,
+  "cars": {
+    "mote_hatch": {
+      "idle": "car_idle_a",
+      "pitchScale": 1.0
+    },
+    "halden_suv": {
+      "idle": "car_idle_a",
+      "pitchScale": 0.9
+    },
+    "vireo_coupe": {
+      "idle": "car_idle_b",
+      "pitchScale": 1.0
+    }
+  }
+}

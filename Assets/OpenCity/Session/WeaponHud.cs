@@ -16,8 +16,8 @@ namespace OpenCity.Session
         static readonly Color Rule = new Color(230f / 255f, 235f / 255f, 220f / 255f, 0.22f);
         static readonly Color Caption = (Color)new Color32(0xbd, 0xc9, 0xc5, 255);
         static readonly Color Ink = (Color)new Color32(0xf7, 0xf5, 0xef, 255);
-        static readonly Color Edge = new Color(0f, 0f, 0f, 0.55f);
-        public const float Gap = 6f, Tick = 9f, Thick = 2f;
+        static readonly Color Edge = new Color(0f, 0f, 0f, 0.7f);
+        public const float Gap = 6f, Tick = 10f, Thick = 3f, Outline = 1f;
 
         public PlayerWeapons Weapons;
         public VisualElement Crosshair { get; private set; }
@@ -80,9 +80,10 @@ namespace OpenCity.Session
         {
             var e = new VisualElement { pickingMode = PickingMode.Ignore };
             e.style.position = Position.Absolute;
-            e.style.left = x; e.style.top = y; e.style.width = w; e.style.height = h;
+            // the border is inside the box in UI Toolkit: the box grows by the outline, so the ink keeps its full width
+            e.style.left = x - Outline; e.style.top = y - Outline; e.style.width = w + 2 * Outline; e.style.height = h + 2 * Outline;
             e.style.backgroundColor = Ink;
-            e.style.borderTopWidth = e.style.borderRightWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = 0.75f;
+            e.style.borderTopWidth = e.style.borderRightWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = Outline;
             e.style.borderTopColor = e.style.borderRightColor = e.style.borderBottomColor = e.style.borderLeftColor = Edge;
             return e;
         }

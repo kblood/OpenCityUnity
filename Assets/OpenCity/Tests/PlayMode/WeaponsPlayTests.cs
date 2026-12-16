@@ -143,8 +143,10 @@ namespace OpenCity.Tests
 
             yield return Tap(Key.Digit3);
             Assert.AreEqual("corvid", weapons.Slots.Current, Where);
-            yield return Wheel(-120f); // down: the next, round the ring
-            Assert.AreEqual("kestrel", weapons.Slots.Current, "wheel down from 3 wraps to 1: " + Where);
+            yield return Wheel(-120f); // down: the next, round the ring, which has the bare hands in it (GTA's fists)
+            Assert.IsTrue(weapons.Slots.Holstered, "wheel down from 3: holstered: " + Where);
+            yield return Wheel(-120f);
+            Assert.AreEqual("kestrel", weapons.Slots.Current, "and on to 1: " + Where);
             yield return Wheel(-120f);
             Assert.AreEqual("brant", weapons.Slots.Current, Where);
             yield return Wheel(120f); // up: the previous

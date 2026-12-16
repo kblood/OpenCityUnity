@@ -15,8 +15,8 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 1 | Player health + armour (HP 100, armour 40, damage split, HUD bars) | health | missing | S | - | Shooting, dying and busting all need it; tiny | todo |
 | 2 | Wallet cash counter on HUD (start $350, mission credits) | economy | partial | S | - | Money is part of the core loop and already exists in memory; just show it | todo |
 | 3 | Vehicle HUD: car health, engine, damage zones, tyres | hud | missing | S | - | Damage already exists but the player cannot see it; cheap | todo |
-| 4 | Over-shoulder aim camera, crosshair, scope overlay (hold RMB) | aiming | missing | M | - | First step to guns, which the owner asked for | todo |
-| 5 | Weapon catalog import + slots 1/2/3 (start with pistol, shotgun, rifle; all 25 later) | weapons | missing | L | - | Guns need data and models; 26 GLBs already in GameSystems | todo |
+| 4 | Over-shoulder aim camera, crosshair, scope overlay (hold RMB) | aiming | missing | M | - | First step to guns, which the owner asked for | done lane/aim-weapons (RMB/LT aim, crosshair, Q/R3 shoulder swap; no scope overlay yet, it comes with a scoped weapon) |
+| 5 | Weapon catalog import + slots 1/2/3 (start with pistol, shotgun, rifle; all 25 later) | weapons | missing | L | - | Guns need data and models; 26 GLBs already in GameSystems | done lane/aim-weapons (3 of 25; GameSystems weapons 0.1.0; the other 22 via tools/weapons/import-weapons.mjs --ids) |
 | 6 | Firearms: hitscan, pellets, spread/recoil, reload, ammo, muzzle flash, tracers | weapons | missing | L | 4, 5 | The owner's "guns" request | todo |
 | 7 | Weapon poses/IK on the player (hold, draw, aim, recoil, reload) | weapons | missing | L | 5 | Guns must look held; can run beside 6 | todo |
 | 8 | NPC damage: hit reactions, ragdoll/knockdown, blood/gore tiers | combat | missing | L | - | "NPC reactions" to guns; car hits need it too | todo |

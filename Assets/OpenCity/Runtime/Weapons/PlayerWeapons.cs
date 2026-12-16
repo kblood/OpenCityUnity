@@ -45,13 +45,14 @@ namespace OpenCity.Weapons
     /// three. Right mouse or the left trigger aims (with empty hands it draws the weapon last held): the camera blends into the
     /// aim framing (PlayerCamera.aimWeight, eased by GameSystems.Weapons.AimState over the weapon's aim time), the body turns
     /// with the camera and walks, the right arm reaches along the aim line (LimbIK) and the left hand takes the support grip.
-    /// Q or R3 swaps the shoulder. Left click or the right trigger only clicks dry (firing is BACKLOG 6). Not on foot (in or
-    /// on a vehicle, getting in or out) there is no aim and no switching, and the weapon is out of sight.
+    /// Q or R3 swaps the shoulder. Left click or the right trigger fires (PlayerFiring.cs), R or the pad's X while aiming
+    /// reloads. Not on foot (in or on a vehicle, getting in or out) there is no aim, no firing and no switching, and the weapon
+    /// is out of sight.
     /// The model is the weapon's export/weapons GLB, its grip_primary socket in the right palm: low at the side from the hand
     /// bone's forearm (muzzle forward), along the aim line aimed. Poses and IK proper are BACKLOG 7.
     /// </summary>
     [DefaultExecutionOrder(500)] // after the Animator and FootIK (0) wrote the bones, before the cameras (1000+)
-    public sealed class PlayerWeapons : MonoBehaviour
+    public sealed partial class PlayerWeapons : MonoBehaviour
     {
         /// <summary>Aim ramps: never quicker than this in (s; the camera moves 2 m), and the ramp out.</summary>
         public const float MinAimSeconds = 0.22f, AimOutSeconds = 0.3f;
@@ -155,7 +156,7 @@ namespace OpenCity.Weapons
             if (Slots == null) return;
             bool onFoot = CheckOnFoot();
             bool read = readDevices && motor != null && motor.readDevices && Time.timeScale > 0f;
-            bool trigger = false, swap = false;
+            bool trigger = false, swap = false, reload = false;
             if (read)
             {
                 var kb = Keyboard.current;
@@ -172,11 +173,14 @@ namespace OpenCity.Weapons
                         if (kb.digit3Key.wasPressedThisFrame) Slots.Press(3);
                     }
                     swap |= kb.qKey.wasPressedThisFrame;
+                    reload |= kb.rKey.wasPressedThisFrame;
                 }
+                bool fireHeld = false;
                 if (mouse != null)
                 {
                     aim |= mouse.rightButton.isPressed;
                     trigger |= mouse.leftButton.wasPressedThisFrame;
+                    fireHeld |= mouse.leftButton.isPressed;
                     float scroll = mouse.scroll.ReadValue().y;
                     if (scroll < 0f) step = 1;
                     else if (scroll > 0f) step = -1;
@@ -185,26 +189,32 @@ namespace OpenCity.Weapons
                 {
                     aim |= pad.leftTrigger.ReadValue() > 0.4f;
                     trigger |= pad.rightTrigger.wasPressedThisFrame;
+                    fireHeld |= pad.rightTrigger.ReadValue() > 0.4f;
+                    reload |= aim && pad.buttonWest.wasPressedThisFrame; // X is the car door unless aiming
                     swap |= pad.rightStickButton.wasPressedThisFrame;
                     if (pad.dpad.right.wasPressedThisFrame) step = 1;
                     else if (pad.dpad.left.wasPressedThisFrame) step = -1;
                 }
                 if (onFoot && step != 0) Slots.Step(step);
                 AimHeld = aim;
+                TriggerHeld = fireHeld;
             }
             if (onFoot && AimHeld && !wasAimHeld && Slots.Holstered) Slots.DrawLast();
             wasAimHeld = AimHeld;
 
             var info = Current;
             float dt = Time.deltaTime;
+            Clock += dt;
+            TriggerInput(onFoot, trigger, reload);
             if (!onFoot) Aim.Cancel();
             else
             {
                 float aimIn = Mathf.Max(MinAimSeconds, info != null ? (float)info.AimTime : 0f);
-                Aim.Update(dt, AimHeld, info != null, aimIn, AimOutSeconds);
+                Aim.Update(dt, AimHeld || Raised, info != null, aimIn, AimOutSeconds);
                 if (swap && info != null) Aim.SwapShoulder();
-                if (trigger && info != null) DryClick();
+                if (trigger && info != null && info.Fire == null) DryClick();
             }
+            UpdateFiring(onFoot, dt);
             float w = (float)Aim.Weight;
             if (follow != null)
             {
@@ -219,7 +229,7 @@ namespace OpenCity.Weapons
             }
         }
 
-        /// <summary>The trigger with no firing yet: a dry click.</summary>
+        /// <summary>An empty trigger (or a weapon that does not fire): a dry click.</summary>
         public void DryClick()
         {
             if (Current == null) return;
@@ -266,7 +276,7 @@ namespace OpenCity.Weapons
                 up = Vector3.Slerp(-f, aimUp, w);
             }
             Quaternion rot = Quaternion.LookRotation(-barrel, up); // the muzzle is the model's -Z
-            h.Root.transform.SetPositionAndRotation(palm - rot * h.Grip, rot);
+            h.Root.transform.SetPositionAndRotation(palm - rot * h.Grip + VisualKick(barrel, Time.deltaTime), rot);
 
             // the support hand on the fore grip (two-handed) or wrapped round the grip hand (pistols)
             if (w > 0f && leftArm != null && h.HasSupport)

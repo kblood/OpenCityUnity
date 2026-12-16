@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using GameSystems.PlayerState;
 using GameSystems.Wanted;
 using OpenCity.City;
@@ -91,6 +92,8 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
+        /// <summary>Lane shooting (BACKLOG 15): the ammunition boxes near the spawn (null without weapons).</summary>
+        public AmmoPickups Pickups { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
         public TrafficGraph Roads { get; private set; }
@@ -101,8 +104,8 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
-        /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): a carjack is reported; gunfire has its hook
-        /// (<see cref="CrimeReporter.Gunfire"/>, <see cref="CrimeReporter.Hit"/>) for the shooting lane. The police read it.</summary>
+        /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
+        /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
         public WitnessGestures Witnesses { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -258,7 +261,15 @@ namespace OpenCity.Session
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
-            if (Weapons != null) WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+            if (Weapons != null)
+            {
+                WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
+                Weapons.Fired += OnFired;
+                // the browser's three boxes (combat/index.js): beside the spawn, 15 m behind it and across the plaza
+                var spawn = Starts[0];
+                Pickups = AmmoPickups.Create(Weapons, new[] { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) }
+                    .Select(o => City.Ground(spawn.X + o.Item1, spawn.Z + o.Item2)));
+            }
             var wanted = new GameObject("Wanted");
             Witnesses = wanted.AddComponent<WitnessGestures>();
             Crime = wanted.AddComponent<CrimeReporter>();
@@ -331,6 +342,20 @@ namespace OpenCity.Session
         }
 
         void OnShifted(Vector3 delta) => OriginShifts++;
+
+        /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
+        /// landing among people startles those right there too.</summary>
+        void OnFired(ShotReport shot)
+        {
+            if (Crowd != null) Crowd.Alarm(shot.Origin, shot.Loudness);
+            if (Runner != null) Runner.Alarm(shot.Origin, shot.Loudness);
+            if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
+            // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
+            if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
+        }
+
+        /// <summary>The radius startled where a round lands (m).</summary>
+        public const float HitAlarmRadius = 8f;
 
         /// <summary>The controls off (loading, the menu) or on; where the player was in a car or on a bike, they come back there.</summary>
         public void Hold(bool on)

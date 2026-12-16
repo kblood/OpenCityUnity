@@ -607,6 +607,23 @@ namespace OpenCity.Crowd
         public int Joined => System.Threading.Volatile.Read(ref joined);
         public int LastJoinedSlot => System.Threading.Volatile.Read(ref lastJoined);
 
+        struct Danger { public double X, Z, Radius; }
+        readonly ConcurrentQueue<Danger> dangers = new ConcurrentQueue<Danger>();
+        /// <summary>Lane shooting: gunshots heard (<see cref="Alarm"/>), applied on the worker; the walkers sent running and cowering.</summary>
+        public readonly CrowdAlarm Alarms = new CrowdAlarm();
+        int alarmsHeard;
+        public int AlarmsHeard => System.Threading.Volatile.Read(ref alarmsHeard);
+
+        /// <summary>
+        /// A gunshot (or another danger) at engine point <paramref name="at"/>, heard within <paramref name="radius"/> metres (any
+        /// thread): at the next tick the walkers there run from it, some cower (<see cref="CrowdAlarm"/>).
+        /// </summary>
+        public void Alarm(Vector3 at, float radius)
+        {
+            Browser(at, out double x, out double z);
+            dangers.Enqueue(new Danger { X = x, Z = z, Radius = radius });
+        }
+
         /// <summary>Puts someone into the crowd at the next tick (any thread): the walker of their cast farthest from them (a free
         /// slot first) becomes them, standing there, and runs along the sidewalks from the danger.</summary>
         public void Join(Joiner who) => joiners.Enqueue(who);
@@ -650,6 +667,24 @@ namespace OpenCity.Crowd
             if (body.Feet != null) body.Feet.enabled = false;
             body.enabled = false;
             return body;
+        }
+
+        /// <summary>The walkers drawn at the last tick within <paramref name="radius"/> metres of engine point <paramref name="at"/>, and
+        /// how many of them run from a danger ("flee") or cower.</summary>
+        public int Near(Vector3 at, float radius, out int fleeing, out int cowering)
+        {
+            Browser(at, out double x, out double z);
+            int n = 0;
+            fleeing = cowering = 0;
+            for (int i = 0; i < frontCount; i++)
+            {
+                double dx = front[i].X - x, dz = front[i].Z - z;
+                if (dx * dx + dz * dz > (double)radius * radius) continue;
+                n++;
+                if (front[i].Mode == "flee") fleeing++;
+                else if (front[i].Mode == "cower") cowering++;
+            }
+            return n;
         }
 
         /// <summary>Where the walker in <paramref name="slot"/> was drawn at the last tick (browser frame), and whether it is.</summary>
@@ -762,6 +797,12 @@ namespace OpenCity.Crowd
             var figureJobs = jobs;
             SetPlayer(vehicle, onFoot, px, pz, pvx, pvz);
             while (joiners.TryDequeue(out var joiner)) Place(joiner, now);
+            while (dangers.TryDequeue(out var danger))
+            {
+                Alarms.Hear(Sim, danger.X, danger.Z, danger.Radius, now);
+                System.Threading.Interlocked.Increment(ref alarmsHeard);
+            }
+            Alarms.Hold(now);
             if (now >= nextSignals)
             {
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);

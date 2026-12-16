@@ -216,7 +216,7 @@ namespace OpenCity.Session
             Runner.ProxyFocus = Motor.transform;
             Runner.View = City.Cam;
             Runner.Record = false;
-            Runner.SignalTiming = StreetJunctions.CrowdSignals;
+            Runner.SignalTiming = StreetJunctions.CrowdSignals(graph, SignalHeadLayout.HalfKerb);
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
             Jack = Motor.gameObject.AddComponent<CarJack>();
             Jack.Street = new StreetJack(this);

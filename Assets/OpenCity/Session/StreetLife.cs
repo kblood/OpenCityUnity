@@ -35,6 +35,9 @@ namespace OpenCity.Session
         public int FootPushes { get; private set; }
         public int TrafficHits { get; private set; }
         public int Gaps => junctions.Gaps;
+        public int TurnHolds => junctions.TurnHolds;
+        /// <summary>The pedestrian signal heads (red standing / green walking figure) at the ends of the signalled crossings; null until the crowd is there.</summary>
+        public PedestrianHeads Heads { get; private set; }
 
         sealed class Standing { public Vector2 At; public float Yaw, Y; public bool Seen; public string Id; }
         readonly Dictionary<Component, Standing> standing = new Dictionary<Component, Standing>();
@@ -161,7 +164,8 @@ namespace OpenCity.Session
 
         void Walkers()
         {
-            Runner.Crossing ??= id => junctions.Crossed.Contains(id);
+            Runner.Crossing ??= id => junctions.HeldAt.Contains(id);
+            Runner.CrossingWay ??= junctions.Holds;
             var crowd = Session.Crowd;
             var walkers = crowd != null ? crowd.OnStreet : Array.Empty<CrowdDirector.StreetWalker>();
             if (ReferenceEquals(walkers, seenWalkers) && crowd == seenCrowd) return;
@@ -175,7 +179,11 @@ namespace OpenCity.Session
                 walkersNow.Add(w.Slot);
                 walkersSet.Add(w.Slot);
                 Runner.SetAgent(id, "pedestrian", w.X, w.Z, w.Yaw, w.Speed, 0.5);
-                if (w.Crossing != null) crossing.Add(new StreetJunctions.Walker { Crossing = w.Crossing, X = w.X, Z = w.Z, Moving = w.Speed > 0.3 });
+                if (w.Crossing != null)
+                    crossing.Add(new StreetJunctions.Walker
+                    {
+                        Crossing = w.Crossing, X = w.X, Z = w.Z, Moving = w.Speed > 0.3, Axis = w.DirX == 0 && w.DirZ == 0 ? null : SignalFaces.WalkAxis(w.DirX, w.DirZ),
+                    });
             }
             walkersSet.RemoveWhere(slot =>
             {
@@ -192,10 +200,37 @@ namespace OpenCity.Session
             var crowd = Session.Crowd;
             if (crowd == null || crowd.City == null) return;
             var traffic = Runner.Traffic;
-            while (crowd.City.Signals.PedestrianCalls.TryDequeue(out string called)) traffic.CallPedestrian(called);
+            while (crowd.City.Signals.PedestrianCalls.TryDequeue(out string called))
+            {
+                CrossingSignals.SplitCall(called, out string id, out string axis);
+                if (axis != null) traffic.CallPedestrian(id, axis);
+                else traffic.CallPedestrian(id);
+            }
 
             Runner.Observer(out double ox, out double oz);
             crowd.City.Signals.Shared = junctions.Read(traffic, crossing, Runner.SimTime, ox, oz);
+            if (Heads == null && crowd.City.Graph != null) BuildHeads(crowd.City);
+            if (Heads != null && Runner.DrawSignals) Heads.Update(traffic, ox, oz);
+        }
+
+        /// <summary>A pedestrian head at each end of every crossing over a signalled junction's arm.</summary>
+        void BuildHeads(CrowdCity city)
+        {
+            var signalled = new Dictionary<string, LaneIntersection>();
+            foreach (var j in Runner.Graph.Intersections) if (j.Mode == "signal") signalled[j.Id] = j;
+            var crossings = new List<SignalCrossing>();
+            foreach (var link in city.Graph.Edges)
+            {
+                if (!link.IsCrossing || link.Reverse || !signalled.TryGetValue(link.Crossing, out var j)) continue;
+                crossings.Add(new SignalCrossing
+                {
+                    Junction = j.Id, JunctionX = j.X, JunctionZ = j.Z,
+                    FromX = link.From.X, FromZ = link.From.Z, ToX = link.To.X, ToZ = link.To.Z, Width = link.Width,
+                });
+            }
+            if (city.Curb > 0) PedestrianHeads.GroundY = (float)city.Curb;
+            Heads = new PedestrianHeads();
+            Heads.Build(crossings, Runner.transform);
         }
 
         // ---- contact ----

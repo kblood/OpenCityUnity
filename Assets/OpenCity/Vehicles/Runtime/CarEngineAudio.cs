@@ -194,7 +194,7 @@ namespace OpenCity.Vehicles
             wasAudible = gain > 0f;
             if (gain <= 0f)
             {
-                if (sources != null) foreach (var s in sources) { s.volume = 0f; if (s.isPlaying) s.Stop(); }
+                if (sources != null) foreach (var s in sources) if (s != null) { s.volume = 0f; if (s.isPlaying) s.Stop(); }
                 Voices = 0;
                 return;
             }
@@ -231,8 +231,8 @@ namespace OpenCity.Vehicles
         {
             wasAudible = false;
             Voices = 0;
-            if (sources != null) foreach (var s in sources) { s.volume = 0f; s.Stop(); }
-            if (oneShot != null) oneShot.Stop();
+            if (sources != null) foreach (var s in sources) if (s != null) { s.volume = 0f; s.Stop(); }
+            if (oneShot != null) oneShot.Stop(); // Unity null: destroyed on quit
         }
     }
 }

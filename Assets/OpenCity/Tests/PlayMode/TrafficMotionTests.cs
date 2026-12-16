@@ -44,9 +44,11 @@ namespace OpenCity.Tests
         {
             public double MinBumperM, MaxSlip, MinClearM, PassSpeed, EndSpeed;
             public bool Touched, Passed;
+            public double SimS, WallS;
+            public int Frames;
         }
 
-        IEnumerator Drive(GameSystems.Traffic.Quality quality, float playerSide, float seconds, Action<Run> done)
+        IEnumerator Drive(GameSystems.Traffic.Quality quality, float playerSide, float seconds, Action<Run> done, int frameSleepMs = 0)
         {
             var player = new GameObject("Player");
             made.Add(player);
@@ -73,8 +75,15 @@ namespace OpenCity.Tests
             float lastYaw = 0;
             double lastAt = double.NaN;
             var box = new Collider[8];
-            for (float t = 0; t < seconds; t += Time.unscaledDeltaTime)
+            // run for `seconds` of the runner's clock at TimeScale 1 (sim seconds = seconds * TimeScale), not wall seconds: the runner
+            // takes at most 0.1 s of wall time per frame, so on a loaded machine (slow frames) a wall-clock loop ended with the car still
+            // braking (end speed 2.48 m/s at 4.18 m, job umxpq4418b19b). The wall cap only guards a hung editor.
+            double simStart = runner.SimTime, simSeconds = seconds * runner.TimeScale;
+            float wallStart = Time.realtimeSinceStartup;
+            while (runner.SimTime - simStart < simSeconds && Time.realtimeSinceStartup - wallStart < seconds * 20)
             {
+                run.Frames++;
+                if (frameSleepMs > 0) System.Threading.Thread.Sleep(frameSleepMs); // a slow machine: frames longer than the runner's 0.1 s step
                 runner.SetAgent("player", "player", playerSide, PlayerAtM, 0, 0, 0.6);
                 yield return null;
                 if (runner.Traffic.Get(car.Id) == null) break;
@@ -109,8 +118,10 @@ namespace OpenCity.Tests
                 if (run.Passed && car.S > PlayerAtM + 15) break;
             }
             run.EndSpeed = car.Speed;
+            run.SimS = runner.SimTime - simStart;
+            run.WallS = Time.realtimeSinceStartup - wallStart;
             Debug.Log($"[traffic-motion] {quality} side {playerSide} m: bumper {run.MinBumperM:0.00} m, slip {run.MaxSlip:0.0000} m/s (runner {runner.MaxLateralSlip:0.0000}), " +
-                $"clear {run.MinClearM:0.00} m at {run.PassSpeed:0.0} m/s, passed {run.Passed}, end speed {run.EndSpeed:0.00}, touched {run.Touched}, hard stops {runner.Traffic.HardStops}, view snaps {runner.ViewSnaps}");
+                $"clear {run.MinClearM:0.00} m at {run.PassSpeed:0.0} m/s, passed {run.Passed}, end speed {run.EndSpeed:0.00}, touched {run.Touched}, hard stops {runner.Traffic.HardStops}, view snaps {runner.ViewSnaps}, sim {run.SimS:0.0} s in {run.WallS:0.0} s wall over {run.Frames} frames");
             done(run);
         }
 
@@ -119,9 +130,23 @@ namespace OpenCity.Tests
         {
             Run run = default;
             yield return Drive(quality, 0.2f, 9f, r => run = r);
+            Assert.That(run.SimS, Is.GreaterThanOrEqualTo(17.9), "the sim ran its 18 s (a hung editor otherwise)");
             Assert.That(run.EndSpeed, Is.LessThan(0.05), "stopped");
             Assert.That(run.MinBumperM, Is.GreaterThanOrEqualTo(1.0), "stops at least 1 m short");
             Assert.That(run.MaxSlip, Is.LessThan(0.05), "no sideways motion (m/s)");
+            Assert.That(run.Touched, Is.False, "its collider never reaches the player");
+            Assert.That(run.Passed, Is.False);
+        }
+
+        /// <summary>The same stop on a machine that draws ~6 frames a second (the runner then gets 0.1 s per frame, the sim runs slow).</summary>
+        [UnityTest]
+        public IEnumerator CarStopsShortOfThePlayerOnSlowFrames()
+        {
+            Run run = default;
+            yield return Drive(GameSystems.Traffic.Quality.High, 0.2f, 9f, r => run = r, 160);
+            Assert.That(run.SimS, Is.GreaterThanOrEqualTo(17.9), "the sim ran its 18 s");
+            Assert.That(run.EndSpeed, Is.LessThan(0.05), "stopped");
+            Assert.That(run.MinBumperM, Is.GreaterThanOrEqualTo(1.0), "stops at least 1 m short");
             Assert.That(run.Touched, Is.False, "its collider never reaches the player");
             Assert.That(run.Passed, Is.False);
         }

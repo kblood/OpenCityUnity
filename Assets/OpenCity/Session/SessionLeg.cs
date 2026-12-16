@@ -21,6 +21,8 @@ namespace OpenCity.Session
         public readonly CarVehicleLeg Cars;
         /// <summary>A line for the prompt's place while there is nothing to press.</summary>
         public Func<string> Notice;
+        /// <summary>The carjack, whose "F  Steal car" shows where no door or bike has the F key.</summary>
+        public CarJack Jack;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -69,6 +71,7 @@ namespace OpenCity.Session
                 var near = bikes.Nearest(out _);
                 if (near != null) hud.Prompt = near.Fallen ? LiftPrompt : RidePrompt;
             }
+            if (string.IsNullOrEmpty(hud.Prompt) && Jack != null && !string.IsNullOrEmpty(Jack.Prompt)) hud.Prompt = Jack.Prompt;
             return hud;
         }
     }

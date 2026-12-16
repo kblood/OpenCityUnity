@@ -234,7 +234,7 @@ namespace OpenCity.Wanted
                 }
             }
             if (taken || list.Count == 0 && kind != Crimes.Gunshot)
-                Debug.Log(FormattableString.Invariant($"[wanted] {kind} at JS {Js(at)}: {list.Count} witness(es){(taken ? $", {LastCaller.Id} calls in {LastCaller.Delay:0.00} s" : ", nobody can report it")}"));
+                Debug.Log(FormattableString.Invariant($"[wanted] {kind} at JS {Js(at)}: {list.Count} witness(es){(taken ? FormattableString.Invariant($", {LastCaller.Id} calls in {LastCaller.Delay:0.00} s") : ", nobody can report it")}"));
             return taken;
         }
 

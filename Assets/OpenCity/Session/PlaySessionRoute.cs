@@ -709,7 +709,7 @@ namespace OpenCity.Session
                 // F takes whichever slow car's door is nearest: one that pulled up in the near lane may stand between the player and the target
                 if (s.Jack.StolenId != target.Id) Say($"carjack: F took {s.Jack.StolenId} ({car.Data.Id}), which pulled up nearer than {target.Id}");
                 if (s.Runner.Traffic.Get(s.Jack.StolenId) != null) Fail($"the stolen car {s.Jack.StolenId} is still in the traffic");
-                Say(FormattableString.Invariant($"carjack: {s.Crime.LastWitnesses.Count} witness(es) ({string.Join(", ", s.Crime.LastWitnesses.ConvertAll(w => FormattableString.Invariant($"{w.Id} {w.Delay:0.00} s")))}), caller {s.Crime.LastCaller.Id}"));
+                Say(FormattableString.Invariant($"carjack: {s.Crime.LastWitnesses.Count} witness(es) ({string.Join(", ", s.Crime.LastWitnesses.GetRange(0, Math.Min(6, s.Crime.LastWitnesses.Count)).ConvertAll(w => FormattableString.Invariant($"{w.Id} {w.Delay:0.00} s")))}{(s.Crime.LastWitnesses.Count > 6 ? ", ..." : "")}), caller {s.Crime.LastCaller.Id}"));
                 if (s.Crime.LastCrime != GameSystems.Wanted.Crimes.Carjack) Fail("the carjack was not reported to the wanted level (" + Wanted("carjack") + ")");
                 for (float until = Time.time + 12f; !s.CarEntry.Pulling && Time.time < until;) yield return null;
                 if (!s.CarEntry.Pulling) { Fail($"the player did not open the door to pull the driver out ({s.CarEntry.State}, {s.Jack.Driver})"); yield break; }

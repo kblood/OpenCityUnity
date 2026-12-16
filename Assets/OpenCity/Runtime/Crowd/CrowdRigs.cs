@@ -297,5 +297,7 @@ namespace OpenCity.Crowd
         }
 
         public IEnumerable<CrowdBody> BoundRigs => bySlot.Values;
+        /// <summary>The rig drawing the walker in <paramref name="slot"/> now, if one does.</summary>
+        public bool TryBound(int slot, out CrowdBody body) => bySlot.TryGetValue(slot, out body);
     }
 }

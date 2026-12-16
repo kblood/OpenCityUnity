@@ -27,7 +27,8 @@
         "GameSystems.Radio",
         "OpenCity.Traffic",
         "GameSystems.Traffic",
-        "GameSystems.Weapons"
+        "GameSystems.Weapons",
+        "GameSystems.Wanted"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

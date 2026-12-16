@@ -37,6 +37,8 @@ namespace OpenCity.Missions
         public Func<bool> PadBusy;
         /// <summary>The player's health and armour the HUD shows (the session's; a full one of the host's own otherwise).</summary>
         public Vitals Vitals = new Vitals();
+        /// <summary>The player's wanted level, shown as the HUD's stars (null: none shown).</summary>
+        public GameSystems.Wanted.WantedLevel Wanted;
         /// <summary>The wallet the HUD shows, the director's purse.</summary>
         public Wallet Wallet => Director?.Purse;
         /// <summary>The HUD's rolling cash counter and its "+$115" popup.</summary>
@@ -135,6 +137,14 @@ namespace OpenCity.Missions
             if (Vitals != null) { m.Health = Vitals.Health; m.HealthMax = Vitals.MaxHealth; m.Armour = Vitals.Armour; m.ArmourMax = Vitals.MaxArmour; }
             hurtLeft = Mathf.Max(0f, hurtLeft - dt);
             m.Hurt = hurtLeft / HurtSeconds;
+            if (Wanted != null)
+            {
+                m.WantedStars = Wanted.Stars;
+                m.WantedPending = Wanted.PendingStars;
+                m.WantedReporting = Wanted.PendingCount > 0;
+                m.WantedCooling = Wanted.State == GameSystems.Wanted.WantedState.Cooling;
+            }
+            else { m.WantedStars = m.WantedPending = 0; m.WantedReporting = m.WantedCooling = false; }
             if (Wallet != null)
             {
                 Cash.Step(dt, Wallet.Cash);

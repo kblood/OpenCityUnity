@@ -192,11 +192,13 @@ namespace OpenCity.Session
                 if (Mouse.current != null) InputSystem.QueueStateEvent(Mouse.current, state);
             }
 
-            /// <summary>The buttons held for <paramref name="seconds"/>, sent again every frame (a state event from the desktop's own
-            /// mouse would let them go).</summary>
-            IEnumerator HoldButtons(float seconds, bool right = false, bool left = false)
+            /// <summary>The buttons held for <paramref name="seconds"/> and at least <paramref name="frames"/> frames, sent again every
+            /// frame (a state event from the desktop's own mouse would let them go). The frames count too: a screenshot stalls a frame
+            /// for a fifth of a second, and a hold measured in game time alone was over in two frames.</summary>
+            IEnumerator HoldButtons(float seconds, bool right = false, bool left = false, int frames = 0)
             {
-                for (float end = Time.time + seconds; Time.time < end;)
+                float end = Time.time + seconds;
+                for (int f = 0; Time.time < end || f < frames; f++)
                 {
                     Buttons(right, left);
                     yield return null;
@@ -273,14 +275,15 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.7f);
                 if (w.Slots.Current != "corvid" || s.Follow.aimSide > -0.99f) Fail("3 and Q: the rifle over the left shoulder: " + Now());
                 yield return Shot("04d-aim-rifle-left");
-                int before = w.Shots;
-                yield return HoldButtons(0.3f, right: true, left: true);
+                int before = w.Shots, frame0 = Time.frameCount;
+                float time0 = Time.time;
+                yield return HoldButtons(0.3f, right: true, left: true, frames: 20);
                 yield return Shot("04d2-rifle-auto");
-                yield return HoldButtons(0.3f, right: true, left: true);
-                string held = FormattableString.Invariant($"held {w.TriggerHeld}, left {Mouse.current?.leftButton.isPressed}, aim {w.Aim.Weight:0.00}, mode {w.CurrentAmmo?.Mode}, ready {w.CurrentAmmo?.Ready(w.Clock)}");
+                yield return HoldButtons(0.3f, right: true, left: true, frames: 20);
+                string held = FormattableString.Invariant($"{Time.frameCount - frame0} frames in {Time.time - time0:0.00} s, held {w.TriggerHeld}, left {Mouse.current?.leftButton.isPressed}, aim {w.Aim.Weight:0.00}, mode {w.CurrentAmmo?.Mode}, ready {w.CurrentAmmo?.Ready(w.Clock)}");
                 Buttons(right: true);
                 yield return rig.Seconds(0.3f);
-                // 0.6 s held at 0.086 s a round: 7 at a steady 60 fps, fewer at a low frame rate (one round a frame at most)
+                // 0.6 s and 40 frames held at 0.086 s a round: 7 at a steady 60 fps, at least 4 at any frame rate (one round a frame at most)
                 if (w.Shots - before < 4) Fail("the rifle did not fire automatic: " + Ammo() + "; " + held);
                 Say("weapons fired: " + Ammo() + (s.Pickups != null ? $"; ammo boxes taken {s.Pickups.Collected} of {s.Pickups.Count}" : ""));
                 Buttons();

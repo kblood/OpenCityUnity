@@ -32,6 +32,13 @@ Corner Courier's ring across the street.
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
 | J | d-pad right | start a mission at its ring; after a failed one, try again |
 | Esc or P | Start | pause |
+| F9 | - | debug: hurt the player by 15 (armour takes 65 % of it first) |
+
+HUD: top right the FPS, tier and position, under them the cash ($350 at the start; a mission's pay pops up beside it and the
+counter rolls up) and the health (100) and armour (40) bars. In a car the speedometer also shows the car's health, the engine
+(OK, SMOKING, FAILING, ON FIRE, DEAD, OFF) and the four tyres seen from above. Only car crashes (from about 25 km/h of
+delta-v, at most 40 points) and F9 hurt the player so far; at zero health the player is put back on full health after 3 s
+(death and the hospital come later).
 
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says

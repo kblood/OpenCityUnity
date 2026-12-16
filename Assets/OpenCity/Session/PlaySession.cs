@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Crowd;
 using OpenCity.CrowdData;
@@ -13,6 +14,7 @@ using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using TrafficGraph = GameSystems.Traffic.TrafficGraph;
 
 namespace OpenCity.Session
@@ -91,6 +93,16 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
+        /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
+        public readonly Vitals Vitals = new Vitals();
+        /// <summary>The player's cash: $350 at the start, the missions pay into it.</summary>
+        public readonly Wallet Wallet = new Wallet();
+        /// <summary>The driver's injury in a crash of the car the player drives: modest, nothing below 7 m/s of delta-v.</summary>
+        public readonly CrashInjury Injury = new CrashInjury();
+        /// <summary>The debug key's hit (F9), in points before armour.</summary>
+        public const float DebugHit = 15f;
+        /// <summary>Until death and the hospital exist (backlog 14): at zero health the player is restored after this long (s).</summary>
+        public const float ReviveSeconds = 3f;
         public LoadingScreen Loading { get; private set; }
 
         /// <summary>The city is up and the player has the controls.</summary>
@@ -227,7 +239,7 @@ namespace OpenCity.Session
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice };
-            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true);
+            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             City.Origin.Shifted += OnShifted;
 
@@ -349,6 +361,38 @@ namespace OpenCity.Session
             if (!Ready || Time.timeScale <= 0f) return;
             RestCars();
             BackOnTheStreet();
+            Hurt();
+        }
+
+        PlayerCar injuring;
+        float deadFor;
+
+        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit). At zero health the player
+        /// is put back on full health after <see cref="ReviveSeconds"/>; the Wasted screen and the hospital come with backlog 14.</summary>
+        void Hurt()
+        {
+            var car = Car != null && CarEntry.State == CarEntry.Phase.Seated ? Car : null;
+            if (car != injuring)
+            {
+                if (injuring != null) injuring.Impact -= OnImpact;
+                injuring = car;
+                Injury.Clear();
+                if (car != null) car.Impact += OnImpact;
+            }
+            var kb = Keyboard.current;
+            if (!held && kb != null && kb.f9Key.wasPressedThisFrame) Vitals.Damage(DebugHit, "debug");
+            if (!Vitals.Dead) { deadFor = 0f; return; }
+            deadFor += Time.deltaTime;
+            if (deadFor < ReviveSeconds) return;
+            Debug.Log("[session] health ran out: restored (no death or hospital yet)");
+            Vitals.Restore();
+            deadFor = 0f;
+        }
+
+        void OnImpact(int crash, double deltaV)
+        {
+            double hurt = Injury.Report(crash, deltaV);
+            if (hurt > 0) Vitals.Damage(hurt, "crash");
         }
 
         string EdgeNotice()
@@ -395,6 +439,7 @@ namespace OpenCity.Session
 
         void OnDestroy()
         {
+            if (injuring != null) injuring.Impact -= OnImpact;
             if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
             if (Active == this) Active = null;
         }

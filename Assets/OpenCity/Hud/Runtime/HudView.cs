@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
@@ -9,8 +10,9 @@ namespace OpenCity.Hud
     /// <summary>
     /// The HUD as a UI Toolkit tree, in the browser build's style (OpenCity src/game/style.css and navigation/style.css): the panel
     /// colour rgb(20 30 33 / 90%), the 1 px rule rgb(230 235 220 / 22%), the accent #f0c77e, uppercase letter-spaced captions over
-    /// monospace values. Top right: the FPS, Quality and Position strip. Bottom left: the speedometer (km/h and gear), only while
-    /// driving. Bottom centre, 24% up: the mission box (prompt, or objective with seconds left, and the contact's line). Top, 16%
+    /// monospace values. Top right: the FPS, Quality and Position strip, under it the cash (the browser's wallet-cash: 22 px bold
+    /// white with a shadow, a "+$115" popup beside it) and the health and armour bars. Bottom left: the speedometer (km/h and gear),
+    /// only while driving, with the car's health, engine and four tyres in a car. Bottom centre, 24% up: the mission box (prompt, or objective with seconds left, and the contact's line). Top, 16%
     /// down: the result banner. Bottom right: the round minimap with the district label over it. All positions are in reference
     /// pixels of a 1920x1080 panel (the PanelSettings scale mode keeps the proportions at any resolution).
     /// </summary>
@@ -22,11 +24,20 @@ namespace OpenCity.Hud
         static readonly Color Accent = (Color)new Color32(0xf0, 0xc7, 0x7e, 255);
         static readonly Color Caption = (Color)new Color32(0xbd, 0xc9, 0xc5, 255);
         static readonly Color Ink = (Color)new Color32(0xf7, 0xf5, 0xef, 255);
+        static readonly Color Good = (Color)new Color32(0x8d, 0xf8, 0xae, 255), Bad = (Color)new Color32(0xef, 0x88, 0x7f, 255);
+        static readonly Color HealthFill = (Color)new Color32(0x79, 0xc9, 0x7f, 255), ArmourFill = (Color)new Color32(0x6f, 0xa8, 0xdc, 255);
+        static readonly Color Track = new Color(1f, 1f, 1f, 0.08f);
+        /// <summary>The tyre squares by state: intact, punctured, flat or on the rim, gone.</summary>
+        static readonly Color[] TyreColours = { (Color)new Color32(0x9f, 0xd8, 0xa4, 255), Accent, Bad, new Color(1f, 1f, 1f, 0.06f) };
+        public const float BarWidth = 150f;
 
         public readonly VisualElement Root;
         public readonly Minimap Minimap = new Minimap();
         readonly Label fps, quality, position, speed, gear, mission, report, district, vehicle;
+        readonly Label cash, cashDelta, healthValue, armourValue, carHealth, engine;
         readonly VisualElement telemetry, drive, missionBox, reportBox, vehicleBox;
+        readonly VisualElement topRight, walletRow, vitals, healthRow, armourRow, healthFill, armourFill, carCell, engineCell, tyreCell;
+        readonly VisualElement[] tyres = new VisualElement[4];
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
         readonly List<(string name, TextElement element)> texts = new List<(string, TextElement)>();
         /// <summary>The HUD's own dynamic SDF font asset of the theme's font, one per font (shared by every HUD), see <see cref="Prewarm"/>.</summary>
@@ -43,21 +54,51 @@ namespace OpenCity.Hud
             root.style.position = Position.Absolute;
             root.style.left = 0; root.style.top = 0; root.style.right = 0; root.style.bottom = 0;
 
-            // Top right: FPS, Quality, Position.
+            // Top right, one column: FPS, Quality, Position; the cash; health and armour.
+            topRight = new VisualElement { name = "top-right", pickingMode = PickingMode.Ignore };
+            topRight.style.position = Position.Absolute;
+            topRight.style.top = Inset; topRight.style.right = Inset;
+            topRight.style.alignItems = Align.FlexEnd;
+            root.Add(topRight);
             telemetry = Strip("telemetry");
-            telemetry.style.top = Inset; telemetry.style.right = Inset;
+            telemetry.style.position = Position.Relative;
             fps = Cell(telemetry, "telemetry-fps", "FPS", 62f, out _);
             quality = Cell(telemetry, "telemetry-quality", "Quality", 62f, out _);
             quality.style.color = Accent;
             position = Cell(telemetry, "telemetry-position", "Position", 134f, out _);
-            root.Add(telemetry);
+            topRight.Add(telemetry);
 
-            // Bottom left: the speedometer, only while driving.
+            walletRow = new VisualElement { name = "wallet-row", pickingMode = PickingMode.Ignore };
+            walletRow.style.flexDirection = FlexDirection.Row; walletRow.style.alignItems = Align.Center;
+            walletRow.style.marginTop = 12;
+            cashDelta = Shadowed("wallet-delta", 16f);
+            cashDelta.style.marginRight = 12;
+            cash = Shadowed("wallet-cash", 22f);
+            cash.style.color = Color.white;
+            walletRow.Add(cashDelta); walletRow.Add(cash);
+            topRight.Add(walletRow);
+
+            vitals = Strip("vitals");
+            vitals.style.position = Position.Relative;
+            vitals.style.flexDirection = FlexDirection.Column;
+            vitals.style.marginTop = 8;
+            vitals.style.paddingTop = vitals.style.paddingBottom = 7; vitals.style.paddingLeft = vitals.style.paddingRight = 12;
+            healthRow = Bar(vitals, "vitals-health", "Health", HealthFill, out healthFill, out healthValue);
+            armourRow = Bar(vitals, "vitals-armour", "Armour", ArmourFill, out armourFill, out armourValue);
+            armourRow.style.marginTop = 5;
+            topRight.Add(vitals);
+
+            // Bottom left: the speedometer, only while driving; in a car its health, engine and tyres.
             drive = Strip("drive-hud");
             drive.style.left = Inset; drive.style.bottom = Inset;
             speed = Cell(drive, "drive-speed", "km/h", 62f, out _);
             speed.style.color = Accent; speed.style.fontSize = 18.4f;
             gear = Cell(drive, "drive-gear", "Gear", 62f, out _);
+            carHealth = Cell(drive, "drive-car", "Car", 62f, out _);
+            carCell = carHealth.parent;
+            engine = Cell(drive, "drive-engine", "Engine", 76f, out _);
+            engineCell = engine.parent;
+            tyreCell = TyreCell(drive, "drive-tyres", "Tyres", tyres);
             root.Add(drive);
 
             // Bottom centre: the mission box.
@@ -104,6 +145,10 @@ namespace OpenCity.Hud
             root.Add(Minimap);
 
             foreach (var e in telemetry.Children()) rects.Add((e.name, e));
+            rects.Add(("wallet-delta", cashDelta));
+            rects.Add(("wallet-cash", cash));
+            rects.Add(("vitals-health", healthRow));
+            rects.Add(("vitals-armour", armourRow));
             foreach (var e in drive.Children()) rects.Add((e.name, e));
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
@@ -112,8 +157,11 @@ namespace OpenCity.Hud
             rects.Add(("minimap", Minimap));
             foreach (var e in telemetry.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
             foreach (var e in telemetry.Children()) texts.Add((e.name, (TextElement)e[1]));
+            texts.Add(("wallet-delta", cashDelta));
+            texts.Add(("wallet-cash", cash));
+            foreach (var row in new[] { healthRow, armourRow }) { texts.Add((row.name + " caption", (TextElement)row[0])); texts.Add((row.name, (TextElement)row[2])); }
             foreach (var e in drive.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
-            foreach (var e in drive.Children()) texts.Add((e.name, (TextElement)e[1]));
+            foreach (var e in drive.Children()) if (e[1] is TextElement value) texts.Add((e.name, value));
             texts.Add(("mission-hud", mission));
             texts.Add(("mission-report", report));
             texts.Add(("vehicle-prompt", vehicle));
@@ -208,6 +256,8 @@ namespace OpenCity.Hud
             Show(drive, m.Driving);
             SetText(speed, m.SpeedKmh.ToString());
             SetText(gear, m.Gear);
+            ApplyVitals(m);
+            ApplyCar(m);
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;
             SetText(mission, text);
@@ -223,6 +273,40 @@ namespace OpenCity.Hud
             SetText(district, m.District ?? "");
             Show(district, !string.IsNullOrEmpty(m.District));
             Minimap.Apply(m);
+        }
+
+        void ApplyVitals(HudModel m)
+        {
+            SetText(cash, m.Cash ?? "");
+            Show(cash, !string.IsNullOrEmpty(m.Cash));
+            float flash = Mathf.Clamp01(m.CashFlash);
+            cash.style.color = Color.Lerp(Color.white, m.CashGain ? Good : Bad, flash);
+            SetText(cashDelta, m.CashDelta ?? "");
+            Show(cashDelta, !string.IsNullOrEmpty(m.CashDelta) && m.CashDeltaAlpha > 0.001f);
+            cashDelta.style.color = m.CashDelta != null && m.CashDelta.StartsWith("-") ? Bad : Good;
+            cashDelta.style.opacity = Mathf.Clamp01(m.CashDeltaAlpha);
+
+            float h = m.HealthMax > 0 ? Mathf.Clamp01((float)(m.Health / m.HealthMax)) : 0f;
+            float a = m.ArmourMax > 0 ? Mathf.Clamp01((float)(m.Armour / m.ArmourMax)) : 0f;
+            healthFill.style.width = Length.Percent(h * 100f);
+            healthFill.style.backgroundColor = h <= 0.25f ? Bad : HealthFill;
+            armourFill.style.width = Length.Percent(a * 100f);
+            SetText(healthValue, Math.Ceiling(Math.Max(0, m.Health)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            SetText(armourValue, Math.Ceiling(Math.Max(0, m.Armour)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            healthRow.style.backgroundColor = new Color(Bad.r, Bad.g, Bad.b, 0.45f * Mathf.Clamp01(m.Hurt));
+        }
+
+        void ApplyCar(HudModel m)
+        {
+            bool on = m.Driving && m.CarStatus;
+            Show(carCell, on); Show(engineCell, on); Show(tyreCell, on);
+            if (!on) return;
+            float health = Mathf.Clamp01(m.CarHealth);
+            SetText(carHealth, Mathf.CeilToInt(health * 100f).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%");
+            carHealth.style.color = health > 0.6f ? Ink : health > 0.3f ? Accent : Bad;
+            SetText(engine, m.Engine ?? "");
+            engine.style.color = m.EngineLevel <= 0 ? Ink : m.EngineLevel == 1 ? Accent : Bad;
+            for (int i = 0; i < 4; i++) tyres[i].style.backgroundColor = TyreColours[HudModel.Tyre(m.Tyres, i)];
         }
 
         /// <summary>
@@ -307,6 +391,76 @@ namespace OpenCity.Hud
             cell.Add(dt); cell.Add(dd);
             strip.Add(cell);
             return dd;
+        }
+
+        /// <summary>A bold label with the browser's wallet shadow (0 1px 5px black).</summary>
+        static Label Shadowed(string name, float size)
+        {
+            var l = new Label("") { name = name, pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size; l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 5f, color = Color.black };
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            Zero(l); l.style.paddingTop = l.style.paddingBottom = 0; l.style.paddingLeft = l.style.paddingRight = 2;
+            return l;
+        }
+
+        /// <summary>One row of the vitals strip: caption, bar (track and fill) and the value; returns the row.</summary>
+        static VisualElement Bar(VisualElement strip, string name, string caption, Color colour, out VisualElement fill, out Label value)
+        {
+            var row = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center;
+            var dt = new Label(caption.ToUpperInvariant()) { pickingMode = PickingMode.Ignore };
+            dt.style.fontSize = 10.5f; dt.style.letterSpacing = 1.26f; dt.style.color = Caption; dt.style.unityFontStyleAndWeight = FontStyle.Bold;
+            dt.style.width = 64; Zero(dt); dt.style.paddingTop = dt.style.paddingBottom = dt.style.paddingLeft = dt.style.paddingRight = 0;
+            var track = new VisualElement { name = name + "-track", pickingMode = PickingMode.Ignore };
+            track.style.width = BarWidth; track.style.height = 8;
+            track.style.backgroundColor = Track;
+            track.style.borderTopWidth = track.style.borderRightWidth = track.style.borderBottomWidth = track.style.borderLeftWidth = 1;
+            track.style.borderTopColor = track.style.borderRightColor = track.style.borderBottomColor = track.style.borderLeftColor = Rule;
+            fill = new VisualElement { name = name + "-fill", pickingMode = PickingMode.Ignore };
+            fill.style.height = Length.Percent(100); fill.style.width = Length.Percent(100);
+            fill.style.backgroundColor = colour;
+            track.Add(fill);
+            value = new Label("") { pickingMode = PickingMode.Ignore };
+            value.style.fontSize = 13.8f; value.style.color = Ink; value.style.unityFontStyleAndWeight = FontStyle.Bold;
+            value.style.minWidth = 34; value.style.unityTextAlign = TextAnchor.MiddleRight; value.style.whiteSpace = WhiteSpace.NoWrap;
+            Zero(value); value.style.marginLeft = 8; value.style.paddingTop = value.style.paddingBottom = value.style.paddingLeft = value.style.paddingRight = 0;
+            row.Add(dt); row.Add(track); row.Add(value);
+            strip.Add(row);
+            return row;
+        }
+
+        /// <summary>The tyres cell: the caption over the car seen from above, four squares (front pair on top).</summary>
+        static VisualElement TyreCell(VisualElement strip, string name, string caption, VisualElement[] squares)
+        {
+            var cell = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            cell.style.minWidth = 62f;
+            cell.style.paddingTop = cell.style.paddingBottom = 8; cell.style.paddingLeft = cell.style.paddingRight = 12;
+            cell.style.borderLeftWidth = 1; cell.style.borderLeftColor = Rule;
+            var dt = new Label(caption.ToUpperInvariant()) { pickingMode = PickingMode.Ignore };
+            dt.style.fontSize = 10.5f; dt.style.letterSpacing = 1.26f; dt.style.color = Caption;
+            dt.style.unityFontStyleAndWeight = FontStyle.Bold; Zero(dt); dt.style.paddingTop = dt.style.paddingBottom = dt.style.paddingLeft = dt.style.paddingRight = 0;
+            var car = new VisualElement { name = name + "-grid", pickingMode = PickingMode.Ignore };
+            car.style.marginTop = 3; car.style.width = 30;
+            for (int r = 0; r < 2; r++)
+            {
+                var axle = new VisualElement { pickingMode = PickingMode.Ignore };
+                axle.style.flexDirection = FlexDirection.Row; axle.style.justifyContent = Justify.SpaceBetween;
+                if (r == 1) axle.style.marginTop = 3;
+                for (int c = 0; c < 2; c++)
+                {
+                    var sq = new VisualElement { name = name + "-" + (r * 2 + c), pickingMode = PickingMode.Ignore };
+                    sq.style.width = 9; sq.style.height = 6;
+                    sq.style.borderTopLeftRadius = sq.style.borderTopRightRadius = sq.style.borderBottomLeftRadius = sq.style.borderBottomRightRadius = 1;
+                    sq.style.backgroundColor = TyreColours[0];
+                    squares[r * 2 + c] = sq;
+                    axle.Add(sq);
+                }
+                car.Add(axle);
+            }
+            cell.Add(dt); cell.Add(car);
+            strip.Add(cell);
+            return cell;
         }
 
         static VisualElement Banner(string name, float padV, float padH, out Label label)

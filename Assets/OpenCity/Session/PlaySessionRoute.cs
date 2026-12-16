@@ -131,6 +131,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(1.5f);
                 foreach (string missing in Missing(s)) Fail(missing);
                 yield return Shot("01-start");
+                if (!Failed) yield return Vitals();
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("car")) yield return Drive();
@@ -258,6 +259,19 @@ namespace OpenCity.Session
 
             static StreetPilot PilotFor(PlaySession s, PlayerCar car) => new StreetPilot(s, car.Data.DimensionsM.z / 2, car.Data.DimensionsM.x / 2);
 
+            /// <summary>The HUD shows the start's $350, health 100 and armour 40; F9 (the debug hit of 15) takes 9.75 armour and 5.25 health, as the browser's split does.</summary>
+            IEnumerator Vitals()
+            {
+                var m = s.Missions.Model;
+                if (m.Cash != "$350" || m.Health != 100 || m.Armour != 40) { Fail($"the HUD starts with {m.Cash}, health {m.Health} and armour {m.Armour} (want $350, 100 and 40)"); yield break; }
+                yield return rig.Tap(Key.F9);
+                yield return null;
+                if (Math.Abs(s.Vitals.Health - 94.75) > 1e-6 || Math.Abs(s.Vitals.Armour - 30.25) > 1e-6) { Fail($"F9 left health {s.Vitals.Health} and armour {s.Vitals.Armour} (want 94.75 and 30.25)"); yield break; }
+                if (m.Health != s.Vitals.Health || m.Hurt <= 0f) { Fail($"the HUD did not follow the hit (health {m.Health}, hurt {m.Hurt:0.00})"); yield break; }
+                yield return Shot("01b-hurt");
+                Say(FormattableString.Invariant($"F9: health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}"));
+            }
+
             IEnumerator Drive()
             {
                 meter.Begin("enter-car");
@@ -274,9 +288,11 @@ namespace OpenCity.Session
                 pilot.Point(306.4, 309).Point(FarKerbX, 303).Point(FarKerbX, 299.5);
                 float whole = pilot.Length;
                 int shots = 0;
-                bool passed = false;
+                bool passed = false, hudChecked = false;
                 yield return DriveAlong(pilot, at =>
                 {
+                    if (!hudChecked && (hudChecked = true) && !(s.Missions.Model.CarStatus && s.Missions.Model.Engine == "OK" && s.Missions.Model.CarHealth > 0.99f && s.Missions.Model.Tyres == 0))
+                        Fail($"the car HUD is not up while driving (car {s.Missions.Model.CarStatus}, engine {s.Missions.Model.Engine}, health {s.Missions.Model.CarHealth:0.00}, tyres {s.Missions.Model.Tyres})");
                     if (shots < 3 && at > whole * (0.25f + 0.25f * shots)) return Shot("05-drive-" + ++shots);
                     if (!passed && s.Runner.NearestToPlayerM < 7 && car.Rig.SignedSpeed > 5) { passed = true; return Shot("05-drive-past-traffic"); }
                     return null;
@@ -456,13 +472,16 @@ namespace OpenCity.Session
                         if (++tries < 3) return rig.Tap(Key.J);
                         Fail("Corner Courier ran out of time three times");
                     }
-                    if (!passed && director.Mission == null) { passed = true; took = Time.time - started; return Shot("16-mission-passed"); } // on the way: it passes 9 m before the drop, and the banner goes
+                    if (!passed && director.Mission == null) { passed = true; took = Time.time - started; if (s.Missions.Model.CashDelta != "+$115") Say("no +$115 beside the cash at the payout: \"" + s.Missions.Model.CashDelta + "\""); return Shot("16-mission-passed"); } // on the way: it passes 9 m before the drop, and the banner goes
                     return shots < 2 && at > whole * (0.3f + 0.4f * shots) ? Shot("15-mission-drive-" + ++shots) : null;
                 });
                 if (Failed) yield break;
                 director.Completed.TryGetValue(mission.Id, out int runs);
-                Say(FormattableString.Invariant($"Corner Courier: {runs} run in {took:0} s, {tries} retries (limit {mission.Objectives[1].Limit} s), ${director.Wallet}, {pilot.Reds} reds"));
-                if (runs != 1 || director.Wallet != 115) { Fail($"Corner Courier ended with {runs} runs and wallet {director.Wallet} (want 1 and 115)"); yield break; }
+                Say(FormattableString.Invariant($"Corner Courier: {runs} run in {took:0} s, {tries} retries (limit {mission.Objectives[1].Limit} s), paid ${director.Earned}, wallet ${director.Wallet}, {pilot.Reds} reds"));
+                if (runs != 1 || director.Earned != 115 || director.Wallet != GameSystems.PlayerState.Wallet.StartingCash + 115) { Fail($"Corner Courier ended with {runs} runs, paid {director.Earned} and wallet {director.Wallet} (want 1, 115 and 465)"); yield break; }
+                // the HUD's counter has rolled to the new amount
+                for (float until = Time.time + 3f; s.Missions.Model.Cash != "$465" && Time.time < until;) yield return null;
+                if (s.Missions.Model.Cash != "$465") { Fail($"the HUD shows {s.Missions.Model.Cash} after the payout, not $465"); yield break; }
                 yield return GetOut();
                 if (!Failed) yield return Shot("17-end");
             }

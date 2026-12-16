@@ -178,6 +178,10 @@ namespace OpenCity.Vehicles
         public float DentWorstFrameMs { get; private set; }
         public DentResult? LastDent => Dents?.LastResult;
         public string Paint { get; private set; }
+        /// <summary>Every crash report of this car (a crumple, or more health damage): the crash id (negative for a prop) and its delta-v so
+        /// far (m/s). One crash reports more than once while its delta-v grows; the session's driver injury pays each crash once.</summary>
+        public event System.Action<int, double> Impact;
+
         /// <summary>The last crumple onset: speed into the surface (m/s) and the crash's delta-v.</summary>
         public double LastImpactSpeed { get; private set; }
         public double LastImpactDeltaV { get; private set; }
@@ -488,6 +492,7 @@ namespace OpenCity.Vehicles
             double level = System.Math.Sqrt(localNormal.X * localNormal.X + localNormal.Z * localNormal.Z);
             var normal = level > 1e-9 ? new Vec3(localNormal.X / level, 0, localNormal.Z / level) : new Vec3(0, 0, 1);
             crashedThisFrame = true;
+            Impact?.Invoke(crash, deltaV);
             if (Measure && CrashLog.Count < 256)
                 CrashLog.Add(new CrashLogEntry
                 {
@@ -511,6 +516,7 @@ namespace OpenCity.Vehicles
             foreach (CrumpleEvent e in Rig.Crumples)
             {
                 crashedThisFrame = true;
+                Impact?.Invoke(e.Crash, e.DeltaV);
                 if (e.Onset)
                 {
                     LastImpactSpeed = e.Speed;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using GameSystems.Missions;
+using GameSystems.PlayerState;
 using OpenCity.Hud;
 
 namespace OpenCity.Missions
@@ -29,7 +30,12 @@ namespace OpenCity.Missions
         int objectivesEntered;
 
         public IMissionVehicleLeg Vehicles { get; }
-        public int Wallet { get; private set; }
+        /// <summary>The player's wallet the payouts go into (a game passes its own; without one, an empty wallet of the director's).</summary>
+        public Wallet Purse { get; }
+        /// <summary>The cash in <see cref="Purse"/>.</summary>
+        public int Wallet => Purse.Cash;
+        /// <summary>Everything the missions paid since the director was made.</summary>
+        public int Earned { get; private set; }
         public IReadOnlyDictionary<string, int> Completed => completed;
         public MissionDefinition Mission => runner.Mission;
         public ObjectiveDefinition Objective => runner.Objective;
@@ -51,8 +57,9 @@ namespace OpenCity.Missions
             foreach (var m in content.Catalog.Missions) if (!HideRefused || Vehicles.Refusal(m) == null) yield return m;
         }
 
-        public MissionDirector(MissionContent content, Func<JsPoint> player, IMissionVehicleLeg vehicles = null)
+        public MissionDirector(MissionContent content, Func<JsPoint> player, IMissionVehicleLeg vehicles = null, Wallet wallet = null)
         {
+            Purse = wallet ?? new Wallet(0);
             this.content = content ?? throw new ArgumentNullException(nameof(content));
             this.player = player ?? throw new ArgumentNullException(nameof(player));
             Vehicles = vehicles ?? new NoVehicleLeg();
@@ -87,7 +94,8 @@ namespace OpenCity.Missions
             completed.TryGetValue(mission.Id, out int count);
             completed[mission.Id] = count + 1;
             int payout = MissionOutcomes.Payout(mission, count);
-            Wallet += payout;
+            Purse.Credit(payout);
+            Earned += payout;
             LastPassed = mission.Id;
             LastPayout = payout;
             Vehicles.EndMission();

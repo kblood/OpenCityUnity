@@ -1,5 +1,7 @@
 using System;
 using GameSystems.Missions;
+using GameSystems.Vehicles;
+using OpenCity.Hud;
 using OpenCity.City;
 using OpenCity.Missions;
 using OpenCity.Tiers;
@@ -132,7 +134,50 @@ namespace OpenCity.MissionCars
             int gear = d.Controls.Gear;
             hud.Gear = gear < 0 ? "R" : gear == 0 ? "N" : gear.ToString(System.Globalization.CultureInfo.InvariantCulture); // browser main.js
             hud.Heading = Mathf.Atan2(-d.Model.forward.x, d.Model.forward.z);
+            if (d.Rig != null) Status(d, ref hud);
             return hud;
+        }
+
+        EngineStage stage;
+        PlayerCar staged;
+
+        /// <summary>The car's damage for the HUD: body health, the engine's smoke stage (the kit's hysteresis kept per car) or OFF, the tyres.</summary>
+        void Status(PlayerCar d, ref VehicleHud hud)
+        {
+            var damage = d.Rig.Damage;
+            if (staged != d) { staged = d; stage = EngineStage.Clean; }
+            stage = VehicleDamage.Stage(damage.Engine, damage.Health <= 0, stage);
+            hud.Car = true;
+            hud.Health = (float)damage.Health;
+            (hud.Engine, hud.EngineLevel) = EngineLine(stage, d.Running);
+            hud.Tyres = PackTyres(d.Rig.Chassis?.Tires);
+        }
+
+        /// <summary>The engine's HUD line for a smoke stage: OK, SMOKING, FAILING, ON FIRE, DEAD; OFF when it is not running.</summary>
+        public static (string text, int level) EngineLine(EngineStage stage, bool running)
+        {
+            switch (stage)
+            {
+                case EngineStage.Wreck: return ("DEAD", 2);
+                case EngineStage.Fire: return ("ON FIRE", 2);
+                case EngineStage.Dark: return ("FAILING", 2);
+                case EngineStage.Light: return (running ? "SMOKING" : "OFF", 1);
+                default: return (running ? "OK" : "OFF", running ? 0 : 1);
+            }
+        }
+
+        /// <summary>The tyres in <see cref="HudModel.Tyres"/>' packing: intact 0, punctured 1, flat or on the rim 2, detached 3.</summary>
+        public static int PackTyres(TireState[] tires)
+        {
+            if (tires == null) return 0;
+            int packed = 0;
+            for (int i = 0; i < 4 && i < tires.Length; i++)
+            {
+                var c = tires[i]?.Condition ?? TireCondition.Intact;
+                int v = c == TireCondition.Intact ? 0 : c == TireCondition.Punctured ? 1 : c == TireCondition.Detached ? 3 : 2;
+                packed |= v << (i * 2);
+            }
+            return packed;
         }
     }
 }

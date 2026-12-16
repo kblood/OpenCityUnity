@@ -16,7 +16,7 @@ namespace OpenCity.Tests
     /// </summary>
     public class HudLayoutTests
     {
-        static readonly Vector2Int[] Sizes = { new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1280, 720), new Vector2Int(2560, 1080), new Vector2Int(3840, 2160) };
+        static readonly Vector2Int[] Sizes = { new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1280, 720), new Vector2Int(2560, 1080), new Vector2Int(3840, 2160), new Vector2Int(3440, 1440) };
 
         static HudModel Everything()
         {
@@ -26,6 +26,8 @@ namespace OpenCity.Tests
                 MissionText = "Stay alive while the police close in. · 25s",
                 Dialogue = "Neri: That siren is looking for us. Start driving. And keep your head down, because they will not stop at the junction.",
                 Report = "Mission passed · Last Known Address · $1,050", District = "Ledger Heights", VehiclePrompt = "Both exits are blocked.", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
+                Health = 63.4, Armour = 12, Hurt = 0.5f, Cash = "$1,234,567", CashDelta = "+$1,050", CashDeltaAlpha = 1f,
+                CarStatus = true, CarHealth = 0.42f, Engine = "ON FIRE", EngineLevel = 2, Tyres = HudModel.PackTyres(0, 1, 2, 3),
             };
             for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });
             return m;
@@ -47,7 +49,8 @@ namespace OpenCity.Tests
                 float scale = 0.5f * (size.x / 1920f + size.y / 1080f);
                 Assert.AreEqual(size.x / scale, bound.width, 1.5f, $"panel width at {size.x}x{size.y}");
                 var list = panel.View.LayoutElements;
-                Assert.GreaterOrEqual(list.Count, 9);
+                Assert.GreaterOrEqual(list.Count, 16);
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
                 var failures = new List<string>();
                 for (int i = 0; i < list.Count; i++)
                 {
@@ -121,6 +124,68 @@ namespace OpenCity.Tests
                 Assert.LessOrEqual(box.worldBound.width, 608f * 1.2f, "the banner grew past its maximum width (scaled)");
                 var label = box.Q<Label>();
                 Assert.Greater(label.contentRect.height, label.MeasureTextSize("x", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).y * 1.5f, "a text this long wraps onto a second line");
+                Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
+        }
+
+        /// <summary>Backlog 1-3: the bars, the cash and the car's cells show what the model holds.</summary>
+        [UnityTest]
+        public IEnumerator TheHudFollowsTheVitalsTheWalletAndTheCar()
+        {
+            var rt = new RenderTexture(1920, 1080, 0);
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = new HudModel { Fps = 60, Quality = "low", Position = "1 / 2 / 3", Health = 100, Armour = 40, Cash = "$350" };
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                var root = panel.View.Root;
+                float full = root.Q("vitals-health-track").contentRect.width;
+                Assert.AreEqual(full, root.Q("vitals-health-fill").layout.width, 0.6f);
+                Assert.AreEqual(full, root.Q("vitals-armour-fill").layout.width, 0.6f);
+                Assert.AreEqual("$350", root.Q<Label>("wallet-cash").text);
+                Assert.AreEqual(DisplayStyle.None, root.Q("wallet-delta").resolvedStyle.display, "no popup without a change");
+                Assert.AreEqual(DisplayStyle.None, root.Q("drive-hud").resolvedStyle.display);
+
+                // hurt: 94.75 health shows as 95, 30.25 armour as 31, bars at their ratios
+                m.Health = 94.75; m.Armour = 30.25; m.Hurt = 1f;
+                m.Cash = "$420"; m.CashDelta = "+$115"; m.CashDeltaAlpha = 1f; m.CashFlash = 1f; m.CashGain = true;
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.AreEqual(full * 0.9475f, root.Q("vitals-health-fill").layout.width, 0.6f);
+                Assert.AreEqual(full * 30.25f / 40f, root.Q("vitals-armour-fill").layout.width, 0.6f);
+                Assert.AreEqual("95", ((Label)root.Q("vitals-health")[2]).text);
+                Assert.AreEqual("31", ((Label)root.Q("vitals-armour")[2]).text);
+                Assert.Greater(root.Q("vitals-health").resolvedStyle.backgroundColor.a, 0.1f, "the health row flashes when hurt");
+                Assert.AreEqual("+$115", root.Q<Label>("wallet-delta").text);
+                Assert.AreEqual(DisplayStyle.Flex, root.Q("wallet-delta").resolvedStyle.display);
+                Assert.Greater(root.Q<Label>("wallet-cash").resolvedStyle.color.g, root.Q<Label>("wallet-cash").resolvedStyle.color.r + 0.05f, "the counter flashes green on a gain");
+
+                // armour gone and health low: the armour bar is empty and the health bar turns red
+                m.Health = 20; m.Armour = 0;
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.AreEqual(0f, root.Q("vitals-armour-fill").layout.width, 0.6f);
+                var red = root.Q("vitals-health-fill").resolvedStyle.backgroundColor;
+                Assert.Greater(red.r, red.g + 0.2f);
+
+                // in a car: its health, engine and tyres; on a bike only the speedometer
+                m.Driving = true; m.SpeedKmh = 50; m.Gear = "3"; m.CarStatus = true; m.CarHealth = 0.42f; m.Engine = "SMOKING"; m.EngineLevel = 1; m.Tyres = HudModel.PackTyres(0, 0, 2, 0);
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.AreEqual("42%", ((Label)root.Q("drive-car")[1]).text);
+                Assert.AreEqual("SMOKING", ((Label)root.Q("drive-engine")[1]).text);
+                var rl = root.Q("drive-tyres-2").resolvedStyle.backgroundColor;
+                var fl = root.Q("drive-tyres-0").resolvedStyle.backgroundColor;
+                Assert.AreNotEqual(fl, rl, "a flat tyre is drawn in another colour");
+                m.CarStatus = false;
+                panel.View.Apply(m);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.AreEqual(DisplayStyle.None, root.Q("drive-car").resolvedStyle.display);
+                Assert.AreEqual(DisplayStyle.None, root.Q("drive-tyres").resolvedStyle.display);
+                Assert.AreEqual(DisplayStyle.Flex, root.Q("drive-speed").resolvedStyle.display);
                 Assert.IsEmpty(panel.View.TextOverflows(), string.Join("\n", panel.View.TextOverflows()));
             }
             finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }

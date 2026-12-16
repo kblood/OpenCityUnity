@@ -1,0 +1,682 @@
+{
+  "schema": "gamesystems.weapon-manifest.v1",
+  "note": "Written by tools/weapons/import-weapons.mjs from GameSystems e299031fda621f78842f3b756de4101d76a78c04 export/weapons/manifest.json: the weapons the game ships, LOD0 only (WeaponModels/<id>.glb). Do not edit.",
+  "source": {
+    "repo": "https://github.com/kblood/GameSystems.git",
+    "commit": "e299031fda621f78842f3b756de4101d76a78c04"
+  },
+  "units": "metres, kilograms, seconds, radians",
+  "frame": "w1: glTF space, +Y up, -Z forward (muzzle, blade tip, striking end), +X right; origin at the weapon root",
+  "weapons": [
+    {
+      "id": "kestrel",
+      "name": "Kestrel Service",
+      "kind": "firearm",
+      "class": "pistol",
+      "slot": "sidearm",
+      "animClass": "pistol",
+      "hands": 2,
+      "holster": "hip-right",
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner), re-authored for the GameSystems library",
+        "source": "scripts/bpy/weapons/designs/kestrel.py",
+        "derivedFrom": "NightfallContracts src/weapons/model.js Kestrel Service (MIT)",
+        "blend": "src/weapons/kestrel.blend"
+      },
+      "credits": "CREDITS.json#kestrel",
+      "lods": [
+        {
+          "level": 0,
+          "file": "kestrel.glb",
+          "triangles": 7172,
+          "drawCalls": 13,
+          "materials": 5,
+          "textures": 0,
+          "bytes": 145572
+        }
+      ],
+      "bounds": {
+        "min": [
+          -0.0164,
+          -0.0675,
+          -0.143
+        ],
+        "max": [
+          0.0164,
+          0.0713,
+          0.05228
+        ],
+        "length": 0.1953,
+        "height": 0.1388,
+        "width": 0.0328
+      },
+      "anchors": {
+        "grip_primary": {
+          "position": [
+            0,
+            -0.027,
+            0.0127
+          ]
+        },
+        "grip_support": {
+          "position": [
+            -0.025,
+            -0.027,
+            0.01
+          ]
+        },
+        "holster": {
+          "position": [
+            0,
+            -0.004,
+            0.008
+          ]
+        },
+        "magazine_insert": {
+          "position": [
+            0,
+            0.026,
+            -0.005524
+          ]
+        },
+        "magazine_well": {
+          "position": [
+            0,
+            -0.058,
+            0.0234
+          ]
+        },
+        "mechanism": {
+          "position": [
+            0,
+            0.05,
+            0.02
+          ]
+        },
+        "muzzle": {
+          "position": [
+            0,
+            0.0465,
+            -0.143
+          ]
+        },
+        "side": {
+          "position": [
+            0,
+            0.004,
+            -0.11375
+          ],
+          "rotation": [
+            0,
+            0,
+            -0.707107,
+            0.707107
+          ]
+        },
+        "sight_front": {
+          "position": [
+            0,
+            0.0683,
+            -0.128
+          ]
+        },
+        "sight_rear": {
+          "position": [
+            0,
+            0.0683,
+            0.03
+          ]
+        },
+        "stock_mount": {
+          "position": [
+            0,
+            -0.0505,
+            0.0482
+          ]
+        },
+        "optic": {
+          "position": [
+            0,
+            0.0634,
+            -0.0075
+          ]
+        },
+        "ejection_port": {
+          "position": [
+            0.0164,
+            0.05,
+            0.02
+          ],
+          "derived": true
+        }
+      },
+      "parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_trigger"
+      ],
+      "physics": {
+        "mass": 0.72,
+        "length": 0.192
+      },
+      "firearm": {
+        "ammo": "pistol-9",
+        "capacity": 15,
+        "feed": "magazine",
+        "action": "semi-auto",
+        "modes": [
+          "semi"
+        ],
+        "interval": 0.12,
+        "reload": 1.15,
+        "damage": 38,
+        "pellets": 1,
+        "range": 70,
+        "falloff": 0.55,
+        "impulse": 3.8,
+        "spread": {
+          "hip": 0.0064,
+          "aim": 0.0016,
+          "perShot": 0.004,
+          "max": 0.03
+        },
+        "recoil": {
+          "vertical": 0.016,
+          "horizontal": 0.003,
+          "recovery": 0.3,
+          "kick": 0.018
+        },
+        "handling": {
+          "aimTime": 0.16,
+          "swapTime": 0.32,
+          "moveSpeed": 1
+        },
+        "flash": {
+          "duration": 0.045,
+          "energy": 2.8
+        },
+        "mechanismAxis": [
+          0,
+          0,
+          1
+        ],
+        "magazineAxis": [
+          0,
+          0.946,
+          -0.326
+        ]
+      },
+      "sounds": {
+        "shot": "pistol",
+        "bank": "pistol",
+        "mechanism": "slide",
+        "loudness": 35,
+        "casing": "casing-tap",
+        "dry": "dry-fire"
+      },
+      "slots": {
+        "optic": [
+          "reddot"
+        ],
+        "muzzle": [
+          "supp-pistol",
+          "comp"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-brace"
+        ]
+      }
+    },
+    {
+      "id": "brant",
+      "name": "Brant Pump",
+      "kind": "firearm",
+      "class": "shotgun",
+      "slot": "primary",
+      "animClass": "shotgun",
+      "hands": 2,
+      "holster": "back",
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/brant.py",
+        "blend": "src/weapons/brant.blend"
+      },
+      "credits": "CREDITS.json#brant",
+      "lods": [
+        {
+          "level": 0,
+          "file": "brant.glb",
+          "triangles": 15378,
+          "drawCalls": 10,
+          "materials": 6,
+          "textures": 0,
+          "bytes": 291192
+        }
+      ],
+      "bounds": {
+        "min": [
+          -0.0256,
+          -0.16108,
+          -0.6
+        ],
+        "max": [
+          0.04085,
+          0.031,
+          0.3965
+        ],
+        "length": 0.9965,
+        "height": 0.1921,
+        "width": 0.0664
+      },
+      "anchors": {
+        "grip_primary": {
+          "position": [
+            0,
+            -0.09,
+            0.082
+          ]
+        },
+        "holster": {
+          "position": [
+            0,
+            0,
+            -0.04
+          ]
+        },
+        "mechanism": {
+          "position": [
+            0,
+            -0.03,
+            -0.346
+          ]
+        },
+        "muzzle": {
+          "position": [
+            0,
+            0,
+            -0.6
+          ]
+        },
+        "optic": {
+          "position": [
+            0,
+            0.026,
+            -0.07
+          ]
+        },
+        "side": {
+          "position": [
+            0.0285,
+            -0.0155,
+            -0.489
+          ]
+        },
+        "sight_front": {
+          "position": [
+            0,
+            0.029,
+            -0.588
+          ]
+        },
+        "sight_rear": {
+          "position": [
+            0,
+            0.029,
+            0.046
+          ]
+        },
+        "stock": {
+          "position": [
+            0,
+            -0.071,
+            0.395
+          ]
+        },
+        "grip_support": {
+          "position": [
+            0,
+            -0.036,
+            -0.346
+          ]
+        },
+        "ejection_port": {
+          "position": [
+            0.02,
+            -0.03,
+            -0.346
+          ],
+          "derived": true
+        }
+      },
+      "parts": [
+        "part_mechanism",
+        "part_trigger"
+      ],
+      "physics": {
+        "mass": 3.3,
+        "length": 0.99
+      },
+      "firearm": {
+        "ammo": "shot-12",
+        "capacity": 6,
+        "feed": "tube",
+        "action": "pump",
+        "modes": [
+          "semi"
+        ],
+        "interval": 0.78,
+        "reload": 0.48,
+        "damage": 15,
+        "pellets": 9,
+        "range": 32,
+        "falloff": 0.3,
+        "impulse": 2.4,
+        "spread": {
+          "hip": 0.034,
+          "aim": 0.026,
+          "perShot": 0,
+          "max": 0.04
+        },
+        "recoil": {
+          "vertical": 0.05,
+          "horizontal": 0.008,
+          "recovery": 0.3,
+          "kick": 0.04
+        },
+        "handling": {
+          "aimTime": 0.26,
+          "swapTime": 0.5,
+          "moveSpeed": 0.96
+        },
+        "flash": {
+          "duration": 0.07,
+          "energy": 4.6
+        },
+        "mechanismAxis": [
+          0,
+          0,
+          1
+        ]
+      },
+      "sounds": {
+        "shot": "shotgun",
+        "bank": "shotgun",
+        "mechanism": "pump",
+        "loudness": 50,
+        "casing": "casing-tap",
+        "dry": "dry-fire"
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo"
+        ],
+        "muzzle": [
+          "choke"
+        ],
+        "side": [
+          "light"
+        ]
+      }
+    },
+    {
+      "id": "corvid",
+      "name": "Corvid AR",
+      "kind": "firearm",
+      "class": "assault-rifle",
+      "slot": "primary",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/corvid.py",
+        "blend": "src/weapons/corvid.blend"
+      },
+      "credits": "CREDITS.json#corvid",
+      "lods": [
+        {
+          "level": 0,
+          "file": "corvid.glb",
+          "triangles": 10672,
+          "drawCalls": 21,
+          "materials": 6,
+          "textures": 0,
+          "bytes": 219036
+        }
+      ],
+      "bounds": {
+        "min": [
+          -0.0375,
+          -0.159,
+          -0.57
+        ],
+        "max": [
+          0.032,
+          0.129,
+          0.3168
+        ],
+        "length": 0.8868,
+        "height": 0.288,
+        "width": 0.0695
+      },
+      "anchors": {
+        "grip_primary": {
+          "position": [
+            0,
+            -0.037,
+            0.03
+          ]
+        },
+        "grip_support": {
+          "position": [
+            0,
+            0.025,
+            -0.325
+          ]
+        },
+        "holster": {
+          "position": [
+            0,
+            0.03,
+            0.08
+          ]
+        },
+        "magazine_insert": {
+          "position": [
+            0,
+            -0.016,
+            -0.12523
+          ]
+        },
+        "magazine_well": {
+          "position": [
+            0,
+            -0.04,
+            -0.12723
+          ]
+        },
+        "mechanism": {
+          "position": [
+            -0.034,
+            0.068,
+            -0.15
+          ]
+        },
+        "muzzle": {
+          "position": [
+            0,
+            0.055,
+            -0.57
+          ]
+        },
+        "optic": {
+          "position": [
+            0,
+            0.095,
+            -0.045
+          ]
+        },
+        "side": {
+          "position": [
+            0.032,
+            0.056,
+            -0.39
+          ]
+        },
+        "sight_front": {
+          "position": [
+            0,
+            0.118,
+            -0.443
+          ]
+        },
+        "sight_rear": {
+          "position": [
+            0,
+            0.118,
+            0.065
+          ]
+        },
+        "stock": {
+          "position": [
+            0,
+            0.006,
+            0.316
+          ]
+        },
+        "stock_mount": {
+          "position": [
+            0,
+            0.052,
+            0.085
+          ]
+        },
+        "under": {
+          "position": [
+            0,
+            0.022,
+            -0.37
+          ]
+        },
+        "ejection_port": {
+          "position": [
+            0.02,
+            0.068,
+            -0.15
+          ],
+          "derived": true
+        }
+      },
+      "parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_stock",
+        "part_trigger"
+      ],
+      "physics": {
+        "mass": 3.4,
+        "length": 0.88
+      },
+      "firearm": {
+        "ammo": "rifle-5",
+        "capacity": 30,
+        "feed": "magazine",
+        "action": "select-fire",
+        "modes": [
+          "semi",
+          "burst",
+          "auto"
+        ],
+        "interval": 0.086,
+        "reload": 1.6,
+        "damage": 47,
+        "pellets": 1,
+        "range": 140,
+        "falloff": 0.6,
+        "impulse": 5,
+        "spread": {
+          "hip": 0.0042,
+          "aim": 0.001,
+          "perShot": 0.0022,
+          "max": 0.028
+        },
+        "recoil": {
+          "vertical": 0.0105,
+          "horizontal": 0.003,
+          "recovery": 0.38,
+          "kick": 0.013
+        },
+        "handling": {
+          "aimTime": 0.25,
+          "swapTime": 0.5,
+          "moveSpeed": 0.96
+        },
+        "flash": {
+          "duration": 0.035,
+          "energy": 2.5
+        },
+        "mechanismAxis": [
+          0,
+          0,
+          1
+        ],
+        "magazineAxis": [
+          0,
+          1,
+          0
+        ]
+      },
+      "sounds": {
+        "shot": "rifle",
+        "bank": "rifle",
+        "mechanism": "carrier",
+        "loudness": 46,
+        "casing": "casing-tap",
+        "dry": "dry-fire"
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "under": [
+          "vgrip",
+          "agrip"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-precision"
+        ]
+      }
+    }
+  ]
+}

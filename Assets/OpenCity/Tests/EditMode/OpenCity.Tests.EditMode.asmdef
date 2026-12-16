@@ -23,6 +23,7 @@
         "OpenCity.Traffic",
         "OpenCity.TrafficCore",
         "GameSystems.Traffic",
+        "GameSystems.Weapons",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

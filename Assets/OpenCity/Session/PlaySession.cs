@@ -14,6 +14,7 @@ using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
+using OpenCity.Weapons;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TrafficGraph = GameSystems.Traffic.TrafficGraph;
@@ -86,6 +87,9 @@ namespace OpenCity.Session
         /// <summary>F at a slow traffic car steals it (<see cref="Vehicles.CarJack"/>); a stolen car joins <see cref="Cars"/>.</summary>
         public CarJack Jack { get; private set; }
         public BikeEntry BikeEntry { get; private set; }
+        /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
+        public PlayerWeapons Weapons { get; private set; }
+        public WeaponHud WeaponHud { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
         public TrafficGraph Roads { get; private set; }
@@ -219,6 +223,7 @@ namespace OpenCity.Session
             CarEntry.origin = City.Origin;
             CarEntry.follow = Follow;
             BikeEntry = BikeCity.Install(Motor, City.Cam, City.Origin, QualityTiers.Current);
+            Weapons = PlayerWeapons.Install(Motor, Follow, () => CarEntry.State == CarEntry.Phase.OnFoot && BikeEntry.State == BikeEntry.Phase.OnFoot);
             Hold(true);
 
             // ---- the street: traffic, pedestrians, and what lets them see each other ----
@@ -254,6 +259,7 @@ namespace OpenCity.Session
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Menu != null && Menu.Open;
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
+            if (Weapons != null) WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----

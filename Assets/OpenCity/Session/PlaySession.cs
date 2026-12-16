@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Crowd;
@@ -89,6 +90,8 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
+        /// <summary>Lane shooting (BACKLOG 15): the ammunition boxes near the spawn (null without weapons).</summary>
+        public AmmoPickups Pickups { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
         public TrafficRunner Runner { get; private set; }
         public TrafficGraph Roads { get; private set; }
@@ -256,6 +259,10 @@ namespace OpenCity.Session
             {
                 WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
                 Weapons.Fired += OnFired;
+                // the browser's three boxes (combat/index.js): beside the spawn, 15 m behind it and across the plaza
+                var spawn = Starts[0];
+                Pickups = AmmoPickups.Create(Weapons, new[] { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) }
+                    .Select(o => City.Ground(spawn.X + o.Item1, spawn.Z + o.Item2)));
             }
             City.Origin.Shifted += OnShifted;
 

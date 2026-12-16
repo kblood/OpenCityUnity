@@ -264,7 +264,7 @@ namespace OpenCity.Session
                 Buttons(right: true);
                 yield return rig.Seconds(0.3f);
                 if (w.Shots - before < 3) Fail("the rifle did not fire automatic: " + Ammo());
-                Say("weapons fired: " + Ammo());
+                Say("weapons fired: " + Ammo() + (s.Pickups != null ? $"; ammo boxes taken {s.Pickups.Collected} of {s.Pickups.Count}" : ""));
                 Buttons();
                 yield return rig.Tap(Key.Q);
                 yield return rig.Seconds(0.8f);

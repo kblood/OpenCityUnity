@@ -347,6 +347,7 @@ namespace OpenCity.Tests
             Buttons(right: true);
             yield return Seconds(0.6f);
             int before = weapons.Shots;
+            float pitch = motor.cameraPitch;
             Buttons(right: true, left: true);
             yield return Seconds(0.5f);
             Buttons(right: true);
@@ -354,8 +355,60 @@ namespace OpenCity.Tests
             int burst = weapons.Shots - before;
             Assert.That(burst, Is.InRange(4, 8), "0.5 s held at 0.086 s a round: " + Rounds);
             Assert.AreEqual(30 - burst, weapons.CurrentAmmo.Rounds, Rounds);
-            Assert.Greater(weapons.Recoil.Heat, 0.0, "recoil heat after automatic fire");
+            Assert.Less(motor.cameraPitch, pitch - 0.02f, "the recoil kicked the camera up");
             Buttons();
+        }
+    }
+
+    /// <summary>Lane shooting (BACKLOG 15): an ammunition box, a magazine for each gun, taken once by walking over it.</summary>
+    public class AmmoPickupPlayTests
+    {
+        GameObject ground, cameraObject, player;
+        AmmoPickups pickups;
+
+        [UnitySetUp]
+        public IEnumerator Scene()
+        {
+            Time.captureFramerate = 60;
+            ground = new GameObject("Ground");
+            var box = ground.AddComponent<BoxCollider>();
+            box.size = new Vector3(200f, 2f, 200f);
+            box.center = new Vector3(0f, -1f, 0f);
+            cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+            cameraObject.AddComponent<Camera>();
+            player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), new Vector3(0f, 0.02f, 0f), Quaternion.identity);
+            foreach (var t in player.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            yield return null;
+        }
+
+        [UnityTearDown]
+        public IEnumerator Clean()
+        {
+            Time.captureFramerate = 0;
+            foreach (var o in new[] { pickups != null ? pickups.gameObject : null, player, cameraObject, ground }) if (o != null) Object.Destroy(o);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingOverABoxTopsUpEveryGun()
+        {
+            var motor = player.GetComponent<PlayerMotor>();
+            motor.readDevices = false;
+            var follow = cameraObject.AddComponent<PlayerCamera>();
+            follow.target = motor;
+            var weapons = PlayerWeapons.Install(motor, follow);
+            Assert.IsNotNull(weapons);
+            pickups = AmmoPickups.Create(weapons, new[] { new Vector3(0f, 0f, 4f) });
+            for (int i = 0; i < 30; i++) yield return null;
+            Assert.AreEqual(0, pickups.Collected, "4 m away");
+            Assert.AreEqual(30, weapons.Ammo("kestrel").Reserve);
+            motor.Teleport(new Vector3(0f, 0.02f, 4f), 0f);
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.AreEqual(1, pickups.Collected, "taken by walking over it");
+            Assert.IsFalse(pickups.Box(0).gameObject.activeSelf);
+            Assert.AreEqual(45, weapons.Ammo("kestrel").Reserve, "a pistol magazine");
+            Assert.AreEqual(18, weapons.Ammo("brant").Reserve, "six shells");
+            Assert.AreEqual(90, weapons.Ammo("corvid").Reserve, "a rifle magazine");
         }
     }
 

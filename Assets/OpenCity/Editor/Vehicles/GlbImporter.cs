@@ -102,6 +102,9 @@ namespace OpenCity.EditorTools.Vehicles
             ctx.SetMainObject(root);
         }
 
+        /// <summary>A weapon model (Assets/OpenCity/Weapons, lane aim-weapons): plain URP Lit materials, no car paint.</summary>
+        public static bool IsWeapon(string assetPath) => assetPath.Replace('\\', '/').Contains("/Weapons/Resources/WeaponModels/");
+
         static GameObject MakeNode(Gltf gltf, int index, Transform parent, Mesh[] meshes, Material[][] meshMaterials)
         {
             var node = Jn.Obj(gltf.List("nodes")[index]);
@@ -233,8 +236,9 @@ namespace OpenCity.EditorTools.Vehicles
         {
             var def = Jn.Obj(gltf.List("materials")[index]);
             string name = Jn.Opt(def, "name") as string ?? $"material{index}";
-            // (SG_CarPaint has no base colour map: a textured wear material stays URP Lit, unmarked)
-            marked = WearMaterial.Is(name) && !(Jn.Opt(Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>(), "baseColorTexture") is Dictionary<string, object>);
+            // (SG_CarPaint has no base colour map: a textured wear material stays URP Lit, unmarked; the weapons'
+            // Paint_* finishes are no car paint and take no crash marks)
+            marked = !IsWeapon(ctx.assetPath) && WearMaterial.Is(name) && !(Jn.Opt(Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>(), "baseColorTexture") is Dictionary<string, object>);
             if (marked) return MakePaint(ctx, def, name, index, carPaint, texture, out twinned);
             var m = new Material(lit) { name = name };
             var pbr = Jn.Opt(def, "pbrMetallicRoughness") as Dictionary<string, object> ?? new Dictionary<string, object>();

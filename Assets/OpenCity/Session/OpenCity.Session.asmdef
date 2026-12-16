@@ -17,6 +17,7 @@
         "GameSystems.Core",
         "GameSystems.Crowd",
         "GameSystems.Traffic",
+        "GameSystems.Weapons",
         "GameSystems.Missions",
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",

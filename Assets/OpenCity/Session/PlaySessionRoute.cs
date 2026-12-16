@@ -13,6 +13,7 @@ using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenCity.Session
 {
@@ -24,7 +25,7 @@ namespace OpenCity.Session
     /// cost of each system: windows at the start spot with one of them off.
     /// Fails (exit 10) when a step does not happen, the player's vehicle crashes or ends up in a traffic car, a traffic car stands for
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
-    /// Options: --skip=walk,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,car,bike,mission,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -52,6 +53,7 @@ namespace OpenCity.Session
             if (s.Missions == null || s.Missions.Director == null || !s.Missions.Director.Offered().Any()) yield return "no mission is offered";
             if (s.Missions == null || s.Missions.Panel == null || s.Missions.Redraws == 0) yield return "the HUD is not drawn";
             if (s.City.Look == null || !s.City.Look.Ready) yield return "the city's look is not on";
+            if (s.Weapons == null) yield return "the player has no weapons";
         }
 
         /// <summary>Esc opens the menu and time stands still with it; Esc closes it.</summary>
@@ -133,6 +135,7 @@ namespace OpenCity.Session
                 yield return Shot("01-start");
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
+                if (!Failed && !skip.Contains("weapons")) yield return Arms();
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
@@ -172,6 +175,59 @@ namespace OpenCity.Session
                 float walked = (Me - from).magnitude;
                 if (walked < 11f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 13"));
                 yield return Pause(s, rig, ctx, "play-03-paused");
+                meter.Skip();
+            }
+
+            /// <summary>The right mouse button and the wheel, as <see cref="BikeRouteRig"/> sends the keys.</summary>
+            static void Buttons(bool right = false, bool left = false, float scroll = 0f)
+            {
+                var state = new MouseState { scroll = new Vector2(0f, scroll) };
+                if (right) state = state.WithButton(MouseButton.Right);
+                if (left) state = state.WithButton(MouseButton.Left);
+                if (Mouse.current != null) InputSystem.QueueStateEvent(Mouse.current, state);
+            }
+
+            /// <summary>Slots 1-3, the wheel, aim over each shoulder and back, a dry click, holstered again (BACKLOG 4-5).</summary>
+            IEnumerator Arms()
+            {
+                meter.Begin("weapons");
+                var w = s.Weapons;
+                string Now() => FormattableString.Invariant($"slot {w.Slots.Selected} {w.Slots.Current}, aim {s.Follow.aimWeight:0.00} side {s.Follow.aimSide:0.00}, boom {s.Follow.Distance:0.00} m, fov {s.City.Cam.fieldOfView:0.0}, shown {w.Shown}");
+                if (!w.Slots.Holstered || w.Shown) Fail("not holstered at the start: " + Now());
+                yield return rig.Tap(Key.Digit1);
+                yield return rig.Seconds(0.5f);
+                if (w.Slots.Current != "kestrel" || !w.Shown) { Fail("1 did not put the pistol in the hand: " + Now()); yield break; }
+                yield return Shot("04a-pistol");
+                Buttons(right: true);
+                yield return rig.Seconds(0.8f);
+                if (s.Follow.aimWeight < 0.999f || s.Follow.Distance > 2.8f) Fail("the right button did not aim over the shoulder: " + Now());
+                yield return Shot("04b-aim-pistol");
+                Buttons(right: true, left: true);
+                yield return null;
+                yield return null;
+                Buttons(right: true);
+                yield return null;
+                if (w.DryClicks != 1) Fail($"{w.DryClicks} dry clicks for one press of the trigger");
+                Buttons(right: true, scroll: -120f);
+                yield return null;
+                Buttons(right: true);
+                yield return rig.Seconds(0.6f);
+                if (w.Slots.Current != "brant") Fail("the wheel did not take the shotgun: " + Now());
+                yield return Shot("04c-aim-shotgun");
+                yield return rig.Tap(Key.Digit3);
+                yield return rig.Tap(Key.Q);
+                yield return rig.Seconds(0.7f);
+                if (w.Slots.Current != "corvid" || s.Follow.aimSide > -0.99f) Fail("3 and Q: the rifle over the left shoulder: " + Now());
+                yield return Shot("04d-aim-rifle-left");
+                Buttons();
+                yield return rig.Tap(Key.Q);
+                yield return rig.Seconds(0.8f);
+                if (s.Follow.aimWeight > 0f || Mathf.Abs(s.City.Cam.fieldOfView - PlayerCamera.Fov) > 0.01f) Fail("the camera did not go back from the aim: " + Now());
+                yield return Shot("04e-rifle-hip");
+                yield return rig.Tap(Key.Digit3);
+                yield return rig.Seconds(0.3f);
+                if (!w.Slots.Holstered || w.Shown) Fail("3 again did not holster the rifle: " + Now());
+                Say("weapons: " + Now());
                 meter.Skip();
             }
 
@@ -264,6 +320,15 @@ namespace OpenCity.Session
                 var car = s.Cars.First(c => c.Data.Id == "mote_hatch");
                 yield return GetIn(car, "04-car");
                 if (Failed) yield break;
+                if (s.Weapons != null)
+                {
+                    // no aim and no gun at the wheel
+                    Buttons(right: true);
+                    yield return rig.Seconds(0.5f);
+                    bool aimed = s.Follow.aimWeight > 0f || s.Weapons.Shown || s.Weapons.Aim.Aiming;
+                    Buttons();
+                    if (aimed) { Fail($"the right button aims in the car (weight {s.Follow.aimWeight:0.00}, shown {s.Weapons.Shown})"); yield break; }
+                }
                 meter.Begin("drive");
                 Vector2 pos = s.City.Js(car.Model.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);

@@ -5,6 +5,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
+        "OpenCity.Session",
         "OpenCity.CityData",
         "OpenCity.MissionCars",
         "OpenCity.Hud",
@@ -20,7 +21,8 @@
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",
         "OpenCity.Traffic",
-        "GameSystems.Traffic"
+        "GameSystems.Traffic",
+        "GameSystems.Weapons"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

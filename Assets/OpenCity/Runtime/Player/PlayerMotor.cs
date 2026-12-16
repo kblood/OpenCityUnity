@@ -54,6 +54,15 @@ namespace OpenCity.Player
         public float cameraPitch = PitchStart;
         /// <summary>When false the motor ignores devices (a cutscene, a test that sets <see cref="Intent"/> itself).</summary>
         public bool readDevices = true;
+        /// <summary>Lane aim-weapons: aiming. The body turns to the camera's yaw (it strafes instead of turning to the way it walks),
+        /// never turns in place first, and walks no faster than <see cref="aimSpeedCap"/>.</summary>
+        public bool aimFacing;
+        /// <summary>The fastest ground speed while aiming (m/s).</summary>
+        public float aimSpeedCap = PlayerInputReader.JogSpeed;
+        /// <summary>The lowest camera pitch (radians; negative looks up). The weapons lower it while aiming, toward
+        /// <see cref="AimPitchMin"/>.</summary>
+        [System.NonSerialized] public float pitchMin = PitchMin;
+        public const float AimPitchMin = -0.55f;
 
         public PlayerIntent Intent;
 
@@ -147,13 +156,13 @@ namespace OpenCity.Player
             if (dt <= 0f) return;
             if (readDevices) Intent = Input.Read(dt);
             cameraYaw = Mathf.Repeat(cameraYaw + Intent.Look.x * LookGain * Mathf.Rad2Deg, 360f);
-            cameraPitch = Mathf.Clamp(cameraPitch - Intent.Look.y * LookGain, PitchMin, PitchMax);
+            cameraPitch = Mathf.Clamp(cameraPitch - Intent.Look.y * LookGain, Mathf.Min(pitchMin, PitchMax), PitchMax);
 
             // Desired planar velocity, camera-relative.
             Quaternion heading = Quaternion.Euler(0f, cameraYaw, 0f);
             Vector3 wish = heading * new Vector3(Intent.Move.x, 0f, Intent.Move.y);
             float wishLen = Mathf.Min(1f, wish.magnitude);
-            Vector3 desired = wishLen > 1e-3f ? wish / wish.magnitude * Intent.Speed : Vector3.zero;
+            Vector3 desired = wishLen > 1e-3f ? wish / wish.magnitude * (aimFacing ? Mathf.Min(Intent.Speed, aimSpeedCap) : Intent.Speed) : Vector3.zero;
 
             // Stairs ahead (or under): slow to the stair gait's speed, one tread per step.
             Vector3 way = desired.sqrMagnitude > 1e-4f ? desired : new Vector3(Velocity.x, 0f, Velocity.z);
@@ -186,7 +195,8 @@ namespace OpenCity.Player
 
             // Turn in place: standing still and asked to go well away from the facing, turn first, then move off.
             Vector3 planar = new Vector3(Velocity.x, 0f, Velocity.z);
-            if (Grounded && desired.sqrMagnitude > 0f)
+            if (aimFacing) TurningInPlace = false;
+            else if (Grounded && desired.sqrMagnitude > 0f)
             {
                 float wantYaw = Mathf.Atan2(desired.x, desired.z) * Mathf.Rad2Deg;
                 float off = Mathf.Abs(Mathf.DeltaAngle(Yaw, wantYaw));
@@ -255,7 +265,8 @@ namespace OpenCity.Player
 
             // Facing.
             float speed = PlanarSpeed;
-            if (TurningInPlace)
+            if (aimFacing) Yaw += Mathf.DeltaAngle(Yaw, cameraYaw) * (1f - Mathf.Exp(-FaceRate * dt));
+            else if (TurningInPlace)
             {
                 float d = Mathf.DeltaAngle(Yaw, turnTarget);
                 float rate = Intent.Face.HasValue ? Mathf.Clamp(Mathf.Abs(d) * FaceTurnEase, 25f, FaceTurnRate) : TurnInPlaceRate;

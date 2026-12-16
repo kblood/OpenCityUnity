@@ -269,6 +269,9 @@ namespace OpenCity.Session
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));
             b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck)).Append(",\"longWaits\":").Append(List(LongWaits));
             b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"turnHolds\":").Append(Session.Street.TurnHolds).Append(",\"honks\":").Append(Session.Runner.Honks);
+            var runner = Session.Runner;
+            b.Append(",\"maxLateralSlipMs\":").Append(N(runner.MaxLateralSlip)).Append(",\"slipCar\":").Append(List(runner.MaxLateralSlipCar == null ? Array.Empty<string>() : new[] { runner.MaxLateralSlipCar }));
+            b.Append(",\"slipSamples\":").Append(runner.SlipSamples).Append(",\"hardStops\":").Append(runner.Traffic.HardStops).Append(",\"bodySnaps\":").Append(runner.Traffic.BodySnaps).Append(",\"viewSnaps\":").Append(runner.ViewSnaps);
             b.Append("},\"people\":{\"visible\":[").Append(PeopleMin == int.MaxValue ? 0 : PeopleMin).Append(',').Append(PeopleMax).Append("],\"fled\":").Append(Session.Crowd.Fled).Append(",\"shoved\":").Append(Session.Crowd.Shoved);
             var gate = Session.Crowd.City?.Signals;
             b.Append(",\"walkStepOuts\":").Append(gate?.WalkStepOuts ?? 0).Append(",\"otherStepOuts\":").Append(gate?.OtherStepOuts ?? 0);

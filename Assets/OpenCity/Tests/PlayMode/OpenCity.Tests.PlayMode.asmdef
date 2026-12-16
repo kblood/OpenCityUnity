@@ -22,7 +22,9 @@
         "OpenCity.CrowdData",
         "GameSystems.Crowd",
         "OpenCity.Radio",
-        "GameSystems.Radio"
+        "GameSystems.Radio",
+        "OpenCity.Traffic",
+        "GameSystems.Traffic"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

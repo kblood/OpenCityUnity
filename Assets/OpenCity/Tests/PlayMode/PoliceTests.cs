@@ -48,6 +48,7 @@ namespace OpenCity.Tests
             runner = traffic.AddComponent<TrafficRunner>();
             runner.Density = 0;
             runner.Record = false;
+            runner.GameClock = true; // the traffic on the captured game time, like the wanted level
             Assert.IsTrue(runner.Begin(graph, 7, GameSystems.Traffic.Quality.High), "the traffic starts");
             var lane = runner.Traffic.NearestLane(SpawnX, SpawnZ);
             var on = TrafficGraph.SampleArc(lane, TrafficGraph.ProjectArc(lane, SpawnX, SpawnZ).S);

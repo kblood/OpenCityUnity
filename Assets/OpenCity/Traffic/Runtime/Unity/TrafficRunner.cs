@@ -40,6 +40,8 @@ namespace OpenCity.Traffic
         public FloatingOrigin origin;
         public double Density = 1;
         public double TimeScale = 1;
+        /// <summary>Run on the game clock (Time.deltaTime, so Time.captureFramerate in tests) instead of the wall clock.</summary>
+        public bool GameClock;
         /// <summary>Hide the car views (CPU measure of the sim alone).</summary>
         public bool DrawCars = true, DrawSignals = true;
         /// <summary>
@@ -225,7 +227,7 @@ namespace OpenCity.Traffic
             observerZ = wz;
             adapter.X = observerX;
             adapter.Z = observerZ;
-            SimTime += Math.Min(Time.unscaledDeltaTime, 0.1) * TimeScale;
+            SimTime += Math.Min(GameClock ? Time.deltaTime : Time.unscaledDeltaTime, 0.1) * TimeScale;
             context.ObserverX = observerX;
             context.ObserverZ = observerZ;
             context.Density = Density;

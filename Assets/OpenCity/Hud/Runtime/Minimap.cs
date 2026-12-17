@@ -22,6 +22,19 @@ namespace OpenCity.Hud
         readonly VisualElement blipLayer = new VisualElement { name = "minimap-blips", pickingMode = PickingMode.Ignore };
         readonly List<VisualElement> blips = new List<VisualElement>();
         readonly VisualElement arrow = new VisualElement { name = "minimap-player", pickingMode = PickingMode.Ignore };
+        /// <summary>Lane police-perception: the wanted area, a circle under the blips.</summary>
+        readonly VisualElement area = new VisualElement { name = "minimap-wanted-area", pickingMode = PickingMode.Ignore };
+        Vector2 areaAt;
+        float areaRadius;
+        Color areaColour;
+        /// <summary>The wanted area as drawn: shown, its centre offset from the panel centre (px), radius (px) and colour.</summary>
+        public bool AreaShown => area.resolvedStyle.display != DisplayStyle.None && areaRadius > 0f;
+        public Vector2 AreaOffset => areaAt;
+        public float AreaRadiusPx => areaRadius;
+        public Color AreaColour => areaColour;
+        static readonly Color AreaRed = new Color(1f, 0.23f, 0.19f, 1f), AreaGrey = new Color(0.62f, 0.66f, 0.68f, 1f), AreaBlue = new Color(0.33f, 0.56f, 1f, 1f);
+        /// <summary>Flashes per second of the searched area.</summary>
+        public const float AreaFlashHz = 1.4f;
         Texture2D raster;
         double x0, z0, ppm = 1;
         /// <summary>The map element's layout size in px (the raster's), and the part of the panel the map covers.</summary>
@@ -40,6 +53,11 @@ namespace OpenCity.Hud
 
             map.style.position = Position.Absolute;
             Add(map);
+            area.style.position = Position.Absolute;
+            area.style.left = 0; area.style.top = 0; area.style.right = 0; area.style.bottom = 0;
+            area.style.display = DisplayStyle.None;
+            area.generateVisualContent += DrawArea;
+            Add(area);
             blipLayer.style.position = Position.Absolute;
             blipLayer.style.left = 0; blipLayer.style.top = 0; blipLayer.style.right = 0; blipLayer.style.bottom = 0;
             Add(blipLayer);
@@ -92,6 +110,7 @@ namespace OpenCity.Hud
                 float s = (float)(screenPpm / ppm);
                 map.style.scale = new Scale(new Vector3(s, s, 1f));
             }
+            ApplyArea(m, screenPpm, half);
             int count = 0;
             foreach (var b in m.Blips)
             {
@@ -109,6 +128,34 @@ namespace OpenCity.Hud
                 e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = round;
             }
             for (int i = count; i < blips.Count; i++) blips[i].style.display = DisplayStyle.None;
+        }
+
+        void ApplyArea(HudModel m, double screenPpm, float half)
+        {
+            bool on = m.WantedArea && m.WantedAreaRadius > 0;
+            area.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) { areaRadius = 0f; return; }
+            areaAt = Offset(m.WantedAreaX - m.MapX, m.WantedAreaZ - m.MapZ, m.Heading, screenPpm);
+            areaRadius = (float)(m.WantedAreaRadius * screenPpm);
+            // red while they have him; searching, it flashes grey and blue
+            areaColour = m.WantedAreaPursuit ? AreaRed : Mathf.Repeat(Time.unscaledTime * AreaFlashHz, 1f) < 0.5f ? AreaGrey : AreaBlue;
+            area.MarkDirtyRepaint();
+        }
+
+        void DrawArea(MeshGenerationContext ctx)
+        {
+            if (areaRadius <= 0f) return;
+            var p = ctx.painter2D;
+            float half = Diameter / 2f - RimWidth;
+            Vector2 c = new Vector2(half, half) + areaAt;
+            p.BeginPath();
+            p.Arc(c, areaRadius, 0f, 360f);
+            p.ClosePath();
+            p.fillColor = new Color(areaColour.r, areaColour.g, areaColour.b, 0.22f);
+            p.Fill();
+            p.strokeColor = new Color(areaColour.r, areaColour.g, areaColour.b, 0.9f);
+            p.lineWidth = 2f;
+            p.Stroke();
         }
 
         /// <summary>The blip elements in use, for the layout test.</summary>

@@ -42,6 +42,10 @@ namespace OpenCity.Hud
         readonly VisualElement[] tyres = new VisualElement[4];
         /// <summary>The witness call under the stars: caption, bar and seconds left (lane witness-stop).</summary>
         readonly VisualElement callBox, callFill;
+        /// <summary>Lane police-perception: the police's recognition under the stars, and the short line about the description.</summary>
+        public readonly DetectionEye Eye = new DetectionEye();
+        readonly VisualElement toastBox;
+        readonly Label toast;
         readonly Label callCaption, callValue;
         static readonly Color CallRed = (Color)new Color32(0xff, 0x5a, 0x4f, 255);
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
@@ -97,6 +101,20 @@ namespace OpenCity.Hud
             topRight.Add(Wanted);
             callBox = CallStrip(out callCaption, out callFill, out callValue);
             topRight.Add(callBox);
+            Eye.style.marginTop = 6;
+            Eye.style.display = DisplayStyle.None;
+            topRight.Add(Eye);
+            toastBox = Strip("wanted-toast");
+            toastBox.style.position = Position.Relative;
+            toastBox.style.marginTop = 6;
+            toastBox.style.paddingTop = toastBox.style.paddingBottom = 5; toastBox.style.paddingLeft = toastBox.style.paddingRight = 10;
+            toast = new Label("") { name = "wanted-toast-text", pickingMode = PickingMode.Ignore };
+            toast.style.fontSize = 12f; toast.style.color = Ink; toast.style.unityFontStyleAndWeight = FontStyle.Bold;
+            toast.style.whiteSpace = WhiteSpace.NoWrap;
+            Zero(toast); toast.style.paddingTop = toast.style.paddingBottom = toast.style.paddingLeft = toast.style.paddingRight = 0;
+            toastBox.Add(toast);
+            toastBox.style.display = DisplayStyle.None;
+            topRight.Add(toastBox);
 
             // Bottom left: the speedometer, only while driving; in a car its health, engine and tyres.
             drive = Strip("drive-hud");
@@ -161,6 +179,8 @@ namespace OpenCity.Hud
             rects.Add(("vitals-armour", armourRow));
             rects.Add(("wanted-stars", Wanted));
             rects.Add(("wanted-call", callBox));
+            rects.Add(("wanted-eye", Eye));
+            rects.Add(("wanted-toast", toastBox));
             foreach (var e in drive.Children()) rects.Add((e.name, e));
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
@@ -173,6 +193,7 @@ namespace OpenCity.Hud
             texts.Add(("wallet-cash", cash));
             texts.Add(("wanted-call caption", callCaption));
             texts.Add(("wanted-call", callValue));
+            texts.Add(("wanted-toast", toast));
             foreach (var row in new[] { healthRow, armourRow }) { texts.Add((row.name + " caption", (TextElement)row[0])); texts.Add((row.name, (TextElement)row[2])); }
             foreach (var e in drive.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
             foreach (var e in drive.Children()) if (e[1] is TextElement value) texts.Add((e.name, value));
@@ -271,8 +292,12 @@ namespace OpenCity.Hud
             SetText(speed, m.SpeedKmh.ToString());
             SetText(gear, m.Gear);
             ApplyVitals(m);
-            Show(Wanted, Wanted.Apply(m.WantedStars, m.WantedPending, m.WantedReporting, m.WantedCooling, Time.unscaledTime));
+            Show(Wanted, Wanted.Apply(m.WantedStars, m.WantedPending, m.WantedReporting, m.WantedCooling, Time.unscaledTime, m.WantedSearching));
             ApplyCall(m);
+            Show(Eye, Eye.Apply(m.Detection, m.DetectionIdentified) && m.WantedStars > 0);
+            bool toastOn = !string.IsNullOrEmpty(m.WantedToast) && m.WantedToastAlpha > 0.01f;
+            Show(toastBox, toastOn);
+            if (toastOn) { SetText(toast, m.WantedToast); toastBox.style.opacity = Mathf.Clamp01(m.WantedToastAlpha); }
             ApplyCar(m);
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;

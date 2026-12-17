@@ -158,6 +158,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("witness")) yield return WitnessStop();
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
                 if (!Failed && !skip.Contains("police")) yield return Police();
+                if (!Failed && !skip.Contains("evade")) yield return Evade();
                 rig.Release();
                 meter.Begin("end");
                 yield return rig.Seconds(1f);
@@ -1185,6 +1186,90 @@ namespace OpenCity.Session
             }
 
             bool shotOfficer, chased;
+
+            /// <summary>
+            /// Lane police-perception: a crime reported from the coupe at the kerb (the car and the clothes described: the HUD says the
+            /// suspect vehicle, the minimap shows the wanted area), out and into the SUV behind it before any unit is there ("Description
+            /// broken"), then the police search the area and a unit that sees him in the other car from outside close range does not
+            /// identify him (the eye over it fills but stays white-amber). Busted or identified at a distance fails.
+            /// </summary>
+            IEnumerator Evade()
+            {
+                meter.Begin("evade");
+                var p = s.Police;
+                var seer = s.Perception;
+                if (p == null || p.Force == null || seer == null) { Fail("no police perception in the session"); yield break; }
+                var a = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "vireo_coupe");
+                var b = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "halden_suv");
+                if (a == null || b == null) { Say("evade: the coupe or the SUV is not at the kerb, skipped"); yield break; }
+                s.Crime.Level.Clear();
+                // nobody about while he commits it and swaps: the units come from out of sight afterwards
+                p.StandDown();
+                p.enabled = false;
+                var kerb = PlaySession.Starts[1];
+                s.Motor.Teleport(s.City.Ground(kerb.X, kerb.Z) + Vector3.up * 0.05f, OpenCity.CityData.CityPlacement.YawDegrees(kerb.Yaw));
+                yield return rig.Seconds(0.5f);
+                yield return GetIn(a, "40-evade");
+                if (Failed) yield break;
+                int busts = p.Busts;
+                var js = OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position);
+                s.Crime.Level.Crime(GameSystems.Wanted.Crimes.Carjack, js, new[] { new GameSystems.Wanted.Witness("smoke-caller", 0.3, official: true) }, Time.time,
+                    s.Crime.Vehicle?.Invoke(), null, s.Outfit != null ? s.Outfit.Id : null, true);
+                for (float until = Time.time + 3f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                if (s.Crime.Stars < 1) { Fail("evade: the report brought no star"); yield break; }
+                yield return rig.Seconds(0.4f);
+                Say($"evade: reported, {s.Crime.State}, description {s.Crime.Level.Description?.Color} {s.Crime.Level.Description?.Label}, look {s.Crime.Level.Look}, area {s.Crime.Level.AreaRadius:0} m, HUD '{s.Missions.Model.WantedToast}'");
+                if (s.Crime.State != GameSystems.Wanted.WantedState.Reported) Fail($"evade: {s.Crime.State} after a report, not Reported");
+                if (!s.Missions.Model.WantedArea) Fail("evade: no wanted area on the minimap");
+                yield return Shot("41-evade-reported");
+                yield return GetOut();
+                if (Failed) yield break;
+                yield return GetIn(b, "42-evade-swap");
+                if (Failed) yield break;
+                for (float until = Time.time + 2f; !s.Crime.Level.ChangedDescription && Time.time < until;) yield return null;
+                if (!s.Crime.Level.ChangedDescription) { Fail($"evade: the description not broken in the SUV ({s.Crime.Level.Description?.Label})"); yield break; }
+                yield return rig.Seconds(0.3f);
+                Say($"evade: description broken, HUD '{s.Missions.Model.WantedToast}', toasts [{string.Join(" | ", s.SearchHud.Toasts)}]");
+                if (!s.SearchHud.Toasts.Contains(PoliceSearchHud.BrokenToast)) Fail("evade: no 'Description broken' on the HUD");
+                yield return Shot("42-evade-broken");
+                // the police come and search; a unit that sees him from outside close range does not identify him
+                p.enabled = true;
+                float seenFor = 0f, nearestSeen = float.PositiveInfinity, nextNote = Time.time + 10f;
+                bool shotSees = false, shotSearch = false;
+                for (float until = Time.time + 100f; Time.time < until && seenFor < 4f;)
+                {
+                    if (p.Busts > busts) { Fail("evade: busted while hiding in the SUV"); yield break; }
+                    if (!shotSearch && s.Crime.State == GameSystems.Wanted.WantedState.Search)
+                    {
+                        shotSearch = true;
+                        Say($"evade: searching (on scene {p.OnScenes}), area {s.Crime.Level.AreaRadius:0} m");
+                        yield return Shot("43-evade-search");
+                        continue;
+                    }
+                    foreach (var e in seer.Eyes)
+                    {
+                        if (!e.Sighting.Sees || e.Distance <= seer.Rules.CloseLookRange) continue;
+                        seenFor += Time.deltaTime;
+                        nearestSeen = Mathf.Min(nearestSeen, e.Distance);
+                        if (e.Sighting.Identified) { Fail(FormattableString.Invariant($"evade: {e.Id} identified him in the SUV at {e.Distance:0} m")); yield break; }
+                        break;
+                    }
+                    if (!shotSees && seenFor > 0.6f)
+                    {
+                        shotSees = true;
+                        Say(FormattableString.Invariant($"evade: a unit sees him at {nearestSeen:0} m, detection {seer.Detection:0.00}, identified {seer.AnyIdentified}"));
+                        yield return Shot("44-evade-unit-sees");
+                        continue;
+                    }
+                    if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say(FormattableString.Invariant($"evade: {s.Crime.State}, {p.Force.Responding} unit(s), area {s.Crime.Level.AreaRadius:0} m, detection {seer.Detection:0.00}, rays {seer.RaysThisFrame}")); }
+                    yield return null;
+                }
+                Say(FormattableString.Invariant($"evade: seen {seenFor:0.0} s from outside close range (nearest {nearestSeen:0} m) and never identified; {s.Crime.State}, {p.Force.Responding} unit(s), identifications {seer.Identifications}, heard {seer.Heard}"));
+                if (seenFor <= 0f) Say("evade: no unit came within sight in 100 s");
+                s.Crime.Level.Clear();
+                p.StandDown();
+                yield return GetOut();
+            }
 
             /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>
             IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name)

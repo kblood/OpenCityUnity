@@ -77,6 +77,16 @@ namespace OpenCity.Hud
         /// <summary>The nearest witness's call under the stars: its caption ("WITNESS CALLING", "CALL STOPPED"; empty hides it), how far it
         /// has got (0..1), the seconds left, and whether it was stopped (the bar turns green).</summary>
         public string WantedCall = "";
+        /// <summary>Lane police-perception: the police search (nobody sees the player: the stars hollow); the wanted area on the minimap
+        /// (JS frame centre and radius, m), red while they have him, flashing grey and blue while they search.</summary>
+        public bool WantedSearching, WantedArea, WantedAreaPursuit;
+        public double WantedAreaX, WantedAreaZ, WantedAreaRadius;
+        /// <summary>How near the police are to recognising him (0..1, the eye under the stars; hidden at 0), and whether one has.</summary>
+        public float Detection;
+        public bool DetectionIdentified;
+        /// <summary>A short line under the stars ("Suspect vehicle: blue hatchback", "Description broken"; empty hides it) and its fade (0..1).</summary>
+        public string WantedToast = "";
+        public float WantedToastAlpha;
         public float WantedCallProgress, WantedCallSeconds;
         public bool WantedCallStopped;
 

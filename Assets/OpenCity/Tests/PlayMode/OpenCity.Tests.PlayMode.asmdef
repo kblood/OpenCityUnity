@@ -31,6 +31,7 @@
         "GameSystems.Weapons",
         "GameSystems.Wanted",
         "GameSystems.Police",
+        "Unity.AI.Navigation",
         "GameSystems.HitReact"
     ],
     "includePlatforms": [],

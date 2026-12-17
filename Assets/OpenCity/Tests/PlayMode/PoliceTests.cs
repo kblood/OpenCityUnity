@@ -288,6 +288,60 @@ namespace OpenCity.Tests
             Assert.Greater(walked, (start - me).magnitude + 2f, "by a way round, not the straight line");
         }
 
+        /// <summary>
+        /// An officer out of his car on the kerb side with a queue of cars stopped at a light between him and the player on the other
+        /// side: he walks round the end of the queue (the traffic cars have no colliders, he keeps out of their boxes) and reaches him.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnOfficerGoesRoundAQueueOfCarsToThePlayer()
+        {
+            var lane = runner.Traffic.NearestLane(SpawnX, SpawnZ);
+            double s0 = Math.Min(Math.Max(TrafficGraph.ProjectArc(lane, SpawnX, SpawnZ).S, 12), lane.Length - 30);
+            var queue = new List<GameSystems.Traffic.TrafficCar>();
+            for (int i = 0; i < 4; i++)
+            {
+                var c = runner.Traffic.Spawn(lane.Id, s0 + i * 5.3, new GameSystems.Traffic.SpawnOptions { Id = "queue-" + i });
+                Assert.IsNotNull(c, "a queued car");
+                runner.Traffic.Halt(c.Id, 1e6);
+                queue.Add(c);
+            }
+            yield return Seconds(0.5f);
+            var mid = TrafficGraph.SampleArc(lane, s0 + 8);
+            double rx = Math.Cos(mid.Yaw), rz = -Math.Sin(mid.Yaw);
+            Vector3 Spot(double side, double ahead) => CrimeReporter.Engine(new WantedPoint(mid.X + rx * side + Math.Sin(mid.Yaw) * ahead, groundY, mid.Z + rz * side + Math.Cos(mid.Yaw) * ahead));
+            var me = Spot(-4.2, 2);
+            me.y = groundY + 0.02f;
+            motor.Teleport(me, 0f);
+            yield return Seconds(0.2f);
+            me = motor.transform.position;
+            var o = police.PutOut(null, Spot(2.4, 0), 0f);
+            Line($"queue {lane.Id} at {s0:0} m, officer {(o.At - me).magnitude:0.0} m from the player across it");
+            float walked = 0f;
+            Vector3 last = o.At;
+            int frames = 0;
+            for (; frames < 25 * 60 && police.Officers.Contains(o); frames++)
+            {
+                yield return null;
+                var js = CrimeReporter.Js(o.At);
+                foreach (var c in queue)
+                {
+                    double dx = js.X - c.Pose.X, dz = js.Z - c.Pose.Z, fx = Math.Sin(c.Pose.Yaw), fz = Math.Cos(c.Pose.Yaw);
+                    double along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+                    double half = (double.IsNaN(c.Length) ? 4.6 : c.Length) / 2;
+                    Assert.IsFalse(Math.Abs(along) < half && Math.Abs(across) < 0.95 + 0.1, FormattableString.Invariant($"walked into {c.Id} ({along:0.0}, {across:0.0}) after {walked:0.0} m"));
+                }
+                walked += Vector3.Distance(last, o.At);
+                last = o.At;
+                Vector3 to = me - o.At;
+                to.y = 0f;
+                if (to.magnitude < PoliceHost.StopShort + 0.5f) break;
+            }
+            Vector3 gap = me - o.At;
+            gap.y = 0f;
+            Line($"officer walked {walked:0.0} m in {frames / 60f:0.0} s, {gap.magnitude:0.0} m off; grid {o.Nav.GridFound}/{o.Nav.GridPlans}, turned {o.Nav.Turned}, stalled {o.Nav.Stalled} of {o.Nav.Steps}");
+            Assert.Less(gap.magnitude, PoliceHost.StopShort + 0.6f, "he reached the player");
+        }
+
         /// <summary>The busted spot: outside the police station of the city export (no building there), the station behind it, facing the street.</summary>
         [UnityTest]
         public IEnumerator TheStationRespawnIsOutsideTheStationFacingTheStreet()

@@ -829,6 +829,13 @@ namespace OpenCity.Session
                     Vector2 me = s.City.Js(s.Motor.transform.position);
                     return FormattableString.Invariant($"{unit} {new Vector2((float)uc.Pose.X - me.x, (float)uc.Pose.Z - me.y).magnitude:0} m off at JS ({uc.Pose.X:0}, {uc.Pose.Z:0}), {uc.Speed:0.0} m/s, on {uc.Edge} at {uc.S:0}, response {uc.Response?.Edge} at {uc.Response?.S:0}, route {uc.Route?.Count ?? 0}");
                 }
+                string Officer()
+                {
+                    if (p.Officers.Count == 0) return "";
+                    var o = p.Officers[0];
+                    Vector2 js = s.City.Js(o.At);
+                    return FormattableString.Invariant($" (officer {o.Id} at JS ({js.x:0.0}, {js.y:0.0}), {(o.At - s.Motor.transform.position).magnitude:0.0} m off, {(o.Nav == null ? "no nav" : $"{(o.Nav.Direct ? "direct" : "by road")}, steps {o.Nav.Steps}, turned {o.Nav.Turned}, stalled {o.Nav.Stalled}")})");
+                }
                 for (float until = Time.time + 75f; p.Busts == 0 && Time.time < until;)
                 {
                     unit = p.Force.Units.FirstOrDefault(u => u.Responding) ?? unit;
@@ -838,7 +845,7 @@ namespace OpenCity.Session
                         Vector2 me0 = s.City.Js(s.Motor.transform.position);
                         nearestUnit = Mathf.Min(nearestUnit, new Vector2((float)uc0.Pose.X - me0.x, (float)uc0.Pose.Z - me0.y).magnitude);
                     }
-                    if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say("police: " + Unit()); }
+                    if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say("police: " + Unit() + Officer()); }
                     var c = p.Force.Car(unit);
                     if (!chased && c != null && unit.Closing && (Math.Abs(c.Speed) > 2.5 && nearestUnit < 70f || unit.Arrived))
                     {
@@ -870,7 +877,7 @@ namespace OpenCity.Session
                 }
                 if (!shot) Say("police: no unit arrived before the arrest");
                 if (!chased) Say("police: no chase-cam shot of a unit closing in");
-                if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), {Unit()}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
+                if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), {Unit()}, {p.Officers.Count} officer(s){Officer()}, {Wanted("police")}")); yield break; }
                 // the siren is heard from the nearest unit within PoliceRules.SirenRange; a unit stuck farther out sends its officer to
                 // run (PoliceRules.StuckRange) and is never heard
                 if (sirenSeen <= 0f && nearestUnit < GameSystems.Police.PoliceRules.SirenRange - 2)

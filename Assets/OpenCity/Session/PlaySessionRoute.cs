@@ -1216,6 +1216,12 @@ namespace OpenCity.Session
                     var overlay = s.PoliceOverlay;
                     Say(FormattableString.Invariant($"police: struggling {p.Cuffing.Progress:0.00} after {p.Cuffing.Elapsed:0.00} s, bark \"{p.Bark}\", prompt shown {overlay != null && overlay.StruggleShown}"));
                     if (overlay == null || !overlay.StruggleShown) Fail("no \"" + PoliceHost.StrugglePrompt + "\" prompt while cuffed");
+                    // from his side: the officer behind him and his hands behind his back both in the shot, not hidden by his back
+                    Vector3 side = s.Motor.transform.position + s.Motor.transform.right * 4f;
+                    FaceAt(side);
+                    s.Motor.cameraPitch = 0.25f;
+                    yield return rig.Tap(Key.F);
+                    yield return rig.Tap(Key.F);
                     yield return Shot("25b-police-cuffing");
                 }
                 for (float until = Time.time + 6f; p.Cuffing != null && Time.time < until;) { yield return rig.Tap(Key.F); yield return null; }
@@ -1223,17 +1229,19 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.4f);
                 Say(FormattableString.Invariant($"police: broke free after {p.LastCuffSeconds:0.00} s, stars {stars} -> {s.Crime.Stars}, officer down {(o != null && o.DownUntil > Time.time)}, bark \"{p.Bark}\""));
                 if (s.Crime.Stars <= stars) Fail("breaking free did not add a star for resisting arrest");
-                if (o != null) FaceAt(o.At);
+                // the shoved officer beside him in the shot, not behind his back
+                if (o != null) FaceAt(o.At, 35f);
                 yield return rig.Seconds(0.3f);
                 yield return Shot("25c-police-broke-free");
             }
 
-            void FaceAt(Vector3 at)
+            /// <summary>The camera turned towards <paramref name="at"/>, <paramref name="offset"/> degrees to the side of it.</summary>
+            void FaceAt(Vector3 at, float offset = 0f)
             {
                 Vector3 d = at - s.Motor.transform.position;
                 d.y = 0f;
                 if (d.sqrMagnitude < 1e-4f) return;
-                s.Motor.cameraYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                s.Motor.cameraYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + offset;
                 s.Motor.cameraPitch = 0.2f;
             }
 
@@ -1268,37 +1276,58 @@ namespace OpenCity.Session
                     healed++;
                     s.Vitals.Restore();
                 }
+                // a line both ways: the officer has his line of fire, and the player's camera and gun see his chest (not one crouched
+                // behind his own car, which the player's rounds would only hit)
+                int sightMask = Physics.DefaultRaycastLayers & ~(1 << 2);
+                bool InSight(PoliceHost.Officer o)
+                {
+                    if (o.Dead || o.Body == null || (o.At - s.Motor.transform.position).magnitude > 26f) return false;
+                    Vector3 chest = ChestOf(o);
+                    return !Physics.Linecast(s.City.Cam.transform.position, chest, sightMask, QueryTriggerInteraction.Ignore)
+                        && !Physics.Linecast(s.Motor.transform.position + Vector3.up * 1.4f, chest, sightMask, QueryTriggerInteraction.Ignore);
+                }
                 PoliceHost.Officer target = null;
                 for (float until = Time.time + 75f; target == null && Time.time < until;)
                 {
                     KeepAlive();
                     foreach (var o in p.Officers)
-                        if (!o.Dead && o.Body != null && o.Intent.Aim && o.ClearShot && (o.At - s.Motor.transform.position).magnitude < 26f) { target = o; break; }
+                        if (o.Intent.Aim && o.ClearShot && InSight(o)) { target = o; break; }
                     yield return null;
                 }
-                if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), {Wanted("shootout")}")); yield break; }
-                FaceAt(target.At);
+                if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in sight in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), {Wanted("shootout")}")); yield break; }
+                FaceAt(target.At, 12f);
                 for (float until = Time.time + 2f; p.Bark.Length == 0 && Time.time < until;) { KeepAlive(); yield return null; }
-                Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));
+                Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon?.Id}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));
                 yield return Shot("28-police-aiming");
-                Vector3 last = ChestOf(target);
-                Vector3 Chest() => target.Dead || target.Body == null ? last : last = ChestOf(target);
-                for (int i = 0; i < 24 && !target.Dead; i++)
+                // the player fires at whichever officer he can see, the first one first, until one of them is dead
+                int fired = 0;
+                for (float until = Time.time + 60f; p.OfficersKilled == kills0 && fired < 48 && Time.time < until;)
                 {
                     KeepAlive();
-                    yield return AimAt(Chest, 6);
+                    if (target.Dead || !InSight(target))
+                    {
+                        PoliceHost.Officer next = null;
+                        foreach (var o in p.Officers) if (InSight(o)) { next = o; break; }
+                        if (next == null) { Buttons(right: true); yield return null; continue; }
+                        target = next;
+                    }
+                    var aimed = target;
+                    Vector3 last = ChestOf(aimed);
+                    yield return AimAt(() => aimed.Dead || aimed.Body == null ? last : last = ChestOf(aimed), 6);
                     Buttons(right: true, left: true);
                     yield return null;
                     yield return null;
                     Buttons(right: true);
+                    fired++;
                     yield return rig.Seconds(0.3f);
                     if (w.CurrentAmmo != null && w.CurrentAmmo.Rounds == 0) { yield return rig.Tap(Key.R); yield return rig.Seconds(1.4f); }
                 }
+                if (p.OfficersKilled > kills0 && !target.Dead) foreach (var b in p.Fallen) target = b;
                 Buttons();
-                string Stats() => FormattableString.Invariant($"officer {target.Id} dead {target.Dead}, health {target.Health.Health:0}; officers hit {p.OfficersHit}, killed {p.OfficersKilled - kills0}; police fired {p.PoliceShots - shots0} rounds, {p.PlayerHits} hits for {p.PlayerDamage - dealt0:0} damage, healed {healed}x; {s.Crime.Stars} star(s), hostile {p.Hostile}, bark \"{p.Bark}\"");
+                string Stats() => FormattableString.Invariant($"officer {target.Id} dead {target.Dead}, health {target.Health.Health:0}; player fired {fired}; officers hit {p.OfficersHit}, killed {p.OfficersKilled - kills0}; police fired {p.PoliceShots - shots0} rounds, {p.PlayerHits} hits for {p.PlayerDamage - dealt0:0} damage, healed {healed}x; {s.Crime.Stars} star(s), hostile {p.Hostile}, bark \"{p.Bark}\"");
                 if (!target.Dead) { Fail("shootout: the officer not killed: " + Stats()); yield break; }
                 yield return rig.Seconds(1.2f);
-                FaceAt(target.At);
+                FaceAt(target.At, 15f);
                 s.Motor.cameraPitch = 0.4f;
                 yield return rig.Seconds(0.3f);
                 yield return Shot("29-police-officer-down");

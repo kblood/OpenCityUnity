@@ -5,15 +5,17 @@ using UnityEngine;
 namespace OpenCity.Session
 {
     /// <summary>
-    /// Zero health until death and the hospital exist (backlog 14), and the debug hit. Development builds (Debug.isDebugBuild,
-    /// the editor included): F9 hits the player for <see cref="PlaySession.DebugHit"/> and zero health is put back on full
-    /// health after <see cref="PlaySession.ReviveSeconds"/>, as before. Release builds: no F9, and zero health is no instant
-    /// heal: the screen fades to black, the player is put back at the spawn (<see cref="Respawn"/>) on full health, and the
-    /// screen fades in. <see cref="DevelopmentOverride"/> lets a test (or a smoke) pick either.
+    /// The player at zero health (BACKLOG 14), in every build: the "DOWN" screen (<see cref="Screen"/>) for the browser's
+    /// <see cref="HospitalRules.DownSeconds"/> (1.8 s, DEATH_DELAY), a fade to black, then <see cref="Respawn"/> (the host puts him at
+    /// the nearest hospital, takes the bill and clears the wanted level), full health, black a little longer and a fade back in.
+    /// <see cref="Downed"/> when he goes down (the host takes the controls), <see cref="Revived"/> once the screen is clear (it gives
+    /// them back). The debug hit stays development-only: F9 hits for <see cref="PlaySession.DebugHit"/> in development builds
+    /// (Debug.isDebugBuild, the editor included); <see cref="DevelopmentOverride"/> lets a test or a smoke pick either.
     /// </summary>
     public sealed class DownedPlayer
     {
-        public const float FadeOutSeconds = 1.2f, BlackSeconds = 0.5f, FadeInSeconds = 0.8f;
+        public static readonly float DownSeconds = (float)HospitalRules.DownSeconds;
+        public const float ScreenIn = 0.35f, FadeOutSeconds = 0.8f, BlackSeconds = 0.5f, FadeInSeconds = 0.8f;
 
         /// <summary>null: the build decides (Debug.isDebugBuild); true or false: as if a development or a release build.</summary>
         public static bool? DevelopmentOverride;
@@ -22,52 +24,82 @@ namespace OpenCity.Session
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => DevelopmentOverride = null;
 
+        public enum Phase { Up, Screen, FadeOut, Black, FadeIn }
+
         readonly Vitals vitals;
-        /// <summary>Puts the player back at the spawn (release builds, once the screen is black).</summary>
+        /// <summary>The player has gone down (the host takes his controls).</summary>
+        public Action Downed;
+        /// <summary>The screen is black: the host moves him to the hospital (and bills him). Full health follows.</summary>
         public Action Respawn;
+        /// <summary>The screen is clear again (the host gives the controls back).</summary>
+        public Action Revived;
+        public Phase State { get; private set; }
         /// <summary>How black the screen is (0..1).</summary>
         public float Fade { get; private set; }
-        public bool Down { get; private set; }
+        /// <summary>How much of the DOWN screen shows (0..1): the title and the tint, on top of the black until the respawn.</summary>
+        public float Screen { get; private set; }
+        public bool Down => State != Phase.Up;
+        public int Deaths { get; private set; }
         public int Respawns { get; private set; }
         public int DebugHits { get; private set; }
-        float deadFor;
+        float t;
 
         public DownedPlayer(Vitals vitals) => this.vitals = vitals ?? throw new ArgumentNullException(nameof(vitals));
 
         /// <param name="debugKey">F9 was pressed this frame (and the player has the controls).</param>
         public void Tick(bool debugKey, float dt)
         {
-            bool dev = DevelopmentBuild;
-            if (dev && debugKey && !Down)
+            if (DevelopmentBuild && debugKey && State == Phase.Up)
             {
                 vitals.Damage(PlaySession.DebugHit, "debug");
                 DebugHits++;
             }
-            if (!Down)
+            t += dt;
+            switch (State)
             {
-                Fade = Mathf.MoveTowards(Fade, 0f, dt / FadeInSeconds);
-                if (!vitals.Dead) { deadFor = 0f; return; }
-                deadFor += dt;
-                if (dev)
-                {
-                    if (deadFor < PlaySession.ReviveSeconds) return;
-                    Debug.Log("[session] health ran out: restored (development build; no death or hospital yet)");
+                case Phase.Up:
+                    Fade = 0f;
+                    Screen = 0f;
+                    if (!vitals.Dead) return;
+                    Go(Phase.Screen);
+                    Deaths++;
+                    Debug.Log("[session] health ran out: DOWN, to the hospital");
+                    Downed?.Invoke();
+                    break;
+                case Phase.Screen:
+                    Screen = Mathf.Clamp01(t / ScreenIn);
+                    if (t >= DownSeconds) Go(Phase.FadeOut);
+                    break;
+                case Phase.FadeOut:
+                    Screen = 1f;
+                    Fade = Mathf.Clamp01(t / FadeOutSeconds);
+                    if (t < FadeOutSeconds) break;
+                    Fade = 1f;
+                    Go(Phase.Black);
+                    Respawn?.Invoke();
                     vitals.Restore();
-                    deadFor = 0f;
-                    return;
-                }
-                Down = true;
-                deadFor = 0f;
-                Debug.Log("[session] health ran out: back to the spawn");
+                    Respawns++;
+                    break;
+                case Phase.Black:
+                    Fade = 1f;
+                    Screen = 1f - Mathf.Clamp01(t / BlackSeconds);
+                    if (t >= BlackSeconds) Go(Phase.FadeIn);
+                    break;
+                case Phase.FadeIn:
+                    Screen = 0f;
+                    Fade = 1f - Mathf.Clamp01(t / FadeInSeconds);
+                    if (t < FadeInSeconds) break;
+                    Fade = 0f;
+                    Go(Phase.Up);
+                    Revived?.Invoke();
+                    break;
             }
-            deadFor += dt;
-            Fade = Mathf.Clamp01(deadFor / FadeOutSeconds);
-            if (deadFor < FadeOutSeconds + BlackSeconds) return;
-            Respawn?.Invoke();
-            vitals.Restore();
-            Respawns++;
-            Down = false;
-            deadFor = 0f;
+        }
+
+        void Go(Phase next)
+        {
+            State = next;
+            t = 0f;
         }
     }
 }

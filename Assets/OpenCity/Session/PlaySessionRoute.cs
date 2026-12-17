@@ -158,6 +158,8 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("witness")) yield return WitnessStop();
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
                 if (!Failed && !skip.Contains("police")) yield return Police();
+                if (!Failed && !skip.Contains("drivers")) yield return Reactions();
+                if (!Failed && !skip.Contains("death")) yield return Death();
                 rig.Release();
                 meter.Begin("end");
                 yield return rig.Seconds(1f);
@@ -1185,6 +1187,154 @@ namespace OpenCity.Session
             }
 
             bool shotOfficer, chased;
+
+            // ---- the drivers and the hospital ----
+
+            /// <summary>A shot of <paramref name="at"/> from <paramref name="eye"/> (world points; the camera rig works relative to the player).</summary>
+            IEnumerator WorldShot(string name, Vector3 eye, Vector3 at, float fov)
+            {
+                var root = s.Motor.transform;
+                Quaternion yaw = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
+                yield return rig.SideShot("play-" + name, Quaternion.Inverse(yaw) * (eye - root.position), Quaternion.Inverse(yaw) * (at - root.position), fov, player: true);
+                meter?.Skip();
+            }
+
+            /// <summary>
+            /// BACKLOG 12: the pistol aimed at a traffic car's driver: he stops and puts his hands up within 2 s and reports the menacing;
+            /// the player walking up to his door makes him get out and run, the car left in the road with the engine running; F gets the
+            /// player in with no carjack pull.
+            /// </summary>
+            IEnumerator Reactions()
+            {
+                meter.Begin("drivers");
+                var d = s.Drivers;
+                var w = s.Weapons;
+                if (d == null || w == null) { Fail("no driver reactions or no guns in the session"); yield break; }
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                Vector3 me = s.Motor.transform.position;
+                double Gap(GameSystems.Traffic.TrafficCar c)
+                {
+                    s.Runner.EnginePose(c, out Vector3 p, out _);
+                    return new Vector2(p.x - me.x, p.z - me.z).magnitude;
+                }
+                GameSystems.Traffic.TrafficCar target = null;
+                for (float until = Time.time + 60f; target == null && Time.time < until;)
+                {
+                    target = s.Runner.Traffic.Cars.Where(c => c.Role == "civilian" && !c.Stationary && !c.Abandoning && c.Criminal == null && Gap(c) < 160).OrderBy(Gap).FirstOrDefault();
+                    if (target == null) yield return rig.Seconds(0.5f);
+                }
+                if (target == null) { Fail("no civilian traffic car within 160 m for 60 s"); yield break; }
+                s.Runner.Traffic.Halt(target.Id, 20);
+                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id, target.Role)];
+                var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
+                s.Runner.EnginePose(target, out Vector3 centre, out Quaternion rot);
+                Vector3 door = centre + rot * CarFrame.Point(seat.entry), outward = door - centre;
+                outward.y = 0f;
+                outward.Normalize();
+                Vector3 stand = door + outward * 7f + rot * Vector3.back * 2f, look = centre - stand;
+                s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                yield return rig.Seconds(0.6f);
+                yield return rig.Tap(Key.Digit1);
+                yield return rig.Seconds(0.5f);
+                if (!w.Shown) { Fail("1 did not draw the pistol for the drivers"); yield break; }
+                d.Force = DriverReactions.Reaction.HandsUp;
+                int before = d.Reacted;
+                s.Runner.Traffic.Halt(target.Id, 0);
+                Vector3 Aimed()
+                {
+                    var r = d.Last != null && d.Reacted > before ? d.Last : null;
+                    if (r?.Car != null && r.Car.Model != null) return r.Car.Model.position + Vector3.up * 0.9f;
+                    var c = s.Runner.Traffic.Get(target.Id);
+                    if (c != null) s.Runner.EnginePose(c, out centre, out _);
+                    return centre + Vector3.up * 0.9f;
+                }
+                float aimedAt = Time.time;
+                for (float until = Time.time + 2f; d.Reacted == before && Time.time < until;) yield return AimAt(Aimed, 1);
+                if (d.Reacted == before) { Fail(FormattableString.Invariant($"no driver reacted to the gun aimed at {target.Id} {Gap(target):0.0} m off")); yield break; }
+                var driver = d.Last;
+                float reactedAt = Time.time;
+                float Speed() => driver.Car != null && driver.Car.Rig?.Body != null ? driver.Car.Rig.Body.linearVelocity.magnitude : 0f;
+                for (float until = reactedAt + 2.5f; !(driver.HandsUp >= 0.99f && Speed() < 0.3f) && Time.time < until;) yield return AimAt(Aimed, 1);
+                Say(FormattableString.Invariant($"drivers: {driver.Id} ({driver.Car?.Data.Id}) {driver.Reaction} {Time.time - aimedAt:0.00} s after the aim, {Speed():0.00} m/s, hands {driver.HandsUp:0.00}, body {driver.Body != null}; {Wanted("aim")}"));
+                if (driver.Reaction != DriverReactions.Reaction.HandsUp || driver.HandsUp < 0.99f || Speed() > 0.3f) { Fail("the driver did not stop with his hands up within 2 s of the aim"); yield break; }
+                if (driver.Body == null) Fail("no driver to see in the car");
+                if (s.Crime.LastCrime != GameSystems.Wanted.Crimes.Menacing) Say("drivers: the last crime reported is " + s.Crime.LastCrime + " (the driver's menacing call may still be pending)");
+                yield return Shot("28-hands-up-aim");
+                {
+                    var car = driver.Car.Model;
+                    Vector3 head = driver.Body != null ? driver.Body.transform.position + Vector3.up * 1.0f : car.position + Vector3.up * 1.1f;
+                    Vector3 side = Vector3.Dot(door - centre, car.right) >= 0f ? car.right : -car.right;
+                    yield return WorldShot("29-hands-up", car.position + car.forward * 3.6f + side * 1.6f + Vector3.up * 1.55f, head, 40f);
+                }
+                // the gun away, then up to his door: he gets out and runs
+                for (int i = 0; i < 3; i++) yield return AimAt(Aimed, 1);
+                Buttons();
+                yield return rig.Tap(Key.Digit1);
+                yield return rig.Seconds(0.4f);
+                var taken = driver.Car;
+                var takenData = CarEntryData.Car(taken.Data.Id);
+                Vector3 DoorNow() => taken.Model.TransformPoint(CarFrame.Point(takenData.Seat(CarEntry.Driver).entry));
+                Vector3 OutNow() { Vector3 o = DoorNow() - taken.Model.position; o.y = 0f; return o.normalized; }
+                yield return rig.WalkTo(() => DoorNow() + OutNow() * 3.6f, 0.6f, 15f);
+                for (float until = Time.time + 3f; driver.Stage == DriverReactions.Stage.Seated && Time.time < until;) yield return null;
+                if (driver.Stage == DriverReactions.Stage.Seated) { Fail("the hands-up driver stayed in his seat with the player at his door"); yield break; }
+                yield return rig.Seconds(0.9f);
+                yield return Shot("30-driver-out");
+                for (float until = Time.time + 8f; driver.Body != null && Time.time < until;) yield return null;
+                if (driver.Body != null) { Fail($"the driver did not get out and run ({driver.Stage})"); yield break; }
+                yield return rig.Seconds(1.2f);
+                Say(FormattableString.Invariant($"drivers: {driver.Id} got out and ran; the {taken.Data.Id} left in the road, engine {(taken.Running ? "running" : "off")}, {(CarEntry.Cars.Contains(taken) ? "free to take" : "not registered")}; reacted {d.Reacted}, hands up {d.HandsUpCount}, bailed {d.Bailed}, floored {d.Floored}"));
+                {
+                    var car = taken.Model;
+                    yield return WorldShot("31-car-abandoned", car.position - car.forward * 7.5f + car.right * 3.5f + Vector3.up * 2.6f, car.position + Vector3.up * 0.7f, 45f);
+                }
+                if (!CarEntry.Cars.Contains(taken) || !taken.Running) { Fail("the abandoned car is not free to take with the engine running"); yield break; }
+                int steals = s.Jack.Steals;
+                yield return GetIn(taken, "32-abandoned");
+                if (Failed) yield break;
+                if (s.Jack.Steals != steals || s.CarEntry.Pulling) Fail("getting into the abandoned car was a carjack");
+                yield return GetOut();
+                d.Force = DriverReactions.Reaction.None;
+            }
+
+            /// <summary>
+            /// BACKLOG 14: with a star on him the player goes down (zero health): the DOWN screen, the fade, and he stands again at the
+            /// nearest hospital with the $75 bill paid, no stars and full health, and the controls back.
+            /// </summary>
+            IEnumerator Death()
+            {
+                meter.Begin("death");
+                if (s.Police != null) s.Police.enabled = true;
+                s.Crime.Level.Crime(GameSystems.Wanted.Crimes.Carjack, OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position),
+                    new[] { new GameSystems.Wanted.Witness("smoke-officer", 0.1, official: true) }, Time.time);
+                for (float until = Time.time + 3f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                int cash = s.Wallet.Cash, stars = s.Crime.Stars;
+                Vector2 was = Me;
+                s.Vitals.Damage(1000, "smoke");
+                for (float until = Time.time + 3f; s.Downed.Screen < 0.99f && Time.time < until;) yield return null;
+                if (!s.Downed.Down) { Fail("zero health did not put the player down"); yield break; }
+                yield return Shot("33-down");
+                for (float until = Time.time + 10f; s.Downed.Down && Time.time < until;) yield return null;
+                if (s.Downed.Down) { Fail($"still down 10 s later ({s.Downed.State})"); yield break; }
+                yield return rig.Seconds(0.4f);
+                var h = s.LastHospital;
+                Vector2 now = Me;
+                float off = new Vector2(now.x - (float)h.X, now.y - (float)h.Z).magnitude;
+                int want = Math.Min(cash, GameSystems.PlayerState.HospitalRules.Fee);
+                Say(FormattableString.Invariant($"death: down at JS ({was.x:0}, {was.y:0}) with {stars} star(s), at {h.Id} {off:0.0} m off, bill ${s.LastBill} (cash ${cash} -> ${s.Wallet.Cash}), {s.Crime.Stars} star(s), health {s.Vitals.Health}, report '{s.Missions.Model.Report}'"));
+                yield return Shot("34-hospital");
+                if (off > 3f) Fail(FormattableString.Invariant($"not at the hospital ({h.Id}): {off:0.0} m off"));
+                if (!OfficerNav.Free(s.Motor.transform.position)) Fail($"came to inside something at {h.Id}");
+                if (s.LastBill != want || s.Wallet.Cash != cash - want) Fail($"the hospital bill: took ${s.LastBill} of ${cash} (want ${want}), ${s.Wallet.Cash} left");
+                if (s.Crime.Stars != 0) Fail("still wanted after the hospital: " + Wanted("hospital"));
+                if (s.Vitals.Health < 100) Fail($"health {s.Vitals.Health} after the hospital");
+                // the controls are back: a step forward
+                Vector3 from = s.Motor.transform.position;
+                rig.Keys(Key.W);
+                yield return rig.Seconds(0.8f);
+                rig.Keys();
+                if ((s.Motor.transform.position - from).magnitude < 0.3f) Fail("no controls after the hospital");
+            }
 
             /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>
             IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name)

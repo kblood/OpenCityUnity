@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "1b5ea7a5587a0118594182d5258b5d456b8ffe2d",
+  "commit": "a177fdbefe73c12eb7f4fdac0b7a03b47321a3bc",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -273,10 +273,10 @@
       }
     },
     "com.gamesystems.playerstate": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.playerstate/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.playerstate/v0.2.0",
       "files": {
-        "LICENSE-NOTES.md": "ccf4c793bb00df66ecc77134a783fcf7f7424f6c18303678a310818961839d97",
+        "LICENSE-NOTES.md": "7f84f4868bcbe2a48fac4da9ad92c4081b819e2d68846ccbb4e7c88dc42b06e3",
         "LICENSE-NOTES.md.meta": "7b33c1a801d273a13b6be7cb705a0ee426c5b7c26e2bde9ace3885e1df01db6c",
         "Runtime.meta": "fc7c67c4c9153be28e922c52aa7c4f305f02759ce47f918f56ae893b3819223f",
         "Runtime/Core.meta": "6d7da55a93d576d5fc7f9ebd24ec5971d8670e35c67d2262cf320c87bc8e0caa",
@@ -286,11 +286,13 @@
         "Runtime/Core/CrashInjury.cs.meta": "8ae75918e7ca3dd1b3927f5da4acce0e689264d1a32edb748c7251d246792051",
         "Runtime/Core/GameSystems.PlayerState.asmdef": "cc77fe30a535a3bbc60130985320a917195f98a47491a550c724806013dbeca0",
         "Runtime/Core/GameSystems.PlayerState.asmdef.meta": "efa572fce5417a591ba4fa825636e55b26624b751c2651b70c725717974dc6f7",
+        "Runtime/Core/Hospital.cs": "b9ce5f3df4cee9bf4952d08be86623693ebfe331a8be55bb11f538a7ccadeda1",
+        "Runtime/Core/Hospital.cs.meta": "7d540fae79e4350deca89f7641575f328c34b4a0650ba86ebb53b0e3994b04d6",
         "Runtime/Core/Vitals.cs": "8cb0c78bf862dea8e1783e690286c66ac522d037864e266dab71596d12c2c58b",
         "Runtime/Core/Vitals.cs.meta": "dc791e476f4ef07ab7b8422999b37089fdd610457a9aab65e71188551255f8ef",
         "Runtime/Core/Wallet.cs": "056b3a4536ab495b0ffc7126bcfeed48e9c528c9a35c80ca78359123084601f8",
         "Runtime/Core/Wallet.cs.meta": "50d00b3e16f58081364b20dff14afb2178678e213814d5acf8e94adf32c7b4be",
-        "package.json": "a82e40a641f607104c338527c0178a0490bb3c70198401e8b2836ccf98069e2d",
+        "package.json": "1030f7b5ec150830ac4d5ee046e98725c0bc205ed351b3769aedf4adb5c59152",
         "package.json.meta": "83acbe4b1929cfbb745c301e25c89659510ea8cb1b78a7122e82882889154584"
       }
     },

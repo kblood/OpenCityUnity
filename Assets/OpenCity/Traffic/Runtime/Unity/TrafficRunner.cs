@@ -364,6 +364,51 @@ namespace OpenCity.Traffic
             return hit.Count;
         }
 
+        /// <summary>One driver speeds away from the player for <paramref name="seconds"/> s (React "flee"); <paramref name="reckless"/>:
+        /// for <see cref="PanicSeconds"/> he runs red lights too, as the alarm's drivers do. False when there is no such civilian.</summary>
+        public bool Flee(string id, double seconds, bool reckless)
+        {
+            if (Traffic == null || !Traffic.React(id, "flee", seconds)) return false;
+            if (!reckless) return true;
+            var car = Traffic.Get(id);
+            if (car == null || car.Criminal != null && !alarmed.ContainsKey(id)) return true;
+            if (!alarmed.TryGetValue(id, out var held))
+            {
+                held.state = new CriminalState { Pace = 1.3, Reckless = true };
+                Traffic.SetCriminal(id, held.state);
+                Alarmed++;
+            }
+            alarmed[id] = (SimTime + PanicSeconds, held.state);
+            return true;
+        }
+
+        /// <summary>A car back into the traffic (the opposite of <see cref="Take"/>): id <paramref name="id"/> (which picks its model),
+        /// paint <paramref name="paint"/>, on the open lane nearest engine point <paramref name="at"/> that runs within 60 degrees of
+        /// <paramref name="rotation"/>'s heading and lies within <paramref name="reach"/> m; null when there is none.</summary>
+        public TrafficCar Put(string id, Vector3 at, Quaternion rotation, double paint, double speed, double reach = 4.5)
+        {
+            if (Traffic == null || Traffic.Get(id) != null) return null;
+            double wx = at.x, wz = at.z;
+            if (origin != null) origin.ToWorld(at, out wx, out _, out wz);
+            double x = -wx, z = wz;
+            double yaw = CityPlacement.JsYawFromDegrees(rotation.eulerAngles.y);
+            TrafficEdge best = null;
+            double bestS = 0, bestD = reach;
+            foreach (var lane in Traffic.Network.Lanes)
+            {
+                if (Traffic.Network.IsClosed(lane.Id)) continue;
+                var arc = TrafficGraph.ProjectArc(lane, x, z);
+                if (arc.Distance >= bestD) continue;
+                double turn = Math.Abs(Math.IEEERemainder(arc.Yaw - yaw, 2 * Math.PI));
+                if (turn > Math.PI / 3) continue;
+                best = lane;
+                bestS = arc.S;
+                bestD = arc.Distance;
+            }
+            if (best == null) return null;
+            return Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, Paint = paint, Speed = Math.Max(0, speed) });
+        }
+
         readonly List<string> released = new List<string>();
 
         void ReleaseAlarmed()

@@ -6,6 +6,7 @@ using GameSystems.PlayerState;
 using GameSystems.Police;
 using GameSystems.Wanted;
 using OpenCity.City;
+using OpenCity.Combat;
 using OpenCity.Crowd;
 using OpenCity.Player;
 using OpenCity.Tiers;
@@ -30,9 +31,14 @@ namespace OpenCity.Session
     /// back on patrol. The units are the wanted level's eyes
     /// (<see cref="CrimeReporter.Units"/>): out of their sight long enough, the stars cool and the units go back on patrol. Siren and
     /// scanner chirps are synthesised (no files) and come from the unit (3D, gone by 120 m); automated runs are muted as a whole.
-    /// Officers shooting back is BACKLOG 22.
+    /// Lane police-combat (BACKLOG 22, 50): the officers on foot find their way on a navmesh built round the player
+    /// (<see cref="PoliceNavMesh"/>), act by the stars (<see cref="OfficerBrain"/>: one star walks up, shouts "Police! Stop!" and
+    /// cuffs; two draw, order the player down and fire at a threat; three or an attack on the police fire on sight from cover, with
+    /// shotguns too) and can be shot and killed (PoliceHost.Combat.cs). Within reach of a player on foot who is not fighting, an
+    /// officer takes hold and cuffs him for 2.5 s; mashing F breaks free, puts the officer down and adds a star; not mashing means
+    /// busted (PoliceHost.Cuffs.cs).
     /// </summary>
-    public sealed class PoliceHost : MonoBehaviour
+    public sealed partial class PoliceHost : MonoBehaviour, IPeople
     {
         /// <summary>Where the busted player stands again: outside the police station's door, facing the street (JS frame).</summary>
         public static PoliceStation Station => PoliceStation.Current;
@@ -59,6 +65,14 @@ namespace OpenCity.Session
         /// <summary>The controls off and on (the session's Hold) while the player is busted.</summary>
         public Action<bool> Hold;
         public string Tier = "HIGH";
+        /// <summary>The player's health and armour, which police rounds take (null: the police do not shoot him).</summary>
+        public Vitals Vitals;
+        /// <summary>A gun in the player's hands; his aim ray while he aims one (null: not aiming); the struggle key pressed this frame
+        /// (F or the pad's south button, read while his controls are held); whether he is down (wasted).</summary>
+        public Func<bool> Armed;
+        public Func<Ray?> Aim;
+        public Func<bool> Struggle;
+        public Func<bool> Down;
 
         public PoliceForce Force { get; private set; }
         public bool SirenPlaying => siren != null && siren.isPlaying;
@@ -75,7 +89,7 @@ namespace OpenCity.Session
         public float Fade { get; private set; }
         public event Action<int> Busted;
 
-        public sealed class Officer
+        public sealed partial class Officer
         {
             public int Id;
             public PoliceUnit Unit;
@@ -107,6 +121,15 @@ namespace OpenCity.Session
             Force.Deploy += OnDeploy;
             Force.Released += u => Dismiss(u);
             Force.Lost += u => Dismiss(u);
+            NavMesh = PoliceNavMesh.Create(Tier);
+            NavMesh.Focus = () => Motor != null ? Motor.transform.position : Vector3.zero;
+            NavMesh.Wanted = () => enabled && (Crime != null && Crime.Stars > 0 || Officers.Count > 0);
+            NavMesh.Officers = OfficerFeet;
+            NavMesh.Cars = () => Runner != null && Runner.Traffic != null ? Runner.Traffic.Cars : null;
+            NavMesh.CarPose = c => { Runner.EnginePose(c, out Vector3 p, out Quaternion r); return (p, r); };
+            PeopleHits.Register(this);
+            BeginCombat();
+            gameObject.AddComponent<PolicePoses>().Host = this;
             siren = Source("Siren", 1.1f);
             sirenClip = SirenClip();
             siren.clip = sirenClip;
@@ -157,7 +180,9 @@ namespace OpenCity.Session
             }
             Force.Update(s);
             Eyes();
-            Chase(stars, car != null, speed);
+            Escalate(stars);
+            Chase(stars, car != null, speed, car);
+            Bodies();
             Sound();
             if (!Busting && bannerUntil > 0f && Time.time >= bannerUntil) { Banner = ""; bannerUntil = 0f; }
         }
@@ -172,7 +197,7 @@ namespace OpenCity.Session
                 if (c == null) continue;
                 Crime.Units.Add(new WantedUnit(u.Id, new WantedPoint(c.Pose.X, c.Pose.HasY ? c.Pose.Y : 0, c.Pose.Z), tag: u));
             }
-            foreach (var o in Officers) Crime.Units.Add(new WantedUnit("officer-" + o.Id, CrimeReporter.Js(o.At), tag: o));
+            foreach (var o in Officers) if (!o.Dead) Crime.Units.Add(new WantedUnit("officer-" + o.Id, CrimeReporter.Js(o.At), tag: o));
         }
 
         // ---- officers --------------------------------------------------------------------------------------------------------------
@@ -193,10 +218,11 @@ namespace OpenCity.Session
             var o = new Officer
             {
                 Id = n, Unit = unit, At = at, Yaw = yawDegrees,
-                Nav = new OfficerNav(() => Force?.Paths, () => Runner != null && Runner.Traffic != null ? Runner.Traffic.Cars : null),
+                Nav = new OfficerNav(() => Force?.Paths, () => Runner != null && Runner.Traffic != null ? Runner.Traffic.Cars : null, () => NavMesh),
             };
             o.Body = Body(n, out o.Anim);
             o.Body.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, o.Yaw, 0f));
+            Arm(o, Crime != null ? Crime.Stars : 1);
             Officers.Add(o);
             Deployed++;
             return o;
@@ -250,10 +276,15 @@ namespace OpenCity.Session
             return false;
         }
 
-        void Chase(int stars, bool driving, double speed)
+        void Chase(int stars, bool driving, double speed, PlayerCar car)
         {
             float dt = Time.deltaTime;
             Vector3 me = Motor.transform.position;
+            bool down = Down != null && Down();
+            bool armed = Armed != null && Armed();
+            Ray? aim = Aim?.Invoke();
+            bool fighting = Time.time - lastPlayerShot < OfficerRules.FightingGrace;
+            AimedAtPolice(aim, me, stars);
             // a snapshot: a dismissal (or a bust's first frame) may change the list while it is gone through
             chasing.Clear();
             chasing.AddRange(Officers);
@@ -265,23 +296,85 @@ namespace OpenCity.Session
                 to.y = 0f;
                 float d = to.magnitude;
                 if (d > OfficerGiveUp) { Dismiss(o); continue; }
-                float stop = driving ? StopShortOfCar : StopShort, moved = 0f;
+                o.Reaction.Update(dt);
+                float moved = 0f;
                 Vector3 heading = Vector3.zero;
-                if (!Busting && d > stop && dt > 0f)
+                bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;
+                var intent = default(OfficerIntent);
+                if (!held && !Busting && Cuffing == null && !down && stars > 0)
                 {
-                    float step = Mathf.Min((float)PoliceRules.OfficerSpeed * dt, d - stop);
-                    Vector3 next = o.Nav != null ? o.Nav.Step(o.At, me, stop, step, Time.time, out heading) : o.At + to / d * step;
+                    var sense = new OfficerSense
+                    {
+                        Now = Time.time, Stars = stars, Hostile = Hostile, Sees = Sees(o, me, d),
+                        // at a car's door he is as near as he gets to a seated player
+                        Distance = driving ? Mathf.Max(0f, d - 0.6f) : d,
+                        Armed = armed, Aiming = aim.HasValue, Fighting = fighting, Driving = driving, Speed = speed,
+                    };
+                    intent = o.Brain.Think(sense);
+                }
+                o.Intent = intent;
+                if (intent.Bark != null) Say(o, intent.Bark);
+                Vector3 goal = me;
+                float stop = driving ? StopShortOfCar : StopShort;
+                if (intent.Cover && CoverFor(o, me, out Vector3 cover)) { goal = cover; stop = 0.25f; }
+                else if (intent.StopAt > 0) stop = Mathf.Max(stop, (float)intent.StopAt);
+                Vector3 toGoal = goal - o.At;
+                toGoal.y = 0f;
+                float gap = toGoal.magnitude;
+                bool walk = !held && !Busting && Cuffing == null && (intent.Move || stars == 0) && !intent.Fire && gap > stop && dt > 0f;
+                if (walk)
+                {
+                    float pace = intent.Drawn ? DrawnSpeed : (float)PoliceRules.OfficerSpeed;
+                    float step = Mathf.Min(pace * dt, gap - stop);
+                    Vector3 next = o.Nav != null ? o.Nav.Step(o.At, goal, stop, step, Time.time, out heading) : o.At + toGoal / gap * step;
                     Vector3 flat = next - o.At;
                     flat.y = 0f;
                     moved = flat.magnitude;
                     if (moved > 0f) o.At = Grounded(next);
                 }
-                if (heading.sqrMagnitude > 0.01f && d > 3f) o.Yaw = Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg;
-                else if (d > 0.05f) o.Yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
-                o.Body.transform.SetPositionAndRotation(o.At, Quaternion.Euler(0f, o.Yaw, 0f));
+                if (o != Cuffer)
+                {
+                    bool facing = intent.Aim || intent.Drawn || d < 6f;
+                    if (!facing && heading.sqrMagnitude > 0.01f && d > 3f) o.Yaw = Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg;
+                    else if (d > 0.05f) o.Yaw = Mathf.MoveTowardsAngle(o.Yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 540f * dt);
+                }
+                Place(o);
                 if (o.Anim != null) o.Anim.SetFloat(SpeedId, dt > 0f ? moved / dt : 0f);
-                if (!Busting && PoliceRules.ArrestEligible(stars, d, driving, speed)) StartCoroutine(Bust(o));
+                if (intent.Fire) FireAt(o, me, driving, car, speed);
+                if (intent.Grab && !Busting && Cuffing == null && Cuffer == null && Time.time >= regrabAfter) StartCoroutine(Cuff(o));
             }
+        }
+
+        /// <summary>The officer's body where he is: standing, or down (shoved, or knocked over) and getting up.</summary>
+        void Place(Officer o)
+        {
+            var upright = Quaternion.Euler(0f, o.Yaw, 0f);
+            if (Time.time < o.DownUntil)
+            {
+                // over backwards in 0.35 s, lying, up again in the last 0.7 s
+                float since = Time.time - o.DownStart, left = o.DownUntil - Time.time;
+                float k = Mathf.Min(Mathf.Clamp01(since / 0.35f), Mathf.Clamp01(left / 0.7f));
+                k = k * k * (3f - 2f * k);
+                Vector3 axis = Vector3.Cross(Vector3.up, o.FallDir.sqrMagnitude > 1e-4f ? o.FallDir : -(upright * Vector3.forward));
+                o.Body.transform.SetPositionAndRotation(o.At, Quaternion.AngleAxis(80f * k, axis.normalized) * upright);
+                return;
+            }
+            o.Body.transform.SetPositionAndRotation(o.At, upright);
+        }
+
+        /// <summary>A clear line from his eyes to the player's chest within sight (looked at again every 0.2 s).</summary>
+        bool Sees(Officer o, Vector3 me, float d)
+        {
+            if (d > OfficerRules.SightRange) return false;
+            if (Time.time < o.SightUntil) return o.Saw;
+            o.SightUntil = Time.time + 0.2f;
+            o.Saw = Crime == null || Crime.LineOfSight(o.At + Vector3.up * 1.6f, me + Vector3.up * 1.3f);
+            return o.Saw;
+        }
+
+        IEnumerable<Vector3> OfficerFeet()
+        {
+            foreach (var o in Officers) if (!o.Dead) yield return o.At;
         }
 
         void Dismiss(PoliceUnit unit)
@@ -292,6 +385,7 @@ namespace OpenCity.Session
         void Dismiss(Officer o)
         {
             Officers.Remove(o);
+            if (o.Gun != null) Destroy(o.Gun);
             if (o.Body != null) Destroy(o.Body);
             if (Force != null && o.Unit != null && Force.Unit(o.Unit.Id) == o.Unit) Force.Recall(o.Unit);
         }
@@ -302,18 +396,8 @@ namespace OpenCity.Session
         {
             Busting = true;
             Busts++;
-            Debug.Log(FormattableString.Invariant($"[police] busted by officer {by.Id} at {Crime.Stars} star(s), {(Entry != null ? Entry.State.ToString() : "on foot")}"));
+            Debug.Log(FormattableString.Invariant($"[police] busted by officer {by.Id} at {Crime.Stars} star(s), cuffed"));
             Hold?.Invoke(true);
-            if (Entry != null && Entry.State != CarEntry.Phase.OnFoot)
-            {
-                // pulled out: the car exit, once the car is still
-                for (float until = Time.time + 6f; Entry.State != CarEntry.Phase.OnFoot && Time.time < until; )
-                {
-                    if (Entry.State == CarEntry.Phase.Seated) Entry.Press();
-                    yield return null;
-                }
-                if (Entry.State != CarEntry.Phase.OnFoot) Entry.Cancel();
-            }
             int bail = Wallet != null ? Wallet.Spend(PoliceRules.Bail, partial: true) : 0;
             LastBail = bail;
             Banner = "BUSTED · Bail $" + bail;
@@ -322,6 +406,7 @@ namespace OpenCity.Session
             for (float t = 0f; t < FadeOut; t += Time.deltaTime) { Fade = Mathf.Clamp01(t / FadeOut); yield return null; }
             Fade = 1f;
             Crime.Level.Clear();
+            Hostile = false;
             Force.ReleaseAll();
             for (int i = Officers.Count - 1; i >= 0; i--) if (i < Officers.Count) Dismiss(Officers[i]);
             var st = Station;
@@ -447,8 +532,10 @@ namespace OpenCity.Session
         public void StandDown()
         {
             Crime?.Level.Clear();
+            Hostile = false;
             Force?.ReleaseAll();
             for (int i = Officers.Count - 1; i >= 0; i--) Dismiss(Officers[i]);
+            ClearBodies();
             var traffic = Runner != null ? Runner.Traffic : null;
             if (Force != null && traffic != null)
                 foreach (var unit in Force.Units) traffic.Remove(unit.Id, "stand-down");
@@ -461,13 +548,25 @@ namespace OpenCity.Session
             sirenHad = false;
             // deactivated mid-bust: the coroutine is gone, so do not leave the screen black or the bust latched
             if (Busting && !gameObject.activeInHierarchy) { Fade = 0f; Busting = false; }
+            // switched off mid-cuffing (a smoke leg): the player let go
+            if (Cuffing != null || Cuffer != null) EndCuffing();
         }
 
         void OnDestroy()
         {
             Fade = 0f;
-            foreach (var o in Officers) if (o.Body != null) Destroy(o.Body);
+            PeopleHits.Unregister(this);
+            foreach (var o in Officers) { if (o.Body != null) Destroy(o.Body); if (o.Gun != null) Destroy(o.Gun); }
             Officers.Clear();
+            ClearBodies();
+            if (NavMesh != null) Destroy(NavMesh.gameObject);
+        }
+
+        /// <summary>The floating origin moved the world by <paramref name="delta"/>: the officers' and bodies' places with it.</summary>
+        public void Shift(Vector3 delta)
+        {
+            foreach (var o in Officers) { o.At += delta; o.Cover += delta; }
+            foreach (var o in bodies) o.At += delta;
         }
     }
 }

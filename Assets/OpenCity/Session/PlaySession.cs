@@ -118,6 +118,8 @@ namespace OpenCity.Session
         public CallMarkers CallMarkers { get; private set; }
         /// <summary>The police (BACKLOG 19-21): patrols in the traffic, units after the wanted player, officers on foot, busted.</summary>
         public PoliceHost Police { get; private set; }
+        /// <summary>The officers' shouts, the scanner and the struggle bar (lane police-combat).</summary>
+        public PoliceHud PoliceOverlay { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -318,7 +320,19 @@ namespace OpenCity.Session
             Police.Ground = (x, z) => City.Ground(x, z);
             Police.Hold = Hold;
             Police.Tier = QualityTiers.Current;
+            // lane police-combat: the officers shoot the player, see his gun and his aim, and he struggles against the cuffs
+            Police.Vitals = Vitals;
+            Police.Armed = () => Weapons != null && Weapons.Shown;
+            Police.Aim = Crime.Aim;
+            Police.Struggle = StruggleKey;
+            Police.Down = () => Vitals.Dead || Downed != null && Downed.Down;
             Police.Begin();
+            Police.Gunfire += (at, loudness) =>
+            {
+                if (Crowd != null) Crowd.Alarm(at, loudness);
+                if (Runner != null) Runner.Alarm(at, loudness);
+            };
+            PoliceOverlay = OpenCity.Session.PoliceHud.Attach(Police, Missions.Panel.View.Root);
             Missions.ModelHook += PoliceHud;
             Missions.ModelHook += WitnessHud;
             City.Origin.Shifted += OnShifted;
@@ -424,7 +438,20 @@ namespace OpenCity.Session
             if (r.ByPlayer && Crime != null) Crime.Hit(r.At, r.Victim, r.Killed);
         }
 
-        void OnShifted(Vector3 delta) => OriginShifts++;
+        void OnShifted(Vector3 delta)
+        {
+            OriginShifts++;
+            if (Police != null) Police.Shift(delta);
+        }
+
+        /// <summary>The struggle against the cuffs: F, or the pad's south button, pressed this frame (read while the controls are
+        /// held: the police hold them while they cuff).</summary>
+        static bool StruggleKey()
+        {
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            return kb != null && kb.fKey.wasPressedThisFrame || pad != null && pad.buttonSouth.wasPressedThisFrame;
+        }
 
         /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
         /// landing among people startles those right there too.</summary>
@@ -435,6 +462,8 @@ namespace OpenCity.Session
             if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
             // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
             if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
+            // lane police-combat: a round past an officer is a shot at the police
+            if (Police != null) Police.PlayerFired(shot.Muzzle, shot.FirstEnd);
         }
 
         /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>

@@ -9,15 +9,16 @@ using TrafficCar = GameSystems.Traffic.TrafficCar;
 namespace OpenCity.Session
 {
     /// <summary>
-    /// An officer on foot finding his way to the player without a navmesh (the city streams in chunks; a runtime bake per chunk costs
-    /// more than this on MINIMAL): straight at him while a capsule sweep to him is clear; within <see cref="Local"/> m otherwise a
-    /// small A* over a 0.5 m grid round him (cells tested lazily with a capsule check against the solid world and the traffic cars'
-    /// boxes: the cars queued at a light, his own car, the player's car); farther out along the roads (<see cref="RoadPaths"/>, which
-    /// never cross a building) to the road point nearest him. He heads for the farthest waypoint he can see. Every step is swept as a
+    /// An officer on foot finding his way to the player: straight at him while a capsule sweep to him is clear; otherwise along the
+    /// police navmesh (<see cref="PoliceNavMesh"/>, built at run time round the player while the police are after him, the standing
+    /// cars carved out). Until that navmesh is there (its first build is under way) or when it has no way, within <see cref="Local"/>
+    /// m a small A* over a 0.5 m grid round him (cells tested lazily with a capsule check against the solid world and the traffic cars'
+    /// boxes), farther out along the roads (<see cref="RoadPaths"/>, which never cross a building). A way that stops getting him closer
+    /// is planned again on the grid. He heads for the farthest waypoint he can see. Every step is swept as a
     /// capsule against the solid world (buildings, props, the player's and parked vehicles) and checked against the traffic cars' boxes
-    /// (they have no colliders); a blocked step turns aside in 20° steps up to 160° (wall following), and a way that stops getting him
-    /// closer is planned again on the grid. A few raycasts a frame per officer; a grid plan (at most <see cref="Budget"/> cells) only
-    /// when the straight way is blocked, every <see cref="ReplanEvery"/> s.
+    /// (they have no colliders, and a moving one is not carved); a blocked step turns aside in 20° steps up to 160° (wall following).
+    /// A few raycasts a frame per officer; a navmesh path (or a grid plan of at most <see cref="Budget"/> cells) only when the
+    /// straight way is blocked, every <see cref="ReplanEvery"/> s.
     /// </summary>
     public sealed class OfficerNav
     {
@@ -35,11 +36,12 @@ namespace OpenCity.Session
 
         readonly Func<RoadPaths> paths;
         readonly Func<IEnumerable<TrafficCar>> cars;
+        readonly Func<PoliceNavMesh> mesh;
         readonly List<Vector3> way = new List<Vector3>();
         readonly List<TrafficCar> near = new List<TrafficCar>();
         int next;
         float replanAt = float.NegativeInfinity, side = 1f, bestGap = float.PositiveInfinity, bestAt;
-        bool direct = true, gridded;
+        bool direct = true, gridded, meshed;
         // the grid's scratch, reused: g cost, parent cell, walkability (0 not looked at, 1 free, 2 blocked), the open set
         float[] gCost;
         int[] parent;
@@ -53,14 +55,20 @@ namespace OpenCity.Session
         /// <summary>Grid plans made, and the ones that found a way.</summary>
         public int GridPlans { get; private set; }
         public int GridFound { get; private set; }
+        /// <summary>Navmesh paths asked for, and the ones found.</summary>
+        public int MeshPlans { get; private set; }
+        public int MeshFound { get; private set; }
+        /// <summary>Whether the way followed now is the navmesh's.</summary>
+        public bool Meshed => meshed && !direct;
         /// <summary>Whether he goes straight at the player now (false: along the roads).</summary>
         public bool Direct => direct;
         public IReadOnlyList<Vector3> Way => way;
 
-        public OfficerNav(Func<RoadPaths> paths, Func<IEnumerable<TrafficCar>> cars)
+        public OfficerNav(Func<RoadPaths> paths, Func<IEnumerable<TrafficCar>> cars, Func<PoliceNavMesh> mesh = null)
         {
             this.paths = paths;
             this.cars = cars;
+            this.mesh = mesh;
         }
 
         /// <summary>Is the capsule at <paramref name="at"/> (feet) clear of the solid world?</summary>
@@ -135,9 +143,25 @@ namespace OpenCity.Session
             to.y = 0f;
             float clear = to.magnitude - reach - 0.2f;
             direct = !stuck && (clear < 1f || Clear(at, to.normalized, clear));
-            if (direct) { way.Clear(); next = 0; return; }
+            if (direct) { way.Clear(); next = 0; meshed = false; return; }
             // a grid way already being followed is kept until it is done or stops getting him closer
             if (gridded && !stuck && next < way.Count) return;
+            // stuck on a navmesh way (a moving car in it): the grid round him first, then the navmesh again
+            if (stuck && Grid(at, goal, reach)) { meshed = false; return; }
+            var m = mesh?.Invoke();
+            if (m != null && m.Ready)
+            {
+                MeshPlans++;
+                if (m.Path(at, goal, way, out _))
+                {
+                    MeshFound++;
+                    next = 0;
+                    meshed = true;
+                    gridded = false;
+                    return;
+                }
+            }
+            meshed = false;
             if (to.magnitude < Local || stuck)
             {
                 if (Grid(at, goal, reach)) return;
@@ -249,11 +273,11 @@ namespace OpenCity.Session
         {
             if (direct || next >= way.Count) return goal;
             // past the waypoints he is at, and ahead to the farthest of the next few he can see
-            float passed = gridded ? 0.6f : 1.5f;
+            float passed = gridded || meshed ? 0.6f : 1.5f;
             while (next < way.Count && Flat(way[next] - at) < passed) next++;
             if (next >= way.Count) return goal;
             int seen = next;
-            for (int i = next + 1; i < Math.Min(way.Count, next + (gridded ? 12 : 5)); i++)
+            for (int i = next + 1; i < Math.Min(way.Count, next + (gridded || meshed ? 12 : 5)); i++)
             {
                 Vector3 d = way[i] - at;
                 d.y = 0f;

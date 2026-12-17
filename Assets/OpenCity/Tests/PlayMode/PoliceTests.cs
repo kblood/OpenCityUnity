@@ -449,5 +449,193 @@ namespace OpenCity.Tests
             }
             Assert.IsFalse(police.SirenPlaying);
         }
+
+        // ---- lane police-combat ------------------------------------------------------------------------------------------------------
+
+        /// <summary>An officer <paramref name="metres"/> m in front of the player, facing him (no car: no unit).</summary>
+        PoliceHost.Officer OfficerAhead(float metres)
+        {
+            var me = motor.transform.position;
+            var at = me + motor.transform.forward * metres;
+            at.y = groundY;
+            return police.PutOut(null, at, motor.transform.eulerAngles.y + 180f);
+        }
+
+        IEnumerator Stars(int stars)
+        {
+            crime.Level.Witnessed(Crimes.Menacing, CrimeReporter.Js(motor.transform.position), Time.time, atLeastStars: stars, officer: "test-officer");
+            yield return Until(() => crime.Stars >= stars, 1f, () => $"{stars} stars: " + Where);
+        }
+
+        /// <summary>
+        /// The officers' navmesh (built round the player from the city's building boxes) gives a way from a road 45-90 m out, with a
+        /// building in the straight line, to the player; no leg of it crosses a building collider, at the knees or at the chest.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnOfficersNavMeshPathGoesRoundTheBuildingsNeverThroughOne()
+        {
+            var me = motor.transform.position;
+            var meJs = CrimeReporter.Js(me);
+            int solid = Buildings(meJs.X, meJs.Z, 120);
+            yield return null;
+            police.NavMesh.BuildNow(me);
+            Assert.IsTrue(police.NavMesh.Ready, "the navmesh built");
+            var corners = new List<Vector3>();
+            int tried = 0, crossed = 0, found = 0;
+            for (int r = 40; r <= 64; r += 6)
+                for (int a = 0; a < 24; a++)
+                {
+                    double ang = a * Math.PI / 12;
+                    var at = me + new Vector3((float)Math.Sin(ang) * r, 0f, (float)Math.Cos(ang) * r);
+                    at.y = groundY;
+                    if (!OfficerNav.Free(at)) continue;
+                    if (!Physics.Linecast(at + Vector3.up * 1.2f, me + Vector3.up * 1.2f, OfficerNav.Mask, QueryTriggerInteraction.Ignore)) continue;
+                    tried++;
+                    if (!police.NavMesh.Path(at, me, corners, out bool partial) || partial) continue;
+                    found++;
+                    Vector3 from = at;
+                    float length = 0f;
+                    foreach (var c in corners)
+                    {
+                        foreach (float h in new[] { 0.6f, 1.2f })
+                            if (Physics.Linecast(from + Vector3.up * h, c + Vector3.up * h, OfficerNav.Mask, QueryTriggerInteraction.Ignore))
+                            {
+                                crossed++;
+                                Line($"leg {from} -> {c} crosses a building at {h} m");
+                                break;
+                            }
+                        length += Vector3.Distance(from, c);
+                        from = c;
+                    }
+                    Assert.Greater(length, (at - me).magnitude + 0.5f, "round the building, not straight through");
+                }
+            Line($"{solid} building boxes; {tried} starts behind a building, {found} ways found, {crossed} legs crossing a building; navmesh {police.NavMesh.Volume} m at {police.NavMesh.Voxel} m voxels");
+            Assert.Greater(tried, 5, "starts behind buildings");
+            Assert.Greater(found, tried / 2, "ways round them");
+            Assert.AreEqual(0, crossed, "no leg through a building");
+        }
+
+        /// <summary>One star: the officer walks up and shouts, and never fires at an unarmed player (he cuffs him instead).</summary>
+        [UnityTest]
+        public IEnumerator AtOneStarAnOfficerDoesNotFireAtAnUnarmedPlayer()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => false;
+            yield return Wanted();
+            var o = OfficerAhead(14f);
+            bool shouted = false;
+            for (int i = 0; i < 8 * 60; i++)
+            {
+                shouted |= police.Bark == PoliceBarks.Stop;
+                Assert.IsFalse(o.Intent.Fire || o.Intent.Drawn, "no gun at one star: " + Where);
+                yield return null;
+            }
+            Line($"shots {police.PoliceShots}, cuffings {police.Cuffings}, busts {police.Busts}, health {vitals.Health:0}; {Where}");
+            Assert.AreEqual(0, police.PoliceShots);
+            Assert.AreEqual(100, vitals.Health, 1e-9);
+            Assert.IsTrue(shouted, "\"Police! Stop!\"");
+            Assert.Greater(police.Cuffings, 0, "he took hold of the player instead");
+        }
+
+        /// <summary>Two stars and the player armed and aiming: the officer draws and aims first, then fires, and the rounds hurt.</summary>
+        [UnityTest]
+        public IEnumerator AtTwoStarsAnOfficerAimsThenFiresAtAnArmedPlayerWhoAims()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => true;
+            police.Aim = () => new Ray(motor.transform.position + Vector3.up * 1.4f, motor.transform.forward);
+            yield return Stars(2);
+            double whole = vitals.Health + vitals.Armour;
+            var o = OfficerAhead(7f);
+            float aimedAt = -1f, firedAt = -1f, from = Time.time;
+            for (int i = 0; i < 8 * 60 && police.PlayerHits == 0; i++)
+            {
+                if (aimedAt < 0f && o.Intent.Aim) aimedAt = Time.time;
+                if (firedAt < 0f && police.PoliceShots > 0) firedAt = Time.time;
+                yield return null;
+            }
+            Line($"aimed {aimedAt - from:0.00} s, fired {firedAt - from:0.00} s, shots {police.PoliceShots}, hits {police.PlayerHits}, health {vitals.Health:0} armour {vitals.Armour:0}, bark \"{police.Bark}\"; {Where}");
+            Assert.Greater(aimedAt, 0f, "he aimed");
+            Assert.Greater(firedAt, aimedAt, "he aimed before the first shot");
+            Assert.GreaterOrEqual(firedAt - aimedAt, (float)OfficerRules.Telegraph - 0.1f, "the aim held before the shot");
+            Assert.Greater(police.PlayerHits, 0, "a round hit");
+            Assert.Less(vitals.Health + vitals.Armour, whole, "the player hurt");
+            Assert.AreEqual(0, police.Cuffings, "no cuffs on an armed player");
+        }
+
+        /// <summary>The player's rounds hit an officer like a walker: hurt, then dead and lying, and the stars up to three.</summary>
+        [UnityTest]
+        public IEnumerator ShootingAnOfficerHurtsAndKillsHimAndRaisesTheStars()
+        {
+            yield return Wanted();
+            var o = OfficerAhead(9f);
+            yield return Seconds(0.2f);
+            Assert.GreaterOrEqual(OpenCity.Combat.PeopleHits.Registered, 1, "the police are people to shoot");
+            int shots = 0;
+            while (!o.Dead && shots < 6)
+            {
+                Vector3 chest = motor.transform.position + Vector3.up * 1.4f, at = o.At + Vector3.up * 1.2f;
+                var ray = new Ray(chest, (at - chest).normalized);
+                Assert.IsTrue(OpenCity.Combat.PeopleHits.Raycast(ray, 60f, out var hit), "the round meets the officer");
+                Assert.AreSame(police, hit.Owner);
+                hit.Owner.Hurt(hit, 38, ray.direction, 2f, GameSystems.HitReact.HitCause.Shot, true);
+                shots++;
+                if (shots == 1)
+                {
+                    Assert.Less(o.Health.Health, 100.0, "hurt");
+                    Assert.IsTrue(police.Hostile, "the force turned hostile");
+                }
+                yield return Seconds(0.3f);
+            }
+            yield return Seconds(1f);
+            Line($"{shots} shots, officer dead {o.Dead}, hit {police.OfficersHit}, killed {police.OfficersKilled}, bark \"{police.Bark}\"; {Where}");
+            Assert.IsTrue(o.Dead, "dead");
+            Assert.AreEqual(1, police.OfficersKilled);
+            Assert.IsFalse(police.Officers.Contains(o), "no longer an officer on duty");
+            Assert.IsTrue(police.Fallen.Contains(o), "his body lies");
+            Assert.IsNotNull(o.Body, "the body is there");
+            Assert.GreaterOrEqual(crime.Stars, 3, "killing an officer: three stars at least");
+        }
+
+        /// <summary>The cuffing lasts its 2.5 s; mashing the struggle key breaks free (the officer down, a star more), not mashing is a bust.</summary>
+        [UnityTest]
+        public IEnumerator CuffingTakesTwoSecondsAndMashingBreaksFreeWithAStar()
+        {
+            bool mash = true;
+            police.Struggle = () => mash && Time.frameCount % 8 == 0;
+            yield return Wanted();
+            int stars = crime.Stars;
+            var o = OfficerAhead(4f);
+            yield return Until(() => police.Cuffing != null, 10f, () => "cuffing: " + Where);
+            float start = Time.time;
+            Assert.AreSame(o, police.Cuffer);
+            Assert.IsTrue(police.Holding, "the player held");
+            yield return Until(() => police.BrokeFree > 0 || police.Busts > 0, 4f, () => "the cuffing over: " + Where);
+            Line($"broke free after {Time.time - start:0.00} s ({police.LastCuff}), stars {stars} -> {crime.Stars}; {Where}");
+            Assert.AreEqual(1, police.BrokeFree, "broke free");
+            Assert.AreEqual(0, police.Busts);
+            Assert.Greater(crime.Stars, stars, "resisting arrest: a star more");
+            Assert.Greater(o.DownUntil, Time.time, "the officer shoved down");
+            Assert.IsNull(police.Cuffing);
+            Assert.IsFalse(police.Holding);
+        }
+
+        [UnityTest]
+        public IEnumerator CuffingWithoutAStruggleIsABustAfterTwoSeconds()
+        {
+            police.Struggle = () => false;
+            yield return Wanted();
+            OfficerAhead(4f);
+            yield return Until(() => police.Cuffing != null, 10f, () => "cuffing: " + Where);
+            float start = Time.time;
+            yield return Until(() => police.Busts > 0, 5f, () => "busted: " + Where);
+            Line($"busted after {Time.time - start:0.00} s of cuffing ({police.LastCuffSeconds:0.00} s); {Where}");
+            Assert.GreaterOrEqual(police.LastCuffSeconds, 2.0f, "the cuffing takes 2 s at least");
+            Assert.GreaterOrEqual(Time.time - start, 2.0f);
+            Assert.AreEqual(CuffResult.Busted, police.LastCuff);
+            Assert.AreEqual(0, police.BrokeFree);
+        }
     }
 }

@@ -307,7 +307,9 @@ namespace OpenCity.Session
                 Vector3 heading = Vector3.zero;
                 bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;
                 var intent = default(OfficerIntent);
-                if (!held && !Busting && Cuffing == null && !down && stars > 0)
+                // one officer holding the player (pulling him out of a car, or cuffing him): the others hold their fire and stand
+                bool holding = Cuffing != null || Cuffer != null;
+                if (!held && !Busting && !holding && !down && stars > 0)
                 {
                     var sense = new OfficerSense
                     {
@@ -345,7 +347,7 @@ namespace OpenCity.Session
                 Vector3 toGoal = goal - o.At;
                 toGoal.y = 0f;
                 float gap = toGoal.magnitude;
-                bool walk = !held && !Busting && Cuffing == null && (intent.Move || stars == 0) && !intent.Fire && gap > stop && dt > 0f;
+                bool walk = !held && !Busting && !holding && (intent.Move || stars == 0) && !intent.Fire && gap > stop && dt > 0f;
                 if (walk)
                 {
                     float pace = intent.Drawn ? DrawnSpeed : (float)PoliceRules.OfficerSpeed;
@@ -589,7 +591,7 @@ namespace OpenCity.Session
         /// <summary>The floating origin moved the world by <paramref name="delta"/>: the officers' and bodies' places with it.</summary>
         public void Shift(Vector3 delta)
         {
-            foreach (var o in Officers) { o.At += delta; o.Cover += delta; }
+            foreach (var o in Officers) { o.At += delta; o.Cover += delta; o.Flank += delta; }
             foreach (var o in bodies) o.At += delta;
         }
     }

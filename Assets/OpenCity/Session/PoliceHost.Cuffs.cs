@@ -41,6 +41,9 @@ namespace OpenCity.Session
         /// <summary>The player held by an officer (pulled out of his car, or being cuffed): his hands go behind his back.</summary>
         public bool Holding => Cuffer != null && (Cuffing != null || Busting);
 
+        /// <summary>Tests only: an officer holds the player as in the drag out of a car (Cuffer set, no cuffing yet); null lets go.</summary>
+        public void HoldForTest(Officer o) => Cuffer = o;
+
         float regrabAfter = float.NegativeInfinity;
         float shake;
 

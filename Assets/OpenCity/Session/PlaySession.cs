@@ -93,6 +93,9 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
+        /// <summary>Zero health (and F9 in development builds): <see cref="DownedPlayer"/>.</summary>
+        public DownedPlayer Downed { get; private set; }
+        UnityEngine.UIElements.VisualElement fadeOverlay;
         /// <summary>Lane shooting (BACKLOG 15): the ammunition boxes near the spawn (null without weapons).</summary>
         public AmmoPickups Pickups { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
@@ -117,9 +120,9 @@ namespace OpenCity.Session
         public readonly Wallet Wallet = new Wallet();
         /// <summary>The driver's injury in a crash of the car the player drives: modest, nothing below 7 m/s of delta-v.</summary>
         public readonly CrashInjury Injury = new CrashInjury();
-        /// <summary>The debug key's hit (F9), in points before armour.</summary>
+        /// <summary>The debug key's hit (F9, development builds only: <see cref="DownedPlayer"/>), in points before armour.</summary>
         public const float DebugHit = 15f;
-        /// <summary>Until death and the hospital exist (backlog 14): at zero health the player is restored after this long (s).</summary>
+        /// <summary>Until death and the hospital exist (backlog 14), development builds: at zero health the player is restored after this long (s).</summary>
         public const float ReviveSeconds = 3f;
         public LoadingScreen Loading { get; private set; }
 
@@ -268,6 +271,13 @@ namespace OpenCity.Session
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Menu != null && Menu.Open;
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
+            Downed = new DownedPlayer(Vitals) { Respawn = RespawnAtStart };
+            fadeOverlay = new UnityEngine.UIElements.VisualElement { name = "downed-fade", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
+            fadeOverlay.style.position = UnityEngine.UIElements.Position.Absolute;
+            fadeOverlay.style.left = 0; fadeOverlay.style.top = 0; fadeOverlay.style.right = 0; fadeOverlay.style.bottom = 0;
+            fadeOverlay.style.backgroundColor = Color.black;
+            fadeOverlay.style.display = UnityEngine.UIElements.DisplayStyle.None;
+            Missions.Panel.View.Root.Add(fadeOverlay);
             if (Weapons != null)
             {
                 WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
@@ -443,10 +453,9 @@ namespace OpenCity.Session
         }
 
         PlayerCar injuring;
-        float deadFor;
 
-        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit). At zero health the player
-        /// is put back on full health after <see cref="ReviveSeconds"/>; the Wasted screen and the hospital come with backlog 14.</summary>
+        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit, development builds). Zero
+        /// health: <see cref="DownedPlayer"/> (the Wasted screen and the hospital come with backlog 14).</summary>
         void Hurt()
         {
             var car = Car != null && CarEntry.State == CarEntry.Phase.Seated ? Car : null;
@@ -458,13 +467,24 @@ namespace OpenCity.Session
                 if (car != null) car.Impact += OnImpact;
             }
             var kb = Keyboard.current;
-            if (!held && kb != null && kb.f9Key.wasPressedThisFrame) Vitals.Damage(DebugHit, "debug");
-            if (!Vitals.Dead) { deadFor = 0f; return; }
-            deadFor += Time.deltaTime;
-            if (deadFor < ReviveSeconds) return;
-            Debug.Log("[session] health ran out: restored (no death or hospital yet)");
-            Vitals.Restore();
-            deadFor = 0f;
+            Downed?.Tick(!held && kb != null && kb.f9Key.wasPressedThisFrame, Time.deltaTime);
+            if (fadeOverlay != null && Downed != null)
+            {
+                bool black = Downed.Fade > 0.001f;
+                fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
+                if (black) fadeOverlay.style.opacity = Downed.Fade;
+            }
+        }
+
+        /// <summary>Release builds at zero health, the screen black: back at the spawn (the vehicle with him when he sits in one).</summary>
+        void RespawnAtStart()
+        {
+            var at = Starts[0];
+            Vector3 ground = City.Ground(at.X, at.Z);
+            Quaternion yaw = CitySetup.UnityYaw(at.Yaw);
+            if (Car != null && CarEntry != null && CarEntry.State == CarEntry.Phase.Seated) Car.Place(ground + Vector3.up * 0.1f, yaw);
+            else if (Bike != null) Bike.Place(ground + Vector3.up * 0.05f, yaw);
+            else Motor.Teleport(ground + Vector3.up * 0.05f, yaw.eulerAngles.y);
         }
 
         void OnImpact(int crash, double deltaV)

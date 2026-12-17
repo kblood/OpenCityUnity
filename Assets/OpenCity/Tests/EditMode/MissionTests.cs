@@ -65,8 +65,13 @@ namespace OpenCity.Tests
             double sum = 0;
             for (int i = 1; i < r.Points.Length; i++) sum += Math.Sqrt(Math.Pow(r.Points[i][0] - r.Points[i - 1][0], 2) + Math.Pow(r.Points[i][1] - r.Points[i - 1][1], 2));
             Assert.AreEqual(r.Length, sum, 0.01);
-            // Sprinting 4.55 m/s the route takes about 91 s: inside the mission's 160 s with margin.
-            Assert.Less(r.Length / 4.55, 160 * 0.7);
+            // The limit fits the route (lane weapon-hold: the export's 160 s was too tight with traffic): a 2 m/s jog with lights
+            // and 45 s to spare, rounded up to 10 s: about 251 s, so 260 s.
+            double limit = 0;
+            foreach (var mission in content.Catalog.Missions) if (mission.Id == "corner-courier") limit = mission.Objectives[1].Limit.Value;
+            Assert.AreEqual(260, limit, 1e-9);
+            Assert.Greater(limit, r.Length / MissionContent.LimitPace + MissionContent.LimitSlack - 1e-9);
+            Assert.Less(r.Length / 4.55, limit * 0.4, "sprinting it takes about 91 s");
             Assert.NotNull(content.Route("spawn", "corner-courier/start"));
         }
 
@@ -105,7 +110,7 @@ namespace OpenCity.Tests
             for (int i = 0; i < 20 && d.ObjectiveIndex == 0; i++) d.Tick(1 / 60.0);
             Assert.AreEqual(1, d.ObjectiveIndex);
             d.Fill(model);
-            Assert.AreEqual("Take the envelope to the courier drop. · 160s", model.MissionText);
+            Assert.AreEqual("Take the envelope to the courier drop. · 260s", model.MissionText);
             // walk to the drop in 100 s of game time, in steps
             var drop = content.Place("corner-courier/1");
             var from = me;
@@ -135,7 +140,7 @@ namespace OpenCity.Tests
             using var d = Director();
             d.Interact();
             for (int i = 0; i < 20 && d.ObjectiveIndex == 0; i++) d.Tick(1 / 60.0);
-            for (int i = 0; i < 160 * 60 + 30 && !d.Failed; i++) d.Tick(1 / 60.0);
+            for (int i = 0; i < 260 * 60 + 30 && !d.Failed; i++) d.Tick(1 / 60.0);
             Assert.IsTrue(d.Failed);
             var model = new HudModel();
             d.Fill(model);
@@ -144,7 +149,7 @@ namespace OpenCity.Tests
             Assert.IsFalse(d.Failed);
             Assert.AreEqual(1, d.ObjectiveIndex);
             d.Fill(model);
-            Assert.AreEqual("Take the envelope to the courier drop. · 160s", model.MissionText);
+            Assert.AreEqual("Take the envelope to the courier drop. · 260s", model.MissionText);
         }
 
         [Test]

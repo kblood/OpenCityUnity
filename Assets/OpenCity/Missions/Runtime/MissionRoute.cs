@@ -20,7 +20,7 @@ namespace OpenCity.Missions
     /// route walks the committed on-foot route (tools/mission-routes.mjs, from the export's pedestrian graph) to the mission's
     /// start ring with W and mouse-look deltas, presses J there, then sprints (Shift) the 413 m to the drop. Nothing moves the
     /// player but the keyboard and mouse. The mission completes by the runner's own rules (within 9 m of the objective's anchor, inside
-    /// the 160 s limit); the route fails (exit 11) when the player gets stuck, the mission is not passed, the payout is not $115,
+    /// the courier's time limit, 260 s: MissionContent.FitTimeLimits); the route fails (exit 11) when the player gets stuck, the mission is not passed, the payout is not $115,
     /// or when two HUD elements overlap (exit 12). Shots go through the harness (HUD included): idle, prompt, objective, on the way
     /// with the minimap turning, the goal ring, the result banner, and one staged all-HUD state with the speedometer.
     /// </summary>

@@ -53,6 +53,19 @@ namespace OpenCity.Weapons
         /// <summary>The game clock of the weapons (s; Time.deltaTime summed, so it stops with the game).</summary>
         public double Clock { get; private set; }
         public RecoilState Recoil { get; } = new RecoilState();
+        /// <summary>Shots that hit something alive or movable (a body, a vehicle, a rigidbody), and the clock of the last one (the HUD's hit marker).</summary>
+        public int TargetHits { get; private set; }
+        public double LastTargetHitAt { get; private set; } = double.NegativeInfinity;
+
+        /// <summary>The cone of the next shot of the weapon in hand (radians: hip or aimed, widened by recoil heat); 0 holstered.</summary>
+        public float CurrentSpread
+        {
+            get
+            {
+                var stats = CurrentAmmo?.Stats;
+                return stats == null ? 0f : (float)Recoil.Spread(stats, Aim.Weight > 0.9 && AimHeld);
+            }
+        }
 
         readonly Dictionary<string, FirearmState> ammo = new Dictionary<string, FirearmState>();
         readonly System.Random shotRng = new System.Random(4127);
@@ -60,7 +73,6 @@ namespace OpenCity.Weapons
         bool reloadQueued;
         double lastShotAt = double.NegativeInfinity;
         string lastWeapon;
-        float visualKick;
 
         /// <summary>The ammunition of weapon <paramref name="id"/> (made full on first use; null: not a firearm).</summary>
         public FirearmState Ammo(string id)
@@ -164,7 +176,7 @@ namespace OpenCity.Weapons
             var fx = ShotEffects.Get();
             int hits = 0;
             Vector3 firstEnd = muzzle;
-            bool firstHit = false;
+            bool firstHit = false, target = false;
             const int mask = ~(1 << 2);
             for (int p = 0; p < pellets; p++)
             {
@@ -187,6 +199,7 @@ namespace OpenCity.Weapons
                     if (body != null && !body.isKinematic)
                         body.AddForceAtPosition(shotDir * (float)Math.Max(stats.Impulse, 0.5), rh.point, ForceMode.Impulse);
                     bool markable = body == null && rh.collider.gameObject.layer != 8;
+                    target |= body != null || rh.collider.gameObject.layer == OpenCity.Tiers.PhysicsLayers.Vehicle || rh.collider.GetComponentInParent<Animator>() != null;
                     fx.Impact(rh.point, rh.normal, shotDir, markable, shotRng);
                 }
                 if (p < TracersPerShot) fx.Tracer(muzzle, end, pellets > 1 ? 0.012f : 0.018f);
@@ -201,8 +214,10 @@ namespace OpenCity.Weapons
                 motor.cameraPitch = Mathf.Max(motor.pitchMin, motor.cameraPitch - (float)pitchUp * KickScale);
                 motor.cameraYaw += (float)yaw * KickScale * Mathf.Rad2Deg;
             }
-            visualKick = (float)stats.Kick;
+            if (h != null && h.Spring != null)
+                h.Spring.Kick(Math.Max(0.5, Math.Min(3.5, stats.Kick > 0 ? stats.Kick / h.KickRef : 1)));
             Shots++;
+            if (target) { TargetHits++; LastTargetHitAt = Clock; }
             PelletsFired += pellets;
             PelletHits += hits;
             var report = new ShotReport
@@ -212,15 +227,6 @@ namespace OpenCity.Weapons
             };
             LastShot = report;
             Fired?.Invoke(report);
-        }
-
-        /// <summary>The weapon's kick back along the barrel, eased out over a tenth of a second (applied after the model is placed).</summary>
-        Vector3 VisualKick(Vector3 barrel, float dt)
-        {
-            if (visualKick <= 0f) return Vector3.zero;
-            Vector3 offset = -barrel * visualKick;
-            visualKick = Mathf.Max(0f, visualKick - dt * 0.18f);
-            return offset;
         }
     }
 }

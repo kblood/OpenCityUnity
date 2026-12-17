@@ -33,6 +33,12 @@ namespace OpenCity.Missions
     public sealed class MissionContent
     {
         public const string Folder = "OpenCityMissions/";
+        /// <summary>
+        /// A timed leg with a route (the corner courier's drop) gets at least this: <see cref="LimitSlack"/> s plus the route at
+        /// <see cref="LimitPace"/> m/s (a jog that waits at red lights and steps round people), rounded up to 10 s. The export's
+        /// 160 s for the courier's 413 m was tighter than the street allows (smokes with traffic took 218 s); it becomes 260 s.
+        /// </summary>
+        public const double LimitPace = 2.0, LimitSlack = 45;
         public MissionCatalog Catalog { get; private set; }
         public IReadOnlyDictionary<string, JsPoint> Places => places;
         public IReadOnlyList<WalkRoute> Routes => routes;
@@ -71,12 +77,29 @@ namespace OpenCity.Missions
                 foreach (List<object> q in (List<object>)e["points"]) pts.Add(new[] { Convert.ToDouble(q[0], CultureInfo.InvariantCulture), Convert.ToDouble(q[1], CultureInfo.InvariantCulture) });
                 c.routes.Add(new WalkRoute { From = (string)e["from"], To = (string)e["to"], Length = Convert.ToDouble(e["length"], CultureInfo.InvariantCulture), Points = pts.ToArray() });
             }
+            c.FitTimeLimits();
             var m = (Dictionary<string, object>)MiniJson.Parse(minimapJson);
             var rect = (List<object>)m["rect"];
             c.MinimapMinX = Convert.ToDouble(rect[0], CultureInfo.InvariantCulture);
             c.MinimapMinZ = Convert.ToDouble(rect[1], CultureInfo.InvariantCulture);
             c.MinimapPpm = Convert.ToDouble(m["ppm"], CultureInfo.InvariantCulture);
             return c;
+        }
+
+        /// <summary>Raises each timed objective's limit to what its route needs (<see cref="LimitPace"/>); never lowers one.</summary>
+        void FitTimeLimits()
+        {
+            foreach (var mission in Catalog.Missions)
+                for (int i = 1; i < mission.Objectives.Count; i++)
+                {
+                    var o = mission.Objectives[i];
+                    string from = mission.Objectives[i - 1].Anchor;
+                    if (!(o.Limit is double given) || given <= 0 || o.Anchor == null || from == null) continue;
+                    var route = Route(from, o.Anchor);
+                    if (route == null) continue;
+                    double fit = Math.Ceiling((LimitSlack + route.Length / LimitPace) / 10) * 10;
+                    if (fit > given) o.Limit = fit;
+                }
         }
 
         static JsPoint Point(List<object> v) => new JsPoint(Convert.ToDouble(v[0], CultureInfo.InvariantCulture), Convert.ToDouble(v[1], CultureInfo.InvariantCulture), Convert.ToDouble(v[2], CultureInfo.InvariantCulture));

@@ -708,7 +708,8 @@ namespace OpenCity.Session
                 // The rider steers for where the bike will point a moment from now, not where it points: the bike turns only once it has leaned,
                 // so it answers the stick late, and steering on the heading alone at cruise speed swung it from side to side, wider each time,
                 // until it was 6 m off its way (twice, on the west street at JS x 0..10). Only at cruise speed: in a slow corner the turn is the point.
-                float lastYaw = CitySetup.JsYaw(bike.transform), yawRate = 0f;
+                float lastYaw = CitySetup.JsYaw(bike.transform), yawRate = 0f, noseSince = -1f, backUntil = 0f;
+                int backs = 0;
                 while (!pilot.Done && !Failed)
                 {
                     yield return null;
@@ -732,7 +733,12 @@ namespace OpenCity.Session
                         Fail(FormattableString.Invariant($"the motorcycle crashed at {bike.CrashSpeedMps:0.0} m/s ({bike.CrashCause}), the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
                         break;
                     }
-                    pilot.Look(pos, yaw + yawRate * lead, speed);
+                    pilot.Look(pos, yaw + yawRate * lead, speed, yawRate);
+                    // nose in against a traffic car it ran into (one queued at the line has no room to back off): walk the bike back
+                    // 1.5 s, then the bars turn it onto its way
+                    if (pilot.NoseIn && Mathf.Abs(speed) < 0.3f && backs < 6) { if (noseSince < 0f) noseSince = Time.time; } else noseSince = -1f;
+                    if (noseSince >= 0f && Time.time - noseSince > 2f) { backUntil = Time.time + 1.5f; noseSince = -1f; backs++; }
+                    if (Time.time < backUntil) { rig.Set(Key.Space, false); rig.Pad(0f, 0f, 0.6f); continue; }
                     bool halt = pilot.WantMps < 0.5f && speed < 0.6f;
                     rig.Set(Key.Space, halt);
                     float over = speed - pilot.WantMps;
@@ -756,7 +762,7 @@ namespace OpenCity.Session
                 rode = (float)bike.DistanceM - start;
                 reds += pilot.Reds;
                 foreach (string stood in pilot.Stands) Say("stood " + stood);
-                Say(FormattableString.Invariant($"rode {rode:0} m, up to {fastest * 3.6f:0} km/h, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, {s.OriginShifts - shifts} origin shifts, {s.City.Streamer.LoadTimes.Count - loads} tiles loaded on the way"));
+                Say(FormattableString.Invariant($"rode {rode:0} m, up to {fastest * 3.6f:0} km/h, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, {backs} walked back, {s.OriginShifts - shifts} origin shifts, {s.City.Streamer.LoadTimes.Count - loads} tiles loaded on the way"));
                 rig.Pad(0f);
                 rig.Keys();
                 if (Failed) yield break;

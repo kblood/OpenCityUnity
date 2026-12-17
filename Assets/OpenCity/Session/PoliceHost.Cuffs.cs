@@ -155,6 +155,7 @@ namespace OpenCity.Session
                 if (o.Gun != null && o.Gun.activeSelf != drawn) o.Gun.SetActive(drawn);
                 o.AimWeight = Mathf.MoveTowards(o.AimWeight, drawn ? 1f : 0f, dt / 0.25f);
                 if (o.AimWeight > 0.001f && o.Anim != null && o.Anim.isHuman) AimArm(o, me);
+                else if (drawn && o.Gun != null) HeldOut(o, me);
                 if (o == Cuffer && Cuffing != null) Grip(o);
             }
             if (Holding) PlayerHandsBehind();
@@ -175,6 +176,17 @@ namespace OpenCity.Session
             if (o.Gun == null) return;
             var rot = Quaternion.LookRotation(-dir, Vector3.up);
             o.Gun.transform.SetPositionAndRotation(hand.position + dir * 0.05f - rot * o.GunGrip, rot);
+        }
+
+        /// <summary>A body with no humanoid arms (the stand-in): the gun held out from the right shoulder at the player.</summary>
+        void HeldOut(Officer o, Vector3 me)
+        {
+            Vector3 shoulder = o.At + Vector3.up * 1.4f + Quaternion.Euler(0f, o.Yaw, 0f) * Vector3.right * 0.2f;
+            Vector3 dir = me + Vector3.up * 1.15f - shoulder;
+            if (dir.sqrMagnitude < 1e-4f) return;
+            dir.Normalize();
+            var rot = Quaternion.LookRotation(-dir, Vector3.up);
+            o.Gun.transform.SetPositionAndRotation(shoulder + dir * 0.6f - rot * o.GunGrip, rot);
         }
 
         /// <summary>The cuffing officer's hands on the player's wrists.</summary>

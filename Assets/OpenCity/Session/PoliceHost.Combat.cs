@@ -144,8 +144,13 @@ namespace OpenCity.Session
         {
             if (o.Gun != null && o.Gun.activeSelf)
             {
-                barrel = -o.Gun.transform.forward;
-                return o.Gun.transform.TransformPoint(o.GunMuzzle);
+                Vector3 m = o.Gun.transform.TransformPoint(o.GunMuzzle);
+                // posed in the hand last frame (not yet drawn: wherever it was made)
+                if ((m - o.At).sqrMagnitude < 4f)
+                {
+                    barrel = -o.Gun.transform.forward;
+                    return m;
+                }
             }
             Vector3 chest = o.At + Vector3.up * 1.4f;
             barrel = (towards - chest).normalized;

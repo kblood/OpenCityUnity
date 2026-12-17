@@ -130,11 +130,11 @@ namespace OpenCity.Session
             if (!wanted) { ClearCarvers(); return; }
             if (transform.position != dataOrigin) fresh = true; // the floating origin moved it: build again in the new frame
             Vector3 at = Focus();
-            if (op == null && (fresh || !Ready || Flat(at - BuiltAt) > Rebuild)) Start(at);
+            if (op == null && (fresh || !Ready || Flat(at - BuiltAt) > Rebuild)) BuildAround(at);
             if (Time.time >= nextCarve) { nextCarve = Time.time + CarveEvery; Carve(); }
         }
 
-        void Start(Vector3 at)
+        void BuildAround(Vector3 at)
         {
             float t0 = Time.realtimeSinceStartup;
             Prepare(at);

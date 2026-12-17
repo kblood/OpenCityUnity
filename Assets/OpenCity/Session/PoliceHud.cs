@@ -73,6 +73,7 @@ namespace OpenCity.Session
             var prompt = Text(28, Warn);
             prompt.text = PoliceHost.StrugglePrompt.ToUpperInvariant();
             prompt.style.unityTextAlign = TextAnchor.MiddleCenter;
+            prompt.style.display = DisplayStyle.Flex;
             Struggle.Add(prompt);
             Struggle.Add(BarOf(18, Warn, out var fill));
             StruggleFill = fill;

@@ -21,6 +21,7 @@
         "GameSystems.Wanted",
         "GameSystems.HitReact",
         "GameSystems.Police",
+        "Unity.AI.Navigation",
         "GameSystems.Missions",
         "GameSystems.PlayerState",
         "GameSystems.Vehicles",

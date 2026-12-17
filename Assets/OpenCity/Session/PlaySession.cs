@@ -128,6 +128,12 @@ namespace OpenCity.Session
         public CallMarkers CallMarkers { get; private set; }
         /// <summary>The police (BACKLOG 19-21): patrols in the traffic, units after the wanted player, officers on foot, busted.</summary>
         public PoliceHost Police { get; private set; }
+        /// <summary>The officers' shouts, the scanner and the struggle bar (lane police-combat).</summary>
+        public PoliceHud PoliceOverlay { get; private set; }
+        /// <summary>Lane police-perception: what the police see and hear, its HUD, and the player's clothes (part of the description).</summary>
+        public PolicePerception Perception { get; private set; }
+        public PoliceSearchHud SearchHud { get; private set; }
+        public PlayerOutfit Outfit { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -284,7 +290,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = () => Crime != null ? Crime.Prompt : "" };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
@@ -335,7 +341,36 @@ namespace OpenCity.Session
             Police.Ground = (x, z) => City.Ground(x, z);
             Police.Hold = Hold;
             Police.Tier = QualityTiers.Current;
+            // lane police-combat: the officers shoot the player, see his gun and his aim, and he struggles against the cuffs
+            Police.Vitals = Vitals;
+            Police.Armed = () => Weapons != null && Weapons.Shown;
+            Police.Aim = Crime.Aim;
+            Police.Struggle = StruggleKey;
+            Police.Down = () => Vitals.Dead || Downed != null && Downed.Down;
             Police.Begin();
+            Police.Gunfire += (at, loudness) =>
+            {
+                if (Crowd != null) Crowd.Alarm(at, loudness);
+                if (Runner != null) Runner.Alarm(at, loudness);
+            };
+            PoliceOverlay = OpenCity.Session.PoliceHud.Attach(Police, Missions.Panel.View.Root);
+            // lane police-perception: the police know only what they see and hear; the clothes are part of the description
+            Outfit = Motor.gameObject.AddComponent<PlayerOutfit>();
+            Outfit.Wallet = Wallet;
+            Outfit.CanUse = OnFootInPlay;
+            Outfit.Busy = () => Crime != null && Crime.Prompt.Length > 0;
+            Outfit.Hold = Hold;
+            Outfit.Engine = (x, z) => CrimeReporter.Engine(new GameSystems.Wanted.WantedPoint(x, 0, z));
+            Crime.Look = () => Outfit != null ? Outfit.Id : null;
+            Perception = wanted.AddComponent<PolicePerception>();
+            Perception.Police = Police;
+            Perception.Crime = Crime;
+            Perception.Motor = Motor;
+            Perception.Tier = QualityTiers.Current;
+            Perception.Night = () => Setup.Night;
+            Police.Perception = Perception;
+            SearchHud = PoliceSearchHud.Attach(Perception, Crime, Missions.Panel.View.Root);
+            Missions.ModelHook += SearchHud.Fill;
             Missions.ModelHook += PoliceHud;
             Missions.ModelHook += WitnessHud;
             Missions.ModelHook += DownHud;
@@ -442,7 +477,20 @@ namespace OpenCity.Session
             if (r.ByPlayer && Crime != null) Crime.Hit(r.At, r.Victim, r.Killed);
         }
 
-        void OnShifted(Vector3 delta) => OriginShifts++;
+        void OnShifted(Vector3 delta)
+        {
+            OriginShifts++;
+            if (Police != null) Police.Shift(delta);
+        }
+
+        /// <summary>The struggle against the cuffs: F, or the pad's south button, pressed this frame (read while the controls are
+        /// held: the police hold them while they cuff).</summary>
+        static bool StruggleKey()
+        {
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            return kb != null && kb.fKey.wasPressedThisFrame || pad != null && pad.buttonSouth.wasPressedThisFrame;
+        }
 
         /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
         /// landing among people startles those right there too.</summary>
@@ -455,6 +503,8 @@ namespace OpenCity.Session
             if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
             // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
             if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
+            // lane police-combat: a round past an officer is a shot at the police, one in a police car damages it
+            if (Police != null) Police.PlayerFired(shot);
         }
 
         /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>
@@ -551,6 +601,7 @@ namespace OpenCity.Session
             Radio?.SetTier(tier);
             if (Police != null) Police.Tier = tier;
             if (Drivers != null) Drivers.MaxActive = DriversFor(tier);
+            if (Perception != null) Perception.Tier = tier;
             Destroy(Crowd.gameObject);
             StartCrowd();
         }
@@ -606,7 +657,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f);
+                float fade = Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f);
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -739,6 +790,16 @@ namespace OpenCity.Session
             if (Drivers != null && injuring != null) Drivers.Rammed(injuring, deltaV);
             double hurt = Injury.Report(crash, deltaV);
             if (hurt > 0) Vitals.Damage(hurt, "crash");
+            // a crash is heard by the police near (lane police-perception)
+            if (Perception != null && Motor != null) Perception.Crash(Motor.transform.position, deltaV);
+        }
+
+        /// <summary>"E  Stop call" by a caller, else "E  Change clothes" by a wardrobe (lane police-perception).</summary>
+        string CallOrWardrobe()
+        {
+            string call = Crime != null ? Crime.Prompt : "";
+            if (call.Length > 0) return call;
+            return Outfit != null ? Outfit.PromptNow : "";
         }
 
         /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>

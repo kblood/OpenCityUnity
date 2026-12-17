@@ -25,6 +25,8 @@ namespace OpenCity.Session
         public CarJack Jack;
         /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
         public Func<string> CallPrompt;
+        /// <summary>No key prompts while it holds (the player in an officer's grip: F is the struggle, not a door).</summary>
+        public Func<bool> Quiet;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -52,6 +54,7 @@ namespace OpenCity.Session
         public VehicleHud Hud()
         {
             var hud = Controls();
+            if (Quiet != null && Quiet()) { hud.Prompt = ""; return hud; }
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = CallPrompt?.Invoke() ?? "";
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = Notice?.Invoke() ?? "";
             return hud;

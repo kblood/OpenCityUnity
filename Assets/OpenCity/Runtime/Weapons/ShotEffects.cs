@@ -38,7 +38,7 @@ namespace OpenCity.Weapons
         MeshRenderer flashRenderer;
         Light flashLight;
         float flashUntil, flashBorn, flashLife;
-        ParticleSystem sparks;
+        ParticleSystem sparks, smoke;
         Transform[] decals = new Transform[0];
         int nextDecal, decalsLive;
         Material additive, scorch;
@@ -47,6 +47,7 @@ namespace OpenCity.Weapons
         public int TracersDrawn { get; private set; }
         public int SparkBursts { get; private set; }
         public int Flashes { get; private set; }
+        public int SmokePuffs { get; private set; }
         public bool FlashShown => flash != null && flash.gameObject.activeSelf;
 
         void Build()
@@ -111,6 +112,51 @@ namespace OpenCity.Weapons
             pr.shadowCastingMode = ShadowCastingMode.Off;
             pr.receiveShadows = false;
             sparks.Play();
+
+            // engine smoke off a car shot up (lane police-combat): soft grey puffs that rise, swell and shrink away
+            var k = new GameObject("Smoke");
+            k.transform.SetParent(transform, false);
+            smoke = k.AddComponent<ParticleSystem>();
+            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var sm = smoke.main;
+            sm.playOnAwake = false;
+            sm.loop = true;
+            sm.simulationSpace = ParticleSystemSimulationSpace.World;
+            sm.maxParticles = 160;
+            sm.gravityModifier = -0.05f;
+            var se = smoke.emission;
+            se.enabled = false;
+            var ss = smoke.shape;
+            ss.enabled = false;
+            // URP Unlit takes no vertex colour: a puff swells, then shrinks away instead of fading
+            var size = smoke.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.65f, 1f), new Keyframe(1f, 0.1f)));
+            var kr = k.GetComponent<ParticleSystemRenderer>();
+            var smokeMat = Material("Shot smoke", BlendMode.OneMinusSrcAlpha, Glow(32, 1.4f));
+            smokeMat.SetColor("_BaseColor", new Color(0.2f, 0.2f, 0.21f, 0.78f));
+            kr.sharedMaterial = smokeMat;
+            kr.renderMode = ParticleSystemRenderMode.Billboard;
+            kr.shadowCastingMode = ShadowCastingMode.Off;
+            kr.receiveShadows = false;
+            smoke.Play();
+        }
+
+        /// <summary>
+        /// A puff of engine smoke at <paramref name="at"/> (a car's bonnet): <paramref name="heavy"/> is a dead engine's thick smoke (bigger,
+        /// longer, faster rising puffs), else the thin smoke of a damaged one. The caller paces them (fewer on the lower tiers).
+        /// </summary>
+        public void Smoke(Vector3 at, bool heavy, System.Random rng)
+        {
+            if (smoke == null) return;
+            var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            p.position = at + Random3(rng) * 0.2f;
+            p.velocity = new Vector3(0f, heavy ? 1.3f : 0.8f, 0f) + Random3(rng) * 0.3f;
+            p.startLifetime = (heavy ? 3.2f : 1.8f) * (0.8f + 0.4f * (float)rng.NextDouble());
+            p.startSize = heavy ? 2.3f : 1.1f;
+            p.rotation = (float)rng.NextDouble() * 360f;
+            smoke.Emit(p, 1);
+            SmokePuffs++;
         }
 
         int DecalCap()

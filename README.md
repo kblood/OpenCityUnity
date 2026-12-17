@@ -30,6 +30,7 @@ Corner Courier's ring across the street.
 | Shift / Space | L3 / A | on foot: run / jump |
 | F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
 | E | B | stop a witness calling the police (within 4 m) |
+| E | B | at a wardrobe (the outfitter's door, the home desk, the fixture yard by the start): change clothes, $40 |
 | Space | A | in a vehicle: handbrake |
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
 | J | d-pad right | start a mission at its ring; after a failed one, try again |
@@ -57,13 +58,24 @@ within 4 m and press E (gamepad B), or aim a gun at the caller (that is a smalle
 them stops it too, but the hit is a crime of its own. Out of their sight before the phone is out, they make no call; once
 it is out the call goes through. When the first call goes through the heat rises and stars light under the bars (carjack
 1 star, more crimes more; a second caller adds little). While a call is being made the stars to come blink; out of sight and 123 m away from
-where the player was last reported, after 12 s the stars turn grey and cool off. Carjacks and gunfire count so far; there
-are no police yet, so the stars only show what the police will know.
+where the player was last reported, after 12 s the stars turn grey and cool off. Carjacks and gunfire count so far.
+
+Police: they know only what they see and hear. A report sends units to where it happened, not to the player; the wanted
+area is a circle on the minimap round the last lead (red while an officer has the player, flashing grey and blue while they
+search; it grows slowly and drifts the way he was heading), and the stars are hollow while they search. An officer or a unit
+recognises the player by seeing him: an eye over it fills in 0.5-1.5 s (at once if he shoots or does the crime in its view;
+60 m by day, 35 m at night, 8 m all round) and turns red once he is identified; the eye under the stars shows the closest call.
+Only a player who matches the description inside the area is identified; the description is the car (model and colour, "Suspect
+vehicle: blue hatchback") and the clothes. Into another car or other clothes where nobody sees him: "Description broken", and
+from then on only a long close look gives him away (seen swapping, the new car is the wanted one). Shots, crashes and sprinting
+close by are heard (shots and crashes move the area). Out of the area unseen for 12 s the stars cool, inside it they do not
+(with the description broken they do after 18 s). Unseen, the units drive the area's roads slowly, sirens off, and now and then
+an officer gets out and looks round; only an officer who identified the player himself arrests him.
 
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
 station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: police (the wanted level is there), saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: saves, interiors and weather changes.
 
 People can be hurt: rounds stop in the first person on their line (the tracer ends there), a hit flinches them, enough
 knocks them down or kills them (rifle: three chest hits); the dead lie where they fell (a small dark stain, none on MINIMAL)

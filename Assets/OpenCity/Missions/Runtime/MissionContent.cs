@@ -36,9 +36,9 @@ namespace OpenCity.Missions
         /// <summary>
         /// A timed leg with a route (the corner courier's drop) gets at least this: <see cref="LimitSlack"/> s plus the route at
         /// <see cref="LimitPace"/> m/s (a jog that waits at red lights and steps round people), rounded up to 10 s. The export's
-        /// 160 s for the courier's 413 m was tighter than the street allows (smokes with traffic took 218 s); it becomes 260 s.
+        /// 160 s for the courier's 413 m was tighter than the street allows (smoke bots with traffic took 218-250 s); it becomes 340 s.
         /// </summary>
-        public const double LimitPace = 2.0, LimitSlack = 45;
+        public const double LimitPace = 1.5, LimitSlack = 60;
         public MissionCatalog Catalog { get; private set; }
         public IReadOnlyDictionary<string, JsPoint> Places => places;
         public IReadOnlyList<WalkRoute> Routes => routes;

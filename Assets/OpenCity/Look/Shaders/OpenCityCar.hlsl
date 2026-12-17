@@ -65,9 +65,11 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
         bool blue = part == 6;
         bool on = ((data >> 8) & 1u) != 0u && ((uint)floor(_Time.y * 4.0) & 1u) == (blue ? 1u : 0u);
         float3 hue = blue ? float3(0.02, 0.12, 1.0) : OC_LAMP[0];
-        BaseColor = hue * (on ? 0.05 : 0.12);
+        // the dark lens keeps its colour (red / blue reads even between flashes); the lit one is bright enough to bloom on HIGH and to
+        // clip to a saturated hue without bloom (MINIMAL); red stays under ~1.3 or the tone mapping turns it orange (see part 4)
+        BaseColor = hue * (on ? 0.05 : 0.22);
         Smoothness = 0.9;
-        Emission = on ? hue * 1.6 : float3(0.0, 0.0, 0.0);
+        Emission = on ? hue * (blue ? 2.6 : 1.25) : float3(0.0, 0.0, 0.0);
     }
     else if (Part.g > 0.5)
     {

@@ -91,6 +91,7 @@ namespace OpenCity.Tests
             Object.Destroy(traffic);
             Object.Destroy(cameraObject);
             Object.Destroy(ground);
+            if (buildings != null) Object.Destroy(buildings);
             yield return null;
             yield return null;
         }
@@ -151,7 +152,7 @@ namespace OpenCity.Tests
             yield return Until(() => police.SirenPlaying, 45f, () => "the siren of the unit coming: " + Where);
             var from = police.Siren.transform.position;
             Line($"siren at {Time.time:0.0} s, pitch {police.Siren.pitch:0.00}, {Where}");
-            Assert.Less(Vector3.Distance(from, motor.transform.position), (float)PoliceRules.SirenRange + 2f, "heard within 70 m");
+            Assert.Less(Vector3.Distance(from, motor.transform.position), (float)PoliceRules.SirenRange + 2f, "heard within the siren range");
             crime.Level.Clear();
             yield return Until(() => !police.SirenPlaying, 0.5f, () => "silent once the stars are gone: " + Where);
             yield return Seconds(2f);
@@ -171,9 +172,14 @@ namespace OpenCity.Tests
             Assert.AreEqual(150, busted, "the bail");
             Assert.AreEqual(200, wallet.Cash, "$150 off the cash");
             Assert.AreEqual("BUSTED · Bail $150", police.Banner);
-            yield return Until(() => !police.Busting, 3f, () => "respawned: " + Where);
+            bool faded = false;
+            for (int i = 0; i < 4 * 60 && police.Busting; i++) { faded |= police.Fade > 0.99f; yield return null; }
+            Assert.IsFalse(police.Busting, "respawned: " + Where);
+            Assert.IsTrue(faded, "a fade to black on the way to the station");
+            Assert.AreEqual(0f, police.Fade, "the fade back");
             var at = CrimeReporter.Js(motor.transform.position);
-            double off = Math.Sqrt((at.X - PoliceHost.StationJs.x) * (at.X - PoliceHost.StationJs.x) + (at.Z - PoliceHost.StationJs.z) * (at.Z - PoliceHost.StationJs.z));
+            var st = PoliceHost.Station;
+            double off = Math.Sqrt((at.X - st.X) * (at.X - st.X) + (at.Z - st.Z) * (at.Z - st.Z));
             Line($"respawned {off:0.00} m from the station; {Where}");
             Assert.Less(off, 1.5, "at the police station");
             Assert.AreEqual(0, crime.Stars, "the stars gone");
@@ -182,6 +188,214 @@ namespace OpenCity.Tests
             Assert.IsNotEmpty(police.Banner, "the screen still up a moment after the respawn");
             yield return Seconds(PoliceHost.BannerAfter + 0.2f);
             Assert.IsEmpty(police.Banner);
+        }
+
+        /// <summary>
+        /// A unit sent from about 300 m out by road with the player standing in the street: it closes in on the roads (any lane, either
+        /// way) and pulls up within 25 m of him, light bar flashing, before its officer gets out.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AUnitFrom300MetresPullsUpWithin25MetresOfThePlayer()
+        {
+            var me = CrimeReporter.Js(motor.transform.position);
+            var paths = police.Force.Paths;
+            var net = runner.Traffic.Network;
+            var from = net.Lanes.Where(l => !net.IsClosed(l.Id))
+                .Select(l => (lane: l, at: TrafficGraph.SampleArc(l, l.Length * 0.5)))
+                .Select(x => (x.lane, x.at, d: Math.Sqrt((x.at.X - me.X) * (x.at.X - me.X) + (x.at.Z - me.Z) * (x.at.Z - me.Z))))
+                .Where(x => x.d > 270 && x.d < 330).OrderBy(x => Math.Abs(x.d - 300))
+                .First(x => paths.Find(x.at.X, x.at.Z, x.at.Yaw, me.X, me.Z) != null);
+            // the star without a dispatch of the host's own: the unit from 300 m is the one answering it
+            police.enabled = false;
+            yield return Wanted();
+            var unit = police.Force.SendFrom(from.lane.Id, from.lane.Length * 0.5);
+            Assert.IsNotNull(unit, "the unit spawned");
+            police.enabled = true;
+            Line($"sent {unit.Id} from {Gap(unit):0} m ({from.lane.Id})");
+            double atDeploy = double.NaN;
+            bool closed = false, flashing = false;
+            police.Force.Deploy += (u, _, __, ___) => { if (u == unit && double.IsNaN(atDeploy)) atDeploy = Gap(u); };
+            for (int i = 0; i < 90 * 60 && double.IsNaN(atDeploy); i++)
+            {
+                closed |= unit.Closing;
+                flashing |= unit.Lights && police.Force.Car(unit)?.Role == PoliceForce.UnitRole;
+                yield return null;
+            }
+            var car = police.Force.Car(unit);
+            Line($"{unit} officer out {atDeploy:0.0} m from the player, path {unit.Path?.Length:0} m ({unit.Path?.WrongWay:0} m wrong way); {Where}");
+            Assert.IsFalse(double.IsNaN(atDeploy), "the officer got out: " + Where);
+            Assert.IsTrue(closed, "it closed in on the roads");
+            Assert.IsTrue(flashing, "lights on all the way");
+            Assert.Less(atDeploy, 25.0, "pulled up within 25 m");
+            Assert.Greater(atDeploy, 5.0, "not on top of him");
+            Assert.Less(Math.Abs(car.Speed), 0.5, "standing when the officer got out");
+        }
+
+        /// <summary>
+        /// An officer put out on a road with the city's buildings (the export's solid boxes round the player) between him and the
+        /// player: he goes round them by the streets, never into one, and reaches the player.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnOfficerOnFootNeverWalksThroughABuilding()
+        {
+            var me = motor.transform.position;
+            var meJs = CrimeReporter.Js(me);
+            int solid = Buildings(meJs.X, meJs.Z, 180);
+            Line($"{solid} building boxes round the player");
+            yield return null;
+            var paths = police.Force.Paths;
+            Vector3 start = Vector3.zero;
+            bool found = false;
+            for (int r = 45; r <= 90 && !found; r += 5)
+                for (int a = 0; a < 36 && !found; a++)
+                {
+                    double ang = a * Math.PI / 18;
+                    var near = paths.NearestRoad(meJs.X + Math.Sin(ang) * r, meJs.Z + Math.Cos(ang) * r);
+                    if (near == null) continue;
+                    var p = TrafficGraph.SampleArc(near.Value.lane, near.Value.s);
+                    var at = CrimeReporter.Engine(new WantedPoint(p.X, groundY, p.Z));
+                    at.y = groundY;
+                    if (!OfficerNav.Free(at) || (at - me).magnitude < 40f) continue;
+                    if (!Physics.Linecast(at + Vector3.up * 1.2f, me + Vector3.up * 1.2f, OfficerNav.Mask, QueryTriggerInteraction.Ignore)) continue;
+                    if (paths.Find(p.X, p.Z, double.NaN, meJs.X, meJs.Z, null, null, 400) == null) continue;
+                    start = at;
+                    found = true;
+                }
+            Assert.IsTrue(found, "a road spot 45-90 m out with a building in the straight line to the player");
+            var o = police.PutOut(null, start, 0f);
+            Line($"officer at {(start - me).magnitude:0.0} m, behind a building");
+            Vector3 last = o.At;
+            float walked = 0f;
+            int frames = 0;
+            for (; frames < 60 * 60 && police.Officers.Contains(o); frames++)
+            {
+                yield return null;
+                Vector3 now = o.At;
+                Assert.IsFalse(Physics.CheckCapsule(now + Vector3.up * (OfficerNav.Knee + 0.27f), now + Vector3.up * (OfficerNav.Head - 0.27f), 0.27f, OfficerNav.Mask, QueryTriggerInteraction.Ignore),
+                    FormattableString.Invariant($"inside a building at {now} after {walked:0.0} m"));
+                Assert.IsFalse(Physics.Linecast(last + Vector3.up * 1.1f, now + Vector3.up * 1.1f, OfficerNav.Mask, QueryTriggerInteraction.Ignore),
+                    FormattableString.Invariant($"stepped through a wall from {last} to {now}"));
+                walked += Vector3.Distance(last, now);
+                last = now;
+                Vector3 to = me - now;
+                to.y = 0f;
+                if (to.magnitude < PoliceHost.StopShort + 0.5f) break;
+            }
+            Vector3 gap = me - o.At;
+            gap.y = 0f;
+            Line($"officer walked {walked:0.0} m in {frames / 60f:0.0} s, {gap.magnitude:0.0} m from the player now; turned {o.Nav.Turned}, stalled {o.Nav.Stalled} of {o.Nav.Steps} steps");
+            Assert.Less(gap.magnitude, PoliceHost.StopShort + 0.6f, "he reached the player");
+            Assert.Greater(walked, (start - me).magnitude + 2f, "by a way round, not the straight line");
+        }
+
+        /// <summary>
+        /// An officer out of his car on the kerb side with a queue of cars stopped at a light between him and the player on the other
+        /// side: he walks round the end of the queue (the traffic cars have no colliders, he keeps out of their boxes) and reaches him.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnOfficerGoesRoundAQueueOfCarsToThePlayer()
+        {
+            var lane = runner.Traffic.NearestLane(SpawnX, SpawnZ);
+            double s0 = Math.Min(Math.Max(TrafficGraph.ProjectArc(lane, SpawnX, SpawnZ).S, 12), lane.Length - 30);
+            var queue = new List<GameSystems.Traffic.TrafficCar>();
+            for (int i = 0; i < 4; i++)
+            {
+                var c = runner.Traffic.Spawn(lane.Id, s0 + i * 5.3, new GameSystems.Traffic.SpawnOptions { Id = "queue-" + i });
+                Assert.IsNotNull(c, "a queued car");
+                runner.Traffic.Halt(c.Id, 1e6);
+                queue.Add(c);
+            }
+            yield return Seconds(0.5f);
+            var mid = TrafficGraph.SampleArc(lane, s0 + 8);
+            double rx = Math.Cos(mid.Yaw), rz = -Math.Sin(mid.Yaw);
+            Vector3 Spot(double side, double ahead) => CrimeReporter.Engine(new WantedPoint(mid.X + rx * side + Math.Sin(mid.Yaw) * ahead, groundY, mid.Z + rz * side + Math.Cos(mid.Yaw) * ahead));
+            var me = Spot(-4.2, 2);
+            me.y = groundY + 0.02f;
+            motor.Teleport(me, 0f);
+            yield return Seconds(0.2f);
+            me = motor.transform.position;
+            var o = police.PutOut(null, Spot(2.4, 0), 0f);
+            Line($"queue {lane.Id} at {s0:0} m, officer {(o.At - me).magnitude:0.0} m from the player across it");
+            float walked = 0f;
+            Vector3 last = o.At;
+            int frames = 0;
+            for (; frames < 25 * 60 && police.Officers.Contains(o); frames++)
+            {
+                yield return null;
+                var js = CrimeReporter.Js(o.At);
+                foreach (var c in queue)
+                {
+                    double dx = js.X - c.Pose.X, dz = js.Z - c.Pose.Z, fx = Math.Sin(c.Pose.Yaw), fz = Math.Cos(c.Pose.Yaw);
+                    double along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+                    double half = (double.IsNaN(c.Length) ? 4.6 : c.Length) / 2;
+                    Assert.IsFalse(Math.Abs(along) < half && Math.Abs(across) < 0.95 + 0.1, FormattableString.Invariant($"walked into {c.Id} ({along:0.0}, {across:0.0}) after {walked:0.0} m"));
+                }
+                walked += Vector3.Distance(last, o.At);
+                last = o.At;
+                Vector3 to = me - o.At;
+                to.y = 0f;
+                if (to.magnitude < PoliceHost.StopShort + 0.5f) break;
+            }
+            Vector3 gap = me - o.At;
+            gap.y = 0f;
+            Line($"officer walked {walked:0.0} m in {frames / 60f:0.0} s, {gap.magnitude:0.0} m off; grid {o.Nav.GridFound}/{o.Nav.GridPlans}, turned {o.Nav.Turned}, stalled {o.Nav.Stalled} of {o.Nav.Steps}");
+            Assert.Less(gap.magnitude, PoliceHost.StopShort + 0.6f, "he reached the player");
+        }
+
+        /// <summary>The busted spot: outside the police station of the city export (no building there), the station behind it, facing the street.</summary>
+        [UnityTest]
+        public IEnumerator TheStationRespawnIsOutsideTheStationFacingTheStreet()
+        {
+            var st = PoliceHost.Station;
+            Line($"station {st}");
+            Assert.IsNotEmpty(st.Block, "a station block of the export, not the bare anchor");
+            int solid = Buildings(st.X, st.Z, 90);
+            yield return null;
+            var at = CrimeReporter.Engine(new WantedPoint(st.X, st.Y, st.Z));
+            at.y = groundY;
+            Assert.IsTrue(OfficerNav.Free(at), FormattableString.Invariant($"the spot is clear of the {solid} building boxes round it"));
+            Vector3 ahead = Quaternion.Euler(0f, OpenCity.CityData.CityPlacement.YawDegrees(st.Yaw), 0f) * Vector3.forward;
+            Assert.IsFalse(Physics.Raycast(at + Vector3.up * 1.2f, ahead, 8f, OfficerNav.Mask, QueryTriggerInteraction.Ignore), "nothing right in front: he faces out");
+            Assert.IsTrue(Physics.Raycast(at + Vector3.up * 1.2f, -ahead, out var hit, 12f, OfficerNav.Mask, QueryTriggerInteraction.Ignore), "the station right behind him");
+            Line($"the station {hit.distance:0.0} m behind");
+            var road = police.Force.Paths.NearestRoad(st.X, st.Z);
+            Assert.IsNotNull(road);
+            var rp = TrafficGraph.SampleArc(road.Value.lane, road.Value.s);
+            double toRoad = Math.Sqrt((rp.X - st.X) * (rp.X - st.X) + (rp.Z - st.Z) * (rp.Z - st.Z));
+            double facing = ((rp.X - st.X) * Math.Sin(st.Yaw) + (rp.Z - st.Z) * Math.Cos(st.Yaw)) / Math.Max(1e-6, toRoad);
+            Line($"nearest lane {toRoad:0.0} m off, facing it {facing:0.00}");
+            Assert.Less(toRoad, 25.0, "a street in front");
+            Assert.Greater(facing, 0.5, "facing the street");
+        }
+
+        GameObject buildings;
+
+        /// <summary>The export's solid boxes within <paramref name="radius"/> m of a JS point as box colliders (the city's building colliders); how many.</summary>
+        int Buildings(double x, double z, double radius)
+        {
+            string root = Path.Combine(Application.dataPath, "OpenCity/Imported/CityExport~");
+            var export = OpenCity.CityData.CityExport.Open(root, verify: false);
+            if (buildings == null) buildings = new GameObject("Buildings");
+            int n = 0;
+            foreach (string file in Directory.GetFiles(Path.Combine(root, "tiles"), "*.json"))
+            {
+                var tile = export.LoadTile(Path.GetFileNameWithoutExtension(file));
+                var b = tile.Bounds;
+                if (x < b.MinX - radius || x > b.MaxX + radius || z < b.MinZ - radius || z > b.MaxZ + radius) continue;
+                foreach (var box in tile.Boxes)
+                {
+                    if (!box.IsSolid) continue;
+                    double dx = box.X - x, dz = box.Z - z;
+                    if (dx * dx + dz * dz > radius * radius) continue;
+                    OpenCity.CityData.CityPlacement.BoxEuler(box.Yaw, box.Pitch, out float pitch, out float yaw);
+                    var go = new GameObject("building");
+                    go.transform.SetParent(buildings.transform, false);
+                    go.transform.SetPositionAndRotation(new Vector3((float)-box.X, (float)box.Y, (float)box.Z), Quaternion.Euler(pitch, yaw, 0f));
+                    go.AddComponent<BoxCollider>().size = new Vector3((float)box.Width, (float)box.Height, (float)box.Depth);
+                    n++;
+                }
+            }
+            return n;
         }
 
         [UnityTest]

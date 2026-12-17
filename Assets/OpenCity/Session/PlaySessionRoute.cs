@@ -673,7 +673,15 @@ namespace OpenCity.Session
 
             string Calls() => s.Crime.Calls.Count == 0 ? "no call on" : "calls " + string.Join(", ", s.Crime.Calls.Select(c => FormattableString.Invariant(
                 $"{c.Id} {c.Stage} {c.Progress:0.00} ({c.SecondsLeft:0.0} s left{(c.Located ? FormattableString.Invariant($", {Flat(c.Feet, s.Motor.transform.position):0} m off") : "")}{(c.FollowUp ? ", follow-up" : "")})"))) +
-                FormattableString.Invariant($"; markers {s.CallMarkers?.Shown ?? 0}; HUD '{s.Missions.Model.WantedCall}'");
+                "; " + Marker() + FormattableString.Invariant($"; HUD '{s.Missions.Model.WantedCall}'");
+
+            string Marker()
+            {
+                var m = s.CallMarkers;
+                if (m == null || m.Shown == 0) return "no marker";
+                Vector3 p = s.City.Cam.WorldToScreenPoint(m.FirstAt);
+                return FormattableString.Invariant($"markers {m.Shown}, the first at screen ({p.x:0}, {p.y:0}) depth {p.z:0.0} m, {m.FirstSize:0.00} m wide, {(m.FirstVisible ? "drawn" : "not drawn")}");
+            }
 
             static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 

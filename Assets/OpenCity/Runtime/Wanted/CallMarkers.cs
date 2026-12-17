@@ -30,6 +30,8 @@ namespace OpenCity.Wanted
         /// <summary>The first shown marker's centre and world size this frame.</summary>
         public Vector3 FirstAt { get; private set; }
         public float FirstSize { get; private set; }
+        /// <summary>The first marker was drawn by a camera last frame (the smoke's notes).</summary>
+        public bool FirstVisible => quads.Count > 0 && quads[0].t.gameObject.activeSelf && quads[0].r.isVisible;
 
         void LateUpdate()
         {

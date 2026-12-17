@@ -166,12 +166,15 @@ namespace OpenCity.Wanted
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (phoneMaterial == null)
                 {
-                    var shader = Shader.Find("Universal Render Pipeline/Lit");
-                    phoneMaterial = new Material(shader) { name = "Witness phone" };
-                    phoneMaterial.SetColor("_BaseColor", new Color(0.05f, 0.055f, 0.06f, 1f));
-                    phoneMaterial.SetFloat("_Smoothness", 0.8f);
-                    phoneMaterial.EnableKeyword("_EMISSION");
-                    phoneMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.22f, 0.35f, 1f));
+                    // unlit, from the mission marker's material so its shader variant is surely in the build (a Shader.Find one may be stripped)
+                    var src = Resources.Load<Material>("OpenCityMissions/Materials/MarkerCorona");
+                    phoneMaterial = src != null ? new Material(src) : new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                    phoneMaterial.name = "Witness phone";
+                    phoneMaterial.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                    phoneMaterial.mainTexture = Texture2D.whiteTexture;
+                    phoneMaterial.SetColor("_BaseColor", new Color(0.09f, 0.12f, 0.16f, 1f));
+                    phoneMaterial.SetFloat("_ZWrite", 1f);
+                    phoneMaterial.SetFloat("_Cull", 2f);
                 }
                 r.sharedMaterial = phoneMaterial;
                 p = go.transform;

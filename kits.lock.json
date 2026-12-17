@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "7f8ef49a086a52e9b98fef5ec7fb9d0d40feac54",
+  "commit": "5bea2903ceb3e34470d93d0a66405cc4eac35e86",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -354,6 +354,24 @@
         "Runtime/Core/WantedLevel.cs.meta": "37dd1c1116080c2424d48fdb47bb7d560257ec315d126a9deec962798e099b2e",
         "package.json": "09dc064d3decde6213b65efbfa7d91c2964bf6dd511984090a32ef742e3562ae",
         "package.json.meta": "6d9c2e29c66653311bf503b3c20933358a2ade2e8dce8a040ebc3d4a46b949cb"
+      }
+    },
+    "com.gamesystems.hitreact": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.hitreact/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "5dc395846ba142895e0609e877684b259dd3eb331ac07dace16ecf0766642dfa",
+        "LICENSE-NOTES.md.meta": "21893ee84ec68df30a10b89d010a7ca32879bd93375967a70b368e32f0546f5e",
+        "Runtime.meta": "5d6a66041bf44d54968fb0c1fe94b511814a9c42f2ae35bf6044ab1cb03dd15e",
+        "Runtime/Core.meta": "e42429694a16cd9ff7aec9ccb529db4a4ac4eb25d1fe4a723111af688b77f7f9",
+        "Runtime/Core/GameSystems.HitReact.asmdef": "c03c3ff28bd16b24387f32abcff0e3bc9e142f901d10b54c4b57f13b148a6c0e",
+        "Runtime/Core/GameSystems.HitReact.asmdef.meta": "cfda54d308a17ecdd91b4e689be6e33298e91571edbbed7a041cd75c1492b620",
+        "Runtime/Core/HitReaction.cs": "9411105252241461e2fdc51bb3228fb96c217e6fffec1e25a0894a1df4b746db",
+        "Runtime/Core/HitReaction.cs.meta": "9ef87e42c79324582b9aec4c8365a466482a68d1187146b18fdb2ed0842eb512",
+        "Runtime/Core/PersonDamage.cs": "fc431d43887d16363556f3a0e8cdbdf586453808a4d1f03506c2c8239493158e",
+        "Runtime/Core/PersonDamage.cs.meta": "c9515800a01f4bff60d3765a5f2c5561a077b61d4a32ea40ab102e0567dd87e3",
+        "package.json": "4263f682b4eccd005e7dccfdf9530868ad8d9476475d672e789a6cf49dc42994",
+        "package.json.meta": "c87e628455e1a9043dd8838d77a56a7b1fea89c9ed430d556731d9f61c28f413"
       }
     }
   }

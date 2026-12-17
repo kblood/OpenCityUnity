@@ -19,6 +19,7 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
+        "GameSystems.HitReact",
         "GameSystems.Missions",
         "GameSystems.PlayerState",
         "GameSystems.Vehicles",

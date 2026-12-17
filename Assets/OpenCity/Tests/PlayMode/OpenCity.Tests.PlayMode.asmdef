@@ -28,7 +28,8 @@
         "OpenCity.Traffic",
         "GameSystems.Traffic",
         "GameSystems.Weapons",
-        "GameSystems.Wanted"
+        "GameSystems.Wanted",
+        "GameSystems.HitReact"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -358,6 +358,10 @@ namespace OpenCity.Crowd
             }
         }
 
+        /// <summary>Forgets whom the rig drew, keeping it shown (lane npc-damage: a body handed back to the crowd is bound afresh, as a
+        /// new person where the simulation has them).</summary>
+        public void Forget() => Slot = Generation = Band = -1;
+
         /// <summary>Frees the rig: hidden, not animated, its feet forgotten.</summary>
         public void Unbind()
         {

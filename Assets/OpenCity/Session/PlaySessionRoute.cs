@@ -29,7 +29,7 @@ namespace OpenCity.Session
     /// Last, a carjack: a traffic car that stands near the player is held there, the player is set down beside it, walks to its
     /// driver's door, F pulls the driver out (he runs off as a pedestrian), drives it a few metres and leaves it parked; the carjack
     /// must give a star (the wanted level is cleared of the shots' heat first: the driver, at least, calls it in).
-    /// Options: --skip=walk,weapons,car,bike,mission,jack,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,harm,car,bike,mission,jack,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -141,6 +141,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
+                if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
@@ -311,6 +312,129 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f); // put back on the sling first
                 if (!w.Slots.Holstered || w.Shown) Fail("3 again did not holster the rifle: " + Now());
                 Say("weapons: " + Now());
+                meter.Skip();
+            }
+
+            /// <summary>The camera (motor yaw and pitch) turned over a few frames so that the crosshair covers <paramref name="at"/>.</summary>
+            IEnumerator AimAt(Func<Vector3> at, int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    var cam = s.City.Cam.transform;
+                    Vector3 d = at() - cam.position;
+                    if (d.sqrMagnitude > 1e-4f)
+                    {
+                        d.Normalize();
+                        s.Motor.cameraYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                        s.Motor.cameraPitch = Mathf.Clamp(-Mathf.Asin(d.y), s.Motor.pitchMin, PlayerMotor.PitchMax);
+                    }
+                    Buttons(right: true);
+                    yield return null;
+                }
+            }
+
+            /// <summary>
+            /// Lane npc-damage (BACKLOG 8, 9): a walker held 5-14 m off is shot with the pistol until it falls (a flinch at the first
+            /// hit, the fall, the body), and the walkers who cower at it crouch. Fails only when no round of eight hits the person
+            /// the crosshair covers.
+            /// </summary>
+            IEnumerator Harm()
+            {
+                meter.Begin("harm");
+                var harm = s.Harm;
+                if (harm == null || s.Crowd == null || !s.Crowd.Running) { Say("harm: no crowd"); yield break; }
+                Buttons();
+                yield return rig.Seconds(7f); // the walkers calm down from the weapons' shots
+                OpenCity.Crowd.CrowdBody target = null;
+                for (float until = Time.time + 12f; target == null && Time.time < until;)
+                {
+                    Vector3 me = s.Motor.transform.position;
+                    float best = float.PositiveInfinity;
+                    foreach (var r in s.Crowd.NearRigs())
+                    {
+                        if (r == null || r.Culled) continue;
+                        float d = Vector3.Distance(r.transform.position, me);
+                        if (d < 5f || d > 14f || d >= best || s.Crowd.Present(r.Slot, r.Generation) < 0) continue;
+                        best = d;
+                        target = r;
+                    }
+                    if (target == null) yield return rig.Seconds(0.5f);
+                }
+                if (target == null) { Say("harm: no walker drawn 5-14 m from the player"); yield break; }
+                int slot = target.Slot, generation = target.Generation;
+                var body = target.transform;
+                s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
+                yield return rig.Tap(Key.Digit1);
+                yield return rig.Seconds(0.4f);
+                Vector3 Chest()
+                {
+                    var anim = body != null ? body.GetComponentInChildren<Animator>() : null;
+                    var spine = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Chest) : null;
+                    return spine != null ? spine.position : body.position + Vector3.up * 1.2f;
+                }
+                yield return AimAt(Chest, 40);
+                int hits0 = harm.Hits, shots0 = s.Weapons.Shots, kills0 = harm.Kills;
+                bool shownHit = false;
+                for (int i = 0; i < 8 && harm.Kills == kills0; i++)
+                {
+                    yield return AimAt(Chest, 8);
+                    Buttons(right: true, left: true);
+                    yield return null;
+                    Buttons(right: true);
+                    yield return null;
+                    if (!shownHit && harm.Hits > hits0)
+                    {
+                        shownHit = true;
+                        yield return Shot("05a-hit");
+                    }
+                    yield return rig.Seconds(0.35f);
+                }
+                string Stats() => FormattableString.Invariant($"{s.Weapons.Shots - shots0} shots, {harm.Hits - hits0} hits on people, kills {harm.Kills}, downs {harm.Downs}, bodies {harm.Bodies} ({harm.Ragdolls} ragdolls), state {harm.StateOf(slot, generation)}, health {harm.HealthOf(slot, generation):0}, flinches posed {harm.Flinched}, stains {ShotEffects.Get().Stains}, flesh hits {ShotEffects.Get().FleshHits}");
+                if (harm.Hits == hits0) { Fail("eight pistol rounds at a held walker's chest and none hit a person: " + Stats()); yield break; }
+                if (harm.Kills > kills0)
+                {
+                    yield return rig.Seconds(0.25f);
+                    yield return Shot("05b-death");
+                }
+                Say("harm: " + Stats());
+                if (s.Crime != null) Say(Wanted("killing"));
+                // a walker cowering at it, if one is drawn: the crouch
+                Buttons();
+                yield return rig.Seconds(0.5f);
+                OpenCity.Crowd.CrowdBody cowering = null;
+                for (float until = Time.time + 2f; cowering == null && Time.time < until;)
+                {
+                    yield return null;
+                    float best = float.PositiveInfinity;
+                    for (int i = 0; i < s.Crowd.DrawnCount; i++)
+                    {
+                        var w = s.Crowd.DrawnAt(i);
+                        if (w.Mode != "cower" || !s.Crowd.Rigs.TryBound(w.Slot, out var r) || r == null || r.Generation != w.Generation) continue;
+                        float d = Vector3.Distance(r.transform.position, s.Motor.transform.position);
+                        if (d < best && d < 25f) { best = d; cowering = r; }
+                    }
+                }
+                if (cowering != null)
+                {
+                    var c = cowering.transform;
+                    Vector3 face = c.position - s.Motor.transform.position;
+                    s.Motor.cameraYaw = Mathf.Atan2(face.x, face.z) * Mathf.Rad2Deg;
+                    s.Motor.cameraPitch = 0.25f;
+                    yield return rig.Seconds(0.4f);
+                    yield return Shot("05d-cower");
+                    Say($"harm: cowering poses drawn {harm.CoweringPosed} now, {harm.CowerPosedTotal} frames in all");
+                }
+                else Say("harm: no walker cowering drawn near");
+                if (body != null)
+                {
+                    Vector3 face = body.position - s.Motor.transform.position;
+                    s.Motor.cameraYaw = Mathf.Atan2(face.x, face.z) * Mathf.Rad2Deg;
+                    s.Motor.cameraPitch = 0.35f;
+                    yield return rig.Seconds(1.5f);
+                    yield return Shot("05c-body");
+                }
+                yield return rig.Tap(Key.Digit1);
+                yield return rig.Seconds(0.8f);
                 meter.Skip();
             }
 

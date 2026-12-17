@@ -896,6 +896,14 @@ namespace OpenCity.Session
                 if (!OfficerNav.Free(s.Motor.transform.position)) Fail(FormattableString.Invariant($"respawned inside something at the police station ({station})"));
                 if (s.Crime.Stars != 0 || p.Force.Responding != 0) Fail("still wanted after the arrest: " + Wanted("arrest"));
                 yield return Shot("27-station");
+                // and turned round: the station building he was let out of
+                {
+                    Vector3 here = s.Motor.transform.position;
+                    s.Motor.Teleport(here, OpenCity.CityData.CityPlacement.YawDegrees(station.Yaw) + 180f);
+                    yield return rig.Seconds(0.4f);
+                    yield return Shot("27b-station-door");
+                    s.Motor.Teleport(here, OpenCity.CityData.CityPlacement.YawDegrees(station.Yaw));
+                }
                 yield return rig.Seconds(2f);
                 if (p.SirenPlaying) Fail("the siren still sounds with no stars");
             }

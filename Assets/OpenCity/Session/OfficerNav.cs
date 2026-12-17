@@ -177,7 +177,7 @@ namespace OpenCity.Session
             next = 0;
             if (road == null) return;
             // every few metres of the road path, then the player himself
-            for (double m = 0; m < road.Length; m += 3) way.Add(Engine(road.Sample(m), at.y));
+            for (double along = 0; along < road.Length; along += 3) way.Add(Engine(road.Sample(along), at.y));
             way.Add(Engine(road.End, at.y));
         }
 

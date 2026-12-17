@@ -20,7 +20,7 @@ namespace OpenCity.Session
         static readonly Color Caption = (Color)new Color32(0xbd, 0xc9, 0xc5, 255);
         static readonly Color Ink = (Color)new Color32(0xf7, 0xf5, 0xef, 255);
         static readonly Color Warn = (Color)new Color32(0xf0, 0xb4, 0x4c, 255);
-        static readonly Color Police = (Color)new Color32(0x7f, 0xa8, 0xe0, 255);
+        static readonly Color Scanner = (Color)new Color32(0x7f, 0xa8, 0xe0, 255);
         static readonly Color Track = new Color(1f, 1f, 1f, 0.16f);
 
         public PoliceHost Police;
@@ -53,7 +53,7 @@ namespace OpenCity.Session
             SubtitleText.style.backgroundColor = Panel;
             SubtitleText.style.paddingLeft = SubtitleText.style.paddingRight = 14;
             SubtitleText.style.paddingTop = SubtitleText.style.paddingBottom = 6;
-            RadioText = Text(19, Police);
+            RadioText = Text(19, Scanner);
             RadioText.style.backgroundColor = Panel;
             RadioText.style.marginTop = 6;
             RadioText.style.paddingLeft = RadioText.style.paddingRight = 12;

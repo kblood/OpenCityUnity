@@ -85,6 +85,56 @@ namespace OpenCity.Traffic
             return bad;
         }
 
+        static readonly Dictionary<int, Mesh> bars = new Dictionary<int, Mesh>();
+
+        /// <summary>
+        /// A police light bar for car model <paramref name="model"/>, in the car's frame, on its roof: a dark base and two lenses (the
+        /// browser's 0.41 x 0.1 x 0.2 m boxes at +-0.23 m), red (part 5) and blue (part 6) with the vertex colour's blue at 255, which
+        /// OCCar reads as a police lens (lit while user value bit 8 is set, red and blue in turn at 4 Hz). Null without the car mesh.
+        /// </summary>
+        public static Mesh LightBar(int model)
+        {
+            if (bars.TryGetValue(model, out var bar) && bar != null) return bar;
+            var car = Car(model, 0);
+            if (car == null) return null;
+            var b = car.bounds;
+            var pos = new List<Vector3>();
+            var nor = new List<Vector3>();
+            var col = new List<Color32>();
+            var tri = new List<int>();
+            float roof = b.max.y, z = b.center.z - b.extents.z * 0.05f;
+            AddBox(pos, nor, col, tri, new Vector3(0f, roof + 0.03f, z), new Vector3(1.02f, 0.06f, 0.26f), 1, 0);
+            AddBox(pos, nor, col, tri, new Vector3(0.23f, roof + 0.1f, z), new Vector3(0.41f, 0.1f, 0.2f), 5, 255);
+            AddBox(pos, nor, col, tri, new Vector3(-0.23f, roof + 0.1f, z), new Vector3(0.41f, 0.1f, 0.2f), 6, 255);
+            bar = new Mesh { name = "police-bar." + CarCatalog.Models[model] };
+            bar.SetVertices(pos);
+            bar.SetNormals(nor);
+            bar.SetColors(col);
+            bar.SetTriangles(tri, 0);
+            bar.RecalculateBounds();
+            bar.UploadMeshData(true);
+            bars[model] = bar;
+            return bar;
+        }
+
+        static void AddBox(List<Vector3> pos, List<Vector3> nor, List<Color32> col, List<int> tri, Vector3 c, Vector3 size, int part, byte blue)
+        {
+            Vector3 h = size / 2;
+            Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+            for (int a = 0; a < 3; a++)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3 nrm = axes[a] * s, u = axes[(a + 1) % 3], v = axes[(a + 2) % 3];
+                    if (s < 0) { var t = u; u = v; v = t; }
+                    Vector3 centre = c + nrm * Mathf.Abs(Vector3.Dot(h, axes[a]));
+                    float hu = Mathf.Abs(Vector3.Dot(h, u)), hv = Mathf.Abs(Vector3.Dot(h, v));
+                    int k0 = pos.Count;
+                    pos.Add(centre - u * hu - v * hv); pos.Add(centre + u * hu - v * hv); pos.Add(centre + u * hu + v * hv); pos.Add(centre - u * hu + v * hv);
+                    for (int k = 0; k < 4; k++) { nor.Add(nrm); col.Add(new Color32((byte)(part * 25), 0, blue, 255)); }
+                    tri.Add(k0); tri.Add(k0 + 1); tri.Add(k0 + 2); tri.Add(k0); tri.Add(k0 + 2); tri.Add(k0 + 3);
+                }
+        }
+
         static Mesh board;
 
         /// <summary>The middle of a lamp's front on the <see cref="SignalBoard"/> (local metres); the arrow's is on its shaft.</summary>

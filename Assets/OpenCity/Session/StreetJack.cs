@@ -46,8 +46,8 @@ namespace OpenCity.Session
         static CarJack.TrafficCar Describe(GameSystems.Traffic.TrafficCar car, Vector3 p, Quaternion r) => new CarJack.TrafficCar
         {
             Id = car.Id,
-            Model = TrafficCatalog.Models[TrafficCatalog.ModelOf(car.Id)],
-            Paint = TrafficCatalog.PaintHex[TrafficCatalog.PaintOf(car.Paint)],
+            Model = TrafficCatalog.Models[TrafficCatalog.ModelOf(car.Id, car.Role)],
+            Paint = TrafficCatalog.PaintHex[TrafficCatalog.PaintOf(car.Paint, car.Role)],
             Position = p,
             Rotation = r,
             Speed = (float)car.Speed,

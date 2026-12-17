@@ -29,6 +29,20 @@ namespace OpenCity.Traffic
             return Weights.Length - 1;
         }
 
+        /// <summary>The police car (BACKLOG 19): the Halden SUV in the fictional city police's navy (the browser's #27364f; catalogue paint 2 at
+        /// shade 0 is #2b4360) with a light bar. Traffic cars of role "patrol" (on patrol) or "police" (responding) wear it.</summary>
+        public const int PoliceModel = 2, PolicePaint = 2;
+        /// <summary>User value bit 8: the light bar flashes (OCCar's police lenses).</summary>
+        public const uint LightsBit = 256u;
+
+        public static bool IsPolice(string role) => role == "patrol" || role == "police";
+
+        /// <summary>The model of a traffic car of <paramref name="role"/>: the police car for the police, else by its serial.</summary>
+        public static int ModelOf(string carId, string role) => IsPolice(role) ? PoliceModel : ModelOf(carId);
+
+        /// <summary>The paint of a traffic car of <paramref name="role"/>.</summary>
+        public static int PaintOf(double paint, string role) => IsPolice(role) ? PolicePaint : PaintOf(paint);
+
         /// <summary>The catalogue's paints as hex (OC_CAR_PAINT in OpenCityCar.hlsl), for a car that leaves the traffic.</summary>
         public static readonly string[] PaintHex = { "#396c6b", "#a1493d", "#2d4664", "#b08b45", "#d2cec0", "#405643", "#514858", "#353a40" };
 

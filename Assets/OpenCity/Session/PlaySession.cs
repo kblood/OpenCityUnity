@@ -112,6 +112,8 @@ namespace OpenCity.Session
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
         public WitnessGestures Witnesses { get; private set; }
+        /// <summary>The police (BACKLOG 19-21): patrols in the traffic, units after the wanted player, officers on foot, busted.</summary>
+        public PoliceHost Police { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -295,6 +297,18 @@ namespace OpenCity.Session
             Crime.Witnesses = new CrowdWitnesses(() => Crowd, Witnesses);
             Missions.Wanted = Crime.Level;
             Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? "jack:" + Jack.StolenId : null, Describe(car));
+            Police = wanted.AddComponent<PoliceHost>();
+            Police.Runner = Runner;
+            Police.Crime = Crime;
+            Police.Motor = Motor;
+            Police.Entry = CarEntry;
+            Police.Wallet = Wallet;
+            Police.Crowd = () => Crowd;
+            Police.Ground = (x, z) => City.Ground(x, z);
+            Police.Hold = Hold;
+            Police.Tier = QualityTiers.Current;
+            Police.Begin();
+            Missions.ModelHook += PoliceHud;
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -371,6 +385,20 @@ namespace OpenCity.Session
             if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
         }
 
+        /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>
+        void PoliceHud(OpenCity.Hud.HudModel m)
+        {
+            if (Police == null || Police.Force == null) return;
+            if (Police.Banner.Length > 0) { m.Report = Police.Banner; m.ReportFailed = true; }
+            bool blink = Crime != null && Crime.Stars > 0 && (int)(Time.unscaledTime * 1000f / 325f) % 2 == 1;
+            foreach (var unit in Police.Force.Units)
+            {
+                var car = Police.Force.Car(unit);
+                if (car == null) continue;
+                m.Blips.Add(new OpenCity.Hud.MapBlip { X = car.Pose.X, Z = car.Pose.Z, Kind = blink ? OpenCity.Hud.BlipKind.PoliceAlert : OpenCity.Hud.BlipKind.Police });
+            }
+        }
+
         /// <summary>The radius startled where a round lands (m).</summary>
         public const float HitAlarmRadius = 8f;
 
@@ -417,6 +445,7 @@ namespace OpenCity.Session
             Runner.SetQuality(TrafficRoute.CurrentQuality());
             Feet.quality = FootIK.QualityForTier(tier);
             Radio?.SetTier(tier);
+            if (Police != null) Police.Tier = tier;
             Destroy(Crowd.gameObject);
             StartCrowd();
         }

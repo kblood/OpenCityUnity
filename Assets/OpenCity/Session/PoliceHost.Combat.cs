@@ -269,7 +269,19 @@ namespace OpenCity.Session
 
         // ---- the player against the police ---------------------------------------------------------------------------------------
 
-        /// <summary>The player fired (the session's ShotReport): he is fighting; a round past an officer is a shot at the police.</summary>
+        /// <summary>The player fired (the session's ShotReport): he is fighting; a round past an officer is a shot at the police, and a
+        /// round that ends in a police car damages it (<see cref="HitCar"/>).</summary>
+        public void PlayerFired(in ShotReport shot)
+        {
+            PlayerFired(shot.Muzzle, shot.FirstEnd);
+            if (!shot.FirstHit || shot.Weapon?.Fire == null) return;
+            int rounds = Math.Max(1, shot.Hits - shot.PeopleHits);
+            var stats = statsCache.TryGetValue(shot.Weapon.Id, out var st) ? st : statsCache[shot.Weapon.Id] = new FirearmState(shot.Weapon.Fire).Stats;
+            HitCar(shot.FirstEnd, stats.VehicleDamage * rounds);
+        }
+
+        readonly Dictionary<string, FirearmStats> statsCache = new Dictionary<string, FirearmStats>();
+
         public void PlayerFired(Vector3 origin, Vector3 end)
         {
             lastPlayerShot = Time.time;
@@ -287,6 +299,94 @@ namespace OpenCity.Session
                 return;
             }
         }
+
+        // ---- police cars shot up ----------------------------------------------------------------------------------------------------
+
+        /// <summary>A police car's health (1 whole, 0 a dead engine, like the vehicles kit's VehicleDamage) and its smoke.</summary>
+        public sealed class CarHarm
+        {
+            public double Health = 1;
+            public bool Disabled;
+            public int Hits;
+            public float NextPuff;
+        }
+
+        /// <summary>Below this health a shot-up police car smokes thinly; at 0 its engine is dead: it stops for good and smokes thickly.</summary>
+        public const double CarSmokesBelow = 0.5;
+        /// <summary>A round within this box about a police car's middle (half widths, m: across, height from the ground, along) hit it.</summary>
+        public static readonly Vector3 CarBox = new Vector3(1.15f, 1.9f, 2.7f);
+        /// <summary>Police cars hit by the player's rounds, and those whose engines died.</summary>
+        public int CarsHit { get; private set; }
+        public int CarsDisabled { get; private set; }
+        readonly Dictionary<string, CarHarm> cars = new Dictionary<string, CarHarm>();
+        readonly System.Random smokeRng = new System.Random(5);
+
+        /// <summary>How shot up the unit's car is (null: never hit).</summary>
+        public CarHarm HarmOf(PoliceUnit unit) => unit != null && cars.TryGetValue(unit.Id, out var h) ? h : null;
+
+        /// <summary>
+        /// A round of the player's ended at <paramref name="point"/>: a police car there takes <paramref name="damage"/> (the gun's
+        /// vehicle damage; 1 is a whole car). Shooting at a police car is shooting at the police: the force turns hostile and it is
+        /// two stars at least; a car shot dead (its engine stops, it halts and smokes) is an assault on the police, three at least.
+        /// </summary>
+        public bool HitCar(Vector3 point, double damage)
+        {
+            if (Force == null || Runner == null || Runner.Traffic == null || damage <= 0) return false;
+            foreach (var u in Force.Units)
+            {
+                var c = Force.Car(u);
+                if (c == null) continue;
+                Runner.EnginePose(c, out Vector3 at, out Quaternion rot);
+                Vector3 local = Quaternion.Inverse(rot) * (point - at);
+                if (Mathf.Abs(local.x) > CarBox.x || local.y < -0.3f || local.y > CarBox.y || Mathf.Abs(local.z) > CarBox.z) continue;
+                if (!cars.TryGetValue(u.Id, out var h)) cars[u.Id] = h = new CarHarm();
+                if (h.Hits++ == 0) CarsHit++;
+                bool was = h.Disabled;
+                h.Health = Math.Max(0, h.Health - damage);
+                h.Disabled = h.Health <= 0;
+                int stars = Crime.Stars;
+                if (!Hostile) Debug.Log($"[police] shots at police car {u.Id}: the force is hostile");
+                Hostile = true;
+                lastPlayerShot = Time.time;
+                if (h.Hits == 1)
+                    Crime.Level.Witnessed(Crimes.Vandalism, CrimeReporter.Js(at), Time.time, atLeastStars: Math.Max(2, stars), officer: "unit-" + u.Id);
+                if (h.Disabled && !was)
+                {
+                    CarsDisabled++;
+                    Runner.Traffic.Halt(c.Id, 3600);
+                    Crime.Level.Witnessed(Crimes.PoliceAssault, CrimeReporter.Js(at), Time.time, atLeastStars: Math.Max(3, stars), officer: "unit-" + u.Id);
+                    Debug.Log(FormattableString.Invariant($"[police] police car {u.Id} shot dead after {h.Hits} hits: halted, smoking"));
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The shot-up police cars smoke from the bonnet (thin below <see cref="CarSmokesBelow"/>, thick once dead), fewer puffs
+        /// on the lower tiers; a dead one stays halted. Cars gone from the traffic are forgotten.</summary>
+        void CarSmoke()
+        {
+            if (cars.Count == 0) return;
+            float every = Tier == "HIGH" || Tier == "MEDIUM" ? 0.14f : 0.32f;
+            ShotEffects fx = null;
+            gone.Clear();
+            foreach (var kv in cars)
+            {
+                var u = Force.Unit(kv.Key);
+                var c = u != null ? Force.Car(u) : null;
+                if (c == null) { gone.Add(kv.Key); continue; }
+                var h = kv.Value;
+                if (h.Disabled && c.HaltUntil < Runner.SimTime + 60) Runner.Traffic.Halt(c.Id, 3600);
+                if (h.Health >= CarSmokesBelow || Time.time < h.NextPuff) continue;
+                h.NextPuff = Time.time + every * (h.Disabled ? 1f : 2f);
+                Runner.EnginePose(c, out Vector3 at, out Quaternion rot);
+                fx ??= ShotEffects.Get();
+                fx.Smoke(at + rot * new Vector3(0f, 1.05f, 1.55f), h.Disabled, smokeRng);
+            }
+            foreach (var id in gone) cars.Remove(id);
+        }
+
+        readonly List<string> gone = new List<string>();
 
         /// <summary>A gun aimed at an officer who sees it: a menacing crime he witnessed, at least two stars (once in 8 s).</summary>
         void AimedAtPolice(Ray? aim, Vector3 me, int stars)

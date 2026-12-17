@@ -183,6 +183,7 @@ namespace OpenCity.Session
             Escalate(stars);
             Chase(stars, car != null, speed, car);
             Bodies();
+            CarSmoke();
             Sound();
             if (!Busting && bannerUntil > 0f && Time.time >= bannerUntil) { Banner = ""; bannerUntil = 0f; }
         }

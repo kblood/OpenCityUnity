@@ -601,6 +601,42 @@ namespace OpenCity.Tests
             Assert.GreaterOrEqual(crime.Stars, 3, "killing an officer: three stars at least");
         }
 
+        /// <summary>A police car shot up: the force hostile and two stars at the first hit, smoke as it weakens, and at 0 its engine dead
+        /// (halted where it is, thick smoke) and three stars.</summary>
+        [UnityTest]
+        public IEnumerator ShootingAPoliceCarTurnsTheForceHostileAndShootsItDead()
+        {
+            yield return Wanted();
+            yield return Until(() => police.Force.Units.Any(u => u.Responding && police.Force.Car(u) != null), 10f, () => "a unit responding: " + Where);
+            var unit = police.Force.Units.First(u => u.Responding && police.Force.Car(u) != null);
+            var car = police.Force.Car(unit);
+            runner.EnginePose(car, out Vector3 at, out _);
+            Assert.IsFalse(police.HitCar(at + Vector3.up * 8f, 0.3), "a round over the roof misses");
+            Assert.IsTrue(police.HitCar(at + Vector3.up * 0.9f, 0.3), "a round in the car's side hits");
+            Assert.IsTrue(police.Hostile, "shooting a police car turns the force hostile");
+            yield return Seconds(0.3f);
+            Assert.GreaterOrEqual(crime.Stars, 2, "two stars at least: " + Where);
+            int puffs = OpenCity.Weapons.ShotEffects.Get().SmokePuffs;
+            for (int i = 0; i < 3; i++)
+            {
+                runner.EnginePose(car, out at, out _);
+                police.HitCar(at + Vector3.up * 0.9f, 0.3);
+                yield return Seconds(0.4f);
+            }
+            var harm = police.HarmOf(unit);
+            yield return Seconds(1.5f);
+            runner.EnginePose(car, out Vector3 still, out _);
+            yield return Seconds(1f);
+            runner.EnginePose(car, out Vector3 later, out _);
+            Line($"car {unit.Id} health {harm?.Health:0.00}, disabled {harm?.Disabled}, hits {harm?.Hits}, moved {Vector3.Distance(still, later):0.00} m in 1 s, smoke puffs {OpenCity.Weapons.ShotEffects.Get().SmokePuffs - puffs}; {Where}");
+            Assert.IsNotNull(harm);
+            Assert.IsTrue(harm.Disabled, "the car shot dead");
+            Assert.AreEqual(1, police.CarsDisabled);
+            Assert.Less(Vector3.Distance(still, later), 0.3f, "a dead car stays where it is");
+            Assert.Greater(OpenCity.Weapons.ShotEffects.Get().SmokePuffs - puffs, 5, "it smokes");
+            Assert.GreaterOrEqual(crime.Stars, 3, "a police car shot dead: three stars at least");
+        }
+
         /// <summary>The cuffing lasts its 2.5 s; mashing the struggle key breaks free (the officer down, a star more), not mashing is a bust.</summary>
         [UnityTest]
         public IEnumerator CuffingTakesTwoSecondsAndMashingBreaksFreeWithAStar()

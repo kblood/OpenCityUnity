@@ -462,8 +462,8 @@ namespace OpenCity.Session
             if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
             // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
             if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
-            // lane police-combat: a round past an officer is a shot at the police
-            if (Police != null) Police.PlayerFired(shot.Muzzle, shot.FirstEnd);
+            // lane police-combat: a round past an officer is a shot at the police, one in a police car damages it
+            if (Police != null) Police.PlayerFired(shot);
         }
 
         /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>

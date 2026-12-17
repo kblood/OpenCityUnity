@@ -1334,12 +1334,70 @@ namespace OpenCity.Session
                 Say("shootout: " + Stats());
                 if (s.Crime.Stars < 3) Fail("killing an officer did not bring three stars: " + Stats());
                 if (p.PoliceShots == shots0) Fail("the officers never fired at the armed player who shot at them: " + Stats());
+                yield return ShootCar();
                 yield return rig.Tap(Key.Digit1); // holstered
                 p.StandDown();
                 s.Crime.Level.Clear();
                 s.Vitals.Restore();
                 yield return rig.Seconds(1f);
                 meter.Skip();
+            }
+
+            /// <summary>(c, after the kill) The nearest police car in sight shot until its engine dies: it stops and smokes.</summary>
+            IEnumerator ShootCar()
+            {
+                var p = s.Police;
+                var w = s.Weapons;
+                int sightMask = Physics.DefaultRaycastLayers & ~(1 << 2);
+                GameSystems.Police.PoliceUnit unit = null;
+                Vector3 Middle(GameSystems.Police.PoliceUnit u)
+                {
+                    var c = p.Force.Car(u);
+                    if (c == null) return Vector3.zero;
+                    s.Runner.EnginePose(c, out Vector3 at, out _);
+                    return at + Vector3.up * 0.8f;
+                }
+                float best = 28f;
+                foreach (var u in p.Force.Units)
+                {
+                    if (p.Force.Car(u) == null) continue;
+                    Vector3 mid = Middle(u);
+                    float d = Vector3.Distance(mid, s.Motor.transform.position);
+                    if (d >= best || d < 5f) continue;
+                    // the camera sees the car's middle (the first thing on the line is the car itself)
+                    if (Physics.Linecast(s.City.Cam.transform.position, mid, out var hit, sightMask, QueryTriggerInteraction.Ignore) && Vector3.Distance(hit.point, mid) > 2.8f) continue;
+                    best = d;
+                    unit = u;
+                }
+                if (unit == null) { Say("police car: none in sight to shoot up"); yield break; }
+                int fired = 0;
+                for (; fired < 30 && p.Force.Car(unit) != null && !(p.HarmOf(unit)?.Disabled ?? false); fired++)
+                {
+                    KeepAliveAll();
+                    yield return AimAt(() => Middle(unit), 5);
+                    Buttons(right: true, left: true);
+                    yield return null;
+                    yield return null;
+                    Buttons(right: true);
+                    yield return rig.Seconds(0.25f);
+                    if (w.CurrentAmmo != null && w.CurrentAmmo.Rounds == 0) { yield return rig.Tap(Key.R); yield return rig.Seconds(1.4f); }
+                }
+                Buttons();
+                var harm = p.HarmOf(unit);
+                Say(FormattableString.Invariant($"police car: {unit.Id} {best:0.0} m off, {fired} shots, {harm?.Hits ?? 0} hits, health {harm?.Health ?? 1:0.00}, dead {harm?.Disabled ?? false}; {p.CarsHit} police car(s) hit, {p.CarsDisabled} shot dead; {s.Crime.Stars} star(s)"));
+                if (harm != null && harm.Disabled)
+                {
+                    yield return rig.Seconds(1.5f);
+                    if (p.Force.Car(unit) != null) FaceAt(Middle(unit), 10f);
+                    s.Motor.cameraPitch = 0.3f;
+                    yield return rig.Seconds(0.4f);
+                    yield return Shot("29b-police-car-smoking");
+                }
+            }
+
+            void KeepAliveAll()
+            {
+                if (s.Vitals.Health < 45) s.Vitals.Restore();
             }
 
             bool shotOfficer, chased;

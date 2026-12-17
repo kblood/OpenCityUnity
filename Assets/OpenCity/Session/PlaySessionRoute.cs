@@ -652,6 +652,8 @@ namespace OpenCity.Session
             IEnumerator Jack()
             {
                 meter.Begin("to-jack");
+                // the police wait for their own leg: a unit is there in seconds and would arrest the player mid-carjack
+                if (s.Police != null) s.Police.enabled = false;
                 Vector3 me = s.Motor.transform.position;
                 double Gap(GameSystems.Traffic.TrafficCar c)
                 {
@@ -784,6 +786,7 @@ namespace OpenCity.Session
                 meter.Begin("police");
                 var p = s.Police;
                 if (p == null || p.Force == null) { Fail("no police in the session"); yield break; }
+                p.enabled = true;
                 if (s.Crime.Stars < 1)
                 {
                     Say("police: no star left from the carjack: an officer's report of one");

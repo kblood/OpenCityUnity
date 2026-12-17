@@ -23,6 +23,8 @@ namespace OpenCity.Session
         public Func<string> Notice;
         /// <summary>The carjack, whose "F  Steal car" shows where no door or bike has the F key.</summary>
         public CarJack Jack;
+        /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
+        public Func<string> CallPrompt;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -50,6 +52,7 @@ namespace OpenCity.Session
         public VehicleHud Hud()
         {
             var hud = Controls();
+            if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = CallPrompt?.Invoke() ?? "";
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = Notice?.Invoke() ?? "";
             return hud;
         }

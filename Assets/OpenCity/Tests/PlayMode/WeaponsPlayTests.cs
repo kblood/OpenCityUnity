@@ -492,6 +492,12 @@ namespace OpenCity.Tests
             var weapons = PlayerWeapons.Install(motor, follow);
             Assert.IsNotNull(weapons);
             pickups = AmmoPickups.Create(weapons, new[] { new Vector3(0f, 0f, 4f) });
+            // lane polish-1: the primitive's default material is stripped from URP builds (magenta): the case and its band use
+            // the URP Lit assets under Resources, which every build carries
+            Assert.AreEqual(Resources.Load<Material>(AmmoPickups.BoxMaterial), pickups.BoxMaterialOf(0), "the olive case");
+            Assert.AreEqual(Resources.Load<Material>(AmmoPickups.StripeMaterial), pickups.StripeMaterialOf(0), "the yellow band");
+            Assert.AreEqual("Universal Render Pipeline/Lit", pickups.BoxMaterialOf(0).shader.name);
+            Assert.AreEqual("Universal Render Pipeline/Lit", pickups.StripeMaterialOf(0).shader.name);
             for (int i = 0; i < 30; i++) yield return null;
             Assert.AreEqual(0, pickups.Collected, "4 m away");
             Assert.AreEqual(30, weapons.Ammo("kestrel").Reserve);

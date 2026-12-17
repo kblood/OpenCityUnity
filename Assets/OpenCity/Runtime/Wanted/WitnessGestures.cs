@@ -247,10 +247,8 @@ namespace OpenCity.Wanted
     }
 
     /// <summary>The session's crowd as witnesses for <see cref="CrimeReporter"/>: the walkers drawn near a crime, reacting, held and posed while they call.</summary>
-    public sealed class CrowdWitnesses : CrimeReporter.IWitnesses
+    public sealed class CrowdWitnesses : CrimeReporter.IWitnesses, CrimeReporter.IWitnessHeads
     {
-        /// <summary>A pulled-out driver who joined the crowd within this of the crime (m) is taken as its victim.</summary>
-        public const float VictimRange = 15f;
         readonly System.Func<CrowdDirector> crowd;
         readonly WitnessGestures gestures;
         readonly List<CrowdDirector.Walker> walkers = new List<CrowdDirector.Walker>();
@@ -313,14 +311,26 @@ namespace OpenCity.Wanted
             c.StopCall(w.Slot, w.Generation, from, then);
         }
 
+        /// <summary>The pulled-out driver himself (lane polish-1): the walker who joined the crowd as <paramref name="victim"/>
+        /// (StreetJack gives the joiner the carjack's victim id), not whoever joined last.</summary>
         public bool Victim(string victim, Vector3 at, out CrimeReporter.Candidate who)
         {
             who = default;
             var c = crowd();
-            if (c == null || !c.Running || c.Joined == 0 || !c.Drawn(c.LastJoinedSlot, out var walker)) return false;
-            var feet = c.EngineOf(walker);
-            if (new Vector2(feet.x - at.x, feet.z - at.z).magnitude > VictimRange) return false;
+            if (c == null || !c.Running || !c.JoinedAs(victim, out int slot, out int generation) || !c.Drawn(slot, generation, out var walker)) return false;
             who = Candidate(c, walker);
+            return true;
+        }
+
+        public bool Head(CrimeReporter.Candidate who, out Vector3 head)
+        {
+            head = default;
+            var c = crowd();
+            if (!(who.Tag is Who w) || c == null || c.Rigs == null || !c.Rigs.TryBound(w.Slot, out var body) || body == null || body.Generation != w.Generation) return false;
+            var anim = body.Animator;
+            var bone = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (bone == null) return false;
+            head = bone.position;
             return true;
         }
     }

@@ -254,10 +254,14 @@ namespace OpenCity.Session
             }
         }
 
+        /// <summary>The frame the menu last shut (-1: never): the key that shut it does nothing else that frame (B, a witness's E).</summary>
+        public int ClosedFrame { get; private set; } = -1;
+
         public void Show(bool on)
         {
             if (Open == on || session == null || !session.Ready) return;
             Open = on;
+            if (!on) ClosedFrame = Time.frameCount;
             selected = 0;
             session.Hold(on);
             Time.timeScale = on ? 0f : 1f;

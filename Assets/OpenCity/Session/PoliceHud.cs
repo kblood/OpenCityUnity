@@ -65,12 +65,12 @@ namespace OpenCity.Session
             Struggle = new VisualElement { name = "police-struggle", pickingMode = PickingMode.Ignore };
             Struggle.style.position = Position.Absolute;
             Struggle.style.left = Length.Percent(50); Struggle.style.bottom = Length.Percent(30);
-            Struggle.style.width = 380; Struggle.style.marginLeft = -190;
+            Struggle.style.width = 480; Struggle.style.marginLeft = -240;
             Struggle.style.backgroundColor = Panel;
             Struggle.style.paddingLeft = Struggle.style.paddingRight = 16;
             Struggle.style.paddingTop = Struggle.style.paddingBottom = 12;
             Struggle.style.alignItems = Align.Stretch;
-            var prompt = Text(28, Warn);
+            var prompt = Text(26, Warn);
             prompt.text = PoliceHost.StrugglePrompt.ToUpperInvariant();
             prompt.style.unityTextAlign = TextAnchor.MiddleCenter;
             prompt.style.display = DisplayStyle.Flex;

@@ -272,7 +272,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = () => Crime != null ? Crime.Prompt : "" };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = () => Crime != null ? Crime.Prompt : "", Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens

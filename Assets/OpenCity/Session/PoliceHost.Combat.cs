@@ -59,6 +59,9 @@ namespace OpenCity.Session
             public Vector3 GunGrip, GunMuzzle;
             public LimbIK RightArm, LeftArm;
             public float AimWeight;
+            /// <summary>A clear line of fire from his gun to the player (looked at again every 0.2 s): no firing into his own car or a wall.</summary>
+            public bool ClearShot;
+            public float ClearUntil = -1f;
             public Vector3 Cover;
             public bool HasCover;
             public float CoverAt = -10f;
@@ -208,6 +211,18 @@ namespace OpenCity.Session
             if (stats != null) fx.Flash(muzzle, barrel, stats, shotRng);
             if (o.Weapon != null) GunshotAudio.Get().Shot(o.Weapon, muzzle, false);
             Gunfire?.Invoke(muzzle, PoliceLoudness);
+        }
+
+        /// <summary>A clear line from his gun hand to the player (the car's middle while he drives), looked at again every 0.2 s.</summary>
+        bool LineOfFire(Officer o, Vector3 me, bool driving, PlayerCar car)
+        {
+            if (Time.time < o.ClearUntil) return o.ClearShot;
+            o.ClearUntil = Time.time + 0.2f;
+            Vector3 target = driving && car != null && car.Rig != null ? car.Rig.Body.worldCenterOfMass : me + Vector3.up * 1.2f;
+            Vector3 from = o.At + Vector3.up * 1.45f;
+            int mask = Physics.DefaultRaycastLayers & ~(1 << 2) & (driving ? ~PhysicsLayers.VehicleMask : ~0);
+            o.ClearShot = !Physics.Linecast(from, target, mask, QueryTriggerInteraction.Ignore);
+            return o.ClearShot;
         }
 
         /// <summary>Behind the nearest standing car within <see cref="OfficerRules.CoverSearch"/> m, on its far side from the player

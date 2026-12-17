@@ -1273,7 +1273,7 @@ namespace OpenCity.Session
                 {
                     KeepAlive();
                     foreach (var o in p.Officers)
-                        if (!o.Dead && o.Body != null && o.Intent.Aim && (o.At - s.Motor.transform.position).magnitude < 26f) { target = o; break; }
+                        if (!o.Dead && o.Body != null && o.Intent.Aim && o.ClearShot && (o.At - s.Motor.transform.position).magnitude < 26f) { target = o; break; }
                     yield return null;
                 }
                 if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), {Wanted("shootout")}")); yield break; }

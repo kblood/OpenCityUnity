@@ -311,6 +311,14 @@ namespace OpenCity.Session
                         Armed = armed, Aiming = aim.HasValue, Fighting = fighting, Driving = driving, Speed = speed,
                     };
                     intent = o.Brain.Think(sense);
+                    // no line of fire (his own car, a corner, a wall between): he does not fire into it but comes round it
+                    if ((intent.Aim || intent.Fire) && !LineOfFire(o, me, driving, car))
+                    {
+                        intent.Fire = false;
+                        intent.Cover = false;
+                        intent.Move = true;
+                        intent.StopAt = 0;
+                    }
                 }
                 o.Intent = intent;
                 if (intent.Bark != null) Say(o, intent.Bark);

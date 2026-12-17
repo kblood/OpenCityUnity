@@ -203,6 +203,15 @@ namespace OpenCity.Tests
             Assert.Less(Speed(car), 0.5f, "left standing in the road");
             Assert.Contains(car, drivers.Left);
             Assert.AreEqual(1, drivers.Bailed);
+            // nobody takes it: with the player well off and the car behind him, it is towed (the traffic cannot drive round it)
+            aiming = false;
+            yield return Seconds(1f);
+            Assert.AreEqual(1, drivers.Left.Count, "still there while the player is close");
+            motor.Teleport(car.Model.position + new Vector3(0f, 0.02f, -40f), 180f);
+            cameraObject.transform.SetPositionAndRotation(motor.transform.position + Vector3.up * 2f, Quaternion.Euler(0f, 180f, 0f));
+            yield return Until(() => drivers.Towed == 1, DriverReactions.TowSeconds + 1f, () => $"towed: left {drivers.Left.Count}, towed {drivers.Towed}");
+            Assert.IsFalse(CarEntry.Cars.Contains(car), "no longer a car to take");
+            Assert.AreEqual(0, drivers.Left.Count);
         }
     }
 }

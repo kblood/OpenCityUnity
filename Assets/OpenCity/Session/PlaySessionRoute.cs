@@ -671,6 +671,9 @@ namespace OpenCity.Session
             {
                 if (Me.x > 300) yield return Cross();
                 if (Failed) yield break;
+                // a car a driver left in the road earlier (a shot near the traffic) blocks its lane: the ride leg wants the street
+                int towed = s.Drivers != null ? s.Drivers.TowAll() : 0;
+                if (towed > 0) Say($"ride: towed {towed} car(s) the drivers left in the road");
                 meter.Begin("mount");
                 var bike = PlayerBike.All.Where(b => b.Data.Id == BikeCatalog.Motorcycle).OrderBy(b => (b.transform.position - s.Motor.transform.position).sqrMagnitude).First();
                 yield return rig.WalkTo(() => bike.transform.position, 1.3f, 20f);

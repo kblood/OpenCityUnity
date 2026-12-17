@@ -13,6 +13,8 @@
 //  - Drivers report what was done to them like witnesses: a gun aimed at them is menacing, a hard hit on their car vandalism, both
 //    through the host's Report (CrimeReporter.Report, with the driver as the victim who calls once he is safely away: the stoppable
 //    call rules apply to him like to any caller once he is among the people).
+//  - A left car the player has not driven is towed after TowSeconds once he is TowNear m off and it is out of his view (or TowFar m
+//    off): the traffic cannot drive round it, and the cars behind it would queue for ever (the MINIMAL smoke's ride, 2026-12-17).
 
 using System;
 using System.Collections.Generic;
@@ -52,6 +54,9 @@ namespace OpenCity.Vehicles
         public const int MaxLeft = 6;
         /// <summary>The hands up: eased in over this (s).</summary>
         public const float HandsIn = 0.35f;
+        /// <summary>A left car nobody drove goes after this long (s) once the player is <see cref="TowNear"/> m off and it is out of
+        /// his view, or <see cref="TowFar"/> m off.</summary>
+        public const float TowSeconds = 15f, TowNear = 30f, TowFar = 90f;
 
         /// <summary>What the reactions need from the street besides the carjack's (traffic cars, the driver's body, the crowd).</summary>
         public interface IStreet : CarJack.IStreet
@@ -112,6 +117,7 @@ namespace OpenCity.Vehicles
         public int DroveOff { get; private set; }
         public int Returned { get; private set; }
         public int Honks { get; private set; }
+        public int Towed { get; private set; }
         /// <summary>The last driver who reacted and to what.</summary>
         public Driver Last { get; private set; }
         public event Action<Driver> Reacting;
@@ -407,7 +413,7 @@ namespace OpenCity.Vehicles
                     if (d.T >= AngrySeconds || toPlayer > 40f)
                     {
                         // back in: off the list of cars the player may take first
-                        if (CarEntry.Cars.Contains(d.Car)) { CarEntry.Unregister(d.Car); Left.Remove(d.Car); d.Registered = false; }
+                        if (CarEntry.Cars.Contains(d.Car)) { CarEntry.Unregister(d.Car); Left.Remove(d.Car); leftAt.Remove(d.Car); d.Registered = false; }
                         d.Stage = Stage.GettingIn;
                         d.T = d.Out.duration;
                     }
@@ -447,13 +453,14 @@ namespace OpenCity.Vehicles
             CarEntry.Register(d.Car);
             d.Registered = true;
             if (!Left.Contains(d.Car)) Left.Add(d.Car);
+            leftAt[d.Car] = Time.time;
         }
 
         /// <summary>The player took the car while its driver stood outside: a carjack, and the driver runs.</summary>
         void Taken(Driver d)
         {
             Street.Report(CarjackKind, d.Car.Model.position, VictimId(d.Id), d.Car);
-            Left.Remove(d.Car);
+            Left.Remove(d.Car); leftAt.Remove(d.Car);
             Leave(d, toCrowd: true);
         }
 
@@ -471,7 +478,7 @@ namespace OpenCity.Vehicles
             if (flee) Street.Flee(d.Id, FleeSeconds, true);
             floored.Add(d.Id);
             if (CarEntry.Cars.Contains(d.Car)) CarEntry.Unregister(d.Car);
-            Left.Remove(d.Car);
+            Left.Remove(d.Car); leftAt.Remove(d.Car);
             if (d.Body != null) Destroy(d.Body);
             d.Body = null;
             DestroyCar(d.Car);
@@ -581,17 +588,59 @@ namespace OpenCity.Vehicles
         void Tidy()
         {
             Left.RemoveAll(c => c == null || c.Model == null);
-            if (Left.Count <= MaxLeft) return;
             var mine = Driving?.Invoke();
+            // one he drove is his now, like any car he leaves: no longer ours to tow
+            if (mine != null && Left.Remove(mine)) leftAt.Remove(mine);
+            for (int i = 0; i < Left.Count; i++)
+            {
+                var c = Left[i];
+                if (!leftAt.TryGetValue(c, out float since) || Time.time - since < TowSeconds || Player == null) continue;
+                float off = Flat(c.Model.position, Player.position);
+                if (off < TowNear || off < TowFar && InView(c.Model.position)) continue;
+                Tow(c);
+                i--;
+            }
+            if (Left.Count <= MaxLeft) return;
             for (int i = 0; i < Left.Count && Left.Count > MaxLeft; i++)
             {
                 var c = Left[i];
                 if (c == mine || Player != null && Flat(c.Model.position, Player.position) < 60f) continue;
                 Left.RemoveAt(i);
+                leftAt.Remove(c);
                 CarEntry.Unregister(c);
                 DestroyCar(c);
                 i--;
             }
+        }
+
+        readonly Dictionary<PlayerCar, float> leftAt = new Dictionary<PlayerCar, float>();
+
+        /// <summary>A left car goes (towed off the street).</summary>
+        public void Tow(PlayerCar c)
+        {
+            if (c == null) return;
+            Left.Remove(c);
+            leftAt.Remove(c);
+            if (CarEntry.Cars.Contains(c)) CarEntry.Unregister(c);
+            DestroyCar(c);
+            Towed++;
+        }
+
+        /// <summary>Every left car nobody drives now goes (the smoke, before a leg that needs the street clear).</summary>
+        public int TowAll()
+        {
+            var mine = Driving?.Invoke();
+            int n = 0;
+            for (int i = Left.Count - 1; i >= 0; i--) if (Left[i] != null && Left[i] != mine) { Tow(Left[i]); n++; }
+            return n;
+        }
+
+        static bool InView(Vector3 at)
+        {
+            var cam = Camera.main;
+            if (cam == null) return false;
+            Vector3 v = cam.WorldToViewportPoint(at + Vector3.up * 0.8f);
+            return v.z > 0f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
         }
 
         static void DestroyCar(PlayerCar car)

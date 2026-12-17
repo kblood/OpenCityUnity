@@ -367,7 +367,7 @@ namespace OpenCity.Session
         void CarSmoke()
         {
             if (cars.Count == 0) return;
-            float every = Tier == "HIGH" || Tier == "MEDIUM" ? 0.14f : 0.32f;
+            float every = Tier == "HIGH" || Tier == "MEDIUM" ? 0.1f : 0.22f;
             ShotEffects fx = null;
             gone.Clear();
             foreach (var kv in cars)

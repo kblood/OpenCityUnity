@@ -134,7 +134,7 @@ namespace OpenCity.Weapons
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.65f, 1f), new Keyframe(1f, 0.1f)));
             var kr = k.GetComponent<ParticleSystemRenderer>();
             var smokeMat = Material("Shot smoke", BlendMode.OneMinusSrcAlpha, Glow(32, 1.4f));
-            smokeMat.SetColor("_BaseColor", new Color(0.3f, 0.3f, 0.3f, 0.6f));
+            smokeMat.SetColor("_BaseColor", new Color(0.2f, 0.2f, 0.21f, 0.78f));
             kr.sharedMaterial = smokeMat;
             kr.renderMode = ParticleSystemRenderMode.Billboard;
             kr.shadowCastingMode = ShadowCastingMode.Off;
@@ -151,9 +151,9 @@ namespace OpenCity.Weapons
             if (smoke == null) return;
             var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
             p.position = at + Random3(rng) * 0.2f;
-            p.velocity = new Vector3(0f, heavy ? 1.1f : 0.7f, 0f) + Random3(rng) * 0.25f;
-            p.startLifetime = (heavy ? 2.4f : 1.6f) * (0.8f + 0.4f * (float)rng.NextDouble());
-            p.startSize = heavy ? 1.5f : 0.9f;
+            p.velocity = new Vector3(0f, heavy ? 1.3f : 0.8f, 0f) + Random3(rng) * 0.3f;
+            p.startLifetime = (heavy ? 3.2f : 1.8f) * (0.8f + 0.4f * (float)rng.NextDouble());
+            p.startSize = heavy ? 2.3f : 1.1f;
             p.rotation = (float)rng.NextDouble() * 360f;
             smoke.Emit(p, 1);
             SmokePuffs++;

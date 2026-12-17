@@ -1298,6 +1298,10 @@ namespace OpenCity.Session
                 FaceAt(target.At, 12f);
                 for (float until = Time.time + 2f; p.Bark.Length == 0 && Time.time < until;) { KeepAlive(); yield return null; }
                 Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon?.Id}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));
+                // over the shoulder with the gun up (right button): the officer aiming back in the crosshair, big enough to read
+                var aimingAt = target;
+                yield return AimAt(() => ChestOf(aimingAt) + Vector3.up * 0.1f, 24);
+                Buttons(right: true);
                 yield return Shot("28-police-aiming");
                 // the player fires at whichever officer he can see, the first one first, until one of them is dead
                 int fired = 0;
@@ -1327,10 +1331,12 @@ namespace OpenCity.Session
                 string Stats() => FormattableString.Invariant($"officer {target.Id} dead {target.Dead}, health {target.Health.Health:0}; player fired {fired}; officers hit {p.OfficersHit}, killed {p.OfficersKilled - kills0}; police fired {p.PoliceShots - shots0} rounds, {p.PlayerHits} hits for {p.PlayerDamage - dealt0:0} damage, healed {healed}x; {s.Crime.Stars} star(s), hostile {p.Hostile}, bark \"{p.Bark}\"");
                 if (!target.Dead) { Fail("shootout: the officer not killed: " + Stats()); yield break; }
                 yield return rig.Seconds(1.2f);
-                FaceAt(target.At, 15f);
-                s.Motor.cameraPitch = 0.4f;
-                yield return rig.Seconds(0.3f);
+                var down = target;
+                Vector3 lying = down.Body != null ? ChestOf(down) : down.At + Vector3.up * 0.3f;
+                yield return AimAt(() => lying, 24);
+                Buttons(right: true);
                 yield return Shot("29-police-officer-down");
+                Buttons();
                 Say("shootout: " + Stats());
                 if (s.Crime.Stars < 3) Fail("killing an officer did not bring three stars: " + Stats());
                 if (p.PoliceShots == shots0) Fail("the officers never fired at the armed player who shot at them: " + Stats());

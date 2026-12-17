@@ -191,6 +191,28 @@ namespace OpenCity.Tests
         }
 
         /// <summary>
+        /// The crime reported about 40 m down the road from where the player now stands (he drove on and got out, LOW smoke 03bf64d): the
+        /// unit pulls up by the stale sighting, then closes in on him, and its officer gets out and busts him.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AUnitAtAStaleSightingGoesOnToThePlayerAndBustsHim()
+        {
+            var me = CrimeReporter.Js(motor.transform.position);
+            var net = runner.Traffic.Network;
+            var seen = net.Lanes.Where(l => !net.IsClosed(l.Id)).Select(l => TrafficGraph.SampleArc(l, l.Length * 0.5))
+                .OrderBy(p => Math.Abs(Math.Sqrt((p.X - me.X) * (p.X - me.X) + (p.Z - me.Z) * (p.Z - me.Z)) - 40)).First();
+            double stale = Math.Sqrt((seen.X - me.X) * (seen.X - me.X) + (seen.Z - me.Z) * (seen.Z - me.Z));
+            Assert.Greater(stale, 30.0, "the sighting 30 m+ from him");
+            crime.Level.Crime(Crimes.Carjack, new WantedPoint(seen.X, seen.HasY ? seen.Y : groundY, seen.Z), new[] { new Witness("test-officer", 0.1, official: true) }, Time.time);
+            yield return Until(() => crime.Stars >= 1, 2f, () => "a star: " + Where);
+            double atDeploy = double.NaN;
+            police.Force.Deploy += (u, x, z, _) => { if (double.IsNaN(atDeploy)) atDeploy = Math.Sqrt((x - me.X) * (x - me.X) + (z - me.Z) * (z - me.Z)); };
+            yield return Until(() => police.Busts > 0, 90f, () => FormattableString.Invariant($"busted (sighting {stale:0} m off, officer out {atDeploy:0.0} m off): ") + Where);
+            Line($"sighting {stale:0.0} m from the player, officer out {atDeploy:0.0} m from him, busted at {Time.time:0.0} s; {Where}");
+            Assert.Less(atDeploy, PoliceRules.StuckRange, "the officer got out near him");
+        }
+
+        /// <summary>
         /// A unit sent from about 300 m out by road with the player standing in the street: it closes in on the roads (any lane, either
         /// way) and pulls up within 25 m of him, light bar flashing, before its officer gets out.
         /// </summary>

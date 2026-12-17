@@ -444,6 +444,8 @@ namespace OpenCity.Session
         {
             if (siren != null && siren.isPlaying) siren.Stop();
             sirenHad = false;
+            // deactivated mid-bust: the coroutine is gone, so do not leave the screen black or the bust latched
+            if (Busting && !gameObject.activeInHierarchy) { Fade = 0f; Busting = false; }
         }
 
         void OnDestroy()

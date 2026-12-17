@@ -365,6 +365,84 @@ namespace OpenCity.Tests
             Assert.AreEqual(1, crime.LostSight, Where);
         }
 
+        /// <summary>Lane polish-1: "E  Stop call" within reach of a caller, and E stops nothing while the session says no (in a car, on a
+        /// bike, in the pause menu).</summary>
+        [UnityTest]
+        public IEnumerator TheStopCallPromptShowsInReachAndEStopsOnlyWhenAllowed()
+        {
+            Vector3 me = motor.transform.position;
+            people.Add("walker-1", me + new Vector3(3f, 0f, 0f));
+            Assert.IsTrue(crime.Report(Crimes.Carjack, me), Where);
+            yield return Seconds(1f);
+            Assert.AreEqual(CrimeReporter.StopCallPrompt, crime.Prompt, "3 m from the caller: " + Where);
+            bool allowed = false;
+            crime.CanInteract = () => allowed;
+            Assert.AreEqual("", crime.Prompt, "no prompt while E may not stop the call");
+            yield return Tap(Key.E);
+            Assert.AreEqual(0, crime.Threatened, "E in a car or the menu stops nothing: " + Where);
+            Assert.AreEqual(1, crime.Level.PendingCount, Where);
+            allowed = true;
+            motor.Teleport(me + new Vector3(-3f, 0f, 0f), 0f);
+            yield return Seconds(0.1f);
+            Assert.AreEqual("", crime.Prompt, "6 m off: out of reach");
+            yield return Tap(Key.E);
+            Assert.AreEqual(0, crime.Threatened, "E 6 m off: " + Where);
+            motor.Teleport(me, 0f);
+            yield return Seconds(0.1f);
+            Assert.AreEqual(CrimeReporter.StopCallPrompt, crime.Prompt, Where);
+            yield return Tap(Key.E);
+            Assert.AreEqual(1, crime.Threatened, "E on foot within reach: " + Where);
+            Assert.AreEqual("", crime.Prompt, "the call is over");
+        }
+
+        /// <summary>Lane polish-1: the player shoots from behind a wall; a walker who cannot see him but sees the victim fall (and heard
+        /// the shot) still calls it in, more slowly; such a caller loses him only when he moves well away before the phone is out.</summary>
+        [UnityTest]
+        public IEnumerator ShootingFromCoverIsReportedByThoseWhoSeeTheVictimFall()
+        {
+            Vector3 me = motor.transform.position; // (0, 0, -20)
+            Vector3 victim = me + new Vector3(0f, 0f, 12f);
+            people.Add("walker-1", me + new Vector3(10f, 0f, 8f));
+            // a slab beside the player: it hides him from the walker, not the victim
+            Wall(me + new Vector3(2.5f, 2f, 3f), new Vector3(0.4f, 4f, 4f));
+            yield return Seconds(0.1f);
+            Assert.IsFalse(crime.LineOfSight(people.All[0].Feet + Vector3.up * 1.55f, me + Vector3.up * 1.15f), "the wall hides the player");
+            Assert.IsTrue(crime.LineOfSight(people.All[0].Feet + Vector3.up * 1.55f, victim + Vector3.up * 1.15f), "the victim is in sight");
+
+            crime.Gunfire(me + Vector3.up * 1.4f, 60f);
+            Assert.IsTrue(crime.Hit(victim, "walker-victim", killed: true), "the killing is called in: " + Where);
+            Assert.AreEqual(Crimes.Killing, crime.LastCrime);
+            Assert.AreEqual(1, crime.LastBlindCallers, Where);
+            Assert.IsTrue(crime.LastCallers.Exists(w => w.Id == "walker-1"), Where);
+            var call = crime.LastCallers.Find(w => w.Id == "walker-1").Call;
+            Assert.GreaterOrEqual(call.Talk, WitnessRules.TalkSeconds(Crimes.Killing) + CrimeReporter.BlindTalkExtra - 1e-6, "a slower call: they tell what they heard");
+            Assert.GreaterOrEqual(call.React, WitnessRules.ReactBase + WitnessRules.HeardReactExtra - 1e-6, "they look round for the shooter first");
+            yield return Until(() => crime.Stars >= 1, (float)call.Total + 1f, () => "the killing's stars, the shooter unseen: " + Where);
+            Line($"from cover: call {call}, stars {crime.Stars}, lost sight {crime.LostSight}");
+            Assert.IsNull(crime.Level.Description, "nobody saw a car");
+
+            // the same from cover, but the player walks off before the phone is out: no call
+            crime.Level.Clear();
+            yield return Seconds(0.5f);
+            int lost = crime.LostSight;
+            crime.Gunfire(me + Vector3.up * 1.4f, 60f);
+            Assert.IsTrue(crime.Hit(victim, "walker-victim-2", killed: false), Where);
+            Assert.AreEqual(1, crime.LastBlindCallers, Where);
+            motor.Teleport(me + new Vector3(0f, 0f, -80f), 0f);
+            var calls = new List<CallInfo>();
+            bool Assaulting()
+            {
+                calls.Clear();
+                crime.Level.Calls(calls);
+                return calls.Exists(c => c.Witness.Id == "walker-1" && c.Kind == Crimes.Assault);
+            }
+            Assert.IsTrue(Assaulting(), Where);
+            yield return Until(() => !Assaulting(), 1.5f, () => "the assault call dropped once he left: " + Where);
+            Assert.Greater(crime.LostSight, lost, Where);
+            yield return Seconds(12f);
+            Assert.AreEqual(0, crime.Stars, Where);
+        }
+
         [UnityTest]
         public IEnumerator ACarjackNobodySeesGivesNoStar()
         {

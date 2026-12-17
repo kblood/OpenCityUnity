@@ -7,15 +7,18 @@ namespace OpenCity.Wanted
 {
     /// <summary>
     /// A marker over every witness calling the police about the player (lane witness-stop): while they react a yellow "!" disc, once the
-    /// phone is out a red disc with a white phone that pulses faster as the call nears its end. Camera-facing quads that keep at
+    /// phone is out a red disc with a white phone that pulses faster as the call nears its end. It sits just above the caller's head,
+    /// following the head bone (lane polish-1; <see cref="Height"/> over the feet where the caller is not drawn as a rig). Camera-facing quads that keep at
     /// least <see cref="MinPixels"/> high on screen (readable at 40 m), drawn over nothing else (no depth write), from two shared
     /// materials and textures made here: a handful of quads at most, the same on every quality tier.
     /// </summary>
     [DefaultExecutionOrder(450)]
     public sealed class CallMarkers : MonoBehaviour
     {
-        /// <summary>The marker's centre above the caller's feet (m), its smallest world size (m) and its smallest height on screen (px at 1080p).</summary>
+        /// <summary>The marker's centre above the caller's feet without a head bone (m), its smallest world size (m) and its smallest height on screen (px at 1080p).</summary>
         public const float Height = 2.25f, MinSize = 0.42f, MinPixels = 34f;
+        /// <summary>The marker's lower edge above the head bone (m): the crown is about 0.2 m above it.</summary>
+        public const float HeadClear = 0.28f;
         public const int Pool = 6;
 
         public CrimeReporter Crime;
@@ -32,6 +35,8 @@ namespace OpenCity.Wanted
         public float FirstSize { get; private set; }
         /// <summary>The first marker was drawn by a camera last frame (the smoke's notes).</summary>
         public bool FirstVisible => quads.Count > 0 && quads[0].t.gameObject.activeSelf && quads[0].r.isVisible;
+        /// <summary>The first shown marker followed a head bone this frame (not the feet's fixed height).</summary>
+        public bool FirstOnHead { get; private set; }
 
         void LateUpdate()
         {
@@ -47,9 +52,11 @@ namespace OpenCity.Wanted
                 {
                     if (!c.Located || c.Official || Shown >= Pool) continue;
                     var (t, r) = Quad(Shown);
-                    Vector3 at = c.Feet + Vector3.up * Height;
+                    bool onHead = crime.CallerHead(c, out var head);
+                    Vector3 at = onHead ? head + Vector3.up * HeadClear : c.Feet + Vector3.up * Height;
                     float distance = Vector3.Distance(eye, at);
                     float size = Mathf.Max(MinSize, distance * k * MinPixels);
+                    if (onHead) at += Vector3.up * (size * 0.5f); // its lower edge just above the head, however big it is drawn
                     bool phone = c.Stage != CallStage.Reacting;
                     // a pulse that quickens toward the end of the call
                     float hz = phone ? Mathf.Lerp(1.2f, 3.5f, c.Progress) : 2f;
@@ -59,7 +66,7 @@ namespace OpenCity.Wanted
                     t.localScale = Vector3.one * size * pulse;
                     r.sharedMaterial = phone ? phoneMat : alertMat;
                     t.gameObject.SetActive(true);
-                    if (Shown == 0) { FirstAt = at; FirstSize = size; }
+                    if (Shown == 0) { FirstAt = at; FirstSize = size; FirstOnHead = onHead; }
                     Shown++;
                 }
             }

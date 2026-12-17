@@ -15,6 +15,12 @@
 //    killed (Hit, called by the damage to people) makes no call, but the hit is a new crime for everyone else. A caller still
 //    reacting who loses sight of the player for 0.5 s makes no call; once the phone is out the call goes through. Official calls
 //    (the police saw it) are never stopped.
+//  - Lane polish-1: "E  Stop call" shows (Prompt) within reach of a caller while the player may press it (CanInteract: on foot,
+//    outside the pause menu); E / B does nothing otherwise. Shooting from cover: a round that hits someone is seen by those who
+//    see the victim; one of them who cannot see the shooter still calls it in when they heard the shot (within its loudness, half of
+//    it through a wall), but the call is slower (they explain what they heard: WitnessRules.Staged heard, plus BlindTalkExtra) and,
+//    when nobody saw the shooter, describes no car and no heading. Such a caller loses the player only when he moves BlindMove m
+//    from where he fired before the phone is out (or comes into view: then the usual sight rule).
 //  - The call goes through at the end of the talk if the caller is still there (the crowd slot is the same person): the heat is
 //    added, the stars follow. Each frame WantedLevel.Tick sees the player (position, vehicle described) and the police units in Units.
 //  - Calls (each frame: who, where, stage, progress) for the phone markers, the minimap and the HUD's "Witness calling" bar.
@@ -53,6 +59,13 @@ namespace OpenCity.Wanted
         /// <summary>A witness still reacting farther from the player than this (m) has lost them (besides a blocked line of sight).</summary>
         public const float SightRange = 45f;
         public const string VictimPrefix = "victim:";
+        /// <summary>The prompt within <see cref="InteractRange"/> of a caller (lane polish-1).</summary>
+        public const string StopCallPrompt = "E  Stop call";
+        /// <summary>A hit within this long of the player's last shot (s) is that shot's: heard by those within its loudness.</summary>
+        public const float ShotHitWindow = 1f;
+        /// <summary>A caller who saw the victim fall but not the shooter: the extra talk (s), and how far (m, flat) the player may move
+        /// from where he fired before such a caller, still reacting, has lost him.</summary>
+        public const float BlindTalkExtra = 1.5f, BlindMove = 12f;
 
         public static CrimeReporter Active { get; private set; }
 
@@ -68,6 +81,16 @@ namespace OpenCity.Wanted
             /// <summary>An officer on foot among the crowd: calls at once.</summary>
             public bool Guard;
             public object Tag;
+            /// <summary>Set by the reporter: they saw the victim fall but not the shooter, who stood at <see cref="ShooterAt"/> (lane polish-1).</summary>
+            public bool Blind;
+            public Vector3 ShooterAt;
+        }
+
+        /// <summary>Optional for <see cref="IWitnesses"/>: where a witness's head is now (the call marker sits just above it).</summary>
+        public interface IWitnessHeads
+        {
+            /// <summary>The head bone of <paramref name="who"/> as drawn now; false when they are not drawn as a rig.</summary>
+            bool Head(Candidate who, out Vector3 head);
         }
 
         /// <summary>The people who can witness crimes (the session's crowd, a test's stand-ins).</summary>
@@ -102,6 +125,10 @@ namespace OpenCity.Wanted
             /// <summary>0 at the crime, 1 when the call goes through.</summary>
             public float Progress;
             public float SecondsLeft;
+            /// <summary>The caller (when <see cref="Located"/>): for <see cref="CallerHead"/>.</summary>
+            public Candidate Caller;
+            /// <summary>They saw the victim fall but not the shooter.</summary>
+            public bool Blind;
         }
 
         public IWitnesses Witnesses;
@@ -117,6 +144,8 @@ namespace OpenCity.Wanted
         public Func<WantedUnit, WantedPoint, bool> UnitSees;
         /// <summary>The interact key pressed this frame (null: E or the pad's B; tests set their own).</summary>
         public Func<bool> Interact;
+        /// <summary>Whether the interact key may stop a call now (null: always): on foot, not in a menu (the session's).</summary>
+        public Func<bool> CanInteract;
         /// <summary>The player's aim while a gun is up (from the camera through the crosshair), null otherwise.</summary>
         public Func<Ray?> Aim;
         /// <summary>The player has a gun out (witnesses duck instead of running).</summary>
@@ -155,6 +184,11 @@ namespace OpenCity.Wanted
         readonly Dictionary<string, Candidate> victims = new Dictionary<string, Candidate>();
         Vector3 crimeAt;
         bool menacing;
+        /// <summary>The player's last shot: when (game time), where from, how far it was heard (m).</summary>
+        float shotTime = float.NegativeInfinity, shotLoudness;
+        Vector3 shotAt;
+        /// <summary>Callers of the last crime who saw the victim fall but not the shooter (lane polish-1).</summary>
+        public int LastBlindCallers { get; private set; }
 
         void Awake()
         {
@@ -206,6 +240,33 @@ namespace OpenCity.Wanted
         public bool Reporting => Level.PendingCount > 0;
 
         /// <summary>The call the player should worry about: the located civilian call nearest the player (any call when none is located).</summary>
+        /// <summary>"E  Stop call" while a caller is within reach and the key may stop it, else "".</summary>
+        public string Prompt => StoppableCall(out _) ? StopCallPrompt : "";
+
+        /// <summary>The located civilian call nearest the player within <see cref="InteractRange"/>, when the interact key may stop it now.</summary>
+        public bool StoppableCall(out CallView call)
+        {
+            call = default;
+            if (Player == null || CanInteract != null && !CanInteract()) return false;
+            float best = InteractRange;
+            bool any = false;
+            Vector3 me = Player.position;
+            foreach (var c in Calls)
+            {
+                if (!c.Located || c.Official) continue;
+                float d = Flat(c.Feet, me);
+                if (d <= best) { best = d; call = c; any = true; }
+            }
+            return any;
+        }
+
+        /// <summary>Where the caller of <paramref name="call"/> has their head now (the witnesses tell, <see cref="IWitnessHeads"/>).</summary>
+        public bool CallerHead(in CallView call, out Vector3 head)
+        {
+            head = default;
+            return call.Located && Witnesses is IWitnessHeads heads && heads.Head(call.Caller, out head);
+        }
+
         public bool NearestCall(out CallView call)
         {
             call = default;
@@ -229,7 +290,9 @@ namespace OpenCity.Wanted
         /// </summary>
         public bool Report(string kind, Vector3 at, string victim = null, VehicleDescription vehicle = null) => Report(kind, at, victim, vehicle, true);
 
-        bool Report(string kind, Vector3 at, string victim, VehicleDescription vehicle, bool victimCalls)
+        /// <param name="shot">The crime came with the player's last shot (a round hit someone): those who see it but not the shooter
+        /// still call it in when they heard the shot (see the note at the top).</param>
+        bool Report(string kind, Vector3 at, string victim, VehicleDescription vehicle, bool victimCalls, bool shot = false)
         {
             Begin(kind, at);
             Officers(at);
@@ -238,14 +301,48 @@ namespace OpenCity.Wanted
             near.Clear();
             Witnesses?.Near(at, (float)WitnessRules.Radius, near);
             Vector3 target = at + Vector3.up * (float)WitnessRules.TargetHeight;
-            foreach (var c in near)
+            Vector3 shooter = Player != null ? Player.position : at;
+            bool seen = list.Count > 0; // the police, or the victim right beside the player
+            int blind = 0;
+            foreach (var c0 in near)
             {
+                var c = c0;
                 if (victim != null && c.Id == victim) continue;
-                if (!LineOfSight(c.Feet + Vector3.up * (float)WitnessRules.EyeHeight, target)) continue;
-                var call = c.Guard ? CallTimeline.Instant(WitnessRules.GuardDelay) : WitnessRules.Staged(kind, Flat(c.Feet, at), rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
+                Vector3 eye = c.Feet + Vector3.up * (float)WitnessRules.EyeHeight;
+                if (!LineOfSight(eye, target)) continue;
+                CallTimeline call;
+                if (shot && !c.Guard && Player != null && !LineOfSight(eye, shooter + Vector3.up * (float)WitnessRules.TargetHeight))
+                {
+                    // the victim falls, the shooter unseen (in cover): a call only from those who heard the shot, slower
+                    if (!HeardShot(c.Feet)) continue;
+                    var heard = WitnessRules.Staged(kind, Flat(c.Feet, at), rng.NextDouble(), rng.NextDouble(), rng.NextDouble(), heard: true);
+                    call = new CallTimeline(heard.React, heard.Dial, heard.Talk + BlindTalkExtra);
+                    c.Blind = true;
+                    c.ShooterAt = shooter;
+                    blind++;
+                }
+                else
+                {
+                    call = c.Guard ? CallTimeline.Instant(WitnessRules.GuardDelay) : WitnessRules.Staged(kind, Flat(c.Feet, at), rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
+                    seen = true;
+                }
                 list.Add(new Witness(c.Id, call, tag: c));
             }
-            return Commit(kind, at, vehicle ?? Vehicle?.Invoke());
+            bool taken = seen ? Commit(kind, at, vehicle ?? Vehicle?.Invoke()) : Commit(kind, at, null, described: false);
+            LastBlindCallers = 0;
+            foreach (var w in LastCallers) if (w.Tag is Candidate b && b.Blind) LastBlindCallers++;
+            if (blind > 0) Debug.Log(FormattableString.Invariant($"[wanted] {kind}: {blind} saw the victim but not the shooter, {LastBlindCallers} of them call{(seen ? "" : " (no description)")}"));
+            return taken;
+        }
+
+        /// <summary>Someone at <paramref name="feet"/> heard the player's last shot (within <see cref="ShotHitWindow"/> s): within its
+        /// loudness with a clear line to it, half of it through a wall (as <see cref="Gunfire"/>).</summary>
+        bool HeardShot(Vector3 feet)
+        {
+            if (Time.time - shotTime > ShotHitWindow) return false;
+            float d = Flat(feet, shotAt);
+            if (d <= shotLoudness * 0.5f) return true;
+            return d <= shotLoudness && LineOfSight(feet + Vector3.up * (float)WitnessRules.EyeHeight, shotAt + Vector3.up * 0.2f);
         }
 
         /// <summary>The player took a car from its driver (<paramref name="victim"/>, null for an empty car) at <paramref name="at"/>; the stolen car is the one described.</summary>
@@ -254,6 +351,9 @@ namespace OpenCity.Wanted
         /// <summary>The player fired a gun at <paramref name="at"/> (the muzzle or chest), heard within <paramref name="loudness"/> m.</summary>
         public bool Gunfire(Vector3 at, float loudness)
         {
+            shotTime = Time.time;
+            shotAt = at;
+            shotLoudness = loudness;
             Begin(Crimes.Gunshot, at);
             Officers(at);
             near.Clear();
@@ -276,7 +376,9 @@ namespace OpenCity.Wanted
         public bool Hit(Vector3 at, string victim, bool killed, bool police = false)
         {
             bool silenced = victim != null && Stop(victim, CallStop.Hit);
-            return Report(police ? Crimes.PoliceAssault : killed ? Crimes.Killing : Crimes.Assault, at, victim, null, !silenced);
+            // a round's hit (the player fired just now), not his car's: heard by those who cannot see him
+            bool shot = Time.time - shotTime <= ShotHitWindow && Vehicle?.Invoke() == null;
+            return Report(police ? Crimes.PoliceAssault : killed ? Crimes.Killing : Crimes.Assault, at, victim, null, !silenced, shot);
         }
 
         /// <summary>
@@ -312,12 +414,13 @@ namespace OpenCity.Wanted
             }
         }
 
-        bool Commit(string kind, Vector3 at, VehicleDescription vehicle)
+        /// <param name="described">False: nobody saw the player (only the victim fall), so no heading either.</param>
+        bool Commit(string kind, Vector3 at, VehicleDescription vehicle, bool described = true)
         {
             LastWitnesses.Clear();
             LastWitnesses.AddRange(list);
             crimeAt = at;
-            bool taken = Level.Crime(kind, Js(at), list, Time.time, vehicle, CurrentHeading());
+            bool taken = Level.Crime(kind, Js(at), list, Time.time, vehicle, described ? CurrentHeading() : null);
             // not taken with witnesses: the same report is already being called in (a burst of shots), not a crime nobody saw
             if (taken) Witnessed++; else if (list.Count == 0) Unwitnessed++;
             // a couple of the others who saw it point at it for a moment
@@ -360,6 +463,8 @@ namespace OpenCity.Wanted
             bool located = CandidateOf(who, out var c);
             Vector3 feet = located && Witnesses != null && Witnesses.Where(c, out var f) ? f : c.Feet;
             LastStopAt = feet;
+            // still on the phone about another crime (a shot heard unseen, then the victim seen to fall): they go on with that one
+            if (located && StillCalling(who.Id)) located = false;
             if (located && why != CallStop.LostSight)
             {
                 bool cower = why == CallStop.Threatened && menacing;
@@ -368,6 +473,17 @@ namespace OpenCity.Wanted
             else if (located) Witnesses?.Stopped(c, crimeAt, why, false);
             if (who.Id != null) victims.Remove(who.Id);
             Debug.Log(FormattableString.Invariant($"[wanted] {who.Id}'s call about the {kind} stopped: {why}"));
+        }
+
+        readonly List<CallInfo> others = new List<CallInfo>();
+
+        bool StillCalling(string id)
+        {
+            if (id == null) return false;
+            others.Clear();
+            Level.Calls(others);
+            foreach (var o in others) if (o.Witness.Id == id) return true;
+            return false;
         }
 
         bool CandidateOf(Witness w, out Candidate c)
@@ -390,6 +506,8 @@ namespace OpenCity.Wanted
         {
             if (Player == null || !CandidateOf(w, out var c)) return true;
             Vector3 feet = Witnesses != null && Witnesses.Where(c, out var f) ? f : c.Feet;
+            // one who never saw the shooter keeps calling while he stays about where he fired from
+            if (c.Blind && Flat(Player.position, c.ShooterAt) <= BlindMove) return true;
             if (Flat(feet, Player.position) > SightRange) return false;
             return LineOfSight(feet + Vector3.up * (float)WitnessRules.EyeHeight, Player.position + Vector3.up * (float)WitnessRules.TargetHeight);
         }
@@ -443,7 +561,7 @@ namespace OpenCity.Wanted
         void Threats()
         {
             if (Witnesses == null) return;
-            bool pressed = Interact != null ? Interact() : InteractPressed();
+            bool pressed = (CanInteract == null || CanInteract()) && (Interact != null ? Interact() : InteractPressed());
             Ray? aim = Aim?.Invoke();
             if (!pressed && aim == null) return;
             infos.Clear();
@@ -498,7 +616,12 @@ namespace OpenCity.Wanted
                     Id = call.Witness.Id, Official = call.Witness.Official, FollowUp = call.FollowUp, Stage = call.Stage(now),
                     Progress = (float)call.Progress(now), SecondsLeft = (float)Math.Max(0, call.DoneAt - now),
                 };
-                if (!v.Official && CandidateOf(call.Witness, out var c) && Witnesses != null && Witnesses.Where(c, out var feet)) { v.Feet = feet; v.Located = true; }
+                if (!v.Official && CandidateOf(call.Witness, out var c))
+                {
+                    v.Caller = c;
+                    v.Blind = c.Blind;
+                    if (Witnesses != null && Witnesses.Where(c, out var feet)) { v.Feet = feet; v.Located = true; }
+                }
                 Calls.Add(v);
             }
         }

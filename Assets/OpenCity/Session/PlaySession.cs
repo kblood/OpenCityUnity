@@ -270,7 +270,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = () => Crime != null ? Crime.Prompt : "" };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
@@ -302,10 +302,12 @@ namespace OpenCity.Session
             // stopping a call (lane witness-stop): a gun aimed at the caller, the camera's line through the crosshair
             Crime.GunOut = () => Weapons != null && Weapons.Shown;
             Crime.Aim = () => Weapons != null && Weapons.Shown && Weapons.Aim.Aiming && Follow != null ? new Ray(Follow.transform.position, Follow.transform.forward) : (Ray?)null;
+            // lane polish-1: E / pad B stops a call only on foot and outside the pause menu (B closes the menu, E is a bike's gear up)
+            Crime.CanInteract = OnFootInPlay;
             CallMarkers = wanted.AddComponent<CallMarkers>();
             CallMarkers.Crime = Crime;
             Missions.Wanted = Crime.Level;
-            Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? "jack:" + Jack.StolenId : null, Describe(car));
+            Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? StreetJack.VictimId(Jack.StolenId) : null, Describe(car));
             Police = wanted.AddComponent<PoliceHost>();
             Police.Runner = Runner;
             Police.Crime = Crime;
@@ -605,6 +607,11 @@ namespace OpenCity.Session
             double hurt = Injury.Report(crash, deltaV);
             if (hurt > 0) Vitals.Damage(hurt, "crash");
         }
+
+        /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>
+        bool OnFootInPlay() =>
+            CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
+            && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount);
 
         string EdgeNotice()
         {

@@ -139,6 +139,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(1.5f);
                 foreach (string missing in Missing(s)) Fail(missing);
                 yield return Shot("01-start");
+                if (!Failed && s.Pickups != null && s.Pickups.Count > 0) yield return AmmoBox();
                 if (!Failed) yield return Vitals();
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
@@ -183,6 +184,22 @@ namespace OpenCity.Session
             Func<Vector3> Js(double x, double z) => () => s.City.Engine(x, 0, z);
 
             Vector2 Me => s.City.Js(s.Motor.transform.position);
+
+            /// <summary>Lane polish-1: the ammunition box beside the spawn close up (olive with a yellow band; magenta once in builds).</summary>
+            IEnumerator AmmoBox()
+            {
+                var box = s.Pickups.Box(0);
+                var root = s.Motor.transform;
+                Quaternion yaw = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
+                Vector3 at = Quaternion.Inverse(yaw) * (box.position - root.position);
+                Vector3 back = new Vector3(-at.x, 0f, -at.z);
+                Vector3 eye = at + (back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back) * 1.2f + Vector3.up * 0.75f;
+                yield return rig.SideShot("play-01a-ammo-box", eye, at, 40f, player: true);
+                var mat = s.Pickups.BoxMaterialOf(0);
+                var band = s.Pickups.StripeMaterialOf(0);
+                Say($"ammo box: {mat?.name} ({mat?.shader?.name}), band {band?.name} ({band?.shader?.name})");
+                if (mat == null || mat.shader == null || !mat.shader.isSupported || mat.shader.name != "Universal Render Pipeline/Lit") Fail("the ammo box has no URP Lit material: " + mat?.shader?.name);
+            }
 
             IEnumerator Walk()
             {
@@ -870,7 +887,7 @@ namespace OpenCity.Session
                 if (string.IsNullOrEmpty(s.Missions.Model.WantedCall)) Fail("the HUD shows no witness call: " + Calls());
                 // run up to each caller in turn and press E
                 int stops = 0;
-                bool shotStopped = false;
+                bool shotStopped = false, shotPrompt = false;
                 for (int i = 0; i < 4 && !Failed; i++)
                 {
                     OpenCity.Wanted.CrimeReporter.CallView call = default;
@@ -886,6 +903,19 @@ namespace OpenCity.Session
                     rig.Set(Key.LeftShift, true);
                     yield return rig.WalkTo(CallerAt, 2.6f, 10f);
                     bool still = s.Crime.Calls.Exists(c => c.Id == id);
+                    if (still)
+                    {
+                        // lane polish-1: the prompt in reach of the caller (an F prompt, a car door, outranks it)
+                        string prompt = s.Leg.Hud().Prompt;
+                        if (string.IsNullOrEmpty(prompt)) Fail("no 'E  Stop call' prompt 2.6 m from a caller: " + Calls());
+                        else if (prompt != OpenCity.Wanted.CrimeReporter.StopCallPrompt) Say($"witness: the prompt by the caller is '{prompt}'");
+                        if (!shotPrompt)
+                        {
+                            shotPrompt = true;
+                            yield return Shot("17b2-stop-call-prompt");
+                            if (s.CallMarkers != null) Say(FormattableString.Invariant($"witness: marker on the head {s.CallMarkers.FirstOnHead}, at {s.CallMarkers.FirstAt}, size {s.CallMarkers.FirstSize:0.00} m"));
+                        }
+                    }
                     int before = s.Crime.Threatened;
                     if (still) yield return rig.Tap(Key.E);
                     if (s.Crime.Threatened > before) stops++;

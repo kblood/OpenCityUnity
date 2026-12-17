@@ -567,6 +567,15 @@
         "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_high.ogg": "f4dfbab0f94966f8dd2767162937645249a93f078482d919604c81021e767706",
         "Assets/OpenCity/TwoWheel/Resources/TwoWheelAudio/mc_engine_overrun.ogg": "289adad1e0a03fcfecf742007571a2e11a7f703d2efec5332b5ba751f4ccc276"
       }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Runtime/Weapons/Resources/OpenCityWeapons/"
+      ],
+      "licence": "CC0-1.0",
+      "author": "OpenCityUnity contributors",
+      "source": "hand-written in lane polish-1 (copies of the bootstrap URP Lit material with other colours)",
+      "notes": "Ammo box case (olive) and band (yellow) URP Lit materials; no textures."
     }
   ]
 }

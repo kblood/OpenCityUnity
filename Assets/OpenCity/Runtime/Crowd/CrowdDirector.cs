@@ -600,6 +600,8 @@ namespace OpenCity.Crowd
             public int Cast;
             /// <summary>Their look (null: the crowd gives them one).</summary>
             public Look Look;
+            /// <summary>Who they are for the caller (a carjack victim "jack:&lt;car id&gt;"), found again by <see cref="JoinedAs"/>; null: nobody asks.</summary>
+            public string Id;
         }
 
         readonly ConcurrentQueue<Joiner> joiners = new ConcurrentQueue<Joiner>();
@@ -607,6 +609,18 @@ namespace OpenCity.Crowd
         /// <summary>People who joined so far, and the slot of the last one (-1: none yet).</summary>
         public int Joined => System.Threading.Volatile.Read(ref joined);
         public int LastJoinedSlot => System.Threading.Volatile.Read(ref lastJoined);
+        /// <summary>Joiners with an id: the slot and generation they became (the last 32).</summary>
+        readonly ConcurrentDictionary<string, (int slot, int generation)> joinedIds = new ConcurrentDictionary<string, (int, int)>();
+
+        /// <summary>The slot and generation the joiner with <paramref name="id"/> became (lane polish-1: the carjack victim is that
+        /// person, not whoever joined last); false until they joined, or for an id nobody joined with.</summary>
+        public bool JoinedAs(string id, out int slot, out int generation)
+        {
+            slot = generation = -1;
+            if (id == null || !joinedIds.TryGetValue(id, out var at)) return false;
+            (slot, generation) = at;
+            return true;
+        }
 
         struct Danger { public double X, Z, Radius; }
         readonly ConcurrentQueue<Danger> dangers = new ConcurrentQueue<Danger>();
@@ -650,6 +664,11 @@ namespace OpenCity.Crowd
             Sim.Recycle(pick, who.X, who.Y, who.Z, line.Edge, true, line.X, line.Y, line.Z);
             if (who.Look != null) pick.Look = who.Look;
             Sim.Flee(pick, who.FromX, who.FromZ, now);
+            if (who.Id != null)
+            {
+                if (joinedIds.Count >= 32) joinedIds.Clear();
+                joinedIds[who.Id] = (pick.Index, pick.Generation);
+            }
             System.Threading.Volatile.Write(ref lastJoined, pick.Index);
             System.Threading.Interlocked.Increment(ref joined);
         }

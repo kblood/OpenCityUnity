@@ -27,7 +27,12 @@ namespace OpenCity.Session
         {
             public int Cast;
             public CrowdLook Look;
+            /// <summary>Who he is for the wanted level: "jack:" and the stolen car's id (the victim id CrimeReporter.Carjack gets).</summary>
+            public string Id;
         }
+
+        /// <summary>The pulled-out driver's id for the crowd and the witnesses (PlaySession reports the carjack with it).</summary>
+        public static string VictimId(string carId) => carId == null ? null : "jack:" + carId;
 
         public void Near(Vector3 at, float radius, List<CarJack.TrafficCar> into)
         {
@@ -78,7 +83,7 @@ namespace OpenCity.Session
             var look = Looks.LookFor("carjack-" + n, 0, Looks.PedestrianCast[cast], crowd.seed);
             var body = crowd.Extra("Carjacked driver " + n, cast, look);
             if (body == null) return null;
-            who = new Who { Cast = cast, Look = look };
+            who = new Who { Cast = cast, Look = look, Id = VictimId(session.Jack != null ? session.Jack.StolenId : null) };
             return body.gameObject;
         }
 
@@ -89,7 +94,7 @@ namespace OpenCity.Session
             if (crowd != null && crowd.Running && w != null)
             {
                 Vector2 at = session.City.Js(feet), away = session.City.Js(from);
-                crowd.Join(new CrowdDirector.Joiner { X = at.x, Y = feet.y, Z = at.y, FromX = away.x, FromZ = away.y, Cast = w.Cast, Look = w.Look });
+                crowd.Join(new CrowdDirector.Joiner { X = at.x, Y = feet.y, Z = at.y, FromX = away.x, FromZ = away.y, Cast = w.Cast, Look = w.Look, Id = w.Id });
                 Object.Destroy(body, HandOverSeconds);
             }
             else Object.Destroy(body);

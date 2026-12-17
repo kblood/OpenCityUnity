@@ -565,10 +565,11 @@ namespace OpenCity.Vehicles
             if (right.sqrMagnitude < 1e-4f) right = d.Body.transform.right;
             right.Normalize();
             Vector3 fwd = Vector3.Cross(right, up);
-            // palms by the ears, elbows out: in a seat a little lower (under the roof) and forward of the head rest
-            float lift = seated ? 0.26f : 0.42f, ahead = seated ? 0.1f : 0.08f, wide = seated ? 0.16f : 0.2f;
-            d.ArmL.Solve(l + up * lift + fwd * ahead - right * wide, e, l - right * 0.4f - up * 0.05f + fwd * 0.1f);
-            d.ArmR.Solve(r + up * lift + fwd * ahead + right * wide, e, r + right * 0.4f - up * 0.05f + fwd * 0.1f);
+            // palms by the ears, elbows out; in a seat the hands stay inside the car: over the shoulders (not out past the door,
+            // the MINIMAL smoke put one through the pillar at 0.16 m out), lower (under the roof) and in front of the face
+            float lift = seated ? 0.26f : 0.42f, ahead = seated ? 0.18f : 0.08f, wide = seated ? 0.02f : 0.2f, elbow = seated ? 0.26f : 0.4f;
+            d.ArmL.Solve(l + up * lift + fwd * ahead - right * wide, e, l - right * elbow - up * 0.05f + fwd * 0.15f);
+            d.ArmR.Solve(r + up * lift + fwd * ahead + right * wide, e, r + right * elbow - up * 0.05f + fwd * 0.15f);
         }
 
         /// <summary>The right fist raised at the player and shaken.</summary>

@@ -307,7 +307,7 @@ namespace OpenCity.Session
                 Vector3 heading = Vector3.zero;
                 bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;
                 var intent = default(OfficerIntent);
-                if (!held && !Busting && Cuffing == null && !down && stars > 0)
+                if (!held && !Busting && Cuffing == null && Cuffer == null && !down && stars > 0)
                 {
                     var sense = new OfficerSense
                     {
@@ -589,7 +589,7 @@ namespace OpenCity.Session
         /// <summary>The floating origin moved the world by <paramref name="delta"/>: the officers' and bodies' places with it.</summary>
         public void Shift(Vector3 delta)
         {
-            foreach (var o in Officers) { o.At += delta; o.Cover += delta; }
+            foreach (var o in Officers) { o.At += delta; o.Cover += delta; o.Flank += delta; }
             foreach (var o in bodies) o.At += delta;
         }
     }

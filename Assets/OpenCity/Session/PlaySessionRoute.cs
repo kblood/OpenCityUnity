@@ -355,15 +355,18 @@ namespace OpenCity.Session
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the harm"); s.Crime.Level.Clear(); }
                 yield return rig.Seconds(7f); // the walkers calm down from the weapons' shots
                 OpenCity.Crowd.CrowdBody target = null;
-                for (float until = Time.time + 12f; target == null && Time.time < until;)
+                // 5-14 m first; the thin MINIMAL crowd may have no one that near, so after 8 s anyone up to 30 m
+                float start = Time.time, far = 14f;
+                for (float until = Time.time + 20f; target == null && Time.time < until;)
                 {
                     Vector3 me = s.Motor.transform.position;
                     float best = float.PositiveInfinity;
+                    far = Time.time - start < 8f ? 14f : 30f;
                     foreach (var r in s.Crowd.NearRigs())
                     {
                         if (r == null || r.Culled) continue;
                         float d = Vector3.Distance(r.transform.position, me);
-                        if (d < 5f || d > 14f || d >= best) continue;
+                        if (d < 5f || d > far || d >= best) continue;
                         int at = s.Crowd.Present(r.Slot, r.Generation);
                         if (at < 0 || s.Crowd.DrawnAt(at).Mode == "flee") continue;
                         // a clear line to the chest from the gun and from the camera (not behind the shelter, a tree, a car)
@@ -377,7 +380,8 @@ namespace OpenCity.Session
                     }
                     if (target == null) yield return rig.Seconds(0.5f);
                 }
-                if (target == null) { Say("harm: no walker drawn 5-14 m from the player in a clear line of fire"); yield break; }
+                if (target == null) { Say("harm: no walker drawn 5-30 m from the player in a clear line of fire"); yield break; }
+                Say(FormattableString.Invariant($"harm: target {Vector3.Distance(target.transform.position, s.Motor.transform.position):0.0} m off"));
                 int slot = target.Slot, generation = target.Generation;
                 var body = target.transform;
                 s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);

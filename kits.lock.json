@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "d8bf62f70f8aaf39c53874417fd2c10994a925a5",
+  "commit": "8e101fc52b439cf34356dd436f51844708376e34",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -357,8 +357,8 @@
       }
     },
     "com.gamesystems.police": {
-      "version": "0.1.1",
-      "tag": "com.gamesystems.police/v0.1.1",
+      "version": "0.1.2",
+      "tag": "com.gamesystems.police/v0.1.2",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -370,9 +370,9 @@
         "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
         "Runtime/Core/PoliceForce.cs": "d127a8c88caa06cdb153129a9973fc436199137aad9ebf0199a52332be5102e8",
         "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
-        "Runtime/Core/PoliceRules.cs": "f24ed188327a1a6284f7911cc59e440f9753a72c8108c91fe02b857649346e40",
+        "Runtime/Core/PoliceRules.cs": "f679f36b2e09b64f53b054e210aa5b72490cee16256cd29e89c03adddcb77d06",
         "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
-        "package.json": "133e61b0711edbd8128f5a350143be46d6100ef50babf6bf9f717f1d081496b3",
+        "package.json": "77dff345f29bc426930d3631c74115714862b5df147e8f4db41d88550faaab4f",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     }

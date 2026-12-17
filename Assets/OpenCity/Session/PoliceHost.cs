@@ -37,7 +37,7 @@ namespace OpenCity.Session
         /// <summary>The banner stays up this long after the respawn (s).</summary>
         public const float BannerAfter = 1.4f;
         /// <summary>An officer this far from the player gives up and goes (his car may drive again).</summary>
-        public const float OfficerGiveUp = 70f;
+        public const float OfficerGiveUp = 150f;
         /// <summary>The officer stops this short of the player on foot, and of a seated player (at the car door).</summary>
         public const float StopShort = 1.05f, StopShortOfCar = 1.7f;
         /// <summary>The mean gap of the scanner's chatter while a unit responds (s).</summary>

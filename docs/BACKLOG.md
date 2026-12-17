@@ -65,12 +65,12 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 51 | Archetype dispositions (commuter reports, student flees, regular fights back, shopper pays) | NPC reactions | missing | M | 49 | Makes crowd reactions varied | todo |
 | 52 | Mugging pedestrians at gunpoint, cash drops | crime | missing | M | 6, 9, 17, 51 | Quick money crime | todo |
 | 53 | Cash pickups (dropped wallets, 35 s expiry) | economy | missing | S | 2 | Small reward loop | todo |
-| 54 | Suspect description (car model/colour), "description broken", minimap search circle | wanted | missing | M | 17 | Makes escaping a skill | running lane/police-perception (com.gamesystems.wanted 0.4.0 knowledge mode, police 0.4.0 perception and search) |
+| 54 | Suspect description (car model/colour), "description broken", minimap search circle | wanted | missing | M | 17 | Makes escaping a skill | done lane/police-perception (com.gamesystems.wanted 0.4.1 knowledge mode: reported / pursuit / search / cooling, a growing wanted area, car + clothes in the description, "Description broken"; police 0.4.0 perception (sight cones, line of sight, hearing, 0.5-1.5 s recognition) and area search; minimap zooms out to show the area) |
 | 55 | Repair + respray shop Slant Motor Works ($90 / $120, respray clears wanted if unseen) | shops | missing | M | 2, 17 | Classic GTA escape and money sink | todo |
 | 56 | Roadblocks (2 cars, heavy Tolvan at 4 stars) + spike strips (3 stars) | police | missing | M | 19, 24, 40 | Star escalation | todo |
 | 57 | Box and PIT manoeuvres | police | missing | L | 19 | Pursuits that end in crashes | todo |
 | 58 | Police helicopter with spotlight at 5 stars | police | missing | M | 17 | Top-star escalation | todo |
-| 59 | Minimap dynamic blips: police, search radius, crime, shops, hospital | minimap | partial | S | 19 | Blip kinds ported; only missions fed | partial 40e75ee (police blips, blinking while wanted; search radius/crime/shops/hospital still todo); lane/police-perception running: the wanted area circle (red in pursuit, flashing grey/blue searching) |
+| 59 | Minimap dynamic blips: police, search radius, crime, shops, hospital | minimap | partial | S | 19 | Blip kinds ported; only missions fed | partial 40e75ee (police blips, blinking while wanted; search radius/crime/shops/hospital still todo); the wanted area circle done lane/police-perception (red in pursuit, flashing grey/blue searching; the map zooms out to fit it); crime/shops/hospital still todo |
 | 60 | Pause map: full city, pan/zoom, waypoint, legend, pad | map | missing | M | - | Players get lost in a real-size city | todo |
 | 61 | GPS route to waypoint/objective (lane graph, reroute, ground line) | map | missing | M | 60 | Lane graph exists | todo |
 | 62 | Interaction dialog UI kit (shop/ATM/garage dialogs, keyboard/pad) | menus | missing | M | - | All shops and garages need it | todo |
@@ -119,7 +119,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 105 | Stats page | menus | missing | S | 101-103 | Web parity | todo |
 | 106 | Emergency services: ambulances to injured, fire trucks to burning cars; paramedic/firefighter shifts | emergency | missing | L | 8, 20, 24, 41 | Web parity | todo |
 | 107 | Business kit: 11 lots, hours, staff, customers, food vitals (port com.gamesystems.business) | shops | missing | XL | 2, 62, 99 | Web parity; outdoor lots first | todo |
-| 108 | Clothing outfitter + barber, saved look | shops | missing | L | 2, 90 | Web parity | running lane/police-perception (minimal only: jacket/trousers colourways at 3 wardrobe points for the police description; barber and saved look todo) |
+| 108 | Clothing outfitter + barber, saved look | shops | missing | L | 2, 90 | Web parity | partial lane/police-perception (minimal only: jacket/trousers colourways at 3 wardrobe points, $40, for the police description; outfitter shop, barber and saved look todo) |
 | 109 | City buses on timetable, stops, shelters | transit | missing | XL | bus model | Web parity; big | todo |
 | 110 | Ride bus/train as passenger, fares, skip-stop fast travel | transit | missing | L | 2, 109 | Web parity | todo |
 | 111 | Drive bus/train shift (J) + driver-seat view (B) | transit | missing | L | 109 | Web parity | todo |
@@ -155,7 +155,6 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 
 ## Running now
 
-- lane/police-perception: police perception (vision cone, line of sight, hearing, sighting confidence), the suspect knowledge model (reported, identified, search area, cooling; car and clothes in the description), units searching the area, a minimal outfit change (54, 59, 108).
 - lane/carjack: F at a slow traffic car pulls the driver out and takes it; driver walks off (the carjack is reported to the wanted level since #17).
 - lane/traffic-motion: traffic cars as bicycle bodies, brake for the player, no sideways slide.
 - lane/small-fixes: walkers avoid bus shelters (committed); car radio port (stations, schedule, muffle) and bicycle chain sound in progress.
@@ -173,3 +172,4 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 - Look: sun/moon/night sky/exposure, streetlights, window and business-hours lights, rain visuals and puddles, glass doors, interior-mapped facades, street furniture and trees.
 - Missions: runner, start rings, J start/retry, Corner Courier end to end, mission HUD.
 - Menus/HUD: pause menu, loading screen, FPS/quality/position strip, minimap with mission blips.
+- Police knowledge (lane/police-perception): units and officers see (cones, line of sight) and hear; reports send units to the place, they search the wanted area; only an identification is a pursuit; car and clothes in the description, broken when changed unseen; wardrobe outfit change.

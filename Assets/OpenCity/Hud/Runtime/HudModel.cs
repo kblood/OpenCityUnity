@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace OpenCity.Hud
 {
     /// <summary>Kinds of map blip, with the browser's colours (OpenCity src/game/navigation/map.js markerColors).</summary>
-    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse }
+    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert }
 
     /// <summary>A mission marker on the minimap, at a JS-frame point (x east, z south, metres).</summary>
     public struct MapBlip

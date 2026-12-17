@@ -20,6 +20,7 @@
         "GameSystems.Weapons",
         "GameSystems.Wanted",
         "GameSystems.HitReact",
+        "GameSystems.Police",
         "GameSystems.Missions",
         "GameSystems.PlayerState",
         "GameSystems.Vehicles",

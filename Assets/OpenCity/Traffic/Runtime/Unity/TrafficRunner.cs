@@ -40,6 +40,8 @@ namespace OpenCity.Traffic
         public FloatingOrigin origin;
         public double Density = 1;
         public double TimeScale = 1;
+        /// <summary>Run on the game clock (Time.deltaTime, so Time.captureFramerate in tests) instead of the wall clock.</summary>
+        public bool GameClock;
         /// <summary>Hide the car views (CPU measure of the sim alone).</summary>
         public bool DrawCars = true, DrawSignals = true;
         /// <summary>
@@ -151,6 +153,12 @@ namespace OpenCity.Traffic
             public bool BodyReady;
             public uint Value = uint.MaxValue;
             public bool Visible;
+            /// <summary>The police light bar (a child, made the first time the view draws a police car).</summary>
+            public GameObject Bar;
+            public MeshFilter BarFilter;
+            public MeshRenderer BarRenderer;
+            public int BarModel = -1;
+            public uint BarValue = uint.MaxValue;
         }
 
         /// <summary>
@@ -219,7 +227,7 @@ namespace OpenCity.Traffic
             observerZ = wz;
             adapter.X = observerX;
             adapter.Z = observerZ;
-            SimTime += Math.Min(Time.unscaledDeltaTime, 0.1) * TimeScale;
+            SimTime += Math.Min(GameClock ? Time.deltaTime : Time.unscaledDeltaTime, 0.1) * TimeScale;
             context.ObserverX = observerX;
             context.ObserverZ = observerZ;
             context.Density = Density;
@@ -554,7 +562,8 @@ namespace OpenCity.Traffic
                 }
                 Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out double x, out double z, out double yaw);
                 if (Bicycle) Follow(v, ref x, ref z, ref yaw);
-                int model = CarCatalog.ModelOf(car.Id);
+                bool police = CarCatalog.IsPolice(car.Role);
+                int model = CarCatalog.ModelOf(car.Id, car.Role);
                 int lod = d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
                 if (model != v.Model || lod != v.Lod)
                 {
@@ -564,8 +573,10 @@ namespace OpenCity.Traffic
                     v.Model = model;
                     v.Lod = lod;
                 }
-                uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint), CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
+                uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
+                if (police) LightBar(v, model, car.Role == "police");
+                else if (v.Bar != null && v.Bar.activeSelf) v.Bar.SetActive(false);
                 double y = pose.HasY ? pose.Y : 0;
                 var p = origin != null ? origin.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);
                 v.Tf.SetPositionAndRotation(p, Quaternion.Euler(0f, CityPlacement.YawDegrees(yaw), 0f));
@@ -585,6 +596,32 @@ namespace OpenCity.Traffic
                 Hide(v);
                 pool.Push(v);
             }
+        }
+
+        /// <summary>A police car's light bar on its view: shown, on the model's roof, flashing while <paramref name="lights"/>.</summary>
+        static void LightBar(CarView v, int model, bool lights)
+        {
+            if (v.Bar == null)
+            {
+                v.Bar = new GameObject("LightBar");
+                v.Bar.transform.SetParent(v.Tf, false);
+                v.BarFilter = v.Bar.AddComponent<MeshFilter>();
+                v.BarRenderer = v.Bar.AddComponent<MeshRenderer>();
+                v.BarRenderer.sharedMaterial = TrafficMeshes.CarMaterial;
+                v.BarRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                v.BarRenderer.lightProbeUsage = LightProbeUsage.Off;
+                v.BarRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+            if (v.BarModel != model)
+            {
+                var mesh = TrafficMeshes.LightBar(model);
+                if (mesh == null) return;
+                v.BarFilter.sharedMesh = mesh;
+                v.BarModel = model;
+            }
+            uint value = lights ? CarCatalog.LightsBit : 0u;
+            if (value != v.BarValue) { v.BarRenderer.SetShaderUserValue(value); v.BarValue = value; }
+            if (!v.Bar.activeSelf) v.Bar.SetActive(true);
         }
 
         /// <summary>

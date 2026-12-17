@@ -88,6 +88,23 @@ namespace OpenCity.Hud
         /// <summary>The browser's radius: 52 m, plus 1.65 m per m/s of speed up to 42 m more.</summary>
         public static double RadiusFor(double speed) => BaseRadius + Math.Min(MaxExtra, speed * ExtraPerSpeed);
 
+        /// <summary>Lane police-perception: while there is a wanted area the map zooms out (up to this radius, m) so its circle shows.</summary>
+        public const double MaxWantedRadius = 240;
+
+        /// <summary>The radius the map shows: <see cref="RadiusFor"/>, or wider so the wanted area (<paramref name="areaRadius"/> m round a
+        /// centre <paramref name="areaDistance"/> m off) fits with a margin, up to <see cref="MaxWantedRadius"/>.</summary>
+        public static double ViewRadius(double speed, double areaRadius, double areaDistance)
+        {
+            double r = RadiusFor(speed);
+            if (areaRadius <= 0) return r;
+            double fit = Math.Max(areaRadius * 1.2, areaDistance + areaRadius * 0.35);
+            return Math.Max(r, Math.Min(MaxWantedRadius, fit));
+        }
+
+        double shownRadius;
+        /// <summary>The radius drawn now (m): eases towards <see cref="ViewRadius"/> so the zoom does not jump.</summary>
+        public double ShownRadius => shownRadius;
+
         /// <summary>Screen offset in px from the panel centre of the world point <paramref name="dx"/>, <paramref name="dz"/> metres from the player, for the map rotation.</summary>
         public static Vector2 Offset(double dx, double dz, double heading, double pixelsPerMetre)
         {
@@ -97,7 +114,13 @@ namespace OpenCity.Hud
 
         public void Apply(HudModel m)
         {
-            double radius = RadiusFor(m.MapSpeed);
+            bool wantedArea = m.WantedArea && m.WantedAreaRadius > 0;
+            double areaDistance = wantedArea ? Math.Sqrt((m.WantedAreaX - m.MapX) * (m.WantedAreaX - m.MapX) + (m.WantedAreaZ - m.MapZ) * (m.WantedAreaZ - m.MapZ)) : 0;
+            double target = ViewRadius(m.MapSpeed, wantedArea ? m.WantedAreaRadius : 0, areaDistance);
+            // ease the zoom (about a second) when it changes by more than the speed's own few metres; the first frame snaps
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            shownRadius = shownRadius <= 0 || Math.Abs(target - shownRadius) < 3 ? target : shownRadius + (target - shownRadius) * (1 - Math.Exp(-3.0 * dt));
+            double radius = shownRadius;
             double screenPpm = (Diameter / 2.0 - RimWidth) / radius;
             float half = Diameter / 2f - RimWidth;
             if (raster != null)

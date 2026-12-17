@@ -1225,6 +1225,10 @@ namespace OpenCity.Session
                 Say($"evade: reported, {s.Crime.State}, description {s.Crime.Level.Description?.Color} {s.Crime.Level.Description?.Label}, look {s.Crime.Level.Look}, area {s.Crime.Level.AreaRadius:0} m, HUD '{s.Missions.Model.WantedToast}'");
                 if (s.Crime.State != GameSystems.Wanted.WantedState.Reported) Fail($"evade: {s.Crime.State} after a report, not Reported");
                 if (!s.Missions.Model.WantedArea) Fail("evade: no wanted area on the minimap");
+                yield return rig.Seconds(1.2f);
+                var mini = s.Missions.Panel.View.Minimap;
+                Say(FormattableString.Invariant($"evade: minimap shows {mini.ShownRadius:0} m, area circle {(mini.AreaShown ? "shown" : "hidden")} {mini.AreaRadiusPx:0} px of {OpenCity.Hud.Minimap.Diameter / 2f:0}"));
+                if (!mini.AreaShown || mini.AreaRadiusPx <= 4f || mini.AreaRadiusPx >= OpenCity.Hud.Minimap.Diameter / 2f) Fail("evade: the wanted area's circle does not fit on the minimap");
                 yield return Shot("41-evade-reported");
                 yield return GetOut();
                 if (Failed) yield break;

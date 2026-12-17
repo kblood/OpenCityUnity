@@ -213,6 +213,11 @@ namespace OpenCity.Tests
             Assert.AreEqual(52.0, Minimap.RadiusFor(0), 1e-9);
             Assert.AreEqual(52 + 42.0, Minimap.RadiusFor(100), 1e-9);
             Assert.AreEqual(52 + 16.5, Minimap.RadiusFor(10), 1e-9);
+            // a wanted area zooms the map out so its circle fits (90 m round the player: 108 m), never past 240 m
+            Assert.AreEqual(52.0, Minimap.ViewRadius(0, 0, 0), 1e-9);
+            Assert.AreEqual(108.0, Minimap.ViewRadius(0, 90, 0), 1e-9);
+            Assert.AreEqual(Minimap.MaxWantedRadius, Minimap.ViewRadius(0, 150, 400), 1e-9);
+            Assert.AreEqual(52 + 42.0, Minimap.ViewRadius(100, 20, 0), 1e-9);
             // Facing +z (JS yaw 0, heading 0) the map turns by 180 degrees, so a point ahead (+z) is up the panel (-y).
             var ahead = Minimap.Offset(0, 10, 0, 1);
             Assert.AreEqual(0, ahead.x, 1e-4); Assert.AreEqual(-10, ahead.y, 1e-4);

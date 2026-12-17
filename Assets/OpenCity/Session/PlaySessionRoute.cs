@@ -363,13 +363,21 @@ namespace OpenCity.Session
                     {
                         if (r == null || r.Culled) continue;
                         float d = Vector3.Distance(r.transform.position, me);
-                        if (d < 5f || d > 14f || d >= best || s.Crowd.Present(r.Slot, r.Generation) < 0) continue;
+                        if (d < 5f || d > 14f || d >= best) continue;
+                        int at = s.Crowd.Present(r.Slot, r.Generation);
+                        if (at < 0 || s.Crowd.DrawnAt(at).Mode == "flee") continue;
+                        // a clear line to the chest from the gun and from the camera (not behind the shelter, a tree, a car)
+                        Vector3 chest = r.transform.position + Vector3.up * 1.25f;
+                        const int clear = ~(1 << 2);
+                        if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                        Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f; // the camera once turned
+                        if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
                         best = d;
                         target = r;
                     }
                     if (target == null) yield return rig.Seconds(0.5f);
                 }
-                if (target == null) { Say("harm: no walker drawn 5-14 m from the player"); yield break; }
+                if (target == null) { Say("harm: no walker drawn 5-14 m from the player in a clear line of fire"); yield break; }
                 int slot = target.Slot, generation = target.Generation;
                 var body = target.transform;
                 s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);

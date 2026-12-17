@@ -239,7 +239,6 @@ namespace OpenCity.Wanted
         /// <summary>A witness is on the phone about the player right now (the HUD flashes).</summary>
         public bool Reporting => Level.PendingCount > 0;
 
-        /// <summary>The call the player should worry about: the located civilian call nearest the player (any call when none is located).</summary>
         /// <summary>"E  Stop call" while a caller is within reach and the key may stop it, else "".</summary>
         public string Prompt => StoppableCall(out _) ? StopCallPrompt : "";
 
@@ -267,6 +266,7 @@ namespace OpenCity.Wanted
             return call.Located && Witnesses is IWitnessHeads heads && heads.Head(call.Caller, out head);
         }
 
+        /// <summary>The call the player should worry about: the located civilian call nearest the player (any call when none is located).</summary>
         public bool NearestCall(out CallView call)
         {
             call = default;

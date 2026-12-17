@@ -143,7 +143,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
                 // the police wait for their own leg from here on (it switches them on): the kill in the harm step, and walkers the
                 // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
-                if (s.Police != null) s.Police.enabled = false;
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.

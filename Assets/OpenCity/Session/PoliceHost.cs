@@ -391,6 +391,17 @@ namespace OpenCity.Session
             return v.z > 0f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
         }
 
+        /// <summary>
+        /// Every unit back to traffic and every officer gone, the wanted level cleared: before the host is switched off for a while
+        /// (a smoke leg), so that no unit is left standing in the street.
+        /// </summary>
+        public void StandDown()
+        {
+            Crime?.Level.Clear();
+            Force?.ReleaseAll();
+            for (int i = Officers.Count - 1; i >= 0; i--) Dismiss(Officers[i]);
+        }
+
         /// <summary>Switched off (a smoke leg, a cutscene): the siren stops with it and starts again from the next Update.</summary>
         void OnDisable()
         {

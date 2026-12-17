@@ -10,6 +10,7 @@ using GameSystems.Wanted;
 using NUnit.Framework;
 using OpenCity.Player;
 using OpenCity.Session;
+using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.Wanted;
 using UnityEngine;
@@ -565,6 +566,44 @@ namespace OpenCity.Tests
             Assert.Greater(police.PlayerHits, 0, "a round hit");
             Assert.Less(vitals.Health + vitals.Armour, whole, "the player hurt");
             Assert.AreEqual(0, police.Cuffings, "no cuffs on an armed player");
+        }
+
+        /// <summary>
+        /// Two stars, the player armed and aiming, and a car-sized block (on the vehicle layer: he sees over it, his rounds would
+        /// not pass) across the line between them: the officer does not stand behind it shouting but goes round and fires.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnOfficerBoxedInBehindACarGoesRoundAndFires()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => true;
+            police.Aim = () => new Ray(motor.transform.position + Vector3.up * 1.4f, motor.transform.forward);
+            yield return Stars(2);
+            var me = motor.transform.position;
+            var o = OfficerAhead(10f);
+            Vector3 toMe = me - o.At;
+            toMe.y = 0f;
+            var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = "test-blocking-car";
+            block.layer = PhysicsLayers.Vehicle;
+            block.transform.SetPositionAndRotation(o.At + toMe.normalized * 1.6f + Vector3.up * 0.8f, Quaternion.LookRotation(toMe.normalized));
+            block.transform.localScale = new Vector3(5f, 1.6f, 1.9f);
+            try
+            {
+                Physics.SyncTransforms();
+                Assert.IsTrue(Physics.Linecast(o.At + Vector3.up * 1.45f, me + Vector3.up * 1.2f, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore), "the block is in his line of fire");
+                float firedAt = -1f, from = Time.time;
+                for (int i = 0; i < 12 * 60 && police.PlayerHits == 0; i++)
+                {
+                    yield return null;
+                    if (firedAt < 0f && police.PoliceShots > 0) firedAt = Time.time;
+                }
+                Line($"fired {firedAt - from:0.00} s, shots {police.PoliceShots}, hits {police.PlayerHits}; {police.Describe(o)}");
+                Assert.Greater(firedAt, 0f, "he fired: " + police.Describe(o));
+                Assert.Greater(police.PlayerHits, 0, "a round hit: " + police.Describe(o));
+            }
+            finally { Object.Destroy(block); }
         }
 
         /// <summary>The player's rounds hit an officer like a walker: hurt, then dead and lying, and the stars up to three.</summary>

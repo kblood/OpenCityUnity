@@ -319,13 +319,23 @@ namespace OpenCity.Session
                         intent.Cover = false;
                         intent.Move = true;
                         intent.StopAt = 0;
+                        // still none after a moment (boxed in by his own car, a corner): he goes round to a spot that has one
+                        if (o.NoLineSince < 0f) o.NoLineSince = Time.time;
+                        else if (Time.time - o.NoLineSince > FlankAfter && Time.time >= o.FlankUntil && d < 26f)
+                        {
+                            o.NoLineSince = Time.time;
+                            if (FlankSpot(o, me, driving, car, out Vector3 spot)) { o.Flank = spot; o.FlankUntil = Time.time + FlankFor; o.Flanks++; }
+                        }
                     }
+                    else { o.NoLineSince = -1f; o.FlankUntil = -1f; }
                 }
+                else { o.NoLineSince = -1f; o.FlankUntil = -1f; }
                 o.Intent = intent;
                 if (intent.Bark != null) Say(o, intent.Bark);
                 Vector3 goal = me;
                 float stop = driving ? StopShortOfCar : StopShort;
-                if (intent.Cover && CoverFor(o, me, out Vector3 cover)) { goal = cover; stop = 0.25f; }
+                if (Time.time < o.FlankUntil) { goal = o.Flank; stop = 0.3f; }
+                else if (intent.Cover && CoverFor(o, me, out Vector3 cover)) { goal = cover; stop = 0.25f; }
                 else if (intent.StopAt > 0) stop = Mathf.Max(stop, (float)intent.StopAt);
                 Vector3 toGoal = goal - o.At;
                 toGoal.y = 0f;

@@ -1287,14 +1287,17 @@ namespace OpenCity.Session
                         && !Physics.Linecast(s.Motor.transform.position + Vector3.up * 1.4f, chest, sightMask, QueryTriggerInteraction.Ignore);
                 }
                 PoliceHost.Officer target = null;
+                string Officers() => p.Officers.Count == 0 ? "no officers" : string.Join("; ", System.Linq.Enumerable.Select(p.Officers, o => p.Describe(o) + (InSight(o) ? ", in the player's sight" : ", out of the player's sight")));
+                float logAt = Time.time + 10f;
                 for (float until = Time.time + 75f; target == null && Time.time < until;)
                 {
                     KeepAlive();
                     foreach (var o in p.Officers)
                         if (o.Intent.Aim && o.ClearShot && InSight(o)) { target = o; break; }
+                    if (target == null && Time.time >= logAt) { logAt = Time.time + 10f; Say("shootout waiting: " + Officers()); }
                     yield return null;
                 }
-                if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in sight in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), {Wanted("shootout")}")); yield break; }
+                if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in sight in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), police fired {p.PoliceShots - shots0}; {Officers()}; {Wanted("shootout")}")); yield break; }
                 FaceAt(target.At, 12f);
                 for (float until = Time.time + 2f; p.Bark.Length == 0 && Time.time < until;) { KeepAlive(); yield return null; }
                 Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon?.Id}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));

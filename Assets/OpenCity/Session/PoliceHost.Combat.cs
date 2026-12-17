@@ -68,6 +68,63 @@ namespace OpenCity.Session
             public float SightUntil;
             public bool Saw;
             public int Shots, Hits;
+            /// <summary>Without a line of fire since this (time, -1: he has one); where he goes round to get one until <see cref="FlankUntil"/>.</summary>
+            public float NoLineSince = -1f, FlankUntil = -1f;
+            public Vector3 Flank;
+            public int Flanks;
+        }
+
+        /// <summary>Seconds without a line of fire before an officer stops pushing straight at the player and goes round (to the
+        /// side, out from behind his own car or a corner); how long he keeps to that spot.</summary>
+        public const float FlankAfter = 1.2f, FlankFor = 5f;
+        static readonly float[] flankTurns = { 35f, -35f, 60f, -60f, 85f, -85f, 115f, -115f };
+
+        /// <summary>
+        /// A spot round the player at about the officer's distance (4..14 m), turned up to 115 degrees either way from where he is,
+        /// that he can stand on and fire from: free of walls and cars, on the navmesh when there is one, a clear line to the player.
+        /// The nearest such spot to him; false when there is none.
+        /// </summary>
+        bool FlankSpot(Officer o, Vector3 me, bool driving, PlayerCar car, out Vector3 spot)
+        {
+            spot = o.At;
+            Vector3 away = o.At - me;
+            away.y = 0f;
+            float d = away.magnitude;
+            away = d > 0.1f ? away / d : Vector3.forward;
+            Vector3 target = driving && car != null && car.Rig != null ? car.Rig.Body.worldCenterOfMass : me + Vector3.up * 1.2f;
+            int mask = Physics.DefaultRaycastLayers & ~(1 << 2) & (driving ? ~PhysicsLayers.VehicleMask : ~0);
+            var mesh = NavMesh != null && NavMesh.Ready ? NavMesh : null;
+            float best = float.PositiveInfinity;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                float r = Mathf.Clamp(ring == 0 ? d : d * 0.65f, 4f, 14f);
+                foreach (float turn in flankTurns)
+                {
+                    Vector3 at = Grounded(me + Quaternion.Euler(0f, turn, 0f) * away * r);
+                    if (mesh != null && !mesh.On(at, 0.8f)) continue;
+                    if (!OfficerNav.Free(at)) continue;
+                    if (Physics.Linecast(at + Vector3.up * 1.45f, target, mask, QueryTriggerInteraction.Ignore)) continue;
+                    Vector3 to = at - o.At;
+                    to.y = 0f;
+                    float cost = to.magnitude;
+                    if (cost < best) { best = cost; spot = at; }
+                }
+            }
+            return best < float.PositiveInfinity;
+        }
+
+        /// <summary>One line on an officer for logs and failed checks: where, what he means to do, his lines, his steps.</summary>
+        public string Describe(Officer o)
+        {
+            if (o == null) return "none";
+            Vector3 me = Motor != null ? Motor.transform.position : o.At;
+            var js = CrimeReporter.Js(o.At);
+            var it = o.Intent;
+            var n = o.Nav;
+            string nav = n == null ? "no nav" : FormattableString.Invariant(
+                $"nav steps {n.Steps} turned {n.Turned} stalled {n.Stalled} mesh {n.MeshFound}/{n.MeshPlans} grid {n.GridFound}/{n.GridPlans} direct {n.Direct} way {n.Way.Count}");
+            return FormattableString.Invariant(
+                $"officer {o.Id} at ({js.X:0.0},{js.Z:0.0}) {(o.At - me).magnitude:0.0} m, {it.Stance} move {it.Move} drawn {it.Drawn} aim {it.Aim} fire {it.Fire} cover {it.Cover} stop {it.StopAt:0.#}, sees {o.Saw} clear {o.ClearShot}, flanks {o.Flanks}{(Time.time < o.FlankUntil ? " (going round)" : "")}, shots {o.Shots}, dead {o.Dead}, {nav}");
         }
 
         /// <summary>The force saw an officer attacked (shot at, hurt, killed): every officer fires on sight until the stars clear.</summary>

@@ -798,7 +798,7 @@ namespace OpenCity.Session
                 for (float until = Time.time + 20f; p.Force.Responding == 0 && Time.time < until;) yield return null;
                 if (p.Force.Responding == 0) { Fail($"no police unit responded in 20 s at {s.Crime.Stars} star(s)"); yield break; }
                 GameSystems.Police.PoliceUnit unit = null;
-                float sirenSeen = 0f, dispatched = Time.time;
+                float sirenSeen = 0f, dispatched = Time.time, nearestUnit = float.PositiveInfinity;
                 bool shot = false;
                 float nextNote = Time.time + 10f;
                 string Unit()
@@ -812,6 +812,11 @@ namespace OpenCity.Session
                 {
                     unit = p.Force.Units.FirstOrDefault(u => u.Responding) ?? unit;
                     if (p.SirenPlaying) sirenSeen += Time.deltaTime;
+                    if (unit != null && p.Force.Car(unit) is { } uc0)
+                    {
+                        Vector2 me0 = s.City.Js(s.Motor.transform.position);
+                        nearestUnit = Mathf.Min(nearestUnit, new Vector2((float)uc0.Pose.X - me0.x, (float)uc0.Pose.Z - me0.y).magnitude);
+                    }
                     if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say("police: " + Unit()); }
                     var c = p.Force.Car(unit);
                     if (!shot && c != null && unit.Arrived)
@@ -836,7 +841,11 @@ namespace OpenCity.Session
                 }
                 if (!shot) Say("police: no unit arrived before the arrest");
                 if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), {Unit()}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
-                if (sirenSeen <= 0f) Fail("no siren while the units came");
+                // the siren is heard from the nearest unit within PoliceRules.SirenRange; a unit stuck farther out sends its officer to
+                // run (PoliceRules.StuckRange) and is never heard
+                if (sirenSeen <= 0f && nearestUnit < GameSystems.Police.PoliceRules.SirenRange - 2)
+                    Fail(FormattableString.Invariant($"no siren while the units came (nearest {nearestUnit:0} m)"));
+                else if (sirenSeen <= 0f) Say(FormattableString.Invariant($"police: no siren heard, the unit stayed {nearestUnit:0} m out (siren range {GameSystems.Police.PoliceRules.SirenRange:0} m)"));
                 yield return rig.Seconds(0.6f);
                 yield return Shot("26-busted");
                 for (float until = Time.time + 4f; p.Busting && Time.time < until;) yield return null;

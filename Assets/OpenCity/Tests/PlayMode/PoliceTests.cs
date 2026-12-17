@@ -680,6 +680,43 @@ namespace OpenCity.Tests
             Assert.IsFalse(police.Holding);
         }
 
+        /// <summary>A floating-origin shift moves an officer's place, his cover and the spot he goes round to, all by the same delta.</summary>
+        [UnityTest]
+        public IEnumerator AShiftMovesTheOfficersFlankSpotWithHim()
+        {
+            var o = OfficerAhead(12f);
+            o.Flank = o.At + new Vector3(3f, 0f, 4f);
+            Vector3 at = o.At, cover = o.Cover, flank = o.Flank, delta = new Vector3(-768f, 0f, 768f);
+            police.Shift(delta);
+            Assert.That(Vector3.Distance(o.At, at + delta), Is.LessThan(1e-3f), "his place");
+            Assert.That(Vector3.Distance(o.Cover, cover + delta), Is.LessThan(1e-3f), "his cover");
+            Assert.That(Vector3.Distance(o.Flank, flank + delta), Is.LessThan(1e-3f), "the spot he goes round to");
+            police.Shift(-delta);
+            yield return null;
+        }
+
+        /// <summary>While one officer holds the player (Cuffer set, before the cuffing starts: the drag out of a car) no other officer fires.</summary>
+        [UnityTest]
+        public IEnumerator NoOtherOfficerFiresWhileOneHoldsThePlayer()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => true;
+            police.Aim = () => new Ray(motor.transform.position + Vector3.up * 1.4f, motor.transform.forward);
+            yield return Stars(2);
+            var other = OfficerAhead(7f);
+            var holder = OfficerAhead(2f);
+            police.HoldForTest(holder);
+            for (int i = 0; i < 4 * 60; i++)
+            {
+                Assert.IsFalse(other.Intent.Fire, "no shot while the player is held: " + police.Describe(other));
+                yield return null;
+            }
+            Line($"shots {police.PoliceShots}, hits {police.PlayerHits}; {Where}");
+            Assert.AreEqual(0, police.PoliceShots, "no round fired");
+            police.HoldForTest(null);
+        }
+
         [UnityTest]
         public IEnumerator CuffingWithoutAStruggleIsABustAfterTwoSeconds()
         {

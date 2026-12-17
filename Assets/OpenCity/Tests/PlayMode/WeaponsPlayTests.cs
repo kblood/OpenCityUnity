@@ -132,10 +132,12 @@ namespace OpenCity.Tests
             yield return Tap(Key.Digit1);
             Assert.AreEqual("kestrel", weapons.Slots.Current, Where);
             yield return null;
-            Assert.IsTrue(weapons.Shown, Where);
+            Assert.IsTrue(weapons.Shown, "out of the holster at once: " + Where);
             var model = weapons.ShownModel;
             Assert.IsNotNull(model);
             Assert.IsTrue(model.activeInHierarchy);
+            yield return Seconds(0.6f); // drawn (lane weapon-hold: from the hip holster into the hand)
+            Assert.AreEqual(1f, weapons.DrawProgress, 1e-4f, Where);
             // in the right hand: the grip within a hand's width of the wrist
             var hand = motor.Animator.GetBoneTransform(HumanBodyBones.RightHand);
             Assert.IsTrue(weapons.Current.TryAnchor("grip_primary", out var grip));
@@ -154,10 +156,13 @@ namespace OpenCity.Tests
             Assert.AreEqual("kestrel", weapons.Slots.Current, Where);
             yield return null;
             Assert.IsTrue(weapons.ShownModel != null && weapons.ShownModel.name.Contains("kestrel"), Where);
+            yield return Seconds(0.6f); // drawn again
 
             yield return Tap(Key.Digit1); // the same key again holsters
             Assert.IsTrue(weapons.Slots.Holstered, Where);
             yield return null;
+            Assert.IsTrue(weapons.Shown, "put back into the holster, not gone at once: " + Where);
+            yield return Seconds(0.6f);
             Assert.IsFalse(weapons.Shown, Where);
             Assert.IsFalse(model.activeSelf, "the pistol is put away");
 
@@ -256,6 +261,94 @@ namespace OpenCity.Tests
             Assert.AreEqual(0, weapons.DryClicks, "no trigger in the car: " + Where);
             Assert.AreEqual(0, weapons.Shots, "no shot while driving: " + Where);
             Assert.AreEqual(30, weapons.Ammo("corvid").Rounds, "the magazine untouched: " + Where);
+
+            // lane weapon-hold: out of the car the rifle comes back into the hands
+            entry.Press();
+            bool seenHidden = true;
+            for (int i = 0; i < 15 * 60 && entry.State != CarEntry.Phase.OnFoot; i++)
+            {
+                seenHidden &= !weapons.Shown;
+                yield return null;
+            }
+            Assert.AreEqual(CarEntry.Phase.OnFoot, entry.State, entry.Message);
+            Assert.IsTrue(seenHidden, "hidden while getting out: " + Where);
+            yield return Seconds(1f);
+            Assert.IsTrue(weapons.Shown, "the rifle back in the hands on foot: " + Where);
+            Assert.AreEqual("corvid", weapons.ShownModel != null ? weapons.ShownModel.name.Replace("Weapon ", "") : null, Where);
+        }
+
+        string PoseText => FormattableString.Invariant(
+            $"{weapons.Current?.Id}: draw {weapons.DrawProgress:0.00}, aim {weapons.Aim.Weight:0.00}, pulled back {weapons.ReachPull:0.000} m, support {weapons.SupportWeight:0.00} at {Vector3.Distance(weapons.LeftPalm, weapons.SupportWorld):0.000} m, grip {Vector3.Distance(weapons.RightPalm, weapons.GripWorld):0.000} m");
+
+        /// <summary>Lane weapon-hold: the muzzle socket is on the gun model (inside its mesh bounds) and ahead of the grip hand,
+        /// carried and aimed, for each of the three guns.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator TheMuzzleIsOnTheGunAheadOfTheHand()
+        {
+            Install();
+            yield return Seconds(0.2f);
+            var hand = motor.Animator.GetBoneTransform(HumanBodyBones.RightHand);
+            foreach (var key in new[] { Key.Digit1, Key.Digit2, Key.Digit3 })
+            {
+                yield return Tap(key);
+                for (int aimed = 0; aimed < 2; aimed++)
+                {
+                    Buttons(right: aimed == 1);
+                    yield return Seconds(1f);
+                    var model = weapons.ShownModel;
+                    Assert.IsNotNull(model, Where);
+                    Assert.IsTrue(weapons.Current.TryAnchor("muzzle", out var m));
+                    Vector3 muzzle = model.transform.TransformPoint(WeaponCatalog.ToUnity(m));
+                    Assert.Less(Vector3.Distance(muzzle, weapons.MuzzleWorld), 1e-3f, "MuzzleWorld is the model's muzzle socket");
+                    var bounds = new Bounds(model.transform.position, Vector3.zero);
+                    bool any = false;
+                    foreach (var r in model.GetComponentsInChildren<Renderer>())
+                    {
+                        if (!any) bounds = r.bounds; else bounds.Encapsulate(r.bounds);
+                        any = true;
+                    }
+                    Assert.IsTrue(any, "the gun has a mesh");
+                    bounds.Expand(0.04f);
+                    Assert.IsTrue(bounds.Contains(muzzle), $"muzzle {muzzle} outside the gun's bounds {bounds} ({(aimed == 1 ? "aimed" : "carried")}): {PoseText}");
+                    Vector3 barrel = -model.transform.forward;
+                    float ahead = Vector3.Dot(muzzle - hand.position, barrel);
+                    Assert.Greater(ahead, 0.08f, $"the muzzle ahead of the hand along the barrel ({(aimed == 1 ? "aimed" : "carried")}): {PoseText}");
+                    Assert.Less(Vector3.Distance(weapons.RightPalm, weapons.GripWorld), 0.03f, "the right palm on the grip: " + PoseText);
+                    if (aimed == 1)
+                    {
+                        Vector3 toAim = (weapons.AimPoint - muzzle).normalized;
+                        Assert.Greater(Vector3.Dot(toAim, barrel), 0.97f, "aimed: the bore at the crosshair's point: " + PoseText);
+                    }
+                }
+                Buttons();
+                yield return Seconds(0.8f);
+            }
+        }
+
+        /// <summary>Lane weapon-hold: aiming the shotgun or the rifle, the left palm is on the fore grip (grip_support) within a few cm.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator TheLeftHandHoldsTheForegripAiming()
+        {
+            Install();
+            yield return Seconds(0.2f);
+            var left = motor.Animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            foreach (var key in new[] { Key.Digit2, Key.Digit3 })
+            {
+                yield return Tap(key);
+                Buttons(right: true);
+                yield return Seconds(1.2f);
+                Assert.Greater(weapons.Aim.Weight, 0.99, Where);
+                Assert.Greater(weapons.SupportWeight, 0.99f, "the support hand holds: " + PoseText);
+                Assert.Less(Vector3.Distance(weapons.LeftPalm, weapons.SupportWorld), 0.04f, "the left palm on the fore grip: " + PoseText);
+                Assert.Less(Vector3.Distance(left.position, weapons.SupportWorld), 0.16f, "the left hand bone at the fore grip: " + PoseText);
+                // and the fore grip is where the manifest says on the model
+                Assert.IsTrue(weapons.Current.TryAnchor("grip_support", out var g));
+                Assert.Less(Vector3.Distance(weapons.ShownModel.transform.TransformPoint(WeaponCatalog.ToUnity(g)), weapons.SupportWorld), 1e-3f);
+                Buttons();
+                yield return Seconds(0.6f);
+                Assert.Greater(weapons.SupportWeight, 0.99f, "carried, the long gun stays in both hands: " + PoseText);
+                Assert.Less(Vector3.Distance(weapons.LeftPalm, weapons.SupportWorld), 0.06f, "carried: " + PoseText);
+            }
         }
 
         IEnumerator Trigger(bool aim = true)

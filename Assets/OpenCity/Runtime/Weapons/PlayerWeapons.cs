@@ -48,8 +48,8 @@ namespace OpenCity.Weapons
     /// Q or R3 swaps the shoulder. Left click or the right trigger fires (PlayerFiring.cs), R or the pad's X while aiming
     /// reloads. Not on foot (in or on a vehicle, getting in or out) there is no aim, no firing and no switching, and the weapon
     /// is out of sight.
-    /// The model is the weapon's export/weapons GLB, its grip_primary socket in the right palm: low at the side from the hand
-    /// bone's forearm (muzzle forward), along the aim line aimed. Poses and IK proper are BACKLOG 7.
+    /// The model is the weapon's export/weapons GLB, held by its sockets (grip_primary in the right hand, grip_support in the
+    /// left, the stock in the shoulder): the pose is PlayerWeaponPose.cs (lane weapon-hold, BACKLOG 7).
     /// </summary>
     [DefaultExecutionOrder(500)] // after the Animator and FootIK (0) wrote the bones, before the cameras (1000+)
     public sealed partial class PlayerWeapons : MonoBehaviour
@@ -77,7 +77,7 @@ namespace OpenCity.Weapons
         public WeaponInfo Current => Slots == null ? null : Manifest?.Get(Slots.Current);
         /// <summary>The weapon's model is shown this frame.</summary>
         public bool Shown { get; private set; }
-        public GameObject ShownModel => Shown && Current != null && held.TryGetValue(Current.Id, out var h) ? h.Root : null;
+        public GameObject ShownModel => Shown && poseId != null && held.TryGetValue(poseId, out var h) && h != null ? h.Root : null;
         public int DryClicks { get; private set; }
         /// <summary>Where the screen centre's ray meets the world (aimed), engine frame.</summary>
         public Vector3 AimPoint { get; private set; }
@@ -87,8 +87,16 @@ namespace OpenCity.Weapons
         sealed class Held
         {
             public GameObject Root;
-            public Vector3 Grip, Support, Muzzle;
-            public bool HasSupport, TwoHanded;
+            public WeaponInfo Info;
+            public PoseClass Cls;
+            /// <summary>Sockets in the model's frame (PoseSockets, with the class's fallbacks).</summary>
+            public Vector3 Grip, Support, Muzzle, Stock, SightRear, MagWell, Mechanism, Holster;
+            /// <summary>The class's hand frames (F, D) on the grip and the support socket, in the model's frame.</summary>
+            public Vector3 PF, PD, SF, SD;
+            public bool HasSupport;
+            public PoseRecoil Spring;
+            /// <summary>The kick of the class's reference weapon: a weapon kicking harder springs further.</summary>
+            public double KickRef;
         }
 
         readonly Dictionary<string, Held> held = new Dictionary<string, Held>();
@@ -134,6 +142,7 @@ namespace OpenCity.Weapons
                 rightLower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
                 rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
                 leftLower = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                InitPose();
             }
             click = gameObject.AddComponent<AudioSource>();
             click.playOnAwake = false;
@@ -214,7 +223,7 @@ namespace OpenCity.Weapons
                 if (swap && info != null) Aim.SwapShoulder();
                 if (trigger && info != null && info.Fire == null) DryClick();
             }
-            UpdateFiring(onFoot, dt);
+            lateOnFoot = onFoot; // the trigger is pulled in LateUpdate, after the gun is placed (PlayerWeaponPose.cs)
             float w = (float)Aim.Weight;
             if (follow != null)
             {
@@ -237,73 +246,6 @@ namespace OpenCity.Weapons
             if (click != null && click.clip != null) click.PlayOneShot(click.clip);
         }
 
-        void LateUpdate()
-        {
-            if (Slots == null) return;
-            var info = Current;
-            // in hand where the player has his body to himself: on foot, or walking up to a car (the motor runs)
-            bool show = info != null && motor != null && motor.enabled && rightHand != null && rightLower != null;
-            Held h = show ? Get(info) : null;
-            show &= h != null;
-            foreach (var kv in held) if (kv.Value != null && kv.Value.Root.activeSelf != (show && kv.Value == h)) kv.Value.Root.SetActive(show && kv.Value == h);
-            Shown = show;
-            if (!show) return;
-
-            float w = (float)Aim.Weight;
-            Vector3 aimDir = Vector3.zero;
-            if (w > 0f && follow != null)
-            {
-                Transform eye = follow.transform;
-                AimPoint = Physics.Raycast(eye.position, eye.forward, out var hit, AimReach, ~(1 << 2), QueryTriggerInteraction.Ignore)
-                    ? hit.point : eye.position + eye.forward * AimReach;
-                if (rightArm != null) ReachAlong(h, w);
-            }
-
-            // the weapon in the right palm: low at the side, the muzzle forward, square to the forearm; aimed, along the aim line
-            Vector3 forearm = rightHand.position - rightLower.position;
-            Vector3 f = forearm.sqrMagnitude > 1e-8f ? forearm.normalized : Vector3.down;
-            Vector3 palm = rightHand.position + f * PalmAhead;
-            Vector3 hipBarrel = Vector3.ProjectOnPlane(motor.transform.forward, f);
-            hipBarrel = hipBarrel.sqrMagnitude > 1e-6f ? hipBarrel.normalized : motor.transform.forward;
-            Vector3 barrel = hipBarrel, up = -f;
-            if (w > 0f)
-            {
-                aimDir = AimPoint - palm;
-                aimDir = aimDir.sqrMagnitude > 1e-6f ? aimDir.normalized : motor.transform.forward;
-                Vector3 aimUp = Vector3.ProjectOnPlane(Vector3.up, aimDir);
-                aimUp = aimUp.sqrMagnitude > 1e-6f ? aimUp.normalized : Vector3.up;
-                barrel = Vector3.Slerp(hipBarrel, aimDir, w);
-                up = Vector3.Slerp(-f, aimUp, w);
-            }
-            Quaternion rot = Quaternion.LookRotation(-barrel, up); // the muzzle is the model's -Z
-            h.Root.transform.SetPositionAndRotation(palm - rot * h.Grip + VisualKick(barrel, Time.deltaTime), rot);
-
-            // the support hand on the fore grip (two-handed) or wrapped round the grip hand (pistols)
-            if (w > 0f && leftArm != null && h.HasSupport)
-            {
-                Vector3 support = h.Root.transform.TransformPoint(h.Support);
-                Vector3 pole = (leftLower != null ? leftLower.position : support) + Vector3.down * 0.3f - motor.transform.right * 0.15f;
-                leftArm.Solve(support - (support - leftArm.Lower.position).normalized * PalmAhead, w, pole);
-            }
-        }
-
-        /// <summary>The right arm along the aim line: a pistol at arm's length, a long gun's grip hand under the shoulder it is set into.</summary>
-        void ReachAlong(Held h, float w)
-        {
-            Vector3 shoulder = rightUpper.position;
-            Vector3 dir = AimPoint - shoulder;
-            dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : motor.transform.forward;
-            Vector3 side = motor.transform.right;
-            float reach = Vector3.Distance(rightUpper.position, rightLower.position) + Vector3.Distance(rightLower.position, rightHand.position);
-            Vector3 target = h.TwoHanded
-                ? shoulder + dir * 0.3f + Vector3.down * 0.05f - side * 0.05f
-                : shoulder + dir * reach * 0.9f - side * 0.06f;
-            Vector3 pole = rightLower.position + Vector3.down * 0.3f + side * (h.TwoHanded ? 0.25f : 0.1f);
-            Quaternion wrist = Quaternion.Inverse(rightLower.rotation) * rightHand.rotation;
-            rightArm.Solve(target - dir * PalmAhead, w, pole);
-            rightHand.rotation = rightLower.rotation * wrist; // the wrist keeps its animated bend against the forearm
-        }
-
         Held Get(WeaponInfo info)
         {
             if (held.TryGetValue(info.Id, out var h)) return h;
@@ -319,10 +261,21 @@ namespace OpenCity.Weapons
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = gameObject.layer;
             foreach (var c in root.GetComponentsInChildren<Collider>(true)) Destroy(c);
             RenderLayers.Add(root, RenderLayers.Characters);
-            h = new Held { Root = root, TwoHanded = info.Class != "pistol" && info.Class != "revolver" };
-            if (info.TryAnchor("grip_primary", out var g)) h.Grip = WeaponCatalog.ToUnity(g);
-            if (info.TryAnchor("grip_support", out var s)) { h.Support = WeaponCatalog.ToUnity(s); h.HasSupport = true; }
-            if (info.TryAnchor("muzzle", out var m)) h.Muzzle = WeaponCatalog.ToUnity(m);
+            var cls = PoseClass.For(info);
+            var sockets = PoseSockets.Of(info, cls);
+            Vector3 U(WeaponPoint p) => WeaponCatalog.ToUnity(p);
+            h = new Held
+            {
+                Root = root, Info = info, Cls = cls,
+                Grip = U(sockets.Grip), Muzzle = U(sockets.Muzzle), SightRear = U(sockets.SightRear), MagWell = U(sockets.MagWell),
+                Mechanism = U(sockets.Mechanism), Holster = U(sockets.Holster),
+                Stock = sockets.Stock.HasValue ? U(sockets.Stock.Value) : U(sockets.Grip) + Vector3.forward * 0.3f,
+                HasSupport = sockets.Support.HasValue,
+                Support = sockets.Support.HasValue ? U(sockets.Support.Value) : U(sockets.Grip),
+                PF = U(cls.Primary.F), PD = U(cls.Primary.D), SF = U(cls.Support.F), SD = U(cls.Support.D),
+                Spring = new PoseRecoil(cls.Recoil, (uint)(info.Id.GetHashCode() & 0x7fffffff) | 1u),
+                KickRef = cls.Long ? 0.013 : 0.018,
+            };
             held[info.Id] = h;
             return h;
         }

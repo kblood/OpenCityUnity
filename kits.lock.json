@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "49ee0fd3421468aa58c79d3e061e5b69c03d840f",
+  "commit": "7f8ef49a086a52e9b98fef5ec7fb9d0d40feac54",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -293,8 +293,8 @@
       }
     },
     "com.gamesystems.weapons": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.weapons/v0.2.0",
+      "version": "0.3.0",
+      "tag": "com.gamesystems.weapons/v0.3.0",
       "files": {
         "LICENSE-NOTES.md": "4eeff2c7da66806b6d90c3c69f3aad5a98412a9e6e31bc1cb3e7d00d950a2c51",
         "LICENSE-NOTES.md.meta": "2ab679e623404cd8c2b0ec32cf62e795dbd30597527d19a3329ef24b846ad17e",
@@ -312,9 +312,11 @@
         "Runtime/Core/WeaponJson.cs.meta": "eac5ce09a75648d3f082a3f45a277bb7a7a5423269cc50ad61976c1c1740a673",
         "Runtime/Core/WeaponManifest.cs": "e1d94fb0b0a0dc54182d0f0dac3efe92cd980a50ea7c14f15ff4d4a4dd0ab056",
         "Runtime/Core/WeaponManifest.cs.meta": "5c878d86480f49f3c0f2f12acd0319f06e7008d142d220d44be517f1e413e0fe",
+        "Runtime/Core/WeaponPose.cs": "d35a6bfa6ef05f9935f84742504d7c44f1fae21dd96ae299421670f385df12d6",
+        "Runtime/Core/WeaponPose.cs.meta": "7876d561d8a9ca5f308464c1e05d76ccadf580bb0862caacc0d16d56f6ed3f64",
         "Runtime/Core/WeaponSlots.cs": "a89b862a57ca606c284579306e07888152a2c99f997a7f9d18125bf8808428a1",
         "Runtime/Core/WeaponSlots.cs.meta": "2cb25c618e24604f414c0bb5ce77e1de0b81b7c67055efc3b27efa0e5c37577d",
-        "package.json": "ee2019c0d2736b9e21ffe573930c1a35d56f3a17988002c41f793bda6687d6b6",
+        "package.json": "669d05004929806416218b86889f2996a06d0f3f7bb1ef1566c3952ee9dcd678",
         "package.json.meta": "93c5f097133803629754b06f255852941e2f3aff5efa9bfe77f65fe349eea6b2"
       }
     },

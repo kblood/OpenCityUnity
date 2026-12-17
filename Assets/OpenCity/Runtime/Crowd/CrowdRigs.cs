@@ -296,6 +296,29 @@ namespace OpenCity.Crowd
             foreach (var body in bySlot.Values) body.Shift(delta);
         }
 
+        /// <summary>
+        /// Takes the rig drawing <paramref name="slot"/> out of the pool as it stands (lane npc-damage: a walker knocked down or killed
+        /// keeps the rig it was drawn with). The caller owns it: <see cref="Adopt"/> gives it back, or the caller destroys it.
+        /// </summary>
+        public CrowdBody Detach(int slot)
+        {
+            if (!bySlot.TryGetValue(slot, out var body)) return null;
+            bySlot.Remove(slot);
+            All.Remove(body);
+            templateOf.Remove(body);
+            return body;
+        }
+
+        /// <summary>A rig of cast <paramref name="cast"/> back into the pool, bound to <paramref name="slot"/> (it draws that walker on).</summary>
+        public void Adopt(int slot, CrowdBody body, int cast)
+        {
+            if (body == null) return;
+            if (bySlot.TryGetValue(slot, out var other) && other != body) Release(slot, other);
+            templateOf[body] = TemplateFor(cast);
+            if (!All.Contains(body)) All.Add(body);
+            bySlot[slot] = body;
+        }
+
         public IEnumerable<CrowdBody> BoundRigs => bySlot.Values;
         /// <summary>The rig drawing the walker in <paramref name="slot"/> now, if one does.</summary>
         public bool TryBound(int slot, out CrowdBody body) => bySlot.TryGetValue(slot, out body);

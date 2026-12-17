@@ -15,6 +15,8 @@ namespace OpenCity.Weapons
         /// <summary>Where the first pellet ended (a hit, or the end of the range).</summary>
         public Vector3 FirstEnd;
         public int Pellets, Hits;
+        /// <summary>Pellets that hit a person (lane npc-damage).</summary>
+        public int PeopleHits;
         /// <summary>Whether the first pellet hit something, and the hearing radius of the shot (m; the browser's loudness).</summary>
         public bool FirstHit;
         public float Loudness;
@@ -178,6 +180,7 @@ namespace OpenCity.Weapons
             Vector3 firstEnd = muzzle;
             bool firstHit = false, target = false;
             const int mask = ~(1 << 2);
+            int peopleHits = 0;
             for (int p = 0; p < pellets; p++)
             {
                 ShotCone.Sample(spread, shotRng.NextDouble(), shotRng.NextDouble(), out double right, out double upOff);
@@ -186,13 +189,36 @@ namespace OpenCity.Weapons
                 float eyeReach = range + Vector3.Distance(eye.position, muzzle);
                 Vector3 mark = Physics.Raycast(eye.position, dir, out var eyeHit, eyeReach, mask, QueryTriggerInteraction.Ignore)
                     ? eyeHit.point : eye.position + dir * eyeReach;
+                // people the crosshair covers (lane npc-damage): from the shooter's place on the eye ray on, so that nobody between the
+                // camera and the player is aimed at
+                float skip = Mathf.Max(0f, Vector3.Dot(chest - eye.position, dir));
+                Vector3 eyeFrom = eye.position + dir * skip;
+                float markReach = Vector3.Distance(eyeFrom, mark);
+                if (OpenCity.Combat.PeopleHits.Raycast(new Ray(eyeFrom, dir), markReach, out var eyePerson)) mark = eyePerson.Point + dir * 0.05f;
                 Vector3 path = mark - muzzle;
                 if (Vector3.Dot(path, dir) <= 0.05f) path = dir; // the mark is behind the muzzle (pressed against a wall)
                 Vector3 shotDir = path.normalized;
                 float reach = Mathf.Min(range, path.magnitude + 0.015f);
                 bool hit = Physics.Raycast(muzzle, shotDir, out var rh, reach, mask, QueryTriggerInteraction.Ignore);
                 Vector3 end = hit ? rh.point : muzzle + shotDir * reach;
-                if (hit)
+                // a person in the round's way: from the chest through the muzzle on (one pressed against the gun is hit too), nearer
+                // than what the physics ray met
+                Vector3 grip = chest, toEnd = end - grip;
+                var ph = default(OpenCity.Combat.PersonHit);
+                bool person = toEnd.sqrMagnitude > 1e-4f && OpenCity.Combat.PeopleHits.Raycast(new Ray(grip, toEnd.normalized), toEnd.magnitude, out ph);
+                if (person)
+                {
+                    hit = false;
+                    end = ph.Point;
+                    hits++;
+                    peopleHits++;
+                    target = true;
+                    double damage = stats.DamageAt(Vector3.Distance(muzzle, ph.Point));
+                    ph.Owner.Hurt(ph, damage, shotDir, (float)Math.Max(stats.Impulse, 0.5), GameSystems.HitReact.HitCause.Shot, true);
+                    fx.Flesh(ph.Point, ph.Normal, shotDir, shotRng);
+                    if (p == 0) { firstEnd = end; firstHit = true; }
+                }
+                else if (hit)
                 {
                     hits++;
                     var body = rh.rigidbody;
@@ -203,7 +229,7 @@ namespace OpenCity.Weapons
                     fx.Impact(rh.point, rh.normal, shotDir, markable, shotRng);
                 }
                 if (p < TracersPerShot) fx.Tracer(muzzle, end, pellets > 1 ? 0.012f : 0.018f);
-                if (p == 0) { firstEnd = end; firstHit = hit; }
+                if (p == 0 && !person) { firstEnd = end; firstHit = hit; }
             }
             fx.Flash(muzzle, barrel, stats, shotRng);
             GunshotAudio.Get().Shot(info, muzzle, true);
@@ -223,7 +249,7 @@ namespace OpenCity.Weapons
             var report = new ShotReport
             {
                 Weapon = info, Origin = chest, Muzzle = muzzle, FirstEnd = firstEnd, FirstHit = firstHit,
-                Pellets = pellets, Hits = hits, Loudness = (float)(info.Loudness > 0 ? info.Loudness : 35),
+                Pellets = pellets, Hits = hits, PeopleHits = peopleHits, Loudness = (float)(info.Loudness > 0 ? info.Loudness : 35),
             };
             LastShot = report;
             Fired?.Invoke(report);

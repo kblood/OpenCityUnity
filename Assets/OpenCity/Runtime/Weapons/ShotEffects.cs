@@ -189,6 +189,69 @@ namespace OpenCity.Weapons
             d.localScale = new Vector3(r * 2f, r * 2f, 1f);
         }
 
+        /// <summary>
+        /// A round in a person at <paramref name="point"/> (lane npc-damage): a little dull dust off the clothes, no sparks and no
+        /// mark (no gore: blood is at most the small dark stain under a body, <see cref="Stain"/>).
+        /// </summary>
+        public void Flesh(Vector3 point, Vector3 normal, Vector3 dir, System.Random rng)
+        {
+            int tierIndex = QualityTiers.LevelIndex(QualityTiers.Current);
+            int count = 2 + Mathf.Max(0, tierIndex);
+            var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 v = (normal * 0.7f - dir * 0.2f + Random3(rng) * 0.5f).normalized * (0.6f + 0.8f * (float)rng.NextDouble());
+                p.position = point + normal * 0.02f;
+                p.velocity = v;
+                p.startLifetime = 0.18f + 0.2f * (float)rng.NextDouble();
+                p.startSize = 0.03f + 0.02f * (float)rng.NextDouble();
+                p.startColor = new Color(0.16f, 0.15f, 0.14f, 1f); // additive: a faint grey
+                sparks.Emit(p, 1);
+            }
+            FleshHits++;
+        }
+
+        public int FleshHits { get; private set; }
+        public int Stains => stainsLive;
+
+        Transform[] stains = new Transform[0];
+        int nextStain, stainsLive;
+
+        /// <summary>A small dark stain on the ground under a body (at most <paramref name="cap"/> at once; none at 0).</summary>
+        public void Stain(Vector3 point, Vector3 normal, int cap, System.Random rng)
+        {
+            if (cap <= 0) return;
+            if (stains.Length != cap)
+            {
+                foreach (var d in stains) if (d != null) Destroy(d.gameObject);
+                stains = new Transform[cap];
+                stainsLive = 0;
+                nextStain = 0;
+                var quad = Quad();
+                for (int i = 0; i < cap; i++)
+                {
+                    var go = new GameObject("Stain " + i);
+                    go.transform.SetParent(transform, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = quad;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = scorch;
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    block.Clear();
+                    block.SetColor("_BaseColor", new Color(0.16f, 0.05f, 0.045f, 0.8f));
+                    mr.SetPropertyBlock(block);
+                    go.SetActive(false);
+                    stains[i] = go.transform;
+                }
+            }
+            var s = stains[nextStain];
+            nextStain = (nextStain + 1) % stains.Length;
+            if (!s.gameObject.activeSelf) { s.gameObject.SetActive(true); stainsLive++; }
+            float r = 0.32f + 0.12f * (float)rng.NextDouble();
+            s.SetPositionAndRotation(point + normal * 0.006f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0f, 0f, (float)rng.NextDouble() * 360f));
+            s.localScale = new Vector3(r * 2f, r * 2f, 1f);
+        }
+
         void Resize(int cap)
         {
             foreach (var d in decals) if (d != null) Destroy(d.gameObject);

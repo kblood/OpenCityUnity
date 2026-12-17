@@ -30,7 +30,8 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
-        "GameSystems.Police"
+        "GameSystems.Police",
+        "GameSystems.HitReact"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

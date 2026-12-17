@@ -327,6 +327,7 @@ namespace OpenCity.Crowd
             if (FigureJobs) { jobs = new CrowdFigureJobs(slots); jobs.Configure(Mid, Far); }
             // Rigs for the near band only (its edge margin, and a rig per cast to spare for cast changes) when the mid band is figures.
             if (Mid != null) Rigs.Capacity = Tier.Near + Margin(Tier.Near) + CrowdRigs.Casts;
+            if (GetComponent<OpenCity.Combat.CrowdDamage>() == null) gameObject.AddComponent<OpenCity.Combat.CrowdDamage>();
             Debug.Log($"[crowd] {Tier.Name}: {Tier.Near}/{Tier.Mid}/{Tier.Far} near/mid/far, sim {Tier.SimRadius} m, draw {Tier.DrawRadius} m, {Tier.Hz} Hz; " +
                 (Mid != null ? $"mid band figures, {Rigs.Capacity} rigs at most" : $"mid band rigs posed at {(poseHz > 0 ? poseHz + " Hz" : "every frame")}") +
                 $", foot IK {IkQuality} for the {IkFull} nearest (Minimal beyond), drift logs {(MeasureFeet ? "on" : "off")}, near rigs off screen {(Rigs.NearCull ? "culled" : "animated")}" +
@@ -703,6 +704,146 @@ namespace OpenCity.Crowd
             return false;
         }
 
+        // ---- harm (lane npc-damage) ---------------------------------------------------------------------------------------------
+
+        readonly ConcurrentQueue<Action<CrowdSim, double>> work = new ConcurrentQueue<Action<CrowdSim, double>>();
+        /// <summary>Main thread: walkers drawn by <see cref="OpenCity.Combat.CrowdDamage"/> (down or dead), slot to generation.</summary>
+        readonly Dictionary<int, int> taken = new Dictionary<int, int>();
+
+        /// <summary>Runs <paramref name="act"/> on the worker at the start of the next tick (the simulation and its clock).</summary>
+        public void OnWorker(Action<CrowdSim, double> act) => work.Enqueue(act);
+
+        /// <summary>The simulation's clock on the main thread (s): what the worker's <c>now</c> was for the frame's tick.</summary>
+        public double Now => Time.timeAsDouble - startTime;
+
+        /// <summary>Walkers in the last tick's snapshot, nearest the focus first (<see cref="DrawnAt"/>).</summary>
+        public int DrawnCount => frontCount;
+        public ref readonly Walker DrawnAt(int i) => ref front[i];
+
+        /// <summary>Where walker <paramref name="w"/> is shown at sim time <paramref name="now"/> (its glide between samples), engine frame.</summary>
+        public Vector3 Presented(in Walker w, double now)
+        {
+            double rx = w.X, ry = w.Y, rz = w.Z;
+            if (w.HasSample)
+            {
+                double t = w.SampleDuration > 0 ? (now - w.SampleStart) / w.SampleDuration : 1;
+                if (double.IsNaN(t)) t = 1;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                rx = w.SX + (w.X - w.SX) * t;
+                ry = w.SY + (w.Y - w.SY) * t;
+                rz = w.SZ + (w.Z - w.SZ) * t;
+            }
+            return Engine(rx, ry, rz);
+        }
+
+        /// <summary>Engine position of a browser-frame point, and back (flat).</summary>
+        public Vector3 ToEngine(double x, double y, double z) => Engine(x, y, z);
+        public void ToBrowser(Vector3 p, out double x, out double z) => Browser(p, out x, out z);
+
+        bool Taken(int slot, int generation) => taken.TryGetValue(slot, out int g) && g == generation;
+
+        CrowdActor ActorOf(int slot, int generation)
+        {
+            var actors = Sim.Actors;
+            if (slot >= 0 && slot < actors.Count && actors[slot].Index == slot) return actors[slot].Generation == generation ? actors[slot] : null;
+            foreach (var a in actors) if (a.Index == slot) return a.Generation == generation ? a : null;
+            return null;
+        }
+
+        /// <summary>
+        /// The walker in <paramref name="slot"/> goes down (main thread): no longer drawn here at once, and from the next tick held where it
+        /// is, out of the simulation (the sim's Dead: not walked, not recycled, nobody steps round it).
+        /// </summary>
+        public void Take(int slot, int generation)
+        {
+            taken[slot] = generation;
+            work.Enqueue((sim, now) => { var a = ActorOf(slot, generation); if (a != null && !a.Expired) a.Dead = true; });
+        }
+
+        /// <summary>
+        /// A walker taken down gets up at engine point <paramref name="at"/> and runs from <paramref name="from"/>; drawn by the crowd again
+        /// once <see cref="Untake"/> hands it back (when <see cref="Present"/> says the snapshot has it again).
+        /// </summary>
+        public void GetUp(int slot, int generation, Vector3 at, Vector3 from)
+        {
+            Browser(at, out double x, out double z);
+            Browser(from, out double fx, out double fz);
+            bool placed = !double.IsNaN(x + z) && !double.IsInfinity(x + z);
+            if (double.IsNaN(fx + fz) || double.IsInfinity(fx + fz) || fx == x && fz == z) { fx = x + 1; fz = z; }
+            work.Enqueue((sim, now) =>
+            {
+                var a = ActorOf(slot, generation);
+                if (a == null || a.Expired) return;
+                a.Dead = false;
+                if (placed)
+                {
+                    a.X = x;
+                    a.Z = z;
+                    double y = City.GroundAt(x, a.Y, z);
+                    if (!double.IsNaN(y)) a.Y = y;
+                }
+                a.RootX = a.X; a.RootY = a.Y; a.RootZ = a.Z;
+                a.VelX = a.VelZ = 0;
+                a.GroundSpeed = 0;
+                a.HasSample = false;
+                sim.Flee(a, fx, fz, now);
+            });
+        }
+
+        /// <summary>The walker taken down died: its slot is free for someone else from the next tick (the body is CrowdDamage's).</summary>
+        public void Kill(int slot, int generation)
+        {
+            work.Enqueue((sim, now) => { var a = ActorOf(slot, generation); if (a != null && !a.Expired) { a.Dead = false; sim.Expire(a); } });
+        }
+
+        /// <summary>Hands a walker taken down back to the crowd's drawing (or forgets a dead one).</summary>
+        public void Untake(int slot, int generation) { if (Taken(slot, generation)) taken.Remove(slot); }
+
+        /// <summary>Whether the last snapshot has the walker in <paramref name="slot"/> as that person (index into it, or -1).</summary>
+        public int Present(int slot, int generation)
+        {
+            for (int i = 0; i < frontCount; i++) if (front[i].Slot == slot) return front[i].Generation == generation ? i : -1;
+            return -1;
+        }
+
+        /// <summary>
+        /// A death or a hurt among them (any thread): the walkers within <paramref name="radius"/> m hear it as a gunshot
+        /// (<see cref="CrowdAlarm"/>), and those who run keep running for <paramref name="seconds"/>.
+        /// </summary>
+        public void Panic(Vector3 at, float radius, double seconds)
+        {
+            Browser(at, out double x, out double z);
+            work.Enqueue((sim, now) =>
+            {
+                Alarms.Hear(sim, x, z, radius, now);
+                double r2 = (double)radius * radius;
+                foreach (var a in sim.Ambient)
+                {
+                    if (a.Dead || a.Expired || Alarms.IsCowering(a, now)) continue;
+                    double dx = a.X - x, dz = a.Z - z;
+                    if (dx * dx + dz * dz <= r2 && a.FleeUntil > now && a.FleeUntil < now + seconds) a.FleeUntil = now + seconds;
+                }
+                System.Threading.Interlocked.Increment(ref alarmsHeard);
+            });
+        }
+
+        /// <summary>A walker steps away from a car coming at it (from engine point <paramref name="from"/>, on its line): runs off sideways.</summary>
+        public void Dodge(int slot, int generation, Vector3 from)
+        {
+            Browser(from, out double fx, out double fz);
+            work.Enqueue((sim, now) =>
+            {
+                var a = ActorOf(slot, generation);
+                if (a == null || a.Dead || a.Expired || a.FleeUntil > now || a.Fixture != null) return;
+                sim.Flee(a, fx, fz, now);
+                System.Threading.Interlocked.Increment(ref dodged);
+            });
+        }
+
+        int dodged;
+        /// <summary>Walkers who stepped out of a car's way.</summary>
+        public int Dodged => System.Threading.Volatile.Read(ref dodged);
+
         // ---- witnesses (lane wanted) ------------------------------------------------------------------------------------------
 
         /// <summary>A walker who saw a crime: stops, faces it and calls it in (<see cref="Witness"/>).</summary>
@@ -857,8 +998,8 @@ namespace OpenCity.Crowd
         public bool Drawn(int slot, int generation, out Walker walker) => Drawn(slot, out walker) && walker.Generation == generation;
 
         /// <summary>
-        /// Walkers in a fast vehicle's way run; one it has reached is shoved to its nearer side (there is no knocking down yet: without
-        /// this a car would drive through them).
+        /// Walkers in a fast vehicle's way run; one a slow vehicle (under <see cref="GameSystems.HitReact.CarImpact.KnockSpeed"/>) has
+        /// reached is shoved to its nearer side. Faster, the main thread knocks them down (<see cref="OpenCity.Combat.CrowdDamage"/>).
         /// </summary>
         void ClearTheWay(StreetVehicle v, double now)
         {
@@ -872,6 +1013,7 @@ namespace OpenCity.Crowd
                 if (Math.Abs(side) > v.HalfWidth + 1.2 || ahead < -v.HalfLength - 0.3 || ahead > v.HalfLength + reach) continue;
                 if (speed > 3.5 && ahead > 0 && a.FleeUntil <= now && a.Fixture == null) { Sim.Flee(a, v.X, v.Z, now); Fled++; }
                 double clear = v.HalfWidth + CrowdCity.BodyRadius + 0.05;
+                if (speed >= GameSystems.HitReact.CarImpact.KnockSpeed) continue;
                 if (Math.Abs(side) >= clear || ahead > v.HalfLength + CrowdCity.BodyRadius + speed * 0.12) continue;
                 for (int k = 0; k < 2; k++)
                 {
@@ -891,6 +1033,7 @@ namespace OpenCity.Crowd
         {
             var clock = Stopwatch.StartNew();
             while (callers.TryDequeue(out var caller)) Call(caller, now);
+            while (work.TryDequeue(out var act)) act(Sim, now);
             var figureJobs = jobs;
             SetPlayer(vehicle, onFoot, px, pz, pvx, pvz);
             while (joiners.TryDequeue(out var joiner)) Place(joiner, now);
@@ -914,6 +1057,7 @@ namespace OpenCity.Crowd
             foreach (var a in visible)
             {
                 bool crossing = a.Edge != null && a.Edge.IsCrossing;
+                if (double.IsNaN(a.X + a.Z) || double.IsInfinity(a.X + a.Z)) continue; // never hand the traffic a lost walker
                 if (!a.Dead && (crossing || City.OnRoad(a.X, a.Z)))
                     onStreet.Add(new StreetWalker
                     {
@@ -923,9 +1067,12 @@ namespace OpenCity.Crowd
             }
             if (onStreet.Count > 0 || OnStreet.Length > 0) OnStreet = onStreet.ToArray();
             if (back.Length < visible.Count) back = new Walker[Math.Max(visible.Count, back.Length * 2)];
-            for (int rank = 0; rank < visible.Count; rank++)
+            int drawn = 0;
+            for (int v = 0; v < visible.Count; v++)
             {
-                var a = visible[rank];
+                var a = visible[v];
+                if (a.Dead) continue; // down or dead: drawn by CrowdDamage, not walked
+                int rank = drawn++;
                 back[rank] = new Walker
                 {
                     Slot = a.Index, Generation = a.Generation, Band = BandOf(a, rank), Rank = rank, Cast = a.CastIndex,
@@ -944,7 +1091,7 @@ namespace OpenCity.Crowd
                     };
                 }
             }
-            backCount = visible.Count;
+            backCount = drawn;
             PeopleCap = Sim.PeopleCap;
             if (audit) Audit(now, visible);
             if (CensusWanted) TakeCensus(visible, px, pz);
@@ -1050,6 +1197,7 @@ namespace OpenCity.Crowd
             for (int i = 0; i < frontCount; i++)
             {
                 ref var w = ref front[i];
+                if (taken.Count > 0 && Taken(w.Slot, w.Generation)) continue;
                 double rx = w.X, ry = w.Y, rz = w.Z;
                 if (w.HasSample)
                 {
@@ -1165,6 +1313,7 @@ namespace OpenCity.Crowd
                     continue;
                 }
                 asRig[i] = 0;
+                if (taken.Count > 0 && Taken(w.Slot, w.Generation)) { asRig[i] = 1; continue; } // drawn by CrowdDamage
                 double rx = w.X, ry = w.Y, rz = w.Z;
                 if (w.HasSample)
                 {

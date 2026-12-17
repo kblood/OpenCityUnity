@@ -63,7 +63,12 @@ are no police yet, so the stars only show what the police will know.
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
 station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: damage to people, police (the wanted level is there), saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: police (the wanted level is there), saves, interiors and weather changes.
+
+People can be hurt: rounds stop in the first person on their line (the tracer ends there), a hit flinches them, enough
+knocks them down or kills them (rifle: three chest hits); the dead lie where they fell (a small dark stain, none on MINIMAL)
+until out of sight a while, the downed get up and run. Cars knock walkers down above walking pace and kill from about
+73 km/h; traffic stops a moment after hitting someone. Cowering walkers crouch with their hands over their heads.
 
 A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,
 Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start

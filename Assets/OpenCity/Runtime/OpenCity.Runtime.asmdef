@@ -12,6 +12,7 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
+        "GameSystems.HitReact",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Mathematics"

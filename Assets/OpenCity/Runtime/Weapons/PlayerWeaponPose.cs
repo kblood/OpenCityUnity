@@ -74,7 +74,33 @@ namespace OpenCity.Weapons
         HandRig rightRig, leftRig;
         float bodyScale = 1f, rightArmLength = 0.55f;
         string poseId;
-        float drawU, reloadW;
+        float drawU, reloadW, adsW;
+        /// <summary>
+        /// A long gun aimed with the aim button (not the hip-fire raise) comes up from the hip stance to the shoulder stance (ads: the
+        /// stock higher in the pocket, the bore on the line to the crosshair, the cheek on the stock) over this long (s).
+        /// </summary>
+        public const float AdsBlendSeconds = 0.18f;
+        /// <summary>How far a long gun is shouldered now (0 hip, 1 ads).</summary>
+        public float Shouldered => adsW;
+        readonly PoseStance longAim = new PoseStance { Place = StancePlace.Stock };
+
+        /// <summary>The long gun's aimed stance: hip to ads by the aim button, eased.</summary>
+        PoseStance LongAim(PoseClass cls, float dt)
+        {
+            adsW = Mathf.MoveTowards(adsW, AimHeld ? 1f : 0f, dt / AdsBlendSeconds);
+            float t = Smooth(adsW);
+            PoseStance a = cls.Hip, b = cls.Ads;
+            double L(double x, double y) => x + (y - x) * t;
+            var s = longAim;
+            s.Place = b.Place;
+            s.Eye = L(a.Eye, b.Eye); s.Drop = L(a.Drop, b.Drop); s.Pitch = L(a.Pitch, b.Pitch); s.Yaw = L(a.Yaw, b.Yaw); s.Roll = L(a.Roll, b.Roll);
+            s.Twist = L(a.Twist, b.Twist); s.Lean = L(a.Lean, b.Lean); s.YawShare = L(a.YawShare, b.YawShare); s.PitchShare = L(a.PitchShare, b.PitchShare);
+            s.HeadPitch = L(a.HeadPitch, b.HeadPitch); s.HeadRoll = L(a.HeadRoll, b.HeadRoll); s.Shrug = L(a.Shrug, b.Shrug);
+            s.Protract = L(a.Protract, b.Protract); s.Look = L(a.Look, b.Look);
+            s.At = a.At;
+            s.OneHand = false;
+            return s;
+        }
         bool lateOnFoot;
         int tierLevel = -1;
         readonly double[] curlMix = new double[5];
@@ -258,7 +284,8 @@ namespace OpenCity.Weapons
             float handW = Smooth(u / HandReach);
             float travel = Smooth((u - HandReach) / (1f - HandReach));
             float supportDraw = Smooth((u - SupportJoins) / (1f - SupportJoins));
-            PoseStance carry = cls.Long ? cls.Carry : cls.Run, aimed = cls.Long ? cls.Hip : cls.Ads, reload = cls.ReloadSpace;
+            PoseStance carry = cls.Long ? cls.Carry : cls.Run, aimed = cls.Long && cls.Ads != null && cls.Ads.Place == StancePlace.Stock && cls.Hip.Place == StancePlace.Stock
+                ? LongAim(cls, dt) : cls.Long ? cls.Hip : cls.Ads, reload = cls.ReloadSpace;
             float rw = reloadW;
             float M(double c, double ai, double r) => (float)((c + (ai - c) * w) * (1f - rw) + r * rw);
 
@@ -398,6 +425,14 @@ namespace OpenCity.Weapons
                     deg = Mathf.Clamp(deg, -60f, 60f) * look;
                     if (!float.IsNaN(axis.x)) head.rotation = Quaternion.AngleAxis(deg, axis) * head.rotation;
                 }
+            }
+
+            // a shouldered long gun: the cheek down on the stock (the head pitched and rolled toward it)
+            if (cls.Long && head != null && w > 0f && (aimed.HeadPitch != 0 || aimed.HeadRoll != 0))
+            {
+                float hw = w * travel * (1f - rw);
+                head.rotation = Quaternion.AngleAxis((float)aimed.HeadPitch * hw * Mathf.Rad2Deg, bodyRight)
+                    * Quaternion.AngleAxis(-(float)aimed.HeadRoll * hw * Mathf.Rad2Deg, bodyFwd) * head.rotation;
             }
 
             h.Root.transform.SetPositionAndRotation(pos, rot);

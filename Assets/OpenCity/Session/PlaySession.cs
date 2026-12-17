@@ -102,6 +102,8 @@ namespace OpenCity.Session
         public TrafficRunner Runner { get; private set; }
         public TrafficGraph Roads { get; private set; }
         public CrowdDirector Crowd { get; private set; }
+        /// <summary>The crowd's people getting hurt (lane npc-damage; made with each crowd).</summary>
+        public OpenCity.Combat.CrowdDamage Harm { get; private set; }
         public StreetLife Street { get; private set; }
         /// <summary>Where the imported city ends.</summary>
         public CityEdge Edge { get; private set; }
@@ -378,6 +380,46 @@ namespace OpenCity.Session
             var go = new GameObject("Crowd");
             Crowd = go.AddComponent<CrowdDirector>();
             Crowd.focus = Motor.transform;
+            Harm = go.AddComponent<OpenCity.Combat.CrowdDamage>();
+            Harm.CollectCars = TrafficNear;
+            Harm.Halt = (id, seconds) => Runner?.Traffic?.Halt(id, seconds);
+            Harm.Harmed += OnHurt;
+        }
+
+        readonly HashSet<string> brokenCars = new HashSet<string>();
+        static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
+
+        /// <summary>The traffic cars within 70 m of the player moving fast enough to knock someone down (browser frame).</summary>
+        void TrafficNear(List<OpenCity.Combat.CrowdDamage.Car> into)
+        {
+            var traffic = Runner != null ? Runner.Traffic : null;
+            if (traffic == null || Motor == null || Crowd == null) return;
+            Crowd.ToBrowser(Motor.transform.position, out double px, out double pz);
+            foreach (var car in traffic.Cars)
+            {
+                if (!Finite(car.Pose.X) || !Finite(car.Pose.Z) || !Finite(car.Speed) || !Finite(car.Pose.Yaw))
+                {
+                    // a broken car in the traffic (seen once on MINIMAL): no hits from it, and said once which one it was
+                    if (brokenCars.Add(car.Id))
+                        Debug.LogWarning(FormattableString.Invariant($"[session] traffic car {car.Id} ({car.Kind}, {car.Role}) not finite: at ({car.Pose.X}, {car.Pose.Z}) yaw {car.Pose.Yaw} speed {car.Speed}, edge {car.Edge} s {car.S}, steered {car.Steered}, halt until {car.HaltUntil}, physics {car.Physics}"));
+                    continue;
+                }
+                if (Math.Abs(car.Speed) < GameSystems.HitReact.CarImpact.KnockSpeed || car.Kind == "player" || car.Kind == "player-car" || car.Kind == "pedestrian") continue;
+                double dx = car.Pose.X - px, dz = car.Pose.Z - pz;
+                if (dx * dx + dz * dz > 70 * 70) continue;
+                double length = double.IsNaN(car.Length) ? TrafficRunner.CarLengthM : car.Length;
+                into.Add(new OpenCity.Combat.CrowdDamage.Car
+                {
+                    Id = car.Id, X = car.Pose.X, Z = car.Pose.Z, Yaw = car.Pose.Yaw, Speed = car.Speed,
+                    HalfLength = length * 0.5, HalfWidth = TrafficRunner.CarWidthM * 0.5,
+                });
+            }
+        }
+
+        /// <summary>A person hurt by the player (a round, his car) is a crime: assault, or a killing (CrimeReporter.Hit).</summary>
+        void OnHurt(OpenCity.Combat.CrowdDamage.Report r)
+        {
+            if (r.ByPlayer && Crime != null) Crime.Hit(r.At, r.Victim, r.Killed);
         }
 
         void OnShifted(Vector3 delta) => OriginShifts++;

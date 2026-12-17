@@ -541,6 +541,9 @@ namespace OpenCity.Traffic
             if (v.Visible) { v.Go.SetActive(false); v.Visible = false; }
         }
 
+        /// <summary>How much farther than the tier's draw radius a police car is drawn (m).</summary>
+        public const double PoliceDrawExtra = 32;
+
         void UpdateViews()
         {
             frame++;
@@ -551,7 +554,9 @@ namespace OpenCity.Traffic
                 var pose = car.Pose;
                 double dx = pose.X - observerX, dz = pose.Z - observerZ;
                 double d = Math.Sqrt(dx * dx + dz * dz);
-                if (d > draw) continue;
+                // a police car is drawn past the tier's radius, as far as the police keep it (PoliceHost: the tier's outer ring + 30 m):
+                // a unit coming with its bar flashing must be seen before it is on top of the player (MINIMAL draws 54 m)
+                if (d > (CarCatalog.IsPolice(car.Role) ? draw + PoliceDrawExtra : draw)) continue;
                 if (!views.TryGetValue(car.Id, out var v)) views[car.Id] = v = Spawn();
                 v.Stamp = frame;
                 // a fresh pose from the sim: re-anchor, then extrapolate along the heading at the car's speed

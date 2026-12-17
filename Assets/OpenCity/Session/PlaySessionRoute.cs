@@ -840,6 +840,14 @@ namespace OpenCity.Session
                     }
                     if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say("police: " + Unit()); }
                     var c = p.Force.Car(unit);
+                    if (!chased && c != null && unit.Closing && (Math.Abs(c.Speed) > 2.5 && nearestUnit < 70f || unit.Arrived))
+                    {
+                        // the chase cam behind the unit as it comes: the navy livery and the light bar flashing
+                        chased = true;
+                        yield return ChaseShot(c, "24-police-chase");
+                        Say("police: chase cam " + Unit());
+                        continue;
+                    }
                     if (!shot && c != null && unit.Arrived)
                     {
                         // face the unit: the camera behind the player looks at it
@@ -861,6 +869,7 @@ namespace OpenCity.Session
                     yield return null;
                 }
                 if (!shot) Say("police: no unit arrived before the arrest");
+                if (!chased) Say("police: no chase-cam shot of a unit closing in");
                 if (p.Busts == 0) { Fail(FormattableString.Invariant($"not busted in 75 s: {p.Force.Responding} unit(s), {Unit()}, {p.Officers.Count} officer(s), {Wanted("police")}")); yield break; }
                 // the siren is heard from the nearest unit within PoliceRules.SirenRange; a unit stuck farther out sends its officer to
                 // run (PoliceRules.StuckRange) and is never heard
@@ -872,17 +881,43 @@ namespace OpenCity.Session
                 for (float until = Time.time + 4f; p.Busting && Time.time < until;) yield return null;
                 yield return rig.Seconds(0.5f);
                 Vector2 now = s.City.Js(s.Motor.transform.position);
-                float fromStation = new Vector2(now.x - PoliceHost.StationJs.x, now.y - PoliceHost.StationJs.z).magnitude;
+                var station = PoliceHost.Station;
+                float fromStation = new Vector2(now.x - (float)station.X, now.y - (float)station.Z).magnitude;
                 Say(FormattableString.Invariant($"police: busted, bail ${p.LastBail} (cash ${cash} -> ${s.Wallet.Cash}), {fromStation:0.0} m from the station, {s.Crime.Stars} star(s), {p.Force.Responding} responding, siren {p.SirenPlaying}"));
                 if (p.LastBail != Math.Min(cash, GameSystems.Police.PoliceRules.Bail) || s.Wallet.Cash != cash - p.LastBail) Fail($"the bail: took ${p.LastBail} of ${cash}, ${s.Wallet.Cash} left");
-                if (fromStation > 3f) Fail(FormattableString.Invariant($"not respawned at the police station: {fromStation:0.0} m off"));
+                if (fromStation > 3f) Fail(FormattableString.Invariant($"not respawned at the police station ({station}): {fromStation:0.0} m off"));
+                if (!OfficerNav.Free(s.Motor.transform.position)) Fail(FormattableString.Invariant($"respawned inside something at the police station ({station})"));
                 if (s.Crime.Stars != 0 || p.Force.Responding != 0) Fail("still wanted after the arrest: " + Wanted("arrest"));
                 yield return Shot("27-station");
                 yield return rig.Seconds(2f);
                 if (p.SirenPlaying) Fail("the siren still sounds with no stars");
             }
 
-            bool shotOfficer;
+            bool shotOfficer, chased;
+
+            /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>
+            IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name)
+            {
+                bool follow = s.Follow != null && s.Follow.enabled;
+                if (s.Follow != null) s.Follow.enabled = false;
+                var cam = s.City.Cam.transform;
+                void Frame()
+                {
+                    s.Runner.EnginePose(car, out Vector3 at, out Quaternion rot);
+                    Vector3 fwd = rot * Vector3.forward;
+                    fwd.y = 0f;
+                    if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+                    fwd.Normalize();
+                    Vector3 right = Vector3.Cross(Vector3.up, fwd);
+                    Vector3 eye = at - fwd * 8f + right * 2.2f + Vector3.up * 3.6f;
+                    cam.SetPositionAndRotation(eye, Quaternion.LookRotation(at + fwd * 1.5f + Vector3.up * 0.9f - eye));
+                }
+                for (int f = 0; f < 4; f++) { Frame(); yield return null; }
+                Frame();
+                yield return Shot(name);
+                if (s.Follow != null) s.Follow.enabled = follow;
+                yield return null;
+            }
 
             // ---- what each system costs ----
 

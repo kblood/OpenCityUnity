@@ -23,17 +23,21 @@ namespace OpenCity.Session
     /// what it decides. Patrol cars drive in the traffic (the Halden SUV in the city police's navy, light bar dark); at one star and up a
     /// unit drives to where the player was last seen with the bar flashing and the siren on, runs red lights, and the civilians pull
     /// over; once there an officer gets out and runs at the player (4.3 m/s) and arrests him on foot, or at the door of a car stopped
-    /// (under 1.2 m/s). Busted: pulled out of the car (the car exit), $150 bail from the cash (what there is), 1.9 s of "BUSTED", then
-    /// the walk spot at the police station, the stars gone and every unit back on patrol. The units are the wanted level's eyes
+    /// (under 1.2 m/s). A unit closing in drives the roads to the player (any lane, either way, round what is in the way) and pulls up
+    /// 10-20 m short; its officer finds his way on foot (<see cref="OfficerNav"/>: never through a building or a car). Busted: pulled out
+    /// of the car (the car exit), $150 bail from the cash (what there is), 1.9 s of "BUSTED", a short fade to black, then the pavement
+    /// outside the police station (<see cref="PoliceStation"/>, from the city export) facing the street, the stars gone and every unit
+    /// back on patrol. The units are the wanted level's eyes
     /// (<see cref="CrimeReporter.Units"/>): out of their sight long enough, the stars cool and the units go back on patrol. Siren and
-    /// scanner chirps are synthesised (no files) and come from the unit (3D, gone by 70 m); automated runs are muted as a whole.
+    /// scanner chirps are synthesised (no files) and come from the unit (3D, gone by 120 m); automated runs are muted as a whole.
     /// Officers shooting back is BACKLOG 22.
     /// </summary>
     public sealed class PoliceHost : MonoBehaviour
     {
-        /// <summary>The police station's walk spot (the city export's "police-station" anchor), JS frame, and the heading there.</summary>
-        public static readonly Vector3 StationJs = new Vector3(234.719f, 0.16f, 119.391f);
-        public const float StationYaw = 0f;
+        /// <summary>Where the busted player stands again: outside the police station's door, facing the street (JS frame).</summary>
+        public static PoliceStation Station => PoliceStation.Current;
+        /// <summary>The busted fade: to black (s), held black (s), and back (s).</summary>
+        public const float FadeOut = 0.35f, FadeHold = 0.2f, FadeIn = 0.55f;
         /// <summary>The banner stays up this long after the respawn (s).</summary>
         public const float BannerAfter = 1.4f;
         /// <summary>An officer this far from the player gives up and goes (his car may drive again).</summary>
@@ -67,6 +71,8 @@ namespace OpenCity.Session
         public int Dispatches { get; private set; }
         public int Deployed { get; private set; }
         public int Chirps { get; private set; }
+        /// <summary>The busted fade, 0 (none) to 1 (black): the session's overlay shows it.</summary>
+        public float Fade { get; private set; }
         public event Action<int> Busted;
 
         public sealed class Officer
@@ -77,11 +83,13 @@ namespace OpenCity.Session
             public Animator Anim;
             public Vector3 At;
             public float Yaw;
+            public OfficerNav Nav;
         }
 
         public readonly List<Officer> Officers = new List<Officer>();
 
         static readonly int SpeedId = Animator.StringToHash("Speed");
+        readonly List<Officer> chasing = new List<Officer>();
         AudioSource siren, scanner;
         AudioClip sirenClip, chirpClip;
         int officers;
@@ -173,14 +181,39 @@ namespace OpenCity.Session
         {
             var c = Force.Car(unit);
             Vector3 at = Engine(x, z, c != null && c.Pose.HasY ? c.Pose.Y : (double?)null);
-            at = Grounded(at);
+            var o = PutOut(unit, at, OpenCity.CityData.CityPlacement.YawDegrees(yaw));
+            Debug.Log(FormattableString.Invariant($"[police] officer {o.Id} out of {unit?.Id} at JS ({x:0.0}, {z:0.0})"));
+        }
+
+        /// <summary>An officer on foot at <paramref name="at"/> (engine; out of any wall he would stand in), for <paramref name="unit"/>.</summary>
+        public Officer PutOut(PoliceUnit unit, Vector3 at, float yawDegrees)
+        {
+            at = Clear(Grounded(at));
             int n = ++officers;
-            var o = new Officer { Id = n, Unit = unit, At = at, Yaw = OpenCity.CityData.CityPlacement.YawDegrees(yaw) };
+            var o = new Officer
+            {
+                Id = n, Unit = unit, At = at, Yaw = yawDegrees,
+                Nav = new OfficerNav(() => Force?.Paths, () => Runner != null && Runner.Traffic != null ? Runner.Traffic.Cars : null),
+            };
             o.Body = Body(n, out o.Anim);
             o.Body.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, o.Yaw, 0f));
             Officers.Add(o);
             Deployed++;
-            Debug.Log(FormattableString.Invariant($"[police] officer {n} out of {unit.Id} at JS ({x:0.0}, {z:0.0})"));
+            return o;
+        }
+
+        /// <summary>The nearest spot within 4 m where an officer's capsule fits (the door side of a car parked against a wall).</summary>
+        Vector3 Clear(Vector3 at)
+        {
+            if (OfficerNav.Free(at)) return at;
+            for (float r = 0.5f; r <= 4f; r += 0.5f)
+                for (int k = 0; k < 12; k++)
+                {
+                    float a = k * Mathf.PI / 6f;
+                    Vector3 p = Grounded(at + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r);
+                    if (OfficerNav.Free(p)) return p;
+                }
+            return at;
         }
 
         GameObject Body(int n, out Animator anim)
@@ -221,21 +254,30 @@ namespace OpenCity.Session
         {
             float dt = Time.deltaTime;
             Vector3 me = Motor.transform.position;
-            for (int i = Officers.Count - 1; i >= 0; i--)
+            // a snapshot: a dismissal (or a bust's first frame) may change the list while it is gone through
+            chasing.Clear();
+            chasing.AddRange(Officers);
+            foreach (var o in chasing)
             {
-                var o = Officers[i];
-                if (o.Body == null) { Officers.RemoveAt(i); continue; }
+                if (!Officers.Contains(o)) continue;
+                if (o.Body == null) { Officers.Remove(o); continue; }
                 Vector3 to = me - o.At;
                 to.y = 0f;
                 float d = to.magnitude;
                 if (d > OfficerGiveUp) { Dismiss(o); continue; }
                 float stop = driving ? StopShortOfCar : StopShort, moved = 0f;
+                Vector3 heading = Vector3.zero;
                 if (!Busting && d > stop && dt > 0f)
                 {
-                    moved = Mathf.Min((float)PoliceRules.OfficerSpeed * dt, d - stop);
-                    o.At = Grounded(o.At + to / d * moved);
+                    float step = Mathf.Min((float)PoliceRules.OfficerSpeed * dt, d - stop);
+                    Vector3 next = o.Nav != null ? o.Nav.Step(o.At, me, stop, step, Time.time, out heading) : o.At + to / d * step;
+                    Vector3 flat = next - o.At;
+                    flat.y = 0f;
+                    moved = flat.magnitude;
+                    if (moved > 0f) o.At = Grounded(next);
                 }
-                if (d > 0.05f) o.Yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                if (heading.sqrMagnitude > 0.01f && d > 3f) o.Yaw = Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg;
+                else if (d > 0.05f) o.Yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
                 o.Body.transform.SetPositionAndRotation(o.At, Quaternion.Euler(0f, o.Yaw, 0f));
                 if (o.Anim != null) o.Anim.SetFloat(SpeedId, dt > 0f ? moved / dt : 0f);
                 if (!Busting && PoliceRules.ArrestEligible(stars, d, driving, speed)) StartCoroutine(Bust(o));
@@ -276,14 +318,20 @@ namespace OpenCity.Session
             LastBail = bail;
             Banner = "BUSTED · Bail $" + bail;
             Busted?.Invoke(bail);
-            for (float t = 0f; t < PoliceRules.BustedSeconds; t += Time.deltaTime) yield return null;
+            for (float t = 0f; t < PoliceRules.BustedSeconds - FadeOut; t += Time.deltaTime) yield return null;
+            for (float t = 0f; t < FadeOut; t += Time.deltaTime) { Fade = Mathf.Clamp01(t / FadeOut); yield return null; }
+            Fade = 1f;
             Crime.Level.Clear();
             Force.ReleaseAll();
-            for (int i = Officers.Count - 1; i >= 0; i--) Dismiss(Officers[i]);
-            Vector3 station = Grounded(Engine(StationJs.x, StationJs.z, StationJs.y));
-            Motor.Teleport(station + Vector3.up * 0.05f, OpenCity.CityData.CityPlacement.YawDegrees(StationYaw));
-            Debug.Log(FormattableString.Invariant($"[police] bail ${bail}, back at the police station JS ({StationJs.x:0.0}, {StationJs.z:0.0})"));
-            bannerUntil = Time.time + BannerAfter;
+            for (int i = Officers.Count - 1; i >= 0; i--) if (i < Officers.Count) Dismiss(Officers[i]);
+            var st = Station;
+            Vector3 station = Grounded(Engine(st.X, st.Z, st.Y));
+            Motor.Teleport(station + Vector3.up * 0.05f, OpenCity.CityData.CityPlacement.YawDegrees(st.Yaw));
+            Debug.Log(FormattableString.Invariant($"[police] bail ${bail}, back at the police station {st}"));
+            bannerUntil = Time.time + BannerAfter + FadeHold + FadeIn;
+            for (float t = 0f; t < FadeHold; t += Time.deltaTime) yield return null;
+            for (float t = 0f; t < FadeIn; t += Time.deltaTime) { Fade = 1f - Mathf.Clamp01(t / FadeIn); yield return null; }
+            Fade = 0f;
             Busting = false;
             Hold?.Invoke(false);
         }
@@ -400,6 +448,7 @@ namespace OpenCity.Session
 
         void OnDestroy()
         {
+            Fade = 0f;
             foreach (var o in Officers) if (o.Body != null) Destroy(o.Body);
             Officers.Clear();
         }

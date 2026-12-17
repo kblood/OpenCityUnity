@@ -1,0 +1,96 @@
+{
+  "schema": "opencity-unity.police-stations.v1",
+  "note": "Written by tools/police-stations.mjs from the city export. JS frame. anchor: the export's police-station anchor; stations: the station blocks (face, extent).",
+  "exportSha256": "347183d5fa80988d99114989328681c1762424209e7b65408e8e50cee7acb2de",
+  "anchor": {
+    "name": "police-station",
+    "position": [
+      234.719,
+      0.16,
+      119.391
+    ],
+    "yaw": 0
+  },
+  "stations": [
+    {
+      "block": "corridor.b0_1",
+      "district": "corridor",
+      "face": [
+        -581.405,
+        -434.076,
+        -311.661,
+        -309.994
+      ],
+      "extent": [
+        -585.005,
+        -437.67600000000004,
+        -308.061,
+        -306.394
+      ]
+    },
+    {
+      "block": "downtown.b1_1",
+      "district": "downtown",
+      "face": [
+        161.69,
+        139.241,
+        293.748,
+        243.229
+      ],
+      "extent": [
+        157.99,
+        135.54100000000003,
+        297.448,
+        246.929
+      ]
+    },
+    {
+      "block": "downtown.b2_2",
+      "district": "downtown",
+      "face": [
+        312.648,
+        262.129,
+        438.983,
+        370.129
+      ],
+      "extent": [
+        308.94800000000004,
+        258.42900000000003,
+        442.683,
+        373.829
+      ]
+    },
+    {
+      "block": "midrise.b1_2",
+      "district": "midrise",
+      "face": [
+        -389.731,
+        221.578,
+        -215.28,
+        306.572
+      ],
+      "extent": [
+        -393.431,
+        217.87800000000001,
+        -211.58,
+        310.272
+      ]
+    },
+    {
+      "block": "suburb.b1_3",
+      "district": "suburb",
+      "face": [
+        279.95,
+        -294.755,
+        520.35,
+        -212.364
+      ],
+      "extent": [
+        276.65,
+        -298.055,
+        523.65,
+        -209.064
+      ]
+    }
+  ]
+}

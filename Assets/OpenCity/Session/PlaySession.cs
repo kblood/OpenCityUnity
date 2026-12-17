@@ -497,11 +497,13 @@ namespace OpenCity.Session
             }
             var kb = Keyboard.current;
             Downed?.Tick(!held && kb != null && kb.f9Key.wasPressedThisFrame, Time.deltaTime);
-            if (fadeOverlay != null && Downed != null)
+            if (fadeOverlay != null)
             {
-                bool black = Downed.Fade > 0.001f;
+                // wasted (Downed) or busted (the police's fade): whichever is darker
+                float fade = Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f);
+                bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
-                if (black) fadeOverlay.style.opacity = Downed.Fade;
+                if (black) fadeOverlay.style.opacity = fade;
             }
         }
 

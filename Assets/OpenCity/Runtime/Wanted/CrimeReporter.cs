@@ -28,6 +28,9 @@
 //  - Saves nothing (saves are minimal).
 // For the police lane: Level (stars, state, last sighting, description, heading, search radius, every event), LastSeenEngine, and Units
 // for its cars and officers to sight the player.
+// Lane police-perception: the level runs in its knowledge mode (WantedLevel.Knowledge): a report sends the police to the place, only
+// the police's own perception (OpenCity.Session.PolicePerception) identifies the player, the description holds his car and his
+// clothes (Look, the outfit id), and Committed tells the perception what happened where (an officer who sees it identifies him).
 
 using System;
 using System.Collections.Generic;
@@ -138,6 +141,10 @@ namespace OpenCity.Wanted
         public Func<VehicleDescription> Vehicle;
         /// <summary>Where the player is heading (radians in the browser frame, atan2(x, z)), null when standing.</summary>
         public Func<double?> Heading;
+        /// <summary>What the player wears (an outfit id, part of the description); null: nothing to tell.</summary>
+        public Func<string> Look;
+        /// <summary>A crime was committed: its kind, where (engine) and whether the player was seen doing it (lane police-perception).</summary>
+        public event Action<string, Vector3, bool> Committed;
         /// <summary>Police who may see the player, filled by the police each frame (browser frame); empty until there are police.</summary>
         public readonly List<WantedUnit> Units = new List<WantedUnit>();
         /// <summary>Whether a unit sees a point (null: a line of sight from 1.55 m above the unit to 1.15 m above the point).</summary>
@@ -192,7 +199,8 @@ namespace OpenCity.Wanted
 
         void Awake()
         {
-            Level = new WantedLevel(rangeScale: RealCityRangeScale) { MaxCallers = Callers };
+            // lane police-perception: what the police know (tests may switch it off for the browser's rules)
+            Level = new WantedLevel(rangeScale: RealCityRangeScale) { MaxCallers = Callers, Knowledge = true };
             rng = new System.Random(Seed);
             Level.ReportPending += OnPending;
             Level.CallStopped += OnStopped;
@@ -420,7 +428,8 @@ namespace OpenCity.Wanted
             LastWitnesses.Clear();
             LastWitnesses.AddRange(list);
             crimeAt = at;
-            bool taken = Level.Crime(kind, Js(at), list, Time.time, vehicle, described ? CurrentHeading() : null);
+            bool taken = Level.Crime(kind, Js(at), list, Time.time, vehicle, described ? CurrentHeading() : null, described ? Look?.Invoke() : null, described);
+            Committed?.Invoke(kind, at, described);
             // not taken with witnesses: the same report is already being called in (a burst of shots), not a crime nobody saw
             if (taken) Witnessed++; else if (list.Count == 0) Unwitnessed++;
             // a couple of the others who saw it point at it for a moment
@@ -520,6 +529,7 @@ namespace OpenCity.Wanted
             seen.HasPosition = true;
             seen.Position = Js(Player.position);
             seen.Vehicle = Vehicle?.Invoke();
+            seen.Look = Look?.Invoke();
             Moved();
             seen.Heading = CurrentHeading();
             if (Level.PendingCount > 0)
@@ -646,6 +656,10 @@ namespace OpenCity.Wanted
         }
 
         double? CurrentHeading() => Heading != null ? Heading() : moving;
+        /// <summary>Where the player is heading now (radians in the browser frame), null when standing.</summary>
+        public double? PlayerHeading => CurrentHeading();
+        /// <summary>When the player last fired (game time).</summary>
+        public float LastShot => shotTime;
 
         static readonly RaycastHit[] Hits = new RaycastHit[16];
 

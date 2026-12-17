@@ -30,9 +30,9 @@ namespace OpenCity.Session
     /// back on patrol. The units are the wanted level's eyes
     /// (<see cref="CrimeReporter.Units"/>): out of their sight long enough, the stars cool and the units go back on patrol. Siren and
     /// scanner chirps are synthesised (no files) and come from the unit (3D, gone by 120 m); automated runs are muted as a whole.
-    /// Officers shooting back is BACKLOG 22.
+    /// Officers shooting back is BACKLOG 22. Lane police-perception: the police know only what they see and hear (PoliceHost.Search.cs).
     /// </summary>
-    public sealed class PoliceHost : MonoBehaviour
+    public sealed partial class PoliceHost : MonoBehaviour
     {
         /// <summary>Where the busted player stands again: outside the police station's door, facing the street (JS frame).</summary>
         public static PoliceStation Station => PoliceStation.Current;
@@ -75,7 +75,7 @@ namespace OpenCity.Session
         public float Fade { get; private set; }
         public event Action<int> Busted;
 
-        public sealed class Officer
+        public sealed partial class Officer
         {
             public int Id;
             public PoliceUnit Unit;
@@ -107,6 +107,7 @@ namespace OpenCity.Session
             Force.Deploy += OnDeploy;
             Force.Released += u => Dismiss(u);
             Force.Lost += u => Dismiss(u);
+            BeginSearch();
             siren = Source("Siren", 1.1f);
             sirenClip = SirenClip();
             siren.clip = sirenClip;
@@ -155,6 +156,7 @@ namespace OpenCity.Session
                 double? heading = Crime.Level.Heading;
                 if (heading.HasValue) { s.HeadingX = Math.Sin(heading.Value); s.HeadingZ = Math.Cos(heading.Value); }
             }
+            Know(ref s, stars);
             Force.Update(s);
             Eyes();
             Chase(stars, car != null, speed);
@@ -265,6 +267,7 @@ namespace OpenCity.Session
                 to.y = 0f;
                 float d = to.magnitude;
                 if (d > OfficerGiveUp) { Dismiss(o); continue; }
+                if (Searching(o, dt)) continue;
                 float stop = driving ? StopShortOfCar : StopShort, moved = 0f;
                 Vector3 heading = Vector3.zero;
                 if (!Busting && d > stop && dt > 0f)

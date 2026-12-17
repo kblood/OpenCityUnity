@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "1b5ea7a5587a0118594182d5258b5d456b8ffe2d",
+  "commit": "46aa43d8afb08933d9b8c66e33f0ec145bdaa1b2",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -273,10 +273,10 @@
       }
     },
     "com.gamesystems.playerstate": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.playerstate/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.playerstate/v0.2.0",
       "files": {
-        "LICENSE-NOTES.md": "ccf4c793bb00df66ecc77134a783fcf7f7424f6c18303678a310818961839d97",
+        "LICENSE-NOTES.md": "7f84f4868bcbe2a48fac4da9ad92c4081b819e2d68846ccbb4e7c88dc42b06e3",
         "LICENSE-NOTES.md.meta": "7b33c1a801d273a13b6be7cb705a0ee426c5b7c26e2bde9ace3885e1df01db6c",
         "Runtime.meta": "fc7c67c4c9153be28e922c52aa7c4f305f02759ce47f918f56ae893b3819223f",
         "Runtime/Core.meta": "6d7da55a93d576d5fc7f9ebd24ec5971d8670e35c67d2262cf320c87bc8e0caa",
@@ -286,11 +286,13 @@
         "Runtime/Core/CrashInjury.cs.meta": "8ae75918e7ca3dd1b3927f5da4acce0e689264d1a32edb748c7251d246792051",
         "Runtime/Core/GameSystems.PlayerState.asmdef": "cc77fe30a535a3bbc60130985320a917195f98a47491a550c724806013dbeca0",
         "Runtime/Core/GameSystems.PlayerState.asmdef.meta": "efa572fce5417a591ba4fa825636e55b26624b751c2651b70c725717974dc6f7",
+        "Runtime/Core/Hospital.cs": "b9ce5f3df4cee9bf4952d08be86623693ebfe331a8be55bb11f538a7ccadeda1",
+        "Runtime/Core/Hospital.cs.meta": "7d540fae79e4350deca89f7641575f328c34b4a0650ba86ebb53b0e3994b04d6",
         "Runtime/Core/Vitals.cs": "8cb0c78bf862dea8e1783e690286c66ac522d037864e266dab71596d12c2c58b",
         "Runtime/Core/Vitals.cs.meta": "dc791e476f4ef07ab7b8422999b37089fdd610457a9aab65e71188551255f8ef",
         "Runtime/Core/Wallet.cs": "056b3a4536ab495b0ffc7126bcfeed48e9c528c9a35c80ca78359123084601f8",
         "Runtime/Core/Wallet.cs.meta": "50d00b3e16f58081364b20dff14afb2178678e213814d5acf8e94adf32c7b4be",
-        "package.json": "a82e40a641f607104c338527c0178a0490bb3c70198401e8b2836ccf98069e2d",
+        "package.json": "1030f7b5ec150830ac4d5ee046e98725c0bc205ed351b3769aedf4adb5c59152",
         "package.json.meta": "83acbe4b1929cfbb745c301e25c89659510ea8cb1b78a7122e82882889154584"
       }
     },
@@ -339,28 +341,28 @@
       }
     },
     "com.gamesystems.wanted": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.wanted/v0.2.0",
+      "version": "0.4.1",
+      "tag": "com.gamesystems.wanted/v0.4.1",
       "files": {
         "LICENSE-NOTES.md": "b362741fc179426ef9f84fc27a197c0a9b336a0701f7c1413ee7cc66be3d0829",
         "LICENSE-NOTES.md.meta": "435e73bf967e538f4ecc106cd895ad09f61d3bbe12b0b4fb4178de1bc366353f",
         "Runtime.meta": "035bcc7e0e74452dcd5cadc214d38d886df07aad97e3a9e305bc8d3aad87ca36",
         "Runtime/Core.meta": "0c11399b9f0b7bd44f718f1030d3decd192c686a48043eb326a062597e7f2379",
-        "Runtime/Core/Crimes.cs": "0806ea2da3f2f4bf513b0b93b53ffc835c1e8f1067c246506755272481010eb7",
+        "Runtime/Core/Crimes.cs": "8209ce573301625475f1df45584fdb0050a825beadf066cedfb442494588efe9",
         "Runtime/Core/Crimes.cs.meta": "588bb741db8a3f40372fd7e679b4d1b8c37e96867e8e5ad2a53047e59582d4ab",
         "Runtime/Core/GameSystems.Wanted.asmdef": "55787ce3f0e5f187e1321b73d033cfd20a22b1c7c64ea9041286afb93e8082e2",
         "Runtime/Core/GameSystems.Wanted.asmdef.meta": "c930b50f9ada0dd604aac198fd2e4ad1e8615583d3fc1d72affa81066cb3488d",
         "Runtime/Core/Suspect.cs": "93e151b647cb56eed62aba9a5b5bdce872380c6902fbc038da7dd69684e7075b",
         "Runtime/Core/Suspect.cs.meta": "f8c1ad29443bab5fec386cb5a213a28b349e56c18b7e93798225c01759dfeecc",
-        "Runtime/Core/WantedLevel.cs": "3878a45f4ed2e9488709c2ee6f4d2b9599321f2859110d75423b39931cd87258",
+        "Runtime/Core/WantedLevel.cs": "9b41818282989f27ca25661a1499e173fe9ff9d4fad1d78aa7514ac754c89df3",
         "Runtime/Core/WantedLevel.cs.meta": "37dd1c1116080c2424d48fdb47bb7d560257ec315d126a9deec962798e099b2e",
-        "package.json": "577cae10782c0bdb8400a828957ad8575a0482ec2c0c7752cdfa9693ca78828b",
+        "package.json": "0af464ff75358b03a7d64ff043e4ee7e2ef5700f6f11b2622283c36d5dafe07e",
         "package.json.meta": "6d9c2e29c66653311bf503b3c20933358a2ade2e8dce8a040ebc3d4a46b949cb"
       }
     },
     "com.gamesystems.police": {
-      "version": "0.2.2",
-      "tag": "com.gamesystems.police/v0.2.2",
+      "version": "0.4.0",
+      "tag": "com.gamesystems.police/v0.4.0",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -368,15 +370,19 @@
         "Runtime/Core.meta": "a6eba435283690ebaa1d101e5bd0e62825e7226abea5659d1d51a8713bf7f703",
         "Runtime/Core/GameSystems.Police.asmdef": "494085ef506967540aadb744524d922301bef6d419a86b6cda8e380eb83e8807",
         "Runtime/Core/GameSystems.Police.asmdef.meta": "4fee148629d1dde530a4b8021e156d3d27da3a51af756a9583244c540900f2d1",
+        "Runtime/Core/OfficerTactics.cs": "06598f071ffcad9ea2709bcbf6897b63fb520c157bba25a0edab6848c2fb2690",
+        "Runtime/Core/OfficerTactics.cs.meta": "28b2e8c8516615814a223f35ea3b6756ccb57db828cb2133761d2c40aa07f629",
+        "Runtime/Core/Perception.cs": "6f60aaf3e28ad66b3747a07c17a464493c924442410ec3313a519ba82457fdc9",
+        "Runtime/Core/Perception.cs.meta": "befdc54a05ca9074e0effaa6f9e3c78bb11112165095a32808416c70bc3d9e6f",
         "Runtime/Core/PoliceDispatch.cs": "b0a9be505bbb0edfdda9c95c3118c803dd6f16e13c3ca6587dbafab246044c3c",
         "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
-        "Runtime/Core/PoliceForce.cs": "22f151d7f6534fa19101c3acdd913ee7b40d8bb154f9cb8c81a1ae4c60e71fc3",
+        "Runtime/Core/PoliceForce.cs": "a398113d21350fe735d09a553140a5fe76935af169fc40bf991fd3a53b327bb8",
         "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
-        "Runtime/Core/PoliceRules.cs": "b6fa1662ff83cce26445d7598e92c4accce5b4d930e9ff9385b3f886cb19fb4a",
+        "Runtime/Core/PoliceRules.cs": "ec189e75d860329edd79762a938c2288b810ffd448ac65d40f8aeeddd976d8b1",
         "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
         "Runtime/Core/RoadPaths.cs": "b2d81900f83f2926c914f4b849fdb2daab476840e057a8f114fe8730b6166375",
         "Runtime/Core/RoadPaths.cs.meta": "10ef5c1d16b880676f2f8fa6787d27d2c643f79aa84f842871fa9e4fa765a8f7",
-        "package.json": "aac089b0b4053ae61514c96e41809a3dbfa4f00f16ff6c7933d9fcfa1f5206f1",
+        "package.json": "1d2f7fe26259a67ddb472db235d5e94eab5062f1b3a5cbf13d42575f518bff62",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     },

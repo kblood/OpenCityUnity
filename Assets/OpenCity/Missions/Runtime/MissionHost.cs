@@ -143,8 +143,14 @@ namespace OpenCity.Missions
                 m.WantedPending = Wanted.PendingStars;
                 m.WantedReporting = Wanted.PendingCount > 0;
                 m.WantedCooling = Wanted.State == GameSystems.Wanted.WantedState.Cooling;
+                // lane police-perception: the stars hollow while the police search, the wanted area on the minimap
+                m.WantedSearching = Wanted.Knowledge && Wanted.Stars > 0 && Wanted.State != GameSystems.Wanted.WantedState.Pursuit;
+                var area = Wanted.Knowledge ? Wanted.AreaCentre : null;
+                m.WantedArea = area.HasValue && Wanted.AreaRadius > 0;
+                if (area is GameSystems.Wanted.WantedPoint c) { m.WantedAreaX = c.X; m.WantedAreaZ = c.Z; m.WantedAreaRadius = Wanted.AreaRadius; }
+                m.WantedAreaPursuit = Wanted.State == GameSystems.Wanted.WantedState.Pursuit;
             }
-            else { m.WantedStars = m.WantedPending = 0; m.WantedReporting = m.WantedCooling = false; }
+            else { m.WantedStars = m.WantedPending = 0; m.WantedReporting = m.WantedCooling = m.WantedSearching = m.WantedArea = false; }
             if (Wallet != null)
             {
                 Cash.Step(dt, Wallet.Cash);

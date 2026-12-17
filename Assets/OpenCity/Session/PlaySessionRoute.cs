@@ -141,7 +141,14 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
-                if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
+                if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm"))
+                {
+                    // the police sit this one out (the shots and the kill would bring a unit to arrest him mid-step)
+                    bool policeOn = s.Police != null && s.Police.enabled;
+                    if (s.Police != null) s.Police.enabled = false;
+                    yield return Harm();
+                    if (s.Police != null) s.Police.enabled = policeOn;
+                }
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
@@ -348,6 +355,7 @@ namespace OpenCity.Session
                 var harm = s.Harm;
                 if (harm == null || s.Crowd == null || !s.Crowd.Running) { Say("harm: no crowd"); yield break; }
                 Buttons();
+                if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the harm"); s.Crime.Level.Clear(); }
                 yield return rig.Seconds(7f); // the walkers calm down from the weapons' shots
                 OpenCity.Crowd.CrowdBody target = null;
                 for (float until = Time.time + 12f; target == null && Time.time < until;)
@@ -370,11 +378,13 @@ namespace OpenCity.Session
                 s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
                 yield return rig.Tap(Key.Digit1);
                 yield return rig.Seconds(0.4f);
+                Vector3 last = body.position + Vector3.up * 1.2f;
                 Vector3 Chest()
                 {
-                    var anim = body != null ? body.GetComponentInChildren<Animator>() : null;
+                    if (body == null) return last; // the body went (a cap, a despawn)
+                    var anim = body.GetComponentInChildren<Animator>();
                     var spine = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Chest) : null;
-                    return spine != null ? spine.position : body.position + Vector3.up * 1.2f;
+                    return last = spine != null ? spine.position : body.position + Vector3.up * 1.2f;
                 }
                 yield return AimAt(Chest, 40);
                 int hits0 = harm.Hits, shots0 = s.Weapons.Shots, kills0 = harm.Kills;

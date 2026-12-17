@@ -378,6 +378,9 @@ namespace OpenCity.Session
             Harm.Harmed += OnHurt;
         }
 
+        readonly HashSet<string> brokenCars = new HashSet<string>();
+        static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
+
         /// <summary>The traffic cars within 70 m of the player moving fast enough to knock someone down (browser frame).</summary>
         void TrafficNear(List<OpenCity.Combat.CrowdDamage.Car> into)
         {
@@ -386,6 +389,13 @@ namespace OpenCity.Session
             Crowd.ToBrowser(Motor.transform.position, out double px, out double pz);
             foreach (var car in traffic.Cars)
             {
+                if (!Finite(car.Pose.X) || !Finite(car.Pose.Z) || !Finite(car.Speed) || !Finite(car.Pose.Yaw))
+                {
+                    // a broken car in the traffic (seen once on MINIMAL): no hits from it, and said once which one it was
+                    if (brokenCars.Add(car.Id))
+                        Debug.LogWarning(FormattableString.Invariant($"[session] traffic car {car.Id} ({car.Kind}, {car.Role}) not finite: at ({car.Pose.X}, {car.Pose.Z}) yaw {car.Pose.Yaw} speed {car.Speed}, edge {car.Edge} s {car.S}, steered {car.Steered}, halt until {car.HaltUntil}, physics {car.Physics}"));
+                    continue;
+                }
                 if (Math.Abs(car.Speed) < GameSystems.HitReact.CarImpact.KnockSpeed || car.Kind == "player" || car.Kind == "player-car" || car.Kind == "pedestrian") continue;
                 double dx = car.Pose.X - px, dz = car.Pose.Z - pz;
                 if (dx * dx + dz * dz > 70 * 70) continue;

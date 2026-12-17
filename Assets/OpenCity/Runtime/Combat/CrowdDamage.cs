@@ -390,7 +390,7 @@ namespace OpenCity.Combat
             foreach (var car in cars)
             {
                 double speed = Math.Abs(car.Speed);
-                if (speed < 0.5) continue;
+                if (!(speed >= 0.5) || double.IsInfinity(speed) || double.IsNaN(car.X + car.Z + car.Yaw)) continue; // still, or not a number
                 double fx = Math.Sin(car.Yaw), fz = Math.Cos(car.Yaw), sweep = speed * dt * 0.5, way = Math.Sign(car.Speed);
                 // the footprint swept over the frame (centre half a frame back, half a frame longer)
                 double cx = car.X - fx * way * sweep, cz = car.Z - fz * way * sweep, hl = car.HalfLength + sweep;

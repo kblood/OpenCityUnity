@@ -768,15 +768,23 @@ namespace OpenCity.Crowd
         {
             Browser(at, out double x, out double z);
             Browser(from, out double fx, out double fz);
+            bool placed = !double.IsNaN(x + z) && !double.IsInfinity(x + z);
+            if (double.IsNaN(fx + fz) || double.IsInfinity(fx + fz) || fx == x && fz == z) { fx = x + 1; fz = z; }
             work.Enqueue((sim, now) =>
             {
                 var a = ActorOf(slot, generation);
                 if (a == null || a.Expired) return;
                 a.Dead = false;
-                a.X = x;
-                a.Z = z;
-                a.Y = City.GroundAt(x, a.Y, z);
+                if (placed)
+                {
+                    a.X = x;
+                    a.Z = z;
+                    double y = City.GroundAt(x, a.Y, z);
+                    if (!double.IsNaN(y)) a.Y = y;
+                }
+                a.RootX = a.X; a.RootY = a.Y; a.RootZ = a.Z;
                 a.VelX = a.VelZ = 0;
+                a.GroundSpeed = 0;
                 a.HasSample = false;
                 sim.Flee(a, fx, fz, now);
             });
@@ -951,6 +959,7 @@ namespace OpenCity.Crowd
             foreach (var a in visible)
             {
                 bool crossing = a.Edge != null && a.Edge.IsCrossing;
+                if (double.IsNaN(a.X + a.Z) || double.IsInfinity(a.X + a.Z)) continue; // never hand the traffic a lost walker
                 if (!a.Dead && (crossing || City.OnRoad(a.X, a.Z)))
                     onStreet.Add(new StreetWalker
                     {

@@ -391,6 +391,13 @@ namespace OpenCity.Session
             return v.z > 0f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
         }
 
+        /// <summary>Switched off (a smoke leg, a cutscene): the siren stops with it and starts again from the next Update.</summary>
+        void OnDisable()
+        {
+            if (siren != null && siren.isPlaying) siren.Stop();
+            sirenHad = false;
+        }
+
         void OnDestroy()
         {
             foreach (var o in Officers) if (o.Body != null) Destroy(o.Body);

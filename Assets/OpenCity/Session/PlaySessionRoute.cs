@@ -1276,7 +1276,7 @@ namespace OpenCity.Session
                 var takenData = CarEntryData.Car(taken.Data.Id);
                 Vector3 DoorNow() => taken.Model.TransformPoint(CarFrame.Point(takenData.Seat(CarEntry.Driver).entry));
                 Vector3 OutNow() { Vector3 o = DoorNow() - taken.Model.position; o.y = 0f; return o.normalized; }
-                yield return rig.WalkTo(() => DoorNow() + OutNow() * 3.6f, 0.6f, 15f);
+                yield return rig.WalkTo(() => DoorNow() + OutNow() * 2.4f, 0.5f, 15f);
                 for (float until = Time.time + 3f; driver.Stage == DriverReactions.Stage.Seated && Time.time < until;) yield return null;
                 if (driver.Stage == DriverReactions.Stage.Seated) { Fail("the hands-up driver stayed in his seat with the player at his door"); yield break; }
                 yield return rig.Seconds(0.9f);

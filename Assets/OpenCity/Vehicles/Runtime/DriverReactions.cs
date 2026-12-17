@@ -552,10 +552,11 @@ namespace OpenCity.Vehicles
             float e = w * w * (3f - 2f * w);
             var root = d.Body.transform;
             Vector3 up = Vector3.up, fwd = root.forward, right = root.right;
-            float lift = seated ? 0.3f : 0.42f;
+            // in a seat the hands stay under the roof: lower and further forward, by the sun visors
+            float lift = seated ? 0.2f : 0.42f, ahead = seated ? 0.22f : 0.12f;
             Vector3 l = d.ArmL.Upper.position, r = d.ArmR.Upper.position;
-            d.ArmL.Solve(l + up * lift + fwd * 0.12f - right * 0.14f, e, l - right * 0.35f + up * 0.02f + fwd * 0.05f);
-            d.ArmR.Solve(r + up * lift + fwd * 0.12f + right * 0.14f, e, r + right * 0.35f + up * 0.02f + fwd * 0.05f);
+            d.ArmL.Solve(l + up * lift + fwd * ahead - right * 0.12f, e, l - right * 0.35f + up * 0.02f + fwd * 0.05f);
+            d.ArmR.Solve(r + up * lift + fwd * ahead + right * 0.12f, e, r + right * 0.35f + up * 0.02f + fwd * 0.05f);
         }
 
         /// <summary>The right fist raised at the player and shaken.</summary>

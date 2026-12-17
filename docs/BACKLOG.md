@@ -150,6 +150,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 136 | Achievements / 100% tracker | menus | missing | M | 28, 105 | Extra | todo |
 | 137 | Localization | menus | missing | M | - | Extra | todo |
 | 138 | Accessibility extras: text size, hold/toggle, high contrast, rumble toggle | accessibility | missing | M | 73 | Extra | todo |
+| 139 | Stoppable witness calls: react, phone out, call (6-12 s, driver 5-8 s); marker over the caller, red minimap pulse, HUD call bar; E within 4 m or a gun aimed stops it, a hit cancels it, out of sight before the phone means no call | wanted | partial | S | 16, 17 | Owner feedback: 1-2 s calls gave no chance to stop the police being called (ranked with 16/17, added at the end) | running: lane/witness-stop |
 
 ## Running now
 

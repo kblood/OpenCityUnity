@@ -112,6 +112,8 @@ namespace OpenCity.Session
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
         public WitnessGestures Witnesses { get; private set; }
+        /// <summary>The phone markers over witnesses calling the police (lane witness-stop).</summary>
+        public CallMarkers CallMarkers { get; private set; }
         /// <summary>The police (BACKLOG 19-21): patrols in the traffic, units after the wanted player, officers on foot, busted.</summary>
         public PoliceHost Police { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
@@ -295,6 +297,11 @@ namespace OpenCity.Session
             Crime.Player = Motor.transform;
             Crime.Vehicle = () => Describe(Car);
             Crime.Witnesses = new CrowdWitnesses(() => Crowd, Witnesses);
+            // stopping a call (lane witness-stop): a gun aimed at the caller, the camera's line through the crosshair
+            Crime.GunOut = () => Weapons != null && Weapons.Shown;
+            Crime.Aim = () => Weapons != null && Weapons.Shown && Weapons.Aim.Aiming && Follow != null ? new Ray(Follow.transform.position, Follow.transform.forward) : (Ray?)null;
+            CallMarkers = wanted.AddComponent<CallMarkers>();
+            CallMarkers.Crime = Crime;
             Missions.Wanted = Crime.Level;
             Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? "jack:" + Jack.StolenId : null, Describe(car));
             Police = wanted.AddComponent<PoliceHost>();
@@ -309,6 +316,7 @@ namespace OpenCity.Session
             Police.Tier = QualityTiers.Current;
             Police.Begin();
             Missions.ModelHook += PoliceHud;
+            Missions.ModelHook += WitnessHud;
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -396,6 +404,37 @@ namespace OpenCity.Session
                 var car = Police.Force.Car(unit);
                 if (car == null) continue;
                 m.Blips.Add(new OpenCity.Hud.MapBlip { X = car.Pose.X, Z = car.Pose.Z, Kind = blink ? OpenCity.Hud.BlipKind.PoliceAlert : OpenCity.Hud.BlipKind.Police });
+            }
+        }
+
+        /// <summary>How long the HUD says "CALL STOPPED" after the player stopped a call (s).</summary>
+        public const float CallStoppedShown = 1.8f;
+
+        /// <summary>Witnesses calling the police: a pulsing red dot on the minimap for each, and the nearest call's bar under the stars
+        /// (lane witness-stop); "CALL STOPPED" for a moment once the player stopped one.</summary>
+        void WitnessHud(OpenCity.Hud.HudModel m)
+        {
+            m.WantedCall = "";
+            m.WantedCallStopped = false;
+            if (Crime == null) return;
+            foreach (var c in Crime.Calls)
+            {
+                if (!c.Located || c.Official) continue;
+                var js = CrimeReporter.Js(c.Feet);
+                float hz = c.Stage == GameSystems.Wanted.CallStage.Reacting ? 1.2f : Mathf.Lerp(1.5f, 3.5f, c.Progress);
+                m.Blips.Add(new OpenCity.Hud.MapBlip { X = js.X, Z = js.Z, Kind = OpenCity.Hud.BlipKind.Witness, Pulse = Mathf.Repeat(Time.unscaledTime * hz, 1f) });
+            }
+            if (Crime.NearestCall(out var call))
+            {
+                m.WantedCall = call.Official ? "POLICE SAW IT" : call.FollowUp ? "ANOTHER CALL" : "WITNESS CALLING";
+                m.WantedCallProgress = call.Progress;
+                m.WantedCallSeconds = call.SecondsLeft;
+            }
+            else if (Time.time - Crime.LastStopTime < CallStoppedShown && Crime.LastStop == GameSystems.Wanted.CallStop.Threatened)
+            {
+                m.WantedCall = "CALL STOPPED";
+                m.WantedCallStopped = true;
+                m.WantedCallProgress = 1f;
             }
         }
 

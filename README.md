@@ -29,6 +29,7 @@ Corner Courier's ring across the street.
 | W A S D, mouse | left stick, right stick | walk, look; steer, throttle and brake in a vehicle |
 | Shift / Space | L3 / A | on foot: run / jump |
 | F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
+| E | B | stop a witness calling the police (within 4 m) |
 | Space | A | in a vehicle: handbrake |
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
 | J | d-pad right | start a mission at its ring; after a failed one, try again |
@@ -49,9 +50,13 @@ Guns: three ammunition boxes lie near the start (beside it, behind it and across
 for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people
 do not hurt them yet. No shooting from a car or a bike.
 
-Wanted: people who see a crime (within 30 m with a clear view) or hear a shot stop, point at it and phone it in; when the
-call goes through (1.25-1.9 s, a guard 0.35 s, the pulled-out driver 2.05 s) the heat rises and stars light under the bars
-(carjack 1 star, more crimes more). While a call is being made the stars to come blink; out of sight and 123 m away from
+Wanted: people who see a crime (within 30 m with a clear view) or hear a shot react (step back, or duck from a gun), take
+the phone out and call: 6-12 s by the crime and the distance, the pulled-out driver 5-8 s, a guard at once. A phone marker
+shows over a caller, a red dot pulses on the minimap and a "WITNESS CALLING" bar under the stars runs down. Stop a call: get
+within 4 m and press E (gamepad B), or aim a gun at the caller (that is a smaller crime the others may report); hitting
+them stops it too, but the hit is a crime of its own. Out of their sight before the phone is out, they make no call; once
+it is out the call goes through. When the first call goes through the heat rises and stars light under the bars (carjack
+1 star, more crimes more; a second caller adds little). While a call is being made the stars to come blink; out of sight and 123 m away from
 where the player was last reported, after 12 s the stars turn grey and cool off. Carjacks and gunfire count so far; there
 are no police yet, so the stars only show what the police will know.
 

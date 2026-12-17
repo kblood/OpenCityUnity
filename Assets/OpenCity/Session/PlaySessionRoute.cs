@@ -28,8 +28,10 @@ namespace OpenCity.Session
     /// 150 s, a street near the player is not loaded in time or the mission does not pay $115; exit 1 on any exception or error in the log.
     /// Last, a carjack: a traffic car that stands near the player is held there, the player is set down beside it, walks to its
     /// driver's door, F pulls the driver out (he runs off as a pedestrian), drives it a few metres and leaves it parked; the carjack
-    /// must give a star (the wanted level is cleared of the shots' heat first: the driver, at least, calls it in).
-    /// Options: --skip=walk,weapons,car,bike,mission,jack,police,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// must give a star once the first call goes through (the wanted level is cleared of the shots' heat first: the driver, at least,
+    /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
+    /// marker over them, the HUD's call bar), the player runs up and E stops the call.
+    /// Options: --skip=walk,weapons,car,bike,mission,witness,jack,police,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -147,6 +149,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
+                if (!Failed && !skip.Contains("witness")) yield return WitnessStop();
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 rig.Release();
@@ -668,6 +671,91 @@ namespace OpenCity.Session
 
             string Wanted(string when) => FormattableString.Invariant($"wanted after the {when}: {s.Crime.Stars} star(s), heat {s.Crime.Level.Heat:0}, {s.Crime.State}, {s.Crime.Witnessed} crime(s) reported, {s.Crime.Unwitnessed} unseen, {s.Crime.Level.PendingCount} call(s) pending; witnesses posed {s.Witnesses.Shown} ({s.Witnesses.Phoned} on the phone), {s.Witnesses.DrawnThisFrame} drawn now, crowd held {s.Crowd.Calls}");
 
+            string Calls() => s.Crime.Calls.Count == 0 ? "no call on" : "calls " + string.Join(", ", s.Crime.Calls.Select(c => FormattableString.Invariant(
+                $"{c.Id} {c.Stage} {c.Progress:0.00} ({c.SecondsLeft:0.0} s left{(c.Located ? FormattableString.Invariant($", {Flat(c.Feet, s.Motor.transform.position):0} m off") : "")}{(c.FollowUp ? ", follow-up" : "")})"))) +
+                FormattableString.Invariant($"; markers {s.CallMarkers?.Shown ?? 0}; HUD '{s.Missions.Model.WantedCall}'");
+
+            static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+            // ---- a witness's call, stopped ----
+
+            /// <summary>
+            /// The player walks up to a walker in sight and threatens someone there (the crime, made by hand: there is no shove yet); the
+            /// walker reacts, takes the phone out (the marker, the HUD's bar), the player runs up and E stops each call made: no star.
+            /// </summary>
+            IEnumerator WitnessStop()
+            {
+                meter.Begin("witness");
+                if (s.Police != null) s.Police.enabled = false;
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                s.Crime.Level.Clear();
+                var people = s.Crime.Witnesses;
+                if (people == null) { Fail("no witnesses in the session"); yield break; }
+                var near = new List<OpenCity.Wanted.CrimeReporter.Candidate>();
+                OpenCity.Wanted.CrimeReporter.Candidate who = default;
+                bool found = false;
+                for (float until = Time.time + 30f; !found && Time.time < until;)
+                {
+                    near.Clear();
+                    Vector3 me = s.Motor.transform.position;
+                    people.Near(me, 40f, near);
+                    foreach (var c in near)
+                        if (!c.Guard && people.Where(c, out var f) && Flat(f, me) > 3f && s.Crime.LineOfSight(me + Vector3.up * 1.5f, f + Vector3.up * 1.5f)) { who = c; found = true; break; }
+                    if (!found) yield return rig.Seconds(0.5f);
+                }
+                if (!found) { Fail("no walker in sight within 40 m for 30 s"); yield break; }
+                Vector3 Feet() => people.Where(who, out var f) ? f : who.Feet;
+                Say(FormattableString.Invariant($"witness: {who.Id} {Flat(Feet(), s.Motor.transform.position):0} m off"));
+                yield return rig.WalkTo(Feet, 7f, 15f);
+                Vector3 at = s.Motor.transform.position;
+                if (!s.Crime.Report(GameSystems.Wanted.Crimes.Menacing, at)) { Fail("nobody saw the threat: " + Wanted("threat")); yield break; }
+                int callers = s.Crime.LastCallers.Count;
+                Say(FormattableString.Invariant($"witness: a threat at {Flat(Feet(), at):0} m from {who.Id}: {s.Crime.LastWitnesses.Count} saw it, {callers} call(s), first {s.Crime.LastCaller.Id} ({s.Crime.LastCaller.Call})"));
+                yield return rig.Seconds(1.6f);
+                yield return Shot("24-witness-calling");
+                Say("witness: " + Calls());
+                if (s.CallMarkers == null || s.CallMarkers.Shown < 1) Say("witness: no call marker drawn");
+                if (string.IsNullOrEmpty(s.Missions.Model.WantedCall)) Fail("the HUD shows no witness call: " + Calls());
+                // run up to each caller in turn and press E
+                int stops = 0;
+                bool shotStopped = false;
+                for (int i = 0; i < 4 && !Failed; i++)
+                {
+                    OpenCity.Wanted.CrimeReporter.CallView call = default;
+                    bool any = false;
+                    foreach (var c in s.Crime.Calls) if (c.Located && !c.Official && (!any || Flat(c.Feet, s.Motor.transform.position) < Flat(call.Feet, s.Motor.transform.position))) { call = c; any = true; }
+                    if (!any) break;
+                    string id = call.Id;
+                    Vector3 CallerAt()
+                    {
+                        foreach (var c in s.Crime.Calls) if (c.Id == id && c.Located) return c.Feet;
+                        return s.Motor.transform.position; // the call is over: stop where he is
+                    }
+                    rig.Set(Key.LeftShift, true);
+                    yield return rig.WalkTo(CallerAt, 2.6f, 10f);
+                    bool still = s.Crime.Calls.Exists(c => c.Id == id);
+                    int before = s.Crime.Threatened;
+                    if (still) yield return rig.Tap(Key.E);
+                    if (s.Crime.Threatened > before) stops++;
+                    Say(FormattableString.Invariant($"witness: {id} {(still ? s.Crime.Threatened > before ? "stopped with E" : "not stopped by E" : "had finished the call")} ({Flat(CallerAt(), s.Motor.transform.position):0.0} m off)"));
+                    if (still && s.Crime.Threatened == before) { Fail("E 2.6 m from a caller did not stop the call: " + Calls()); yield break; }
+                    if (stops == 1 && !shotStopped)
+                    {
+                        shotStopped = true;
+                        yield return rig.Seconds(0.35f);
+                        if (s.Missions.Model.WantedCall != "CALL STOPPED") Say($"witness: the HUD shows '{s.Missions.Model.WantedCall}' after the stop");
+                        yield return Shot("25-witness-stopped");
+                    }
+                }
+                rig.Keys();
+                for (float until = Time.time + 14f; s.Crime.Level.PendingCount > 0 && Time.time < until;) yield return null;
+                Say(FormattableString.Invariant($"witness: {stops} call(s) stopped of {callers}; ") + Wanted("threat"));
+                if (stops == 0) Fail("no witness call was stopped: " + Wanted("threat"));
+                else if (stops >= callers && s.Crime.Stars > 0) Fail("every call was stopped but a star came: " + Wanted("threat"));
+                yield return rig.Seconds(0.5f);
+                s.Crime.Level.Clear();
+            }
+
             // ---- a carjack ----
 
             IEnumerator Jack()
@@ -730,6 +818,7 @@ namespace OpenCity.Session
                 s.Crime.Level.Clear();
                 yield return Shot("18-jack-door");
                 meter.Begin("carjack");
+                float jackedAt = Time.time;
                 yield return rig.Tap(Key.F);
                 if (s.Jack.Steals != 1 || s.Jack.Stolen == null) { Fail("F at the traffic car's door did not take it out of the traffic"); yield break; }
                 var car = s.Jack.Stolen;
@@ -755,8 +844,13 @@ namespace OpenCity.Session
                 bool walking = s.Crowd.WalkerOf(s.Crowd.LastJoinedSlot, out double wx, out double wz, out string mode);
                 Say(FormattableString.Invariant($"carjack: the driver joined the crowd at JS ({dropped.x:0.0}, {dropped.y:0.0}); {(walking ? $"drawn 0.8 s later {new Vector2((float)wx - dropped.x, (float)wz - dropped.y).magnitude:0.0} m on, {mode}" : "not drawn 0.8 s later")}"));
                 yield return Shot("21-jack-seated");
-                Say(Wanted("carjack"));
+                Say(Wanted("carjack") + "; " + Calls());
+                // the calls take 5-12 s: the star comes when the first goes through (the driver's, or a walker's)
+                float waited = Time.time;
+                for (float until = Time.time + 14f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                Say(FormattableString.Invariant($"carjack: the star {Time.time - waited:0.0} s after the seat, {Time.time - jackedAt:0.0} s after the crime; ") + Calls());
                 if (s.Crime.Stars < 1) Fail("no star for the carjack: " + Wanted("carjack"));
+                if (Time.time - jackedAt < 4.5f) Fail(FormattableString.Invariant($"the carjack's star came {Time.time - jackedAt:0.0} s after the crime: the call should take 5 s or more"));
                 meter.Begin("drive-stolen");
                 Vector3 from = car.Model.position;
                 // off the way there is room: forward, or back (S reverses from a stop) when the queue moved up ahead

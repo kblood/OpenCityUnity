@@ -759,6 +759,103 @@ namespace OpenCity.Crowd
             }
         }
 
+        // ---- staged calls (lane witness-stop) -------------------------------------------------------------------------------------
+
+        /// <summary>A witness's reaction before the phone comes out, or the end of their call (<see cref="ReactThenCall"/>, <see cref="StopCall"/>).</summary>
+        struct Reaction { public int Slot, Generation; public double React, Hold, FaceX, FaceZ; public bool Cower, Stop; public StopMode Then; }
+        /// <summary>What a caller does once their call is stopped: walk on (they lost the player), run, or stay down.</summary>
+        public enum StopMode { WalkOn, Run, Cower }
+        sealed class Reacting { public int Generation; public double Until, Hold, FaceX, FaceZ; public bool Cower; }
+        readonly ConcurrentQueue<Reaction> reactions = new ConcurrentQueue<Reaction>();
+        /// <summary>Worker only: the walkers reacting now (startled, or down after a stopped call), by slot.</summary>
+        readonly Dictionary<CrowdActor, Reacting> reacting = new Dictionary<CrowdActor, Reacting>();
+        /// <summary>How long one whose call was stopped stays down when a gun is out (s); without one they run (the sim's 5.2 s flee).</summary>
+        public const double StoppedCowerSeconds = 3.5;
+        /// <summary>The sim crouches a fleeing walker in place in the last 1.4 s of the flee (CrowdSim.Move): kept under that to cower.</summary>
+        const double CowerLeft = 1.3;
+        int reactionsStarted, callsStopped;
+        public int ReactionsStarted => System.Threading.Volatile.Read(ref reactionsStarted);
+        public int CallsStopped => System.Threading.Volatile.Read(ref callsStopped);
+
+        /// <summary>
+        /// A witness who saw a crime at engine point <paramref name="crime"/> (any thread; applied at the next tick): for
+        /// <paramref name="react"/> s they run a few steps from it, or with <paramref name="cower"/> (a gun is out) duck where they
+        /// are; then they stand facing it for <paramref name="hold"/> s on the phone (mode "report").
+        /// </summary>
+        public void ReactThenCall(int slot, int generation, Vector3 crime, double react, double hold, bool cower)
+        {
+            Browser(crime, out double x, out double z);
+            reactions.Enqueue(new Reaction { Slot = slot, Generation = generation, React = react, Hold = hold, FaceX = x, FaceZ = z, Cower = cower });
+        }
+
+        /// <summary>A caller's call was stopped (any thread): they drop the call and walk on, run from engine point <paramref name="from"/>,
+        /// or stay down for <see cref="StoppedCowerSeconds"/>.</summary>
+        public void StopCall(int slot, int generation, Vector3 from, StopMode then)
+        {
+            Browser(from, out double x, out double z);
+            reactions.Enqueue(new Reaction { Slot = slot, Generation = generation, FaceX = x, FaceZ = z, Stop = true, Then = then });
+        }
+
+        /// <summary>Worker: the queued reactions, then the reacting walkers' step (before the sim's).</summary>
+        void React(double now)
+        {
+            while (reactions.TryDequeue(out var r))
+            {
+                CrowdActor a = null;
+                foreach (var x in Sim.Actors) if (x.Index == r.Slot) { a = x; break; }
+                if (a == null || a.Generation != r.Generation || a.Dead || a.Expired) continue;
+                a.ActivityUntil = 0;
+                if (r.Stop)
+                {
+                    reacting.Remove(a);
+                    System.Threading.Interlocked.Increment(ref callsStopped);
+                    if (r.Then == StopMode.WalkOn) continue;
+                    Sim.Flee(a, r.FaceX, r.FaceZ, now);
+                    if (r.Then == StopMode.Run) continue; // the sim's 5.2 s flee
+                    a.FleeUntil = now + CowerLeft;
+                    reacting[a] = new Reacting { Generation = a.Generation, Until = now + StoppedCowerSeconds, Cower = true };
+                    continue;
+                }
+                Sim.Flee(a, r.FaceX, r.FaceZ, now);
+                a.FleeUntil = now + (r.Cower ? CowerLeft : Math.Max(0.6, r.React));
+                reacting[a] = new Reacting { Generation = a.Generation, Until = now + r.React, Hold = r.Hold, FaceX = r.FaceX, FaceZ = r.FaceZ, Cower = r.Cower };
+                System.Threading.Interlocked.Increment(ref reactionsStarted);
+            }
+            if (reacting.Count == 0) return;
+            reactedOut.Clear();
+            foreach (var kv in reacting)
+            {
+                var a = kv.Key;
+                var r = kv.Value;
+                if (a.Dead || a.Expired || a.Generation != r.Generation) { reactedOut.Add(a); continue; }
+                if (now < r.Until)
+                {
+                    if (r.Cower) a.FleeUntil = now + CowerLeft;
+                    continue;
+                }
+                reactedOut.Add(a);
+                if (r.Hold <= 0) continue;
+                // the phone comes out: they stop where they are and face the crime
+                a.FleeUntil = now;
+                Sim.Hold(a, r.Hold, now, true, r.FaceX, r.FaceZ, "report");
+            }
+            foreach (var a in reactedOut) reacting.Remove(a);
+        }
+
+        readonly List<CrowdActor> reactedOut = new List<CrowdActor>();
+
+        /// <summary>The walker in <paramref name="slot"/> as drawn at the last tick (whoever they are now).</summary>
+        public bool Drawn(int slot, out Walker walker)
+        {
+            for (int i = 0; i < frontCount; i++)
+                if (front[i].Slot == slot) { walker = front[i]; return true; }
+            walker = default;
+            return false;
+        }
+
+        /// <summary>The walker in <paramref name="slot"/> as drawn at the last tick, if it is still the person of <paramref name="generation"/>.</summary>
+        public bool Drawn(int slot, int generation, out Walker walker) => Drawn(slot, out walker) && walker.Generation == generation;
+
         /// <summary>
         /// Walkers in a fast vehicle's way run; one it has reached is shoved to its nearer side (there is no knocking down yet: without
         /// this a car would drive through them).
@@ -803,6 +900,7 @@ namespace OpenCity.Crowd
                 System.Threading.Interlocked.Increment(ref alarmsHeard);
             }
             Alarms.Hold(now);
+            React(now);
             if (now >= nextSignals)
             {
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);

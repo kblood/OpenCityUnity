@@ -40,6 +40,10 @@ namespace OpenCity.Hud
         readonly VisualElement telemetry, drive, missionBox, reportBox, vehicleBox;
         readonly VisualElement topRight, walletRow, vitals, healthRow, armourRow, healthFill, armourFill, carCell, engineCell, tyreCell;
         readonly VisualElement[] tyres = new VisualElement[4];
+        /// <summary>The witness call under the stars: caption, bar and seconds left (lane witness-stop).</summary>
+        readonly VisualElement callBox, callFill;
+        readonly Label callCaption, callValue;
+        static readonly Color CallRed = (Color)new Color32(0xff, 0x5a, 0x4f, 255);
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
         readonly List<(string name, TextElement element)> texts = new List<(string, TextElement)>();
         /// <summary>The HUD's own dynamic SDF font asset of the theme's font, one per font (shared by every HUD), see <see cref="Prewarm"/>.</summary>
@@ -91,6 +95,8 @@ namespace OpenCity.Hud
             topRight.Add(vitals);
             Wanted.style.marginTop = 8;
             topRight.Add(Wanted);
+            callBox = CallStrip(out callCaption, out callFill, out callValue);
+            topRight.Add(callBox);
 
             // Bottom left: the speedometer, only while driving; in a car its health, engine and tyres.
             drive = Strip("drive-hud");
@@ -154,6 +160,7 @@ namespace OpenCity.Hud
             rects.Add(("vitals-health", healthRow));
             rects.Add(("vitals-armour", armourRow));
             rects.Add(("wanted-stars", Wanted));
+            rects.Add(("wanted-call", callBox));
             foreach (var e in drive.Children()) rects.Add((e.name, e));
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
@@ -164,6 +171,8 @@ namespace OpenCity.Hud
             foreach (var e in telemetry.Children()) texts.Add((e.name, (TextElement)e[1]));
             texts.Add(("wallet-delta", cashDelta));
             texts.Add(("wallet-cash", cash));
+            texts.Add(("wanted-call caption", callCaption));
+            texts.Add(("wanted-call", callValue));
             foreach (var row in new[] { healthRow, armourRow }) { texts.Add((row.name + " caption", (TextElement)row[0])); texts.Add((row.name, (TextElement)row[2])); }
             foreach (var e in drive.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
             foreach (var e in drive.Children()) if (e[1] is TextElement value) texts.Add((e.name, value));
@@ -263,6 +272,7 @@ namespace OpenCity.Hud
             SetText(gear, m.Gear);
             ApplyVitals(m);
             Show(Wanted, Wanted.Apply(m.WantedStars, m.WantedPending, m.WantedReporting, m.WantedCooling, Time.unscaledTime));
+            ApplyCall(m);
             ApplyCar(m);
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;
@@ -300,6 +310,53 @@ namespace OpenCity.Hud
             SetText(healthValue, Math.Ceiling(Math.Max(0, m.Health)).ToString(System.Globalization.CultureInfo.InvariantCulture));
             SetText(armourValue, Math.Ceiling(Math.Max(0, m.Armour)).ToString(System.Globalization.CultureInfo.InvariantCulture));
             healthRow.style.backgroundColor = new Color(Bad.r, Bad.g, Bad.b, 0.45f * Mathf.Clamp01(m.Hurt));
+        }
+
+        void ApplyCall(HudModel m)
+        {
+            bool on = !string.IsNullOrEmpty(m.WantedCall);
+            Show(callBox, on);
+            if (!on) return;
+            SetText(callCaption, m.WantedCall);
+            callCaption.style.color = m.WantedCallStopped ? Good : CallRed;
+            callFill.style.width = Length.Percent(Mathf.Clamp01(m.WantedCallProgress) * 100f);
+            // the bar blinks while the call goes on, steady once it was stopped
+            bool blink = !m.WantedCallStopped && Mathf.Repeat(Time.unscaledTime * WantedStars.BlinkHz, 1f) < 0.5f;
+            callFill.style.backgroundColor = m.WantedCallStopped ? Good : blink ? CallRed : new Color(CallRed.r, CallRed.g, CallRed.b, 0.55f);
+            SetText(callValue, m.WantedCallStopped ? "" : Mathf.CeilToInt(Mathf.Max(0f, m.WantedCallSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture) + "s");
+        }
+
+        /// <summary>The witness-call strip: a caption over a bar and the seconds left.</summary>
+        static VisualElement CallStrip(out Label caption, out VisualElement fill, out Label value)
+        {
+            var box = Strip("wanted-call");
+            box.style.position = Position.Relative;
+            box.style.flexDirection = FlexDirection.Column;
+            box.style.marginTop = 6;
+            box.style.paddingTop = box.style.paddingBottom = 6; box.style.paddingLeft = box.style.paddingRight = 12;
+            caption = new Label("WITNESS CALLING") { name = "wanted-call-caption", pickingMode = PickingMode.Ignore };
+            caption.style.fontSize = 10.5f; caption.style.letterSpacing = 1.26f; caption.style.color = CallRed;
+            caption.style.unityFontStyleAndWeight = FontStyle.Bold; caption.style.whiteSpace = WhiteSpace.NoWrap;
+            Zero(caption); caption.style.paddingTop = caption.style.paddingBottom = caption.style.paddingLeft = caption.style.paddingRight = 0;
+            var row = new VisualElement { name = "wanted-call-row", pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; row.style.marginTop = 4;
+            var track = new VisualElement { name = "wanted-call-track", pickingMode = PickingMode.Ignore };
+            track.style.width = BarWidth; track.style.height = 6;
+            track.style.backgroundColor = Track;
+            track.style.borderTopWidth = track.style.borderRightWidth = track.style.borderBottomWidth = track.style.borderLeftWidth = 1;
+            track.style.borderTopColor = track.style.borderRightColor = track.style.borderBottomColor = track.style.borderLeftColor = Rule;
+            fill = new VisualElement { name = "wanted-call-fill", pickingMode = PickingMode.Ignore };
+            fill.style.height = Length.Percent(100); fill.style.width = Length.Percent(0);
+            fill.style.backgroundColor = CallRed;
+            track.Add(fill);
+            value = new Label("") { name = "wanted-call-seconds", pickingMode = PickingMode.Ignore };
+            value.style.fontSize = 12f; value.style.color = Ink; value.style.unityFontStyleAndWeight = FontStyle.Bold;
+            value.style.minWidth = 30; value.style.unityTextAlign = TextAnchor.MiddleRight; value.style.whiteSpace = WhiteSpace.NoWrap;
+            Zero(value); value.style.marginLeft = 8; value.style.paddingTop = value.style.paddingBottom = value.style.paddingLeft = value.style.paddingRight = 0;
+            row.Add(track); row.Add(value);
+            box.Add(caption); box.Add(row);
+            box.style.display = DisplayStyle.None;
+            return box;
         }
 
         void ApplyCar(HudModel m)

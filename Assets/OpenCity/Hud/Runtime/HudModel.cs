@@ -3,13 +3,15 @@ using System.Collections.Generic;
 namespace OpenCity.Hud
 {
     /// <summary>Kinds of map blip, with the browser's colours (OpenCity src/game/navigation/map.js markerColors).</summary>
-    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert }
+    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert, Witness }
 
     /// <summary>A mission marker on the minimap, at a JS-frame point (x east, z south, metres).</summary>
     public struct MapBlip
     {
         public double X, Z;
         public BlipKind Kind;
+        /// <summary>0..1: the blip grows and fades by this (a witness calling the police pulses).</summary>
+        public float Pulse;
     }
 
     /// <summary>
@@ -72,6 +74,11 @@ namespace OpenCity.Hud
         /// (the stars to come blink) and whether the heat cools with the player out of sight (the stars grey).</summary>
         public int WantedStars, WantedPending;
         public bool WantedReporting, WantedCooling;
+        /// <summary>The nearest witness's call under the stars: its caption ("WITNESS CALLING", "CALL STOPPED"; empty hides it), how far it
+        /// has got (0..1), the seconds left, and whether it was stopped (the bar turns green).</summary>
+        public string WantedCall = "";
+        public float WantedCallProgress, WantedCallSeconds;
+        public bool WantedCallStopped;
 
         public string District = "";
         /// <summary>The player on the map: JS frame x, z, and the heading (radians, yaw = atan2(x, z) in the JS frame).</summary>

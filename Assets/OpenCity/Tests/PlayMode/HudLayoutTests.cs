@@ -28,7 +28,7 @@ namespace OpenCity.Tests
                 Report = "Mission passed · Last Known Address · $1,050", District = "Ledger Heights", VehiclePrompt = "Both exits are blocked.", MapX = 300, MapZ = 270, Heading = 0.7, MapSpeed = 30,
                 Health = 63.4, Armour = 12, Hurt = 0.5f, Cash = "$1,234,567", CashDelta = "+$1,050", CashDeltaAlpha = 1f,
                 CarStatus = true, CarHealth = 0.42f, Engine = "ON FIRE", EngineLevel = 2, Tyres = HudModel.PackTyres(0, 1, 2, 3),
-                WantedStars = 3, WantedPending = 4, WantedReporting = true,
+                WantedStars = 3, WantedPending = 4, WantedReporting = true, WantedCall = "WITNESS CALLING", WantedCallProgress = 0.4f, WantedCallSeconds = 6.2f,
             };
             for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });
             return m;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GameSystems.Wanted;
 using OpenCity.Crowd;
 using OpenCity.Player;
 using UnityEngine;
@@ -6,45 +7,65 @@ using UnityEngine;
 namespace OpenCity.Wanted
 {
     /// <summary>
-    /// What a witness does with the right arm (BACKLOG 16, the browser's 'report' pose, src/game/combat/pedestrians.js CALL): points at
-    /// the crime, then holds a phone to the ear until a moment after the call has gone through; one who only saw it points for a moment.
-    /// The pose is laid over the animated one by two-bone IK (<see cref="LimbIK"/>) after the Animator and the foot IK, eased in and out.
+    /// What a witness does with the right arm (BACKLOG 16, the browser's 'report' pose, src/game/combat/pedestrians.js CALL), now in the
+    /// stages of a call (lane witness-stop): nothing while they react (run a few steps, duck), a short point at the crime, the phone
+    /// held in front of the face while they dial, then at the ear until a moment after the call has gone through; one who only saw
+    /// it points for a moment. A small phone sits in the hand from the dial on; a stopped call drops it to the ground. The pose is
+    /// laid over the animated one by two-bone IK (<see cref="LimbIK"/>) after the Animator and the foot IK, eased in and out.
     /// <see cref="Pose"/> works on any humanoid; the component does it for the crowd's near rigs (<see cref="CrowdWitnesses"/> adds the calls).
     /// </summary>
     [DefaultExecutionOrder(400)]
     public sealed class WitnessGestures : MonoBehaviour
     {
-        /// <summary>A caller points for 45 % of the delay, at most this long (s); an onlooker points this long.</summary>
+        /// <summary>A caller points for at most this long just before the phone comes out (s); an onlooker points this long.</summary>
         public const float PointMax = 0.9f, LookerPoint = 1.6f;
-        /// <summary>Easing in, out and from pointing to the phone (s).</summary>
+        /// <summary>Easing in, out and between the stages (s).</summary>
         public const float Ease = 0.25f;
+        /// <summary>A dropped phone lies on the ground this long (s).</summary>
+        public const float DroppedSeconds = 8f;
+        /// <summary>The phone: 7.5 x 15 cm, 1.2 cm thick.</summary>
+        static readonly Vector3 PhoneSize = new Vector3(0.075f, 0.15f, 0.012f);
 
         /// <summary>One witness's gesture timeline, in game seconds.</summary>
         public struct Gesture
         {
             public int Slot, Generation;
             public Vector3 Crime;
-            public float Start, PointUntil, End;
+            /// <summary>The crime seen; pointing from; the phone out; the talk begun; the end.</summary>
+            public float Start, PointFrom, PhoneAt, TalkAt, End;
             public bool Phone;
 
-            /// <summary>The timeline of a witness who saw a crime at <paramref name="now"/>: a caller phones until <paramref name="talk"/> s after
-            /// their <paramref name="delay"/>; an onlooker points only.</summary>
-            public static Gesture Of(Vector3 crime, float now, float delay, bool phone, float talk)
+            /// <summary>The timeline of a witness who saw a crime at <paramref name="now"/>: a caller reacts, points a moment, dials and
+            /// talks per <paramref name="call"/> and on for <paramref name="talk"/> s after the call went through; an onlooker points only.</summary>
+            public static Gesture Of(Vector3 crime, float now, CallTimeline call, bool phone, float talk)
             {
-                float point = phone ? Mathf.Min(PointMax, 0.45f * delay) : LookerPoint;
-                return new Gesture { Crime = crime, Start = now, PointUntil = now + point, End = phone ? now + delay + talk : now + point, Phone = phone };
+                if (!phone) return new Gesture { Crime = crime, Start = now, PointFrom = now, PhoneAt = now + LookerPoint, TalkAt = now + LookerPoint, End = now + LookerPoint };
+                float phoneAt = now + (float)call.React, talkAt = phoneAt + (float)call.Dial;
+                return new Gesture
+                {
+                    Crime = crime, Start = now, PointFrom = phoneAt - Mathf.Min(PointMax, 0.45f * (float)call.React), PhoneAt = phoneAt, TalkAt = talkAt,
+                    End = talkAt + (float)call.Talk + talk, Phone = true,
+                };
             }
         }
 
         public CrowdDirector Crowd;
         readonly List<Gesture> gestures = new List<Gesture>();
         readonly Dictionary<Animator, LimbIK> arms = new Dictionary<Animator, LimbIK>();
+        /// <summary>Phones in hands now (one per gesture in its phone stages) and dropped ones on the ground.</summary>
+        readonly List<Transform> phones = new List<Transform>();
+        readonly List<(Transform phone, float born, float fallFrom, float ground)> dropped = new List<(Transform, float, float, float)>();
+        readonly Dictionary<(int, int), Transform> held = new Dictionary<(int, int), Transform>();
+        readonly HashSet<(int, int)> drawn = new HashSet<(int, int)>();
+        Material phoneMaterial;
         /// <summary>Gestures shown now, and drawn this frame on a rig.</summary>
         public int Showing => gestures.Count;
         public int DrawnThisFrame { get; private set; }
-        /// <summary>Gestures shown so far, phone calls among them.</summary>
+        /// <summary>Gestures shown so far, phone calls among them; phones in hands now; phones dropped so far.</summary>
         public int Shown { get; private set; }
         public int Phoned { get; private set; }
+        public int PhonesInHand => held.Count;
+        public int Dropped { get; private set; }
 
         public void Add(Gesture g)
         {
@@ -53,7 +74,7 @@ namespace OpenCity.Wanted
             {
                 var old = gestures[i];
                 if (old.Slot != g.Slot || old.Generation != g.Generation) continue;
-                if (old.Phone && !g.Phone) return;
+                if (old.Phone && !g.Phone && Time.time < old.End) return;
                 gestures[i] = g;
                 Shown++;
                 if (g.Phone) Phoned++;
@@ -64,10 +85,32 @@ namespace OpenCity.Wanted
             if (g.Phone) Phoned++;
         }
 
+        /// <summary>Ends the gesture of the person in <paramref name="slot"/> now (eased out); with <paramref name="drop"/> a phone in their hand falls.</summary>
+        public void Stop(int slot, int generation, bool drop)
+        {
+            float now = Time.time;
+            for (int i = 0; i < gestures.Count; i++)
+            {
+                var g = gestures[i];
+                if (g.Slot != slot || g.Generation != generation) continue;
+                if (g.End > now) g.End = now;
+                if (g.PhoneAt > now) g.PhoneAt = g.TalkAt = now + 10f; // no phone after this
+                gestures[i] = g;
+            }
+            if (!held.TryGetValue((slot, generation), out var phone)) return;
+            held.Remove((slot, generation));
+            if (!drop) { phone.gameObject.SetActive(false); phones.Add(phone); return; }
+            float ground = phone.position.y - 1.4f;
+            if (Physics.Raycast(phone.position + Vector3.up * 0.05f, Vector3.down, out var hit, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) ground = hit.point.y;
+            dropped.Add((phone, now, phone.position.y, ground + PhoneSize.z * 0.5f));
+            Dropped++;
+        }
+
         void LateUpdate()
         {
             DrawnThisFrame = 0;
             float now = Time.time;
+            drawn.Clear();
             for (int i = gestures.Count - 1; i >= 0; i--)
             {
                 var g = gestures[i];
@@ -77,15 +120,94 @@ namespace OpenCity.Wanted
                 if (anim == null || !anim.isHuman) continue;
                 if (!arms.TryGetValue(anim, out var arm)) arms[anim] = arm = LimbIK.RightArm(anim);
                 if (Pose(anim, arm, g, now)) DrawnThisFrame++;
+                if (g.Phone && now >= g.PhoneAt && now <= g.End)
+                {
+                    var phone = Phone(g.Slot, g.Generation);
+                    PlacePhone(phone, anim, arm, g, now);
+                    drawn.Add((g.Slot, g.Generation));
+                }
+            }
+            // phones whose person is not drawn, or whose call is over, go back to the pool
+            if (held.Count > drawn.Count)
+            {
+                releasing.Clear();
+                foreach (var kv in held) if (!drawn.Contains(kv.Key)) releasing.Add(kv.Key);
+                foreach (var k in releasing) { var p = held[k]; held.Remove(k); p.gameObject.SetActive(false); phones.Add(p); }
+            }
+            for (int i = dropped.Count - 1; i >= 0; i--)
+            {
+                var (p, born, from, ground) = dropped[i];
+                float t = now - born;
+                if (t > DroppedSeconds || p == null) { if (p != null) { p.gameObject.SetActive(false); phones.Add(p); } dropped.RemoveAt(i); continue; }
+                var pos = p.position;
+                pos.y = Mathf.Max(ground, from - 4.9f * t * t);
+                p.position = pos;
+                if (pos.y <= ground + 1e-3f) p.rotation = Quaternion.Euler(90f, p.rotation.eulerAngles.y, 0f);
             }
             if (arms.Count > 64) arms.Clear();
+        }
+
+        readonly List<(int, int)> releasing = new List<(int, int)>();
+
+        /// <summary>The phone in the hand of the person in <paramref name="slot"/> (made or taken from the pool).</summary>
+        Transform Phone(int slot, int generation)
+        {
+            if (held.TryGetValue((slot, generation), out var p) && p != null) return p;
+            if (phones.Count > 0) { p = phones[phones.Count - 1]; phones.RemoveAt(phones.Count - 1); }
+            else
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = "Witness phone";
+                Object.Destroy(go.GetComponent<Collider>());
+                go.layer = 2;
+                go.transform.SetParent(transform, false);
+                go.transform.localScale = PhoneSize;
+                var r = go.GetComponent<MeshRenderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (phoneMaterial == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Lit");
+                    phoneMaterial = new Material(shader) { name = "Witness phone" };
+                    phoneMaterial.SetColor("_BaseColor", new Color(0.05f, 0.055f, 0.06f, 1f));
+                    phoneMaterial.SetFloat("_Smoothness", 0.8f);
+                    phoneMaterial.EnableKeyword("_EMISSION");
+                    phoneMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.22f, 0.35f, 1f));
+                }
+                r.sharedMaterial = phoneMaterial;
+                p = go.transform;
+            }
+            p.gameObject.SetActive(true);
+            held[(slot, generation)] = p;
+            return p;
+        }
+
+        /// <summary>The phone in the right hand: in front of the face while dialling (screen to the eyes), at the ear while talking.</summary>
+        static void PlacePhone(Transform phone, Animator anim, LimbIK arm, in Gesture g, float now)
+        {
+            var hand = anim.GetBoneTransform(HumanBodyBones.RightHand);
+            var head = anim.GetBoneTransform(HumanBodyBones.Head);
+            if (hand == null) return;
+            Vector3 up = Vector3.up, right = anim.transform.right, forward = anim.transform.forward;
+            Vector3 eyes = head != null ? head.position + forward * 0.08f : hand.position + up * 0.3f;
+            Vector3 palm = hand.position + (hand.position - arm.Lower.position).normalized * 0.06f;
+            if (now < g.TalkAt)
+            {
+                phone.position = palm;
+                Vector3 toEyes = eyes - palm;
+                phone.rotation = Quaternion.LookRotation(toEyes.sqrMagnitude > 1e-4f ? -toEyes.normalized : -forward, up);
+            }
+            else
+            {
+                phone.position = palm;
+                phone.rotation = Quaternion.LookRotation(-right, up);
+            }
         }
 
         /// <summary>Lays gesture <paramref name="g"/> at time <paramref name="now"/> over the animated right arm of <paramref name="anim"/>; false outside it.</summary>
         public static bool Pose(Animator anim, LimbIK arm, in Gesture g, float now)
         {
-            if (arm == null || now < g.Start || now > g.End + Ease) return false;
-            float w = Mathf.Clamp01((now - g.Start) / Ease) * Mathf.Clamp01((g.End + Ease - now) / Ease);
+            if (arm == null || now < g.PointFrom || now > g.End + Ease) return false;
+            float w = Mathf.Clamp01((now - g.PointFrom) / Ease) * Mathf.Clamp01((g.End + Ease - now) / Ease);
             if (w <= 0f) return false;
             var root = anim.transform;
             Vector3 shoulder = arm.Upper.position, up = Vector3.up, right = root.right, forward = root.forward;
@@ -94,26 +216,38 @@ namespace OpenCity.Wanted
             if (to.sqrMagnitude < 1e-4f) to = forward;
             Vector3 point = shoulder + to.normalized * 0.9f;
             Vector3 pointPole = shoulder - up * 0.4f + right * 0.2f;
-            if (!g.Phone || now < g.PointUntil)
+            if (!g.Phone || now < g.PhoneAt)
             {
                 arm.Solve(point, w, pointPole);
                 return true;
             }
-            // the phone at the right ear: the wrist under and in front of it, the elbow down and out
             var head = anim.GetBoneTransform(HumanBodyBones.Head);
             Vector3 ear = head != null ? head.position : shoulder + up * 0.25f;
+            // dialling: the phone in front of the face, 30 cm out and a little below the eyes
+            Vector3 dial = ear + forward * 0.3f - up * 0.12f + right * 0.04f;
+            Vector3 dialPole = shoulder + right * 0.1f - up * 0.5f;
+            float k = Mathf.Clamp01((now - g.PhoneAt) / Ease);
+            k = k * k * (3f - 2f * k);
+            if (now < g.TalkAt)
+            {
+                arm.Solve(Vector3.Lerp(point, dial, k), w, Vector3.Lerp(pointPole, dialPole, k));
+                return true;
+            }
+            // talking: the phone at the right ear, the wrist under and in front of it, the elbow down and out
             Vector3 phone = ear + right * 0.08f - up * 0.07f + forward * 0.05f;
             Vector3 phonePole = shoulder + right * 0.25f - up * 0.45f + forward * 0.1f;
-            float k = Mathf.Clamp01((now - g.PointUntil) / Ease);
-            k = k * k * (3f - 2f * k);
-            arm.Solve(Vector3.Lerp(point, phone, k), w, Vector3.Lerp(pointPole, phonePole, k));
+            float m = Mathf.Clamp01((now - g.TalkAt) / Ease);
+            m = m * m * (3f - 2f * m);
+            arm.Solve(Vector3.Lerp(dial, phone, m), w, Vector3.Lerp(dialPole, phonePole, m));
             return true;
         }
     }
 
-    /// <summary>The session's crowd as witnesses for <see cref="CrimeReporter"/>: the walkers drawn near a crime, held and posed while they call.</summary>
+    /// <summary>The session's crowd as witnesses for <see cref="CrimeReporter"/>: the walkers drawn near a crime, reacting, held and posed while they call.</summary>
     public sealed class CrowdWitnesses : CrimeReporter.IWitnesses
     {
+        /// <summary>A pulled-out driver who joined the crowd within this of the crime (m) is taken as its victim.</summary>
+        public const float VictimRange = 15f;
         readonly System.Func<CrowdDirector> crowd;
         readonly WitnessGestures gestures;
         readonly List<CrowdDirector.Walker> walkers = new List<CrowdDirector.Walker>();
@@ -133,9 +267,11 @@ namespace OpenCity.Wanted
             if (c == null || !c.Running) return;
             walkers.Clear();
             c.WalkersNear(at, radius, walkers);
-            foreach (var w in walkers)
-                into.Add(new CrimeReporter.Candidate { Id = $"walker:{w.Slot}#{w.Generation}", Feet = c.EngineOf(w), Tag = new Who { Slot = w.Slot, Generation = w.Generation } });
+            foreach (var w in walkers) into.Add(Candidate(c, w));
         }
+
+        static CrimeReporter.Candidate Candidate(CrowdDirector c, in CrowdDirector.Walker w) =>
+            new CrimeReporter.Candidate { Id = $"walker:{w.Slot}#{w.Generation}", Feet = c.EngineOf(w), Tag = new Who { Slot = w.Slot, Generation = w.Generation } };
 
         public bool Valid(CrimeReporter.Candidate who)
         {
@@ -143,15 +279,46 @@ namespace OpenCity.Wanted
             return who.Tag is Who w && c != null && c.Running && c.Still(w.Slot, w.Generation);
         }
 
-        public void Calling(CrimeReporter.Candidate who, Vector3 crime, float delay, bool phone)
+        public void Calling(CrimeReporter.Candidate who, Vector3 crime, CallTimeline call, bool phone, bool gunOut)
         {
             var c = crowd();
             if (!(who.Tag is Who w) || c == null || !c.Running) return;
-            var g = WitnessGestures.Gesture.Of(crime, Time.time, delay, phone, CrimeReporter.TalkSeconds);
+            var g = WitnessGestures.Gesture.Of(crime, Time.time, call, phone, CrimeReporter.TalkSeconds);
             g.Slot = w.Slot;
             g.Generation = w.Generation;
-            c.Witness(w.Slot, w.Generation, g.End - g.Start, crime);
+            if (phone) c.ReactThenCall(w.Slot, w.Generation, crime, call.React, call.Dial + call.Talk + CrimeReporter.TalkSeconds, gunOut);
+            else c.Witness(w.Slot, w.Generation, g.End - g.Start, crime);
             if (gestures != null) { gestures.Crowd = c; gestures.Add(g); }
+        }
+
+        public bool Where(CrimeReporter.Candidate who, out Vector3 feet)
+        {
+            feet = who.Feet;
+            var c = crowd();
+            if (!(who.Tag is Who w) || c == null || !c.Running || !c.Drawn(w.Slot, w.Generation, out var walker)) return false;
+            feet = c.EngineOf(walker);
+            return true;
+        }
+
+        public void Stopped(CrimeReporter.Candidate who, Vector3 from, CallStop why, bool cower)
+        {
+            var c = crowd();
+            if (!(who.Tag is Who w)) return;
+            gestures?.Stop(w.Slot, w.Generation, why == CallStop.Threatened || why == CallStop.Hit);
+            if (c == null || !c.Running) return;
+            var then = why == CallStop.LostSight || why == CallStop.Other ? CrowdDirector.StopMode.WalkOn : cower ? CrowdDirector.StopMode.Cower : CrowdDirector.StopMode.Run;
+            c.StopCall(w.Slot, w.Generation, from, then);
+        }
+
+        public bool Victim(string victim, Vector3 at, out CrimeReporter.Candidate who)
+        {
+            who = default;
+            var c = crowd();
+            if (c == null || !c.Running || c.Joined == 0 || !c.Drawn(c.LastJoinedSlot, out var walker)) return false;
+            var feet = c.EngineOf(walker);
+            if (new Vector2(feet.x - at.x, feet.z - at.z).magnitude > VictimRange) return false;
+            who = Candidate(c, walker);
+            return true;
         }
     }
 }

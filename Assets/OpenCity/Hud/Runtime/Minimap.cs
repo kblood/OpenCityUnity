@@ -102,6 +102,11 @@ namespace OpenCity.Hud
                 e.style.display = DisplayStyle.Flex;
                 e.style.left = half + v.x - BlipHalf; e.style.top = half + v.y - BlipHalf;
                 e.style.backgroundColor = Colour(b.Kind);
+                float pulse = Mathf.Clamp01(b.Pulse);
+                e.style.scale = new Scale(Vector3.one * (1f + 1.6f * pulse));
+                e.style.opacity = 1f - 0.55f * pulse;
+                float round = b.Kind == BlipKind.Witness ? BlipHalf : 0f;
+                e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = round;
             }
             for (int i = count; i < blips.Count; i++) blips[i].style.display = DisplayStyle.None;
         }
@@ -135,6 +140,8 @@ namespace OpenCity.Hud
             // a police car (the browser's map.js: #fc6972, blinking #fff4dc while the player is wanted)
             BlipKind.Police => (Color)new Color32(0xfc, 0x69, 0x72, 255),
             BlipKind.PoliceAlert => (Color)new Color32(0xff, 0xf4, 0xdc, 255),
+            // a witness calling the police (lane witness-stop): red, pulsing
+            BlipKind.Witness => (Color)new Color32(0xff, 0x3b, 0x30, 255),
             _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 

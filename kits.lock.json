@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "7ba4d2d5689bbf4d607d11677771b116566929c1",
+  "commit": "46aa43d8afb08933d9b8c66e33f0ec145bdaa1b2",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -341,8 +341,8 @@
       }
     },
     "com.gamesystems.wanted": {
-      "version": "0.4.0",
-      "tag": "com.gamesystems.wanted/v0.4.0",
+      "version": "0.4.1",
+      "tag": "com.gamesystems.wanted/v0.4.1",
       "files": {
         "LICENSE-NOTES.md": "b362741fc179426ef9f84fc27a197c0a9b336a0701f7c1413ee7cc66be3d0829",
         "LICENSE-NOTES.md.meta": "435e73bf967e538f4ecc106cd895ad09f61d3bbe12b0b4fb4178de1bc366353f",
@@ -354,9 +354,9 @@
         "Runtime/Core/GameSystems.Wanted.asmdef.meta": "c930b50f9ada0dd604aac198fd2e4ad1e8615583d3fc1d72affa81066cb3488d",
         "Runtime/Core/Suspect.cs": "93e151b647cb56eed62aba9a5b5bdce872380c6902fbc038da7dd69684e7075b",
         "Runtime/Core/Suspect.cs.meta": "f8c1ad29443bab5fec386cb5a213a28b349e56c18b7e93798225c01759dfeecc",
-        "Runtime/Core/WantedLevel.cs": "138a8bb7dc04db36cedf47eab4f78c5fb9b1008e5f654ec0a741ed932c8a94dc",
+        "Runtime/Core/WantedLevel.cs": "9b41818282989f27ca25661a1499e173fe9ff9d4fad1d78aa7514ac754c89df3",
         "Runtime/Core/WantedLevel.cs.meta": "37dd1c1116080c2424d48fdb47bb7d560257ec315d126a9deec962798e099b2e",
-        "package.json": "d8417e494b854244ed5120ebe7d777d91a298de3f9e99c72cced995db23140b6",
+        "package.json": "0af464ff75358b03a7d64ff043e4ee7e2ef5700f6f11b2622283c36d5dafe07e",
         "package.json.meta": "6d9c2e29c66653311bf503b3c20933358a2ade2e8dce8a040ebc3d4a46b949cb"
       }
     },

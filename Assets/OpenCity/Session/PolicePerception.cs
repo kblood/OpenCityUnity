@@ -249,9 +249,10 @@ namespace OpenCity.Session
                 double off = PerceptionRules.OffAxis(e.Yaw, -flat.x, flat.z);
                 if (Rules.InField(e.Sighting.Kind, flat.magnitude, off, night, e.Sighting.Alerted(now)) && Line(e, chest, js))
                 {
+                    bool knew = e.Sighting.Identified;
                     e.Sighting.Witness(now);
                     e.Line = true;
-                    Debug.Log(FormattableString.Invariant($"[police] {e.Id} saw the {kind} ({flat.magnitude:0} m)"));
+                    if (!knew) Debug.Log(FormattableString.Invariant($"[police] {e.Id} saw the {kind} ({flat.magnitude:0} m)"));
                 }
             }
             if (kind == Crimes.Gunshot) Noise(NoiseKind.Gunshot, at);

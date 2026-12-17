@@ -16,6 +16,8 @@ namespace OpenCity.Session
     public sealed class PoliceSearchHud : MonoBehaviour
     {
         public const float ToastSeconds = 3.6f, ToastFade = 0.6f;
+        /// <summary>After its toast, "Description broken" stays under the stars at this opacity while the description is broken.</summary>
+        public const float BrokenAlpha = 0.6f;
         /// <summary>Officers and units farther than this (m) get no eye on screen.</summary>
         public const float MarkRange = 90f;
         public const string BrokenToast = "Description broken";
@@ -90,6 +92,12 @@ namespace OpenCity.Session
             {
                 m.WantedToast = Toast;
                 m.WantedToastAlpha = Mathf.Clamp01((ToastSeconds - age) / ToastFade);
+            }
+            else if (wanted && Crime.Level.ChangedDescription)
+            {
+                // out of the description for as long as it lasts: the line stays, dimmer
+                m.WantedToast = BrokenToast;
+                m.WantedToastAlpha = BrokenAlpha;
             }
             else { m.WantedToast = ""; m.WantedToastAlpha = 0f; }
         }

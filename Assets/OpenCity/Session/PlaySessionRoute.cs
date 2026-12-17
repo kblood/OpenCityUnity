@@ -847,6 +847,22 @@ namespace OpenCity.Session
 
             static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
+            /// <summary>Clear road (m, at most <paramref name="most"/>) from <paramref name="car"/> along <paramref name="way"/>: traffic and the session's parked cars in a 5 m wide strip.</summary>
+            float Room(PlayerCar car, Vector3 way, float most = 30f)
+            {
+                Vector3 from = car.Model.position;
+                float room = most;
+                void By(Vector3 p)
+                {
+                    Vector3 d = p - from;
+                    float along = Vector3.Dot(d, way), side = Vector3.Cross(way, d).magnitude;
+                    if (along > 0f && side < 2.5f) room = Mathf.Min(room, along);
+                }
+                foreach (var o in s.Runner.Traffic.Cars) { s.Runner.EnginePose(o, out Vector3 p, out _); By(p); }
+                foreach (var o in CarEntry.Cars) if (o != car && o != null && o.Model != null) By(o.Model.position);
+                return room;
+            }
+
             // ---- a witness's call, stopped ----
 
             /// <summary>
@@ -1037,20 +1053,7 @@ namespace OpenCity.Session
                 meter.Begin("drive-stolen");
                 Vector3 from = car.Model.position;
                 // off the way there is room: forward, or back (S reverses from a stop) when the queue moved up ahead
-                float Room(Vector3 way)
-                {
-                    float room = 30f;
-                    void By(Vector3 p)
-                    {
-                        Vector3 d = p - from;
-                        float along = Vector3.Dot(d, way), side = Vector3.Cross(way, d).magnitude;
-                        if (along > 0f && side < 2.5f) room = Mathf.Min(room, along);
-                    }
-                    foreach (var o in s.Runner.Traffic.Cars) { s.Runner.EnginePose(o, out Vector3 p, out _); By(p); }
-                    foreach (var o in CarEntry.Cars) if (o != car && o != null && o.Model != null) By(o.Model.position); // the session's own parked cars
-                    return room;
-                }
-                float ahead = Room(car.Model.forward), behind = Room(-car.Model.forward);
+                float ahead = Room(car, car.Model.forward), behind = Room(car, -car.Model.forward);
                 bool back = ahead < 10f && behind > ahead;
                 Say(FormattableString.Invariant($"carjack: {ahead:0} m clear ahead, {behind:0} m behind: drives {(back ? "back" : "off")}"));
                 rig.Keys(back ? Key.S : Key.W);
@@ -1190,8 +1193,9 @@ namespace OpenCity.Session
             /// <summary>
             /// Lane police-perception: a crime reported from the coupe at the kerb (the car and the clothes described: the HUD says the
             /// suspect vehicle, the minimap shows the wanted area), out and into the SUV behind it before any unit is there ("Description
-            /// broken"), then the police search the area and a unit that sees him in the other car from outside close range does not
-            /// identify him (the eye over it fills but stays white-amber). Busted or identified at a distance fails.
+            /// broken"), a few car lengths off in it, then the police search the area and a unit that sees him in the other car from
+            /// outside close range does not identify him (the eye over it fills but stays white-amber); an officer's close look at the
+            /// window may (that ends the leg). Busted, or identified from outside close range, fails.
             /// </summary>
             IEnumerator Evade()
             {
@@ -1232,13 +1236,39 @@ namespace OpenCity.Session
                 Say($"evade: description broken, HUD '{s.Missions.Model.WantedToast}', toasts [{string.Join(" | ", s.SearchHud.Toasts)}]");
                 if (!s.SearchHud.Toasts.Contains(PoliceSearchHud.BrokenToast)) Fail("evade: no 'Description broken' on the HUD");
                 yield return Shot("42-evade-broken");
+                // off from the reported place, where the police will look first (W, or S when the coupe is in the way), and stop
+                Vector3 parked = b.Model.position;
+                float ahead = Room(b, b.Model.forward, 60f), behind = Room(b, -b.Model.forward, 60f);
+                bool back = ahead < 25f && behind > ahead;
+                rig.Keys(back ? Key.S : Key.W);
+                yield return rig.Seconds(back ? 3.2f : 3f);
+                rig.Keys(Key.Space);
+                for (float until = Time.time + 6f; b.Rig.Body.linearVelocity.magnitude > 0.3f && Time.time < until;) yield return null;
+                rig.Keys();
+                Say(FormattableString.Invariant($"evade: {(back ? "backed" : "drove")} the SUV {(b.Model.position - parked).magnitude:0} m off the reported place ({ahead:0} m clear ahead, {behind:0} m behind)"));
                 // the police come and search; a unit that sees him from outside close range does not identify him
                 p.enabled = true;
                 float seenFor = 0f, nearestSeen = float.PositiveInfinity, nextNote = Time.time + 10f;
                 bool shotSees = false, shotSearch = false;
-                for (float until = Time.time + 100f; Time.time < until && seenFor < 4f;)
+                int ids = seer.Identifications;
+                bool closeLook = false;
+                for (float until = Time.time + 100f; Time.time < until && seenFor < 4f && !closeLook;)
                 {
                     if (p.Busts > busts) { Fail("evade: busted while hiding in the SUV"); yield break; }
+                    if (seer.Identifications > ids)
+                    {
+                        // a new identification: only a close look (an officer at the window) may see through the swap
+                        ids = seer.Identifications;
+                        foreach (var e in seer.Eyes)
+                        {
+                            if (!e.Sighting.Identified || !e.Had) continue;
+                            if (e.Distance > seer.Rules.CloseLookRange + 1f) { Fail(FormattableString.Invariant($"evade: {e.Id} identified him in the SUV at {e.Distance:0} m")); yield break; }
+                            closeLook = true;
+                            Say(FormattableString.Invariant($"evade: {e.Id} took a close look at {e.Distance:0} m and identified him: {s.Crime.State}"));
+                            yield return Shot("44-evade-close-look");
+                        }
+                        if (closeLook) break;
+                    }
                     if (!shotSearch && s.Crime.State == GameSystems.Wanted.WantedState.Search)
                     {
                         shotSearch = true;
@@ -1249,9 +1279,9 @@ namespace OpenCity.Session
                     foreach (var e in seer.Eyes)
                     {
                         if (!e.Sighting.Sees || e.Distance <= seer.Rules.CloseLookRange) continue;
+                        if (e.Sighting.Identified) continue;
                         seenFor += Time.deltaTime;
                         nearestSeen = Mathf.Min(nearestSeen, e.Distance);
-                        if (e.Sighting.Identified) { Fail(FormattableString.Invariant($"evade: {e.Id} identified him in the SUV at {e.Distance:0} m")); yield break; }
                         break;
                     }
                     if (!shotSees && seenFor > 0.6f)
@@ -1264,7 +1294,7 @@ namespace OpenCity.Session
                     if (Time.time >= nextNote) { nextNote = Time.time + 10f; Say(FormattableString.Invariant($"evade: {s.Crime.State}, {p.Force.Responding} unit(s), area {s.Crime.Level.AreaRadius:0} m, detection {seer.Detection:0.00}, rays {seer.RaysThisFrame}")); }
                     yield return null;
                 }
-                Say(FormattableString.Invariant($"evade: seen {seenFor:0.0} s from outside close range (nearest {nearestSeen:0} m) and never identified; {s.Crime.State}, {p.Force.Responding} unit(s), identifications {seer.Identifications}, heard {seer.Heard}"));
+                Say(FormattableString.Invariant($"evade: seen {seenFor:0.0} s from outside close range (nearest {nearestSeen:0} m), not identified from there; {s.Crime.State}, {p.Force.Responding} unit(s), identifications {seer.Identifications}, heard {seer.Heard}"));
                 if (seenFor <= 0f) Say("evade: no unit came within sight in 100 s");
                 s.Crime.Level.Clear();
                 p.StandDown();

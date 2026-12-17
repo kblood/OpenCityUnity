@@ -440,14 +440,18 @@ namespace OpenCity.Session
         }
 
         /// <summary>
-        /// Every unit back to traffic and every officer gone, the wanted level cleared: before the host is switched off for a while
-        /// (a smoke leg), so that no unit is left standing in the street.
+        /// Every unit and officer gone and the wanted level cleared: before the host is switched off for a while (a smoke leg), so that no
+        /// unit is left standing in the street, nor a patrol car driving on with nobody managing it (one went NaN on MINIMAL). The force
+        /// notices its cars gone at its next Update and patrols again from there.
         /// </summary>
         public void StandDown()
         {
             Crime?.Level.Clear();
             Force?.ReleaseAll();
             for (int i = Officers.Count - 1; i >= 0; i--) Dismiss(Officers[i]);
+            var traffic = Runner != null ? Runner.Traffic : null;
+            if (Force != null && traffic != null)
+                foreach (var unit in Force.Units) traffic.Remove(unit.Id, "stand-down");
         }
 
         /// <summary>Switched off (a smoke leg, a cutscene): the siren stops with it and starts again from the next Update.</summary>

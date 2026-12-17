@@ -141,20 +141,17 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
-                if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm"))
-                {
-                    // the police sit this one out (the shots and the kill would bring a unit to arrest him mid-step)
-                    bool policeOn = s.Police != null && s.Police.enabled;
-                    if (s.Police != null) s.Police.enabled = false;
-                    yield return Harm();
-                    if (s.Police != null) s.Police.enabled = policeOn;
-                }
+                // the police wait for their own leg from here on (it switches them on): the kill in the harm step, and walkers the
+                // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
+                if (s.Police != null) s.Police.enabled = false;
+                if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
+                if (s.Harm != null) Say(FormattableString.Invariant($"people hurt so far: {s.Harm.Hits} hits, {s.Harm.CarHits} by cars (the player's and traffic), {s.Harm.Downs} down, {s.Harm.GotUp} got up, {s.Harm.Kills} killed, {s.Harm.Ragdolls} ragdolls, {s.Harm.Bodies} bodies lying, {s.Harm.BodiesGone} gone"));
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 rig.Release();
@@ -391,6 +388,8 @@ namespace OpenCity.Session
                 bool shownHit = false;
                 for (int i = 0; i < 8 && harm.Kills == kills0; i++)
                 {
+                    // held for the camera: hurt, a walker runs; the rig keeps them standing for the next round
+                    if (harm.Walking(slot, generation)) s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
                     yield return AimAt(Chest, 8);
                     Buttons(right: true, left: true);
                     yield return null;

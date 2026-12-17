@@ -37,6 +37,7 @@ namespace OpenCity.Session
     /// shotguns too) and can be shot and killed (PoliceHost.Combat.cs). Within reach of a player on foot who is not fighting, an
     /// officer takes hold and cuffs him for 2.5 s; mashing F breaks free, puts the officer down and adds a star; not mashing means
     /// busted (PoliceHost.Cuffs.cs).
+    /// Lane police-perception: the police know only what they see and hear (PoliceHost.Search.cs).
     /// </summary>
     public sealed partial class PoliceHost : MonoBehaviour, IPeople
     {
@@ -130,6 +131,7 @@ namespace OpenCity.Session
             PeopleHits.Register(this);
             BeginCombat();
             gameObject.AddComponent<PolicePoses>().Host = this;
+            BeginSearch();
             siren = Source("Siren", 1.1f);
             sirenClip = SirenClip();
             siren.clip = sirenClip;
@@ -178,6 +180,7 @@ namespace OpenCity.Session
                 double? heading = Crime.Level.Heading;
                 if (heading.HasValue) { s.HeadingX = Math.Sin(heading.Value); s.HeadingZ = Math.Cos(heading.Value); }
             }
+            Know(ref s, stars);
             Force.Update(s);
             Eyes();
             Escalate(stars);
@@ -298,6 +301,8 @@ namespace OpenCity.Session
                 float d = to.magnitude;
                 if (d > OfficerGiveUp) { Dismiss(o); continue; }
                 o.Reaction.Update(dt);
+                // not yet seen or heard where he is: the officer looks round (PoliceHost.Search.cs), unless he is down or holding him
+                if (o != Cuffer && Time.time >= o.DownUntil && Time.time >= o.StaggerUntil && Searching(o, dt)) continue;
                 float moved = 0f;
                 Vector3 heading = Vector3.zero;
                 bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;

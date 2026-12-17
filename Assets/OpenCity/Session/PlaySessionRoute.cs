@@ -385,8 +385,8 @@ namespace OpenCity.Session
                 int slot = target.Slot, generation = target.Generation;
                 var body = target.transform;
                 s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
-                yield return rig.Tap(Key.Digit1);
-                yield return rig.Seconds(0.4f);
+                yield return rig.Tap(Key.Digit3); // the rifle: short bursts drop them before they are behind something (MINIMAL lost one so)
+                yield return rig.Seconds(0.6f);
                 Vector3 last = body.position + Vector3.up * 1.2f;
                 Vector3 Chest()
                 {
@@ -403,8 +403,7 @@ namespace OpenCity.Session
                     // held for the camera: hurt, a walker runs; the rig keeps them standing for the next round
                     if (harm.Walking(slot, generation)) s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
                     yield return AimAt(Chest, 8);
-                    Buttons(right: true, left: true);
-                    yield return null;
+                    yield return HoldButtons(0.2f, right: true, left: true, frames: 10);
                     Buttons(right: true);
                     yield return null;
                     if (!shownHit && harm.Hits > hits0)
@@ -415,7 +414,7 @@ namespace OpenCity.Session
                     yield return rig.Seconds(0.35f);
                 }
                 string Stats() => FormattableString.Invariant($"{s.Weapons.Shots - shots0} shots, {harm.Hits - hits0} hits on people, kills {harm.Kills}, downs {harm.Downs}, bodies {harm.Bodies} ({harm.Ragdolls} ragdolls), state {harm.StateOf(slot, generation)}, health {harm.HealthOf(slot, generation):0}, flinches posed {harm.Flinched}, stains {ShotEffects.Get().Stains}, flesh hits {ShotEffects.Get().FleshHits}");
-                if (harm.Hits == hits0) { Fail("eight pistol rounds at a held walker's chest and none hit a person: " + Stats()); yield break; }
+                if (harm.Hits == hits0) { Fail("eight rifle bursts at a held walker's chest and none hit a person: " + Stats()); yield break; }
                 if (harm.Kills > kills0)
                 {
                     yield return rig.Seconds(0.25f);
@@ -458,7 +457,7 @@ namespace OpenCity.Session
                     yield return rig.Seconds(1.5f);
                     yield return Shot("05c-body");
                 }
-                yield return rig.Tap(Key.Digit1);
+                yield return rig.Tap(Key.Digit3); // back on the sling
                 yield return rig.Seconds(0.8f);
                 meter.Skip();
             }

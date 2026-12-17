@@ -424,17 +424,18 @@ namespace OpenCity.Session
                 float hz = c.Stage == GameSystems.Wanted.CallStage.Reacting ? 1.2f : Mathf.Lerp(1.5f, 3.5f, c.Progress);
                 m.Blips.Add(new OpenCity.Hud.MapBlip { X = js.X, Z = js.Z, Kind = OpenCity.Hud.BlipKind.Witness, Pulse = Mathf.Repeat(Time.unscaledTime * hz, 1f) });
             }
-            if (Crime.NearestCall(out var call))
-            {
-                m.WantedCall = call.Official ? "POLICE SAW IT" : call.FollowUp ? "ANOTHER CALL" : "WITNESS CALLING";
-                m.WantedCallProgress = call.Progress;
-                m.WantedCallSeconds = call.SecondsLeft;
-            }
-            else if (Time.time - Crime.LastStopTime < CallStoppedShown && Crime.LastStop == GameSystems.Wanted.CallStop.Threatened)
+            // a call just stopped says so first, even with another still going (that one shows after)
+            if (Time.time - Crime.LastStopTime < CallStoppedShown && Crime.LastStop == GameSystems.Wanted.CallStop.Threatened)
             {
                 m.WantedCall = "CALL STOPPED";
                 m.WantedCallStopped = true;
                 m.WantedCallProgress = 1f;
+            }
+            else if (Crime.NearestCall(out var call))
+            {
+                m.WantedCall = call.Official ? "POLICE SAW IT" : call.FollowUp ? "ANOTHER CALL" : "WITNESS CALLING";
+                m.WantedCallProgress = call.Progress;
+                m.WantedCallSeconds = call.SecondsLeft;
             }
         }
 

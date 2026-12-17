@@ -712,7 +712,7 @@ namespace OpenCity.Session
                 int callers = s.Crime.LastCallers.Count;
                 Say(FormattableString.Invariant($"witness: a threat at {Flat(Feet(), at):0} m from {who.Id}: {s.Crime.LastWitnesses.Count} saw it, {callers} call(s), first {s.Crime.LastCaller.Id} ({s.Crime.LastCaller.Call})"));
                 yield return rig.Seconds(1.6f);
-                yield return Shot("24-witness-calling");
+                yield return Shot("17b-witness-calling");
                 Say("witness: " + Calls());
                 if (s.CallMarkers == null || s.CallMarkers.Shown < 1) Say("witness: no call marker drawn");
                 if (string.IsNullOrEmpty(s.Missions.Model.WantedCall)) Fail("the HUD shows no witness call: " + Calls());
@@ -743,8 +743,8 @@ namespace OpenCity.Session
                     {
                         shotStopped = true;
                         yield return rig.Seconds(0.35f);
-                        if (s.Missions.Model.WantedCall != "CALL STOPPED") Say($"witness: the HUD shows '{s.Missions.Model.WantedCall}' after the stop");
-                        yield return Shot("25-witness-stopped");
+                        if (s.Missions.Model.WantedCall != "CALL STOPPED") Fail($"witness: the HUD shows '{s.Missions.Model.WantedCall}' after the stop");
+                        yield return Shot("17c-witness-stopped");
                     }
                 }
                 rig.Keys();

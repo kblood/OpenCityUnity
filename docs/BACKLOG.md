@@ -150,7 +150,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 136 | Achievements / 100% tracker | menus | missing | M | 28, 105 | Extra | todo |
 | 137 | Localization | menus | missing | M | - | Extra | todo |
 | 138 | Accessibility extras: text size, hold/toggle, high contrast, rumble toggle | accessibility | missing | M | 73 | Extra | todo |
-| 139 | Stoppable witness calls: react, phone out, call (6-12 s, driver 5-8 s); marker over the caller, red minimap pulse, HUD call bar; E within 4 m or a gun aimed stops it, a hit cancels it, out of sight before the phone means no call | wanted | partial | S | 16, 17 | Owner feedback: 1-2 s calls gave no chance to stop the police being called (ranked with 16/17, added at the end) | running: lane/witness-stop |
+| 139 | Stoppable witness calls: react, phone out, call (6-12 s, driver 5-8 s); marker over the caller, red minimap pulse, HUD call bar; E within 4 m or a gun aimed stops it, a hit cancels it, out of sight before the phone means no call | wanted | partial | S | 16, 17 | Owner feedback: 1-2 s calls gave no chance to stop the police being called (ranked with 16/17, added at the end) | done 788d6d3 (com.gamesystems.wanted 0.2.0: calls staged react, phone out, talk, 6-12 s, a pulled-out driver 5-8 s; up to 3 callers, the first through counts, later ones add 15%; phone marker over the caller (a cheap unlit disc on every tier), red minimap blips, blinking stars and a WITNESS CALLING bar; E within 4 m or a gun aimed stops a call (aiming is menacing others can see), a hit stops it and is reported as a new crime, out of sight before the phone means no call; police reports cannot be stopped) |
 
 ## Running now
 

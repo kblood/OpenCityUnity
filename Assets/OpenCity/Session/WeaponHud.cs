@@ -7,7 +7,9 @@ namespace OpenCity.Session
     /// <summary>
     /// Lane aim-weapons: the weapon's part of the HUD, added to the mission HUD's panel (HudPanel) so it shares its scale and
     /// font. The crosshair in the middle of the screen fades in with the aim (the aim camera looks along the screen centre): a dot
-    /// and four ticks in the HUD's ink with a dark edge, so it reads on sky and on asphalt. Bottom left (where the speedometer is
+    /// and four ticks in the HUD's ink with a dark edge, so it reads on sky and on asphalt. Lane weapon-hold: a heavier edge, the
+    /// ticks open with the weapon's cone (the shotgun's spread, recoil heat), and a hit marker (an X) flashes when a shot hits a
+    /// body, a vehicle or something movable. Bottom left (where the speedometer is
     /// while driving), the weapon in hand in the HUD's caption-over-value style: its slot and name, only on foot. Lane shooting:
     /// the ammunition under health and armour in the top-right column (magazine / reserve, RELOADING while it reloads).
     /// </summary>
@@ -17,11 +19,18 @@ namespace OpenCity.Session
         static readonly Color Rule = new Color(230f / 255f, 235f / 255f, 220f / 255f, 0.22f);
         static readonly Color Caption = (Color)new Color32(0xbd, 0xc9, 0xc5, 255);
         static readonly Color Ink = (Color)new Color32(0xf7, 0xf5, 0xef, 255);
-        static readonly Color Edge = new Color(0f, 0f, 0f, 0.7f);
-        public const float Gap = 6f, Tick = 10f, Thick = 3f, Outline = 1f;
+        static readonly Color Edge = new Color(0f, 0f, 0f, 0.9f);
+        public const float Gap = 5f, Tick = 11f, Thick = 3f, Outline = 1.5f;
+        /// <summary>How far the ticks may open with the cone (px), and how long the hit marker shows (s).</summary>
+        public const float MaxSpread = 26f, HitMarkerSeconds = 0.25f;
 
         public PlayerWeapons Weapons;
         public VisualElement Crosshair { get; private set; }
+        public VisualElement HitMarker { get; private set; }
+        /// <summary>The ticks' distance from the centre now (px): <see cref="Gap"/> plus the cone.</summary>
+        public float SpreadGap { get; private set; } = Gap;
+        VisualElement root;
+        readonly VisualElement[] ticks = new VisualElement[4];
         public VisualElement Box { get; private set; }
         public Label Name { get; private set; }
         public VisualElement AmmoBox { get; private set; }
@@ -43,11 +52,23 @@ namespace OpenCity.Session
             Crosshair.style.position = Position.Absolute;
             Crosshair.style.left = Length.Percent(50); Crosshair.style.top = Length.Percent(50);
             Crosshair.style.width = 0; Crosshair.style.height = 0;
+            this.root = root;
             Crosshair.Add(Bar(-Thick / 2, -Thick / 2, Thick, Thick)); // the dot
-            Crosshair.Add(Bar(-Gap - Tick, -Thick / 2, Tick, Thick));
-            Crosshair.Add(Bar(Gap, -Thick / 2, Tick, Thick));
-            Crosshair.Add(Bar(-Thick / 2, -Gap - Tick, Thick, Tick));
-            Crosshair.Add(Bar(-Thick / 2, Gap, Thick, Tick));
+            Crosshair.Add(ticks[0] = Bar(-Gap - Tick, -Thick / 2, Tick, Thick));
+            Crosshair.Add(ticks[1] = Bar(Gap, -Thick / 2, Tick, Thick));
+            Crosshair.Add(ticks[2] = Bar(-Thick / 2, -Gap - Tick, Thick, Tick));
+            Crosshair.Add(ticks[3] = Bar(-Thick / 2, Gap, Thick, Tick));
+            HitMarker = new VisualElement { name = "hit-marker", pickingMode = PickingMode.Ignore };
+            HitMarker.style.position = Position.Absolute;
+            HitMarker.style.left = 0; HitMarker.style.top = 0; HitMarker.style.width = 0; HitMarker.style.height = 0;
+            HitMarker.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            const float hm = 9f, hg = 7f;
+            HitMarker.Add(Bar(-hg - hm, -Thick / 2, hm, Thick));
+            HitMarker.Add(Bar(hg, -Thick / 2, hm, Thick));
+            HitMarker.Add(Bar(-Thick / 2, -hg - hm, Thick, hm));
+            HitMarker.Add(Bar(-Thick / 2, hg, Thick, hm));
+            HitMarker.style.display = DisplayStyle.None;
+            Crosshair.Add(HitMarker);
             Crosshair.style.opacity = 0f;
             Crosshair.style.display = DisplayStyle.None;
             root.Add(Crosshair);
@@ -124,7 +145,27 @@ namespace OpenCity.Session
             if (Weapons == null || Crosshair == null) return;
             float w = (float)Weapons.Aim.Weight;
             Crosshair.style.display = w > 0.01f ? DisplayStyle.Flex : DisplayStyle.None;
-            Crosshair.style.opacity = Mathf.Clamp01((w - 0.3f) / 0.7f);
+            Crosshair.style.opacity = Mathf.Clamp01((w - 0.15f) / 0.5f);
+            if (w > 0.01f)
+            {
+                // the cone in pixels: the panel's height over the camera's vertical field of view
+                var cam = Camera.main;
+                float height = root != null ? root.layout.height : 0f;
+                float perRad = cam != null && height > 0f ? height / (2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) : 0f;
+                float gap = Gap + Mathf.Min(MaxSpread, Weapons.CurrentSpread * perRad);
+                if (Mathf.Abs(gap - SpreadGap) > 0.25f)
+                {
+                    SpreadGap = gap;
+                    ticks[0].style.left = -gap - Tick - Outline;
+                    ticks[1].style.left = gap - Outline;
+                    ticks[2].style.top = -gap - Tick - Outline;
+                    ticks[3].style.top = gap - Outline;
+                }
+                double since = Weapons.Clock - Weapons.LastTargetHitAt;
+                bool hit = since >= 0 && since < HitMarkerSeconds;
+                HitMarker.style.display = hit ? DisplayStyle.Flex : DisplayStyle.None;
+                if (hit) HitMarker.style.opacity = 1f - (float)(since / HitMarkerSeconds) * 0.6f;
+            }
             var info = Weapons.Current;
             bool show = info != null && Weapons.IsOnFoot;
             Box.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;

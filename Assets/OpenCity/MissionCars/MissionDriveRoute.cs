@@ -23,7 +23,7 @@ namespace OpenCity.MissionCars
     /// Smoke route mission-drive (lane U5e): Corner Courier with its drive leg, by real Input System events only. The player of
     /// mission-city walks to the start ring and takes the job with J, walks to a car parked in the lane beside the ring, gets in
     /// with F, drives the lane route to the drop with W/A/S/D (car-drive's key driver), stops in the kerb lane there, and gets out
-    /// with F. The runner's own rules pass the mission (within 9 m of the drop, inside 160 s). Fails (exit 11): stuck on foot or
+    /// with F. The runner's own rules pass the mission (within 9 m of the drop, inside the time limit). Fails (exit 11): stuck on foot or
     /// on the road, not in the car, a crash on the way, the mission not passed, the payout not $115, the map not turned to the
     /// car; exit 12: HUD elements that overlap or overflow. Options: --car=id.
     /// </summary>

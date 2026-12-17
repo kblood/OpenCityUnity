@@ -217,6 +217,15 @@ namespace OpenCity.Session
                 meter.Begin("weapons");
                 var w = s.Weapons;
                 string Now() => FormattableString.Invariant($"slot {w.Slots.Selected} {w.Slots.Current}, aim {s.Follow.aimWeight:0.00} side {s.Follow.aimSide:0.00}, boom {s.Follow.Distance:0.00} m, fov {s.City.Cam.fieldOfView:0.0}, shown {w.Shown}");
+                // lane weapon-hold: where the hands are on the gun, the muzzle ahead of the grip hand
+                string Pose()
+                {
+                    var hand = s.Motor.Animator != null ? s.Motor.Animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+                    float ahead = hand != null ? Vector3.Dot(w.MuzzleWorld - hand.position, w.ShownModel != null ? -w.ShownModel.transform.forward : Vector3.zero) : float.NaN;
+                    string text = FormattableString.Invariant($"pose {w.Current?.Id} tier {w.Tier.Name}: grip {Vector3.Distance(w.RightPalm, w.GripWorld):0.000} m, support {(w.SupportWeight > 0.99f ? Vector3.Distance(w.LeftPalm, w.SupportWorld).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "free")} m, muzzle {ahead:0.00} m ahead of the hand");
+                    if (!(ahead > 0.05f)) Fail("the muzzle is not ahead of the hand: " + text);
+                    return text;
+                }
                 if (!w.Slots.Holstered || w.Shown) Fail("not holstered at the start: " + Now());
                 yield return rig.Tap(Key.Digit1);
                 yield return rig.Seconds(0.5f);
@@ -226,6 +235,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f);
                 if (s.Follow.aimWeight < 0.999f || s.Follow.Distance > 2.8f) Fail("the right button did not aim over the shoulder: " + Now());
                 yield return Shot("04b-aim-pistol");
+                Say(Pose());
                 var ammo = w.CurrentAmmo;
                 string Ammo()
                 {
@@ -269,6 +279,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.6f);
                 if (w.Slots.Current != "brant") Fail("the wheel did not take the shotgun: " + Now());
                 yield return Shot("04c-aim-shotgun");
+                Say(Pose());
                 int pellets = w.PelletsFired;
                 Buttons(right: true, left: true);
                 yield return null;
@@ -277,6 +288,9 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.3f);
                 if (w.PelletsFired - pellets != 9) Fail("the shotgun did not fire nine pellets: " + Ammo());
                 yield return rig.Tap(Key.Digit3);
+                yield return rig.Seconds(0.8f);
+                yield return Shot("04d0-aim-rifle-right");
+                Say(Pose());
                 yield return rig.Tap(Key.Q);
                 yield return rig.Seconds(0.7f);
                 if (w.Slots.Current != "corvid" || s.Follow.aimSide > -0.99f) Fail("3 and Q: the rifle over the left shoulder: " + Now());
@@ -298,7 +312,7 @@ namespace OpenCity.Session
                 if (s.Follow.aimWeight > 0f || Mathf.Abs(s.City.Cam.fieldOfView - PlayerCamera.Fov) > 0.01f) Fail("the camera did not go back from the aim: " + Now());
                 yield return Shot("04e-rifle-hip");
                 yield return rig.Tap(Key.Digit3);
-                yield return rig.Seconds(0.3f);
+                yield return rig.Seconds(0.8f); // put back on the sling first
                 if (!w.Slots.Holstered || w.Shown) Fail("3 again did not holster the rifle: " + Now());
                 Say("weapons: " + Now());
                 meter.Skip();
@@ -394,10 +408,17 @@ namespace OpenCity.Session
                 if (m.Cash != "$350" || m.Health != 100 || m.Armour != 40) { Fail($"the HUD starts with {m.Cash}, health {m.Health} and armour {m.Armour} (want $350, 100 and 40)"); yield break; }
                 yield return rig.Tap(Key.F9);
                 yield return null;
+                if (!DownedPlayer.DevelopmentBuild)
+                {
+                    // a release build has no debug key: F9 must do nothing, the hit comes from here
+                    if (s.Vitals.Health != 100 || s.Vitals.Armour != 40) { Fail($"F9 hurt the player in a release build (health {s.Vitals.Health}, armour {s.Vitals.Armour})"); yield break; }
+                    s.Vitals.Damage(PlaySession.DebugHit, "smoke");
+                    yield return null;
+                }
                 if (Math.Abs(s.Vitals.Health - 94.75) > 1e-6 || Math.Abs(s.Vitals.Armour - 30.25) > 1e-6) { Fail($"F9 left health {s.Vitals.Health} and armour {s.Vitals.Armour} (want 94.75 and 30.25)"); yield break; }
                 if (m.Health != s.Vitals.Health || m.Hurt <= 0f) { Fail($"the HUD did not follow the hit (health {m.Health}, hurt {m.Hurt:0.00})"); yield break; }
                 yield return Shot("01b-hurt");
-                Say(FormattableString.Invariant($"F9: health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}"));
+                Say(FormattableString.Invariant($"{(DownedPlayer.DevelopmentBuild ? "F9" : "hit (release: F9 off)")}: health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}"));
             }
 
             IEnumerator Drive()
@@ -626,7 +647,7 @@ namespace OpenCity.Session
                 {
                     if (director.Failed)
                     {
-                        // two red lights behind a queue can cost the 160 s: J tries again from where one is, as a player would
+                        // two red lights behind a queue can still cost the time limit: J tries again from where one is, as a player would
                         Say("the time ran out on the road: " + s.Missions.Model.MissionText);
                         if (++tries < 3) return rig.Tap(Key.J);
                         Fail("Corner Courier ran out of time three times");

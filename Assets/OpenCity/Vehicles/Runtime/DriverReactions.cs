@@ -550,13 +550,18 @@ namespace OpenCity.Vehicles
         {
             if (d.ArmL == null || d.ArmR == null || d.Anim == null) return;
             float e = w * w * (3f - 2f * w);
-            var root = d.Body.transform;
-            Vector3 up = Vector3.up, fwd = root.forward, right = root.right;
-            // in a seat the hands stay under the roof: lower and further forward, by the sun visors
-            float lift = seated ? 0.2f : 0.42f, ahead = seated ? 0.22f : 0.12f;
+            // the frame from the shoulders themselves: the body root's own axes need not be the way the clip turns the hips
+            // (the first smoke showed one hand reaching across to the mirror and the other lost by the pillar)
             Vector3 l = d.ArmL.Upper.position, r = d.ArmR.Upper.position;
-            d.ArmL.Solve(l + up * lift + fwd * ahead - right * 0.12f, e, l - right * 0.35f + up * 0.02f + fwd * 0.05f);
-            d.ArmR.Solve(r + up * lift + fwd * ahead + right * 0.12f, e, r + right * 0.35f + up * 0.02f + fwd * 0.05f);
+            Vector3 up = d.Car != null && d.Car.Model != null && seated ? d.Car.Model.up : Vector3.up;
+            Vector3 right = Vector3.ProjectOnPlane(r - l, up);
+            if (right.sqrMagnitude < 1e-4f) right = d.Body.transform.right;
+            right.Normalize();
+            Vector3 fwd = Vector3.Cross(right, up);
+            // palms by the ears, elbows out: in a seat a little lower (under the roof) and forward of the head rest
+            float lift = seated ? 0.26f : 0.42f, ahead = seated ? 0.1f : 0.08f, wide = seated ? 0.16f : 0.2f;
+            d.ArmL.Solve(l + up * lift + fwd * ahead - right * wide, e, l - right * 0.4f - up * 0.05f + fwd * 0.1f);
+            d.ArmR.Solve(r + up * lift + fwd * ahead + right * wide, e, r + right * 0.4f - up * 0.05f + fwd * 0.1f);
         }
 
         /// <summary>The right fist raised at the player and shaken.</summary>

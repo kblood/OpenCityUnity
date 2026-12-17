@@ -584,6 +584,7 @@ namespace OpenCity.Session
             RestCars();
             BackOnTheStreet();
             Hurt();
+            Falling();
         }
 
         PlayerCar injuring;
@@ -654,6 +655,7 @@ namespace OpenCity.Session
             if (Weapons != null && Weapons.Slots != null) Weapons.Slots.Holster();
             downBanner = "";
             downBannerUntil = 0f;
+            Collapse();
         }
 
         void OnRevived()
@@ -662,8 +664,53 @@ namespace OpenCity.Session
             downBannerUntil = Time.time + DownBannerSeconds;
         }
 
+        /// <summary>How long the player takes to go over on the DOWN screen (s): the crowd's fall, about the feet.</summary>
+        public const float CollapseSeconds = 0.7f;
+        Transform collapsing;
+        Quaternion collapseUpright;
+        float collapseStart = -1f;
+        FootIK collapseIK;
+        bool collapseIKWas;
+        /// <summary>How far the player has gone over (0 standing, 1 on the ground); 0 when he is not down on foot.</summary>
+        public float Collapsed => collapseStart < 0f ? 0f : Mathf.Clamp01((Time.time - collapseStart) / CollapseSeconds);
+
+        /// <summary>On foot he falls forward onto the street while the DOWN screen shows (in a car or on a bike he stays put).</summary>
+        void Collapse()
+        {
+            if (Motor == null || Motor.Animator == null || collapseStart >= 0f) return;
+            if (CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot || BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot) return;
+            collapsing = Motor.Animator.transform;
+            if (collapsing == Motor.transform) { collapsing = null; return; }
+            collapseUpright = collapsing.localRotation;
+            collapseIK = collapsing.GetComponent<FootIK>();
+            collapseIKWas = collapseIK != null && collapseIK.enabled;
+            if (collapseIK != null) collapseIK.enabled = false; // no feet pinned to a body going over
+            Motor.Animator.speed = 0.3f; // the pose it was in, slowing as he goes
+            collapseStart = Time.time;
+        }
+
+        void Falling()
+        {
+            if (collapseStart < 0f || collapsing == null) return;
+            float f = Collapsed, k = f * f;
+            collapsing.localRotation = Quaternion.AngleAxis(84f * k, Vector3.right) * collapseUpright;
+        }
+
+        /// <summary>Upright again (at the hospital, with the screen black).</summary>
+        void StandUp()
+        {
+            if (collapseStart < 0f) return;
+            collapseStart = -1f;
+            if (collapsing != null) collapsing.localRotation = collapseUpright;
+            if (collapseIK != null) collapseIK.enabled = collapseIKWas;
+            if (Motor != null && Motor.Animator != null) Motor.Animator.speed = 1f;
+            collapsing = null;
+            collapseIK = null;
+        }
+
         void DownHud(OpenCity.Hud.HudModel m)
         {
+            if (Downed != null && Downed.Down) m.VehiclePrompt = ""; // no "F Enter" over the DOWN screen
             if (downBanner.Length == 0 || Downed == null) return;
             if (!Downed.Down && Time.time > downBannerUntil) { downBanner = ""; return; }
             if (Downed.State == DownedPlayer.Phase.FadeIn || !Downed.Down) { m.Report = downBanner; m.ReportFailed = true; }
@@ -678,6 +725,7 @@ namespace OpenCity.Session
                     Motor = Motor, Entry = CarEntry, Bike = () => Bike, Wallet = Wallet, Police = Police, Crime = Crime,
                     Js = p => City.Js(p), Ground = (x, z) => City.Ground(x, z),
                 };
+            StandUp();
             Hospital.Arrive();
             if (Hospital.LeftCar != null && Hospital.LeftCar == heldCar) heldCar = null;
             LastHospital = Hospital.Last;

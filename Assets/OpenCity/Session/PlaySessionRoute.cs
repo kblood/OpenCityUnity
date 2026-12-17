@@ -1290,6 +1290,13 @@ namespace OpenCity.Session
                     yield return WorldShot("31-car-abandoned", car.position - car.forward * 7.5f + car.right * 3.5f + Vector3.up * 2.6f, car.position + Vector3.up * 0.7f, 45f);
                 }
                 if (!CarEntry.Cars.Contains(taken) || !taken.Running) { Fail("the abandoned car is not free to take with the engine running"); yield break; }
+                {
+                    // the traffic behind must stop for it, not drive into it (the first smoke threw it a metre into the air)
+                    Vector2 cj = s.City.Js(taken.Model.position);
+                    float lift = taken.Model.position.y - s.City.Ground(cj.x, cj.y).y;
+                    Say(FormattableString.Invariant($"drivers: the left car stands {lift:0.00} m over the street, up {taken.Model.up.y:0.00}"));
+                    if (lift > 0.8f || taken.Model.up.y < 0.9f) Fail(FormattableString.Invariant($"the left car was thrown about: {lift:0.00} m up, up {taken.Model.up.y:0.00}"));
+                }
                 int steals = s.Jack.Steals;
                 yield return GetIn(taken, "32-abandoned");
                 if (Failed) yield break;
@@ -1314,6 +1321,8 @@ namespace OpenCity.Session
                 s.Vitals.Damage(1000, "smoke");
                 for (float until = Time.time + 3f; s.Downed.Screen < 0.99f && Time.time < until;) yield return null;
                 if (!s.Downed.Down) { Fail("zero health did not put the player down"); yield break; }
+                for (float until = Time.time + 1.2f; s.Collapsed < 1f && Time.time < until;) yield return null;
+                if (s.Collapsed < 1f) Fail(FormattableString.Invariant($"the player did not go over on the DOWN screen ({s.Collapsed:0.00})"));
                 yield return Shot("33-down");
                 for (float until = Time.time + 10f; s.Downed.Down && Time.time < until;) yield return null;
                 if (s.Downed.Down) { Fail($"still down 10 s later ({s.Downed.State})"); yield break; }

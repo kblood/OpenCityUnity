@@ -282,6 +282,8 @@ namespace OpenCity.Traffic
             double speed = Math.Sqrt(v.x * v.x + v.z * v.z);
             if (playerAgent == null) playerAgent = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = PlayerLengthM };
             playerAgent.Length = PlayerLengthM;
+            // with its width the kit sees it by its outline (a motorcycle's nose and tail, not just its centre)
+            playerAgent.Width = PlayerWidthM;
             playerAgent.Pose = new TrafficPose(-wx, wz, yaw);
             playerAgent.Speed = speed;
             playerAgent.Stationary = speed < 0.3;

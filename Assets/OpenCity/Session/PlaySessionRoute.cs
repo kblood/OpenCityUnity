@@ -618,16 +618,17 @@ namespace OpenCity.Session
                 meter.Begin("drive");
                 Vector2 pos = s.City.Js(car.Model.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
+                // the pause map first: a waypoint where the drive turns west, the GPS line along it on the minimap while driving (before
+                // the look back, so the car pulls out into the gap it waited for)
+                var bend = TrafficGraph.SampleArc(s.Roads.ById.Get(West), 100);
+                if (!skip.Contains("map")) yield return MapLeg(new Vector2((float)bend.X, (float)bend.Z));
+                if (Failed) yield break;
                 yield return LookBack(South, pull);
                 var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
                 if (!pilot.Lanes(South, pull + 18, West, 100) || !pilot.Lanes(West, 100.5, North, home)) { Fail("no lane route round the blocks"); yield break; }
                 // parked 40 m short of the stop line: a queue at the red there does not stand beside it when the courier pulls out
                 pilot.Point(306.4, 309).Point(FarKerbX, 303).Point(FarKerbX, 299.5);
                 float whole = pilot.Length;
-                // the pause map: a waypoint where the drive turns west, the GPS line along it on the minimap while driving
-                var bend = TrafficGraph.SampleArc(s.Roads.ById.Get(West), 100);
-                if (!skip.Contains("map")) yield return MapLeg(new Vector2((float)bend.X, (float)bend.Z));
-                if (Failed) yield break;
                 int shots = 0;
                 bool passed = false, hudChecked = false, routeShot = skip.Contains("map");
                 yield return DriveAlong(pilot, at =>
@@ -668,6 +669,7 @@ namespace OpenCity.Session
             /// runs to it; M shuts the map and time goes on.</summary>
             IEnumerator MapLeg(Vector2 target)
             {
+                string phase = meter.Phase;
                 meter.Begin("map");
                 var map = s.Map;
                 yield return rig.Tap(Key.M);
@@ -689,7 +691,7 @@ namespace OpenCity.Session
                 if (s.Runner.SimTime != sim) Fail("the traffic ran on under the map");
                 yield return rig.Tap(Key.M);
                 if (map.Open || Time.timeScale != 1f || AudioListener.pause) Fail("M did not shut the map");
-                meter.Skip();
+                meter.Begin(phase);
             }
 
             /// <summary>The left button pressed and let go at viewport point <paramref name="local"/> of the map (as the desktop's mouse would).</summary>

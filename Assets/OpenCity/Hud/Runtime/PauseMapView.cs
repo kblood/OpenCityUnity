@@ -122,7 +122,7 @@ namespace OpenCity.Hud
                     case Shape.Arrow: Arrow(p, mid, 0, 1.0f); break;
                     case Shape.Line: p.strokeColor = c; p.lineWidth = 4; p.lineCap = LineCap.Round; p.BeginPath(); p.MoveTo(new Vector2(2, 8)); p.LineTo(new Vector2(20, 8)); p.Stroke(); break;
                     case Shape.Ring: p.strokeColor = c; p.lineWidth = 2; p.fillColor = new Color(c.r, c.g, c.b, 0.22f); p.BeginPath(); p.Arc(mid, 7, 0, 360); p.ClosePath(); p.Fill(); p.Stroke(); break;
-                    case Shape.Bar: p.fillColor = c; p.BeginPath(); p.MoveTo(new Vector2(0, 4)); p.LineTo(new Vector2(22, 4)); p.LineTo(new Vector2(22, 12)); p.LineTo(new Vector2(0, 12)); p.ClosePath(); p.Fill(); break;
+                    case Shape.Bar: p.fillColor = c; p.BeginPath(); p.MoveTo(new Vector2(0, 4)); p.LineTo(new Vector2(22, 4)); p.LineTo(new Vector2(22, 12)); p.LineTo(new Vector2(0, 12)); p.ClosePath(); p.Fill(); p.strokeColor = Rule; p.lineWidth = 1; p.Stroke(); break; // outlined: the dimmed land is near the legend's own colour
                     default: Blip(p, mid, c, shape == Shape.Circle, shape == Shape.Diamond, 6f); break;
                 }
             };

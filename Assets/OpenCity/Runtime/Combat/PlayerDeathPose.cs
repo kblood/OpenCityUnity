@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenCity.Player;
+using System;
 using UnityEngine;
 
 namespace OpenCity.Combat
@@ -93,6 +94,9 @@ namespace OpenCity.Combat
         /// <summary>How many falls were turned away from a car or wall right in front of him.</summary>
         public static int TurnedFromWall { get; private set; }
 
+        /// <summary>What stood in the way of the last fall ("nothing", or its collider and how far off).</summary>
+        public string Ahead { get; private set; } = "";
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => TurnedFromWall = 0;
 
@@ -104,17 +108,22 @@ namespace OpenCity.Combat
             Vector3 flat = Vector3.ProjectOnPlane(push, Vector3.up);
             if (flat.sqrMagnitude < 1e-6f) return push;
             Vector3 dir = flat.normalized;
-            Vector3 from = new Vector3(transform.position.x, Hips.y + 0.25f, transform.position.z);
+            // knee to chest: a coupe's flank is widest at the door, its glass and roof lean in over his shoulders
+            Vector3 feet = transform.position;
+            Vector3 low = feet + Vector3.up * 0.45f, high = new Vector3(feet.x, Mathf.Max(feet.y + 0.6f, Hips.y + 0.3f), feet.z);
             float nearest = float.MaxValue;
+            string nearestName = "";
             Vector3 normal = Vector3.zero;
-            foreach (var hit in Physics.SphereCastAll(from, 0.18f, dir, WallReach, ~(1 << 2), QueryTriggerInteraction.Ignore))
+            foreach (var hit in Physics.CapsuleCastAll(low, high, 0.2f, dir, WallReach, ~(1 << 2), QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider == null || own.Contains(hit.collider) || hit.collider is CharacterController) continue;
                 if (hit.distance <= 0f || hit.distance >= nearest) continue;
                 nearest = hit.distance;
+                nearestName = hit.collider.name;
                 normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
             }
-            if (nearest == float.MaxValue || normal.sqrMagnitude < 1e-4f) return push;
+            if (nearest == float.MaxValue || normal.sqrMagnitude < 1e-4f) { Ahead = "nothing"; return push; }
+            Ahead = FormattableString.Invariant($"{nearestName} {nearest:0.00} m");
             TurnedFromWall++;
             return normal.normalized * flat.magnitude + Vector3.up * push.y;
         }

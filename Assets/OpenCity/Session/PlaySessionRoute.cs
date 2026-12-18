@@ -1636,7 +1636,7 @@ namespace OpenCity.Session
                     Vector2 hj = s.City.Js(hips);
                     float over = hips.y - s.City.Ground(hj.x, hj.y).y;
                     string police = s.PoliceOverlay != null ? s.PoliceOverlay.Shown : "";
-                    Say(FormattableString.Invariant($"death: ragdoll down {s.Collapsed:0.00} after {pose.Since:0.00} s, resting {pose.Resting}, hips {over:0.00} m over the street, deepest contact {worst * 100f:0.0} cm into {into}, police on screen '{police}', scanner beeps while down {(s.Police != null ? s.Police.Chirps - chirps0 : 0)}, falls turned from a car or wall {OpenCity.Combat.PlayerDeathPose.TurnedFromWall}"));
+                    Say(FormattableString.Invariant($"death: ragdoll down {s.Collapsed:0.00} after {pose.Since:0.00} s, resting {pose.Resting}, hips {over:0.00} m over the street, deepest contact {worst * 100f:0.0} cm into {into}, police on screen '{police}', scanner beeps while down {(s.Police != null ? s.Police.Chirps - chirps0 : 0)}, falls turned from a car or wall {OpenCity.Combat.PlayerDeathPose.TurnedFromWall} (ahead: {pose.Ahead})"));
                     if (worst > 0.08f) Fail(FormattableString.Invariant($"the ragdoll sank {worst * 100f:0} cm into {into}"));
                     if (over < -0.05f) Fail(FormattableString.Invariant($"the ragdoll's hips are {-over:0.00} m under the street"));
                     if (police.Length > 0) Fail($"the police subtitle shows over the DOWN screen: '{police}'");

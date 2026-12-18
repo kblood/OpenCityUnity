@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "dc836820090b3c62f3a143f486c2454ac11e004d",
+  "commit": "575e61d7669c58e6a3082b15a116f8cceeb87898",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.7.1",
-      "tag": "com.gamesystems.traffic/v0.7.1",
+      "version": "0.7.2",
+      "tag": "com.gamesystems.traffic/v0.7.2",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
@@ -94,13 +94,13 @@
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
         "Runtime/Core/TrafficSystem.Bicycle.cs": "213baddf4a28724f0ea84f16ccc91c75be25c0125e169996538bcfe799af4ead",
         "Runtime/Core/TrafficSystem.Bicycle.cs.meta": "657892c2dfcc1a2c2d0ffda6352e807dd6b66ca434d0d93f4986f1d584bd308f",
-        "Runtime/Core/TrafficSystem.PlayerVehicle.cs": "8f78122eea9ed3a58ba003376b1c0076de07f174e55811c8c4913a885ce583b4",
+        "Runtime/Core/TrafficSystem.PlayerVehicle.cs": "c1e33246f44f4096668aace0739c9e86fe37c0403e964d727b0908e98ef1ad34",
         "Runtime/Core/TrafficSystem.PlayerVehicle.cs.meta": "f7587a32221ae3441ec4ebf9d67b45cea20034d42185ee2f7769c327aec27eca",
         "Runtime/Core/TrafficSystem.Steered.cs": "14cf97e263ee69fe2b1cfd10d033f8b8daa876b6637924978c24c2e8a179814b",
         "Runtime/Core/TrafficSystem.Steered.cs.meta": "89164864959feb9740bfe904ac7435cc6a85dcdc9c50eb07130c82e89efcd6ea",
         "Runtime/Core/TrafficSystem.cs": "8f9853c8d474a229f72a869e3f9eab857fa337a6d4ebabdec81db79043a0b0f9",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
-        "package.json": "3d41d53b3b651d50e6c3de53b174f49402e0e6b7034d0c84823992bcb46d6229",
+        "package.json": "ec7954422aa1e5f9aa9ac3d60bb3259cfb0c07fbe5aa717ac6a367e85a6008f1",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },

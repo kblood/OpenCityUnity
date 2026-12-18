@@ -254,6 +254,8 @@ namespace OpenCity.Session
             }
         }
 
+        bool MapBusy => session != null && session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount);
+
         /// <summary>The frame the menu last shut (-1: never): the key that shut it does nothing else that frame (B, a witness's E).</summary>
         public int ClosedFrame { get; private set; } = -1;
 
@@ -275,6 +277,7 @@ namespace OpenCity.Session
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
+            if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
             if (Hit(kb?.escapeKey) || Hit(kb?.pKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast))) { Show(!Open); return; }
             if (!Open) return;
             if (Hit(kb?.downArrowKey) || Hit(kb?.sKey) || Hit(pad?.dpad.down) || Hit(pad?.leftStick.down)) Move(1);
@@ -333,7 +336,7 @@ namespace OpenCity.Session
 
         void OnApplicationFocus(bool focus)
         {
-            if (!focus && session != null && !session.Setup.Unattended) Show(true);
+            if (!focus && session != null && !session.Setup.Unattended && !MapBusy) Show(true);
         }
 
         void OnDestroy()

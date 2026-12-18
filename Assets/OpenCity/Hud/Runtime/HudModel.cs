@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace OpenCity.Hud
 {
     /// <summary>Kinds of map blip, with the browser's colours (OpenCity src/game/navigation/map.js markerColors).</summary>
-    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert, Witness }
+    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert, Witness, Shop, Hospital, PoliceStation, Car, LastCar, Waypoint }
 
     /// <summary>A mission marker on the minimap, at a JS-frame point (x east, z south, metres).</summary>
     public struct MapBlip
@@ -12,6 +12,15 @@ namespace OpenCity.Hud
         public BlipKind Kind;
         /// <summary>0..1: the blip grows and fades by this (a witness calling the police pulses).</summary>
         public float Pulse;
+        /// <summary>A place on the map (a shop, the hospital, a car): the minimap shows it only within its circle, never pinned to the rim.</summary>
+        public bool Local;
+    }
+
+    /// <summary>A point of a line on the map (JS frame, metres).</summary>
+    public struct MapPoint
+    {
+        public double X, Z;
+        public MapPoint(double x, double z) { X = x; Z = z; }
     }
 
     /// <summary>
@@ -96,5 +105,12 @@ namespace OpenCity.Hud
         /// <summary>Ground speed in m/s: it zooms the map out.</summary>
         public double MapSpeed;
         public readonly List<MapBlip> Blips = new List<MapBlip>();
+        /// <summary>BACKLOG 61: the GPS route still ahead (from the player's point on it to the goal; empty: none), and whether it leads to the
+        /// mission's objective (yellow) or to the player's waypoint (purple).</summary>
+        public readonly List<MapPoint> Route = new List<MapPoint>();
+        public bool RouteToObjective;
+        /// <summary>The player's waypoint (BACKLOG 60), shown as a <see cref="BlipKind.Waypoint"/> blip too.</summary>
+        public bool Waypoint;
+        public double WaypointX, WaypointZ;
     }
 }

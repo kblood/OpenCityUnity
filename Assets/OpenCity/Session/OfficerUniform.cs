@@ -8,7 +8,7 @@ namespace OpenCity.Session
     /// <summary>
     /// 2026-12-18 (owner's playtest: the officers wore a dark long coat and looked like anyone else): an officer's uniform on a crowd
     /// body. The body is one of the casts in a shirt and trousers or a short jacket (<see cref="Casts"/>, never the trenchcoat, the dress
-    /// or a hoodie), dressed in police blue (<see cref="Dress(Look)"/>), and gets a peaked cap, a duty belt with a holster, a high-contrast
+    /// or a hoodie), dressed in police blue (<see cref="Dress"/>), and gets a peaked cap, a duty belt with a holster, a high-contrast
     /// POLICE patch across the back and a plain shield badge on the chest (<see cref="Kit"/>): generic, no real agency's name or insignia.
     /// The pieces are a few primitives fitted to the body's own mesh once (where its head, back, chest and waist are), parented to the
     /// bones they move with, with no colliders and no shadows, sharing four materials and one small texture made here (CC0): cheap on
@@ -27,7 +27,7 @@ namespace OpenCity.Session
         public static int CastFor(int n) => Casts[(int)((uint)(n * 2246822519u) % (uint)Casts.Length)];
 
         /// <summary>The look's garments in the uniform's colours.</summary>
-        public static void Dress(Look look)
+        public static void Dress(GameSystems.Crowd.Look look)
         {
             if (look?.Outfit == null) return;
             look.Colors ??= new Dictionary<string, (string primary, string secondary)>();

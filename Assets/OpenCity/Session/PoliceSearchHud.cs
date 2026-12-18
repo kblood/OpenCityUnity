@@ -21,6 +21,8 @@ namespace OpenCity.Session
         /// <summary>Officers and units farther than this (m) get no eye on screen.</summary>
         public const float MarkRange = 90f;
         public const string BrokenToast = "Description broken";
+        /// <summary>The marks keep this far (px) out of the HUD's top-right column (the FPS, the cash, the bars, the stars).</summary>
+        public const float PanelMargin = 6f;
 
         public PolicePerception Perception;
         public CrimeReporter Crime;
@@ -112,6 +114,7 @@ namespace OpenCity.Session
                 float w = Overlay.layout.width, h = Overlay.layout.height;
                 if (w > 1f && h > 1f && !float.IsNaN(w))
                 {
+                    Rect panel = Panel();
                     foreach (var e in Perception.Eyes)
                     {
                         float fill = (float)e.Sighting.Confidence;
@@ -122,16 +125,42 @@ namespace OpenCity.Session
                         if (d > MarkRange) continue;
                         Vector3 v = cam.WorldToViewportPoint(above);
                         if (v.z <= 0f || v.x < -0.05f || v.x > 1.05f || v.y < -0.05f || v.y > 1.05f) continue;
+                        float size = Mathf.Clamp(34f - d * 0.22f, 18f, 34f);
                         marks.Add(new Mark
                         {
-                            At = new Vector2(v.x * w, (1f - v.y) * h),
-                            Size = Mathf.Clamp(34f - d * 0.22f, 18f, 34f),
+                            // never under the top-right column (an eye showed under the cash figure)
+                            At = KeepOut(new Vector2(v.x * w, (1f - v.y) * h), size, panel),
+                            Size = size,
                             Fill = fill, Identified = spotted,
                         });
                     }
                 }
             }
             if (Overlay != null && (marks.Count > 0 || before > 0)) Overlay.MarkDirtyRepaint();
+        }
+
+        /// <summary>The HUD's top-right column in the overlay's frame (an empty rect when there is none).</summary>
+        Rect Panel()
+        {
+            var top = Overlay.parent?.Q("top-right");
+            if (top == null || top.resolvedStyle.display == DisplayStyle.None) return Rect.zero;
+            Rect r = top.worldBound, o = Overlay.worldBound;
+            if (float.IsNaN(r.width) || r.width <= 0f || r.height <= 0f) return Rect.zero;
+            return new Rect(r.x - o.x, r.y - o.y, r.width, r.height);
+        }
+
+        /// <summary>
+        /// A mark of <paramref name="size"/> px centred at <paramref name="at"/> moved out of <paramref name="panel"/> (plus
+        /// <see cref="PanelMargin"/>): to the panel's left or below it, whichever is nearer. Outside it, it stays where it is.
+        /// </summary>
+        public static Vector2 KeepOut(Vector2 at, float size, Rect panel)
+        {
+            if (panel.width <= 0f || panel.height <= 0f) return at;
+            float half = size * 0.5f + PanelMargin;
+            Rect keep = Rect.MinMaxRect(panel.xMin - half, panel.yMin - half, panel.xMax + half, panel.yMax + half);
+            if (!keep.Contains(at)) return at;
+            float left = at.x - keep.xMin, below = keep.yMax - at.y;
+            return left <= below ? new Vector2(keep.xMin, at.y) : new Vector2(at.x, keep.yMax);
         }
 
         void Draw(MeshGenerationContext ctx)

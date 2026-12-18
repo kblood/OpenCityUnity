@@ -90,6 +90,8 @@ namespace OpenCity.Vehicles
             public float DoorOpen;
             public bool Reported, Registered;
             public string Cause;
+            /// <summary>The roof edge over his seat, height in the car's frame (m; NaN: the car data has none).</summary>
+            public float Roof = float.NaN;
         }
 
         public IStreet Street;
@@ -123,7 +125,14 @@ namespace OpenCity.Vehicles
         public event Action<Driver> Reacting;
 
         readonly List<CarJack.TrafficCar> near = new List<CarJack.TrafficCar>();
-        readonly HashSet<string> floored = new HashSet<string>();
+        /// <summary>Drivers who floored it or drove on, by car id: until when (game time) they are not set off again. An entry goes
+        /// once that passes or the car is released (<see cref="Release"/>): the traffic reuses ids, and a set that was never cleared
+        /// left a reused car that never reacted again.</summary>
+        readonly Dictionary<string, float> floored = new Dictionary<string, float>();
+        readonly List<string> expired = new List<string>();
+        float nextPrune;
+        /// <summary>A driver who floored it is left alone this long after his flee (s) before he may react again.</summary>
+        public const float FlooredGrace = 2f;
         readonly List<Driver> scratch = new List<Driver>();
         AudioSource horn;
         static AudioClip hornClip;
@@ -156,6 +165,37 @@ namespace OpenCity.Vehicles
         {
             foreach (var d in Drivers) if (d.Id == id) return d;
             return null;
+        }
+
+        /// <summary>Car <paramref name="id"/>'s driver floored it or drove on and is not set off again yet.</summary>
+        public bool IsFloored(string id)
+        {
+            if (id == null || !floored.TryGetValue(id, out float until)) return false;
+            if (Time.time < until) return true;
+            floored.Remove(id);
+            return false;
+        }
+
+        /// <summary>How many floored drivers are held now (tests).</summary>
+        public int FlooredHeld => floored.Count;
+
+        void Floor(string id, float seconds) => floored[id] = Time.time + seconds + FlooredGrace;
+
+        /// <summary>Car <paramref name="id"/> left the traffic (despawned, towed, its id free for another car): its driver's
+        /// reaction is forgotten, so a car that gets the id reacts again.</summary>
+        public void Release(string id)
+        {
+            if (id != null) floored.Remove(id);
+        }
+
+        /// <summary>Drops the floored drivers whose time is up (about once a second).</summary>
+        void Prune()
+        {
+            if (Time.time < nextPrune || floored.Count == 0) return;
+            nextPrune = Time.time + 1f;
+            expired.Clear();
+            foreach (var kv in floored) if (Time.time >= kv.Value) expired.Add(kv.Key);
+            foreach (var id in expired) floored.Remove(id);
         }
 
         int Active
@@ -198,7 +238,7 @@ namespace OpenCity.Vehicles
             bool found = false;
             foreach (var c in near)
             {
-                if (string.IsNullOrEmpty(c.Model) || Of(c.Id) != null || floored.Contains(c.Id)) continue;
+                if (string.IsNullOrEmpty(c.Model) || Of(c.Id) != null || IsFloored(c.Id)) continue;
                 Vector3 centre = c.Position + Vector3.up * 0.9f;
                 if (!OnLine(r, centre, out float along) || along >= bestAlong) continue;
                 if (Blocked(r.origin, centre)) continue;
@@ -237,7 +277,7 @@ namespace OpenCity.Vehicles
             int n = 0;
             foreach (var c in near)
             {
-                if (string.IsNullOrEmpty(c.Model) || Of(c.Id) != null || floored.Contains(c.Id)) continue;
+                if (string.IsNullOrEmpty(c.Model) || Of(c.Id) != null || IsFloored(c.Id)) continue;
                 if (React(c, Force != Reaction.None ? Force : Choose(c.Id), "gunfire") != Reaction.None) n++;
             }
             return n;
@@ -274,7 +314,7 @@ namespace OpenCity.Vehicles
             {
                 bool floor = what == Reaction.FloorIt;
                 if (!Street.Flee(c.Id, floor ? FleeSeconds : DriveOffSeconds, floor)) return Reaction.None;
-                floored.Add(c.Id);
+                Floor(c.Id, floor ? FleeSeconds : DriveOffSeconds);
                 Honk(c.Position, what == Reaction.DriveOff ? 1 : 0);
                 if (floor) Floored++; else DroveOff++;
                 Reacted++;
@@ -330,6 +370,8 @@ namespace OpenCity.Vehicles
             d.Body.transform.SetParent(d.Car.Model, false);
             d.ArmL = LimbIK.LeftArm(d.Anim);
             d.ArmR = LimbIK.RightArm(d.Anim);
+            var seat = CarEntryData.Car(model)?.Seat("driver");
+            if (seat?.anchors?.roofEdge != null && seat.anchors.roofEdge.Length == 3) d.Roof = CarFrame.Point(seat.anchors.roofEdge).y;
             float stand = d.Out.EventTime("stand", d.Out.duration * 0.6f);
             d.Release = Mathf.Lerp(stand, d.Out.duration, 0.5f);
             BindDoor(d);
@@ -363,6 +405,7 @@ namespace OpenCity.Vehicles
             scratch.AddRange(Drivers);
             foreach (var d in scratch) Step(d, dt);
             Drivers.RemoveAll(d => d.Stage == Stage.Gone && d.Body == null);
+            Prune();
             Tidy();
         }
 
@@ -476,7 +519,7 @@ namespace OpenCity.Vehicles
             }
             Returned++;
             if (flee) Street.Flee(d.Id, FleeSeconds, true);
-            floored.Add(d.Id);
+            Floor(d.Id, flee ? FleeSeconds : DriveOffSeconds);
             if (CarEntry.Cars.Contains(d.Car)) CarEntry.Unregister(d.Car);
             Left.Remove(d.Car); leftAt.Remove(d.Car);
             if (d.Body != null) Destroy(d.Body);
@@ -567,9 +610,31 @@ namespace OpenCity.Vehicles
             Vector3 fwd = Vector3.Cross(right, up);
             // palms by the ears, elbows out; in a seat the hands stay inside the car: over the shoulders (not out past the door,
             // the MINIMAL smoke put one through the pillar at 0.16 m out), lower (under the roof) and in front of the face
-            float lift = seated ? 0.26f : 0.42f, ahead = seated ? 0.18f : 0.08f, wide = seated ? 0.02f : 0.2f, elbow = seated ? 0.26f : 0.4f;
+            // 2026-12-18: in a low car (the Vireo's roof is 0.8 m over the seat) a fixed lift put the fingers through the roof on LOW:
+            // the lift is what the cabin leaves over his shoulders (SeatedLift)
+            float lift = seated ? SeatedLift(ShoulderHeight(d, l, r), d.Roof) : 0.42f;
+            float ahead = seated ? 0.18f : 0.08f, wide = seated ? 0.02f : 0.2f, elbow = seated ? 0.26f : 0.4f;
             d.ArmL.Solve(l + up * lift + fwd * ahead - right * wide, e, l - right * elbow - up * 0.05f + fwd * 0.15f);
             d.ArmR.Solve(r + up * lift + fwd * ahead + right * wide, e, r + right * elbow - up * 0.05f + fwd * 0.15f);
+        }
+
+        /// <summary>A seated driver's raised wrists go at most this high over his shoulders (m), at least this (still hands up), and the
+        /// hand above the wrist (fingers up) keeps this much under the roof edge (m).</summary>
+        public const float SeatedLiftMax = 0.26f, SeatedLiftMin = 0.05f, HandOverWrist = 0.17f;
+
+        /// <summary>How high over his shoulders (<paramref name="shoulder"/>, car frame) a seated driver raises his wrists under a roof edge
+        /// at <paramref name="roof"/> (car frame; NaN: no roof known, the full lift).</summary>
+        public static float SeatedLift(float shoulder, float roof)
+        {
+            if (float.IsNaN(roof) || float.IsNaN(shoulder)) return SeatedLiftMax;
+            return Mathf.Clamp(roof - HandOverWrist - shoulder, SeatedLiftMin, SeatedLiftMax);
+        }
+
+        /// <summary>The shoulders' height in the car's frame (NaN without a car).</summary>
+        static float ShoulderHeight(Driver d, Vector3 l, Vector3 r)
+        {
+            if (d.Car == null || d.Car.Model == null) return float.NaN;
+            return d.Car.Model.InverseTransformPoint((l + r) * 0.5f).y;
         }
 
         /// <summary>The right fist raised at the player and shaken.</summary>

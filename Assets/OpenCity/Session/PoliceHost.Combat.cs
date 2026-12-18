@@ -161,6 +161,7 @@ namespace OpenCity.Session
 
         void BeginCombat()
         {
+            if (Crime != null && Crime.Level != null) Crime.Level.Reported += OnReported;
             voice = Source("Officer voice", 0.8f);
             voice.maxDistance = 60f;
             whistleClip = WhistleClip();
@@ -424,7 +425,7 @@ namespace OpenCity.Session
         void CarSmoke()
         {
             if (cars.Count == 0) return;
-            float every = Tier == "HIGH" || Tier == "MEDIUM" ? 0.1f : 0.22f;
+            float every = Tier == "HIGH" || Tier == "MEDIUM" ? 0.1f : 0.18f;
             ShotEffects fx = null;
             gone.Clear();
             foreach (var kv in cars)
@@ -439,11 +440,14 @@ namespace OpenCity.Session
                 Runner.EnginePose(c, out Vector3 at, out Quaternion rot);
                 fx ??= ShotEffects.Get();
                 fx.Smoke(at + rot * new Vector3(0f, 1.05f, 1.55f), h.Disabled, smokeRng);
+                SmokePuffs++;
             }
             foreach (var id in gone) cars.Remove(id);
         }
 
         readonly List<string> gone = new List<string>();
+        /// <summary>Engine smoke puffs sent up off shot-up police cars (the smoke, tests).</summary>
+        public int SmokePuffs { get; private set; }
 
         /// <summary>A gun aimed at an officer who sees it: a menacing crime he witnessed, at least two stars (once in 8 s).</summary>
         void AimedAtPolice(Ray? aim, Vector3 me, int stars)
@@ -634,18 +638,28 @@ namespace OpenCity.Session
             Debug.Log($"[police] officer {o.Id}: \"{line}\"");
         }
 
-        /// <summary>The stars went up: the dispatcher's line for them on the scanner, and the hostility gone once they are clear.</summary>
+        /// <summary>The kind of the last crime reported (a witness's call or an officer's own sighting), for the scanner's line.</summary>
+        public string LastCrime { get; private set; }
+
+        void OnReported(WantedReport report) => LastCrime = report.Kind;
+
+        /// <summary>The dispatcher's line for <paramref name="stars"/> raised by a crime of <paramref name="crime"/> (resisting arrest
+        /// is a suspect fleeing, never "shots fired").</summary>
+        public static string ScannerLine(int stars, string crime) => PoliceBarks.Radio(stars, crime);
+
+        /// <summary>The stars went up: the dispatcher's line for them (and the crime that raised them) on the scanner, and the hostility
+        /// gone once they are clear.</summary>
         void Escalate(int stars)
         {
             if (stars == 0 && !Busting) Hostile = false;
             if (stars > lastStars && stars > 0)
             {
-                RadioLine = PoliceBarks.Radio(stars);
+                RadioLine = ScannerLine(stars, LastCrime);
                 RadioAt = Time.time;
                 PoliceUnit unit = null;
                 foreach (var u in Force.Units) if (u.Responding) { unit = u; break; }
                 if (unit != null) Chirp(unit, 2);
-                Debug.Log($"[police] scanner at {stars} star(s): \"{RadioLine}\"");
+                Debug.Log($"[police] scanner at {stars} star(s) after {LastCrime ?? "no report"}: \"{RadioLine}\"");
             }
             lastStars = stars;
         }

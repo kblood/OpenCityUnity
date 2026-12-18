@@ -63,6 +63,8 @@ namespace OpenCity.Traffic
         /// <summary>Per-frame times go to <see cref="FrameMs"/> and <see cref="TickMs"/>; off in a game that runs for hours.</summary>
         public bool Record = true;
         public int Honks;
+        /// <summary>A traffic car left the traffic (its id is free for another car): the id.</summary>
+        public event Action<string> Despawned;
         /// <summary>The nearest traffic car's centre distance to the player car this frame (m), infinity when none is near.</summary>
         public double NearestToPlayerM { get; private set; } = double.PositiveInfinity;
         public int ProxiesLive => proxies.Count;
@@ -104,7 +106,12 @@ namespace OpenCity.Traffic
             public TrafficRunner Owner;
             public override bool Crossing(string intersectionId) => Owner != null && Owner.Crossing != null && Owner.Crossing(intersectionId);
             public override bool Crossing(string intersectionId, TrafficEdge way) => Owner != null && Owner.CrossingWay != null ? Owner.CrossingWay(intersectionId, way) : Crossing(intersectionId);
-            public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk" && Owner != null) Owner.Honks++; }
+            public override void Emit(string name, TrafficCar car, string reason = null)
+            {
+                if (Owner == null) return;
+                if (name == "traffic:honk") Owner.Honks++;
+                else if (name == "traffic:despawned" && car != null) Owner.Despawned?.Invoke(car.Id);
+            }
             public double X, Z, Radius = VisibleRadius;
             /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>
             public bool HasView;

@@ -252,11 +252,16 @@ namespace OpenCity.Session
             var crowd = Crowd?.Invoke();
             if (crowd != null && crowd.Rigs != null && crowd.Rigs.Ready)
             {
-                int cast = (int)((uint)(n * 2246822519u) % CrowdRigs.Casts);
+                // 2026-12-18: a cast in a shirt and trousers or a short jacket (a long coat looked like anyone else), in police blue,
+                // with a cap, a duty belt, POLICE across the back and a badge (OfficerUniform)
+                int cast = OfficerUniform.CastFor(n);
                 var look = Looks.LookFor("officer-" + n, 0, Looks.PedestrianCast[cast], crowd.seed, "police");
+                OfficerUniform.Dress(look);
                 var body = crowd.Extra("Officer " + n, cast, look);
                 if (body != null)
                 {
+                    int kit = OfficerUniform.Kit(body.gameObject, body.Animator);
+                    if (n == 1) Debug.Log($"[police] officer uniform: cast {cast}, {kit} piece(s)");
                     // never under his own ray to the ground, nor in a line of sight
                     foreach (var c in body.GetComponentsInChildren<Collider>(true)) c.gameObject.layer = 2;
                     anim = body.Animator;
@@ -581,6 +586,7 @@ namespace OpenCity.Session
         void OnDestroy()
         {
             Fade = 0f;
+            if (Crime != null && Crime.Level != null) Crime.Level.Reported -= OnReported;
             PeopleHits.Unregister(this);
             foreach (var o in Officers) { if (o.Body != null) Destroy(o.Body); if (o.Gun != null) Destroy(o.Gun); }
             Officers.Clear();

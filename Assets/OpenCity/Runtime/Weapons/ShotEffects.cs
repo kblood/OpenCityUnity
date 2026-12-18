@@ -122,7 +122,7 @@ namespace OpenCity.Weapons
             sm.playOnAwake = false;
             sm.loop = true;
             sm.simulationSpace = ParticleSystemSimulationSpace.World;
-            sm.maxParticles = 160;
+            sm.maxParticles = 256;
             sm.gravityModifier = -0.05f;
             var se = smoke.emission;
             se.enabled = false;
@@ -131,10 +131,11 @@ namespace OpenCity.Weapons
             // URP Unlit takes no vertex colour: a puff swells, then shrinks away instead of fading
             var size = smoke.sizeOverLifetime;
             size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.65f, 1f), new Keyframe(1f, 0.1f)));
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(0.6f, 1f), new Keyframe(1f, 0.2f)));
             var kr = k.GetComponent<ParticleSystemRenderer>();
-            var smokeMat = Material("Shot smoke", BlendMode.OneMinusSrcAlpha, Glow(32, 1.4f));
-            smokeMat.SetColor("_BaseColor", new Color(0.2f, 0.2f, 0.21f, 0.78f));
+            // 2026-12-18: thicker and darker (the shot-up police car's smoke was hard to see): a cloudy puff, near black
+            var smokeMat = Material("Shot smoke", BlendMode.OneMinusSrcAlpha, Puff(48));
+            smokeMat.SetColor("_BaseColor", new Color(0.1f, 0.1f, 0.105f, 0.93f));
             kr.sharedMaterial = smokeMat;
             kr.renderMode = ParticleSystemRenderMode.Billboard;
             kr.shadowCastingMode = ShadowCastingMode.Off;
@@ -146,14 +147,17 @@ namespace OpenCity.Weapons
         /// A puff of engine smoke at <paramref name="at"/> (a car's bonnet): <paramref name="heavy"/> is a dead engine's thick smoke (bigger,
         /// longer, faster rising puffs), else the thin smoke of a damaged one. The caller paces them (fewer on the lower tiers).
         /// </summary>
+        /// <summary>Engine smoke puffs: start size (m) and life (s), thin (damaged) and heavy (dead engine).</summary>
+        public const float SmokeSize = 1.6f, SmokeSizeHeavy = 3f, SmokeLife = 2.6f, SmokeLifeHeavy = 4.2f;
+
         public void Smoke(Vector3 at, bool heavy, System.Random rng)
         {
             if (smoke == null) return;
             var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
-            p.position = at + Random3(rng) * 0.2f;
-            p.velocity = new Vector3(0f, heavy ? 1.3f : 0.8f, 0f) + Random3(rng) * 0.3f;
-            p.startLifetime = (heavy ? 3.2f : 1.8f) * (0.8f + 0.4f * (float)rng.NextDouble());
-            p.startSize = heavy ? 2.3f : 1.1f;
+            p.position = at + Random3(rng) * 0.25f;
+            p.velocity = new Vector3(0f, heavy ? 1.6f : 1.0f, 0f) + Random3(rng) * 0.35f;
+            p.startLifetime = (heavy ? SmokeLifeHeavy : SmokeLife) * (0.8f + 0.4f * (float)rng.NextDouble());
+            p.startSize = (heavy ? SmokeSizeHeavy : SmokeSize) * (0.85f + 0.3f * (float)rng.NextDouble());
             p.rotation = (float)rng.NextDouble() * 360f;
             smoke.Emit(p, 1);
             SmokePuffs++;
@@ -385,6 +389,33 @@ namespace OpenCity.Weapons
                 {
                     float dx = (x + 0.5f) / n * 2 - 1, dy = (y + 0.5f) / n * 2 - 1;
                     float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), power);
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return t;
+        }
+
+        /// <summary>A smoke puff (CC0, made here): a soft disc broken up by a few overlapping blobs, so a plume of them reads as cloud.</summary>
+        static Texture2D Puff(int n)
+        {
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "shot-puff" };
+            var px = new Color32[n * n];
+            var rng = new System.Random(3);
+            var blobs = new Vector3[7];
+            for (int i = 0; i < blobs.Length; i++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = 0.15f + 0.3f * (float)rng.NextDouble();
+                blobs[i] = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0.3f + 0.25f * (float)rng.NextDouble());
+            }
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2 - 1, dy = (y + 0.5f) / n * 2 - 1;
+                    float body = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    float lump = 0f;
+                    foreach (var b in blobs) lump = Mathf.Max(lump, Mathf.Clamp01(1f - new Vector2(dx - b.x, dy - b.y).magnitude / b.z));
+                    float a = Mathf.Clamp01(Mathf.Pow(body, 0.9f) * (0.55f + 0.6f * lump));
                     px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
                 }
             t.SetPixels32(px);

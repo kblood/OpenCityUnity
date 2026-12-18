@@ -675,6 +675,12 @@ namespace OpenCity.Tests
             Assert.AreEqual(1, police.BrokeFree, "broke free");
             Assert.AreEqual(0, police.Busts);
             Assert.Greater(crime.Stars, stars, "resisting arrest: a star more");
+            // the scanner tells of a suspect fleeing, never of shots nobody fired (2026-12-18 playtest)
+            yield return Seconds(0.2f);
+            Line($"scanner: \"{police.RadioLine}\" after {police.LastCrime}");
+            Assert.AreEqual(GameSystems.Wanted.Crimes.ResistingArrest, police.LastCrime);
+            StringAssert.Contains("fleeing", police.RadioLine);
+            StringAssert.DoesNotContain("shot", police.RadioLine.ToLowerInvariant());
             Assert.Greater(o.DownUntil, Time.time, "the officer shoved down");
             Assert.IsNull(police.Cuffing);
             Assert.IsFalse(police.Holding);

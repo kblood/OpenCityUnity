@@ -280,6 +280,8 @@ namespace OpenCity.Session
             Drivers.OnFoot = () => CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot);
             Drivers.Driving = () => Car;
             Drivers.MaxActive = DriversFor(QualityTiers.Current);
+            // a car gone from the traffic frees its id: whoever drives the next car with it reacts afresh
+            Runner.Despawned += Drivers.Release;
             Roads = Runner.Traffic.Network;
             Street = Runner.gameObject.AddComponent<StreetLife>();
             Street.Session = this;

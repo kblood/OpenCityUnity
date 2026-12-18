@@ -19,7 +19,7 @@ namespace OpenCity.Combat
     /// x1.6; a hit flinches the torso on a spring and sends them running; enough at once staggers, more knocks them down
     /// (<see cref="HitReaction"/>); at 0 they die.</item>
     /// <item>Down or dead, the walker leaves the crowd's drawing (<see cref="CrowdDirector.Take"/>) and its rig is taken over: a fall
-    /// (a ragdoll for the dead while the tier's budget allows, else a fall about the feet), on the ground, then up again and back
+    /// (the dead go limp, a ragdoll on every tier, the oldest frozen past the tier's cap of live ones; the knocked down fall about the feet), on the ground, then up again and back
     /// into the crowd running (<see cref="CrowdDirector.GetUp"/>), or a body that goes once out of sight a while
     /// (<see cref="BodyRules"/>, a cap per tier), with a small dark stain under it (none on MINIMAL).</item>
     /// <item>Cars: the player's car and the traffic near him (<see cref="CollectCars"/>) knock down a walker they hit above 2.5 m/s,
@@ -74,6 +74,8 @@ namespace OpenCity.Combat
         public int GotUp { get; private set; }
         public int CarHits { get; private set; }
         public int Ragdolls { get; private set; }
+        /// <summary>The dead whose rig could not go limp (no humanoid bones: <see cref="Ragdoll.LastProblem"/>).</summary>
+        public int RagdollFailures { get; private set; }
         public int BodiesGone { get; private set; }
         public int Flinched { get; private set; }
         public int CoweringPosed { get; private set; }
@@ -204,7 +206,8 @@ namespace OpenCity.Combat
                     b.FallStart = Time.time - Mathf.Sqrt(k) * (float)Config.FallSeconds;
                     b.GetUpStart = -1f;
                 }
-                if (b.Rig.Animator != null) b.Rig.Animator.speed = 0f;
+                // limp from where they lie (or rose to): a ragdoll as any death
+                if (!GoLimp(b, dir * 3f + Vector3.up * 0.3f, hit.Point) && b.Rig.Animator != null) b.Rig.Animator.speed = 0f;
             }
             Crowd.Panic(hit.Point, (float)(killed ? PanicRules.DeathRadius : PanicRules.HurtRadius), killed ? PanicRules.DeathFleeSeconds : 5.2);
             Harmed?.Invoke(new Report
@@ -320,18 +323,31 @@ namespace OpenCity.Combat
             p.Body = b;
             CapBodies();
             bodies.Add(b);
-            if (dead && Quality.Ragdolls > 0 && RagdollsActive < Quality.Ragdolls)
-            {
-                PlayerColliders();
-                b.Ragdoll = Ragdoll.Build(rig.Animator, ignore);
-                if (b.Ragdoll != null)
-                {
-                    Ragdolls++;
-                    b.Ragdoll.Push(dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at);
-                    return;
-                }
-            }
+            // a rig made for the fall has not been posed yet: its first pose (else the ragdoll starts from the bind pose)
+            if (extra && rig.Animator != null && rig.Animator.enabled) rig.Animator.Update(0f);
+            if (dead && GoLimp(b, dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at)) return;
             if (rig.Animator != null) rig.Animator.speed = 0f; // the pose it was in, falling
+        }
+
+        /// <summary>
+        /// The dead go limp on every tier (lane ragdoll-death): a ragdoll under the tier's cap of live ones (past it the oldest freezes
+        /// where it lies, <see cref="Ragdoll.Build(Animator, IList{Collider}, int)"/>). False only for a rig without a humanoid's bones
+        /// (it falls about its feet).
+        /// </summary>
+        bool GoLimp(Body b, Vector3 impulse, Vector3 at)
+        {
+            if (b.Ragdoll != null || b.Rig == null) return b.Ragdoll != null;
+            PlayerColliders();
+            b.Ragdoll = Ragdoll.Build(b.Rig.Animator, ignore, Quality.Ragdolls);
+            if (b.Ragdoll == null)
+            {
+                RagdollFailures++;
+                if (RagdollFailures <= 3) Debug.LogWarning($"[harm] no ragdoll for {b.Rig.name} ({(b.Extra ? "made for the fall" : "a crowd rig")}): {Ragdoll.LastProblem}");
+                return false;
+            }
+            Ragdolls++;
+            b.Ragdoll.Push(impulse, at);
+            return true;
         }
 
         void PlayerColliders()
@@ -477,7 +493,8 @@ namespace OpenCity.Combat
             float age = Time.time - b.Born;
             if (b.Ragdoll != null)
             {
-                if (!b.Ragdoll.Frozen && (age > Ragdoll.MaxSeconds || age > 0.8f && b.Ragdoll.Still())) { b.Ragdoll.Freeze(); b.Settled = true; }
+                if (!b.Ragdoll.Frozen && (age > Ragdoll.MaxSeconds || age > 0.8f && b.Ragdoll.Still())) b.Ragdoll.Freeze();
+                if (b.Ragdoll.Frozen) b.Settled = true; // still, or frozen under the cap by a newer one
             }
             else
             {

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "575e61d7669c58e6a3082b15a116f8cceeb87898",
+  "commit": "a587efce8246ce7a3f8f221441b88c58f7280d10",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -389,8 +389,8 @@
       }
     },
     "com.gamesystems.hitreact": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.hitreact/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.hitreact/v0.2.0",
       "files": {
         "LICENSE-NOTES.md": "5dc395846ba142895e0609e877684b259dd3eb331ac07dace16ecf0766642dfa",
         "LICENSE-NOTES.md.meta": "21893ee84ec68df30a10b89d010a7ca32879bd93375967a70b368e32f0546f5e",
@@ -400,9 +400,9 @@
         "Runtime/Core/GameSystems.HitReact.asmdef.meta": "cfda54d308a17ecdd91b4e689be6e33298e91571edbbed7a041cd75c1492b620",
         "Runtime/Core/HitReaction.cs": "9411105252241461e2fdc51bb3228fb96c217e6fffec1e25a0894a1df4b746db",
         "Runtime/Core/HitReaction.cs.meta": "9ef87e42c79324582b9aec4c8365a466482a68d1187146b18fdb2ed0842eb512",
-        "Runtime/Core/PersonDamage.cs": "fc431d43887d16363556f3a0e8cdbdf586453808a4d1f03506c2c8239493158e",
+        "Runtime/Core/PersonDamage.cs": "98ac41d9d811ed663d409156c1a056baa4d2827a28a224f9bb673dfa9cb83bcf",
         "Runtime/Core/PersonDamage.cs.meta": "c9515800a01f4bff60d3765a5f2c5561a077b61d4a32ea40ab102e0567dd87e3",
-        "package.json": "4263f682b4eccd005e7dccfdf9530868ad8d9476475d672e789a6cf49dc42994",
+        "package.json": "d23bbecb7c71df2ed87bbf0b29b1322887a8df81eeec61d7b2f489b9157f8561",
         "package.json.meta": "c87e628455e1a9043dd8838d77a56a7b1fea89c9ed430d556731d9f61c28f413"
       }
     }

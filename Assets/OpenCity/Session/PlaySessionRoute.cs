@@ -480,6 +480,15 @@ namespace OpenCity.Session
                     s.Motor.cameraPitch = 0.35f;
                     yield return rig.Seconds(1.5f);
                     yield return Shot("05c-body");
+                    // lane ragdoll-death: the dead lie limp on every tier; close by, from the side
+                    var anim = body.GetComponentInChildren<Animator>();
+                    var hipsBone = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Hips) : null;
+                    Vector3 hips = hipsBone != null ? hipsBone.position : body.position;
+                    Vector3 from = Vector3.ProjectOnPlane(s.Motor.transform.position - hips, Vector3.up).normalized;
+                    Vector3 across = Vector3.Cross(Vector3.up, from);
+                    Say(FormattableString.Invariant($"harm: the body lies with its hips {hips.y - body.position.y:0.00} m over its feet's start, {harm.Ragdolls} ragdolls made, {OpenCity.Combat.Ragdoll.Live} simulating, {OpenCity.Combat.Ragdoll.CapFrozen} frozen by the cap, {harm.RagdollFailures} rigs that could not go limp"));
+                    if (harm.Kills > kills0 && harm.Ragdolls == 0) Say("harm: WARNING the dead walker did not go limp: " + OpenCity.Combat.Ragdoll.LastProblem);
+                    yield return WorldShot("05e-body-close", hips + from * 2.6f + across * 1.2f + Vector3.up * 1.6f, hips, 50f);
                 }
                 yield return rig.Tap(Key.Digit3); // back on the sling
                 yield return rig.Seconds(0.8f);
@@ -1558,13 +1567,85 @@ namespace OpenCity.Session
                 s.Crime.Level.Crime(GameSystems.Wanted.Crimes.Carjack, OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position),
                     new[] { new GameSystems.Wanted.Witness("smoke-officer", 0.1, official: true) }, Time.time);
                 for (float until = Time.time + 3f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                // lane ragdoll-death: he goes down beside a standing car, facing its flank, so the ragdoll falls against it
+                Vector3 side = Vector3.zero;
+                PlayerCar beside = null;
+                {
+                    Vector3 me = s.Motor.transform.position;
+                    float best = 80f;
+                    foreach (var c in CarEntry.Cars)
+                    {
+                        if (c == null || c.Model == null || c.Rig == null || c.Rig.Body == null || c == s.CarEntry.Car) continue;
+                        if (c.Rig.Body.linearVelocity.sqrMagnitude > 0.25f || c.Model.up.y < 0.9f) continue;
+                        float d = Vector3.Distance(c.Model.position, me);
+                        if (d < best) { best = d; beside = c; }
+                    }
+                    if (beside != null)
+                    {
+                        var car = beside.Model;
+                        Vector3 right = Vector3.ProjectOnPlane(car.right, Vector3.up).normalized;
+                        side = Vector3.Dot(me - car.position, right) >= 0f ? right : -right;
+                        Vector3 probe = car.position + side * 4f + Vector3.up * 0.7f;
+                        RaycastHit flank = default;
+                        bool found = false;
+                        foreach (var ray in Physics.RaycastAll(probe, -side, 6f, OpenCity.Tiers.PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore).OrderBy(x => x.distance))
+                            if (ray.rigidbody == beside.Rig.Body || ray.collider.transform.IsChildOf(car)) { flank = ray; found = true; break; }
+                        Vector3 stand = (found ? flank.point : car.position + side * 1.0f) + side * 0.5f;
+                        Vector2 js = s.City.Js(stand);
+                        stand = s.City.Ground(js.x, js.y) + Vector3.up * 0.05f;
+                        float yaw = Mathf.Atan2(-side.x, -side.z) * Mathf.Rad2Deg;
+                        s.Motor.Teleport(stand, yaw);
+                        s.Motor.cameraYaw = yaw;
+                        s.Motor.cameraPitch = 0.3f;
+                        yield return rig.Seconds(0.8f);
+                        Say(FormattableString.Invariant($"death: beside the {beside.Data.Id}, {Vector3.Dot(s.Motor.transform.position - car.position, side):0.00} m from its middle line ({(found ? "flank " + flank.collider.name : "no flank found")}), facing it"));
+                    }
+                    else Say("death: no standing car within 80 m; he goes down where he is");
+                }
                 int cash = s.Wallet.Cash, stars = s.Crime.Stars;
+                int chirps0 = s.Police != null ? s.Police.Chirps : 0;
                 Vector2 was = Me;
                 s.Vitals.Damage(1000, "smoke");
                 for (float until = Time.time + 3f; s.Downed.Screen < 0.99f && Time.time < until;) yield return null;
                 if (!s.Downed.Down) { Fail("zero health did not put the player down"); yield break; }
-                for (float until = Time.time + 1.2f; s.Collapsed < 1f && Time.time < until;) yield return null;
-                if (s.Collapsed < 1f) Fail(FormattableString.Invariant($"the player did not go over on the DOWN screen ({s.Collapsed:0.00})"));
+                var pose = s.DeathPose;
+                if (pose == null || pose.Mode != OpenCity.Combat.PlayerDeathPose.Kind.Ragdoll) { Fail($"the player on foot did not go limp ({pose?.Mode}, {pose?.Problem})"); yield break; }
+                // down and still before the fade (the DOWN screen shows 1.8 s)
+                for (float until = Time.time + 1.3f; (s.Collapsed < 1f || !pose.Resting) && Time.time < until;) yield return null;
+                // 0.75: hips about 0.55 m up at most; lying on his back against a car's sill reads lower than flat on the street
+                if (s.Collapsed < 0.75f) Fail(FormattableString.Invariant($"the player did not go over on the DOWN screen ({s.Collapsed:0.00})"));
+                {
+                    // nothing of him inside the car, a wall or the street
+                    float worst = 0f;
+                    string into = "nothing";
+                    var r = pose.Ragdoll;
+                    foreach (var c in r.Colliders)
+                    {
+                        if (c == null) continue;
+                        foreach (var o in Physics.OverlapSphere(c.bounds.center, c.bounds.extents.magnitude + 0.05f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                        {
+                            if (o == null || o.transform.IsChildOf(s.Motor.transform) || o is CharacterController) continue;
+                            if (Physics.ComputePenetration(c, c.transform.position, c.transform.rotation, o, o.transform.position, o.transform.rotation, out _, out float depth) && depth > worst)
+                            {
+                                worst = depth;
+                                into = o.name + (beside != null && (o.attachedRigidbody == beside.Rig.Body || o.transform.IsChildOf(beside.Model)) ? " (the car)" : "");
+                            }
+                        }
+                    }
+                    Vector3 hips = pose.Hips;
+                    Vector2 hj = s.City.Js(hips);
+                    float over = hips.y - s.City.Ground(hj.x, hj.y).y;
+                    string police = s.PoliceOverlay != null ? s.PoliceOverlay.Shown : "";
+                    Say(FormattableString.Invariant($"death: ragdoll down {s.Collapsed:0.00} after {pose.Since:0.00} s, resting {pose.Resting}, hips {over:0.00} m over the street, deepest contact {worst * 100f:0.0} cm into {into}, police on screen '{police}', scanner beeps while down {(s.Police != null ? s.Police.Chirps - chirps0 : 0)}, falls turned from a car or wall {OpenCity.Combat.PlayerDeathPose.TurnedFromWall} (ahead: {pose.Ahead})"));
+                    if (worst > 0.08f) Fail(FormattableString.Invariant($"the ragdoll sank {worst * 100f:0} cm into {into}"));
+                    if (over < -0.05f) Fail(FormattableString.Invariant($"the ragdoll's hips are {-over:0.00} m under the street"));
+                    if (police.Length > 0) Fail($"the police subtitle shows over the DOWN screen: '{police}'");
+                    if (beside != null)
+                    {
+                        Vector3 eye = hips + side * 3.0f + Vector3.ProjectOnPlane(beside.Model.forward, Vector3.up).normalized * 1.6f + Vector3.up * 1.5f;
+                        yield return WorldShot("33-down-car", eye, hips, 55f);
+                    }
+                }
                 yield return Shot("33-down");
                 for (float until = Time.time + 10f; s.Downed.Down && Time.time < until;) yield return null;
                 if (s.Downed.Down) { Fail($"still down 10 s later ({s.Downed.State})"); yield break; }

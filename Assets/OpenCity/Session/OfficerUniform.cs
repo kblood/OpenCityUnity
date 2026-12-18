@@ -93,7 +93,7 @@ namespace OpenCity.Session
                 {
                     float wide = Mathf.Clamp(Mathf.Max(skull.size.x, skull.size.z) * 1.06f, 0.17f, 0.26f);
                     Vector3 c = new Vector3(skull.center.x, top - 0.035f, skull.center.z);
-                    Piece("Officer cap", PrimitiveType.Cylinder, head, root, c, Quaternion.identity, new Vector3(wide, 0.05f, wide * 1.08f), cloth);
+                    Piece("Officer cap", PrimitiveType.Cylinder, head, root, c, Quaternion.identity, new Vector3(wide, 0.042f, wide * 1.08f), cloth);
                     Piece("Cap band", PrimitiveType.Cylinder, head, root, c + Vector3.down * 0.032f, Quaternion.identity, new Vector3(wide * 1.015f, 0.016f, wide * 1.095f), dark);
                     Piece("Cap peak", PrimitiveType.Cylinder, head, root, c + new Vector3(0f, -0.045f, wide * 0.5f), Quaternion.Euler(14f, 0f, 0f),
                         new Vector3(wide * 0.82f, 0.005f, wide * 0.5f), dark);

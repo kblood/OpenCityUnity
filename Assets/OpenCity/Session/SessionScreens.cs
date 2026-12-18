@@ -162,6 +162,7 @@ namespace OpenCity.Session
             ("R / C / L", "Y / R3 / d-pad up", "reverse (a fallen bike: upright) / look back / lights"),
             ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
             (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
+            ("M", "Back", "the city map: waypoint, GPS route"),
             ("Esc or P", "Start", "pause"),
         };
 

@@ -1672,9 +1672,12 @@ namespace OpenCity.Session
                         foreach (var e in seer.Eyes)
                         {
                             if (!e.Sighting.Identified || !e.Had) continue;
-                            if (e.Distance > seer.Rules.CloseLookRange + 1f) { Fail(FormattableString.Invariant($"evade: {e.Id} identified him in the SUV at {e.Distance:0} m")); yield break; }
+                            // the close look builds within CloseLookRange and fades only slowly: a unit that had it and has just
+                            // pulled a metre or two away still identifies him by it; without it, from outside close range, it is a fail
+                            if (e.Distance > seer.Rules.CloseLookRange + 1f && e.Sighting.CloseLook < seer.Rules.CloseLook)
+                            { Fail(FormattableString.Invariant($"evade: {e.Id} identified him in the SUV at {e.Distance:0} m without a close look ({e.Sighting.CloseLook:0.0} s)")); yield break; }
                             closeLook = true;
-                            Say(FormattableString.Invariant($"evade: {e.Id} took a close look at {e.Distance:0} m and identified him: {s.Crime.State}"));
+                            Say(FormattableString.Invariant($"evade: {e.Id} took a close look ({e.Sighting.CloseLook:0.0} s) at {e.Distance:0} m and identified him: {s.Crime.State}"));
                             yield return Shot("44-evade-close-look");
                         }
                         if (closeLook) break;

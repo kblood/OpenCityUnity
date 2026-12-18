@@ -9,15 +9,49 @@ namespace OpenCity.Combat
     /// from the pose they were in. On Ignore Raycast (layer 2), so the camera, aiming, movement and ground rays never meet a limb;
     /// the player's own capsule is told to ignore them. Once still (or after <see cref="MaxSeconds"/>) <see cref="Freeze"/> strips the
     /// physics, leaving the pose: a body costs nothing after that, and cars do not bump into a wall of kinematic limbs.
+    /// <para>Lane ragdoll-death: every dead person goes limp on every tier. The walkers' and the officers' ragdolls share one cap of
+    /// ragdolls simulating at once (<see cref="Build(Animator, IList{Collider}, int)"/>, InjuryQuality.Ragdolls: HIGH 8, MEDIUM 6,
+    /// LOW 4, MINIMAL 2); one past it freezes the oldest still simulating where it is. The player's own (<see cref="Restore"/> puts
+    /// his animated rig back) is outside the cap.</para>
     /// </summary>
     public sealed class Ragdoll
     {
+        static readonly List<Ragdoll> live = new List<Ragdoll>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            live.Clear();
+            LastProblem = "";
+            CapFrozen = 0;
+        }
+
+        /// <summary>Counted ragdolls still simulating (the walkers' and the officers').</summary>
+        public static int Live { get { Prune(); return live.Count; } }
+        /// <summary>Ragdolls frozen early to make room under the cap, since the start.</summary>
+        public static int CapFrozen { get; private set; }
+        /// <summary>Why the last <see cref="Build(Animator, IList{Collider}, int)"/> made nothing ("" when it made one).</summary>
+        public static string LastProblem { get; private set; } = "";
+
+        static void Prune()
+        {
+            for (int i = live.Count - 1; i >= 0; i--)
+                if (live[i].Frozen || live[i].Gone) live.RemoveAt(i);
+        }
+
+        /// <summary>The rig went (a body removed): nothing left to simulate.</summary>
+        public bool Gone => Bodies.Count == 0 || Bodies[0] == null;
+
         public const int Layer = 2;
         /// <summary>The body's mass (kg) and how long it may fall before it is frozen where it is (s).</summary>
         public const float Mass = 70f, MaxSeconds = 6f, StillSpeed = 0.12f;
 
         public readonly List<Rigidbody> Bodies = new List<Rigidbody>();
+        /// <summary>The colliders of the limbs (empty once frozen).</summary>
+        public readonly List<Collider> Colliders = new List<Collider>();
         readonly List<Component> added = new List<Component>();
+        readonly List<(GameObject go, int layer)> layers = new List<(GameObject, int)>();
+        Animator animator;
         readonly Dictionary<HumanBodyBones, Rigidbody> byBone = new Dictionary<HumanBodyBones, Rigidbody>();
         public bool Frozen { get; private set; }
         public float Born { get; private set; }
@@ -48,25 +82,64 @@ namespace OpenCity.Combat
             new Part { Bone = HumanBodyBones.RightLowerLeg, Parent = HumanBodyBones.RightUpperLeg, To = HumanBodyBones.RightFoot, Share = 0.06f, Radius = 0.055f, Shape = Kind.Capsule, Twist = 70, Swing = 10 },
         };
 
-        /// <summary>Makes <paramref name="anim"/>'s rig a ragdoll (null: not a humanoid with the bones). <paramref name="ignore"/>: colliders it must not touch (the player).</summary>
-        public static Ragdoll Build(Animator anim, IList<Collider> ignore = null)
+        /// <summary>
+        /// A dead person's ragdoll under the shared cap (<paramref name="cap"/> simulating at once, at least 1): past it the oldest
+        /// still simulating is frozen where it lies first, so the new one always goes limp (none falls stiff). Null (and
+        /// <see cref="LastProblem"/>) when the rig is not a humanoid with the bones.
+        /// </summary>
+        public static Ragdoll Build(Animator anim, IList<Collider> ignore, int cap)
         {
-            if (anim == null || !anim.isHuman) return null;
-            foreach (var part in Parts) if (anim.GetBoneTransform(part.Bone) == null) return null;
-            var r = new Ragdoll { Born = Time.time };
+            if (!Usable(anim)) return null;
+            Prune();
+            while (live.Count >= Mathf.Max(1, cap))
+            {
+                // the oldest goes still first (one already lying still before one still falling)
+                Ragdoll oldest = null;
+                foreach (var r in live) if (oldest == null || r.Born < oldest.Born) oldest = r;
+                oldest.Freeze();
+                CapFrozen++;
+                Prune();
+            }
+            var made = Make(anim, ignore, false);
+            if (made != null) live.Add(made);
+            return made;
+        }
+
+        /// <summary>The player's ragdoll (outside the cap; <see cref="Restore"/> stands his animated rig again). Continuous collision, so
+        /// a limb never goes through a car door or the thin street.</summary>
+        public static Ragdoll BuildPlayer(Animator anim, IList<Collider> ignore) => Usable(anim) ? Make(anim, ignore, true) : null;
+
+        static bool Usable(Animator anim)
+        {
+            LastProblem = "";
+            if (anim == null) { LastProblem = "no Animator"; return false; }
+            // a rig drawn by the animation LOD may have its Animator off this frame: on again for the avatar's bones
+            if (!anim.enabled) anim.enabled = true;
+            if (!anim.isHuman) { LastProblem = $"{anim.name}: not a humanoid ({(anim.avatar != null ? anim.avatar.name : "no avatar")})"; return false; }
+            foreach (var part in Parts)
+                if (anim.GetBoneTransform(part.Bone) == null) { LastProblem = $"{anim.name}: no {part.Bone} bone"; return false; }
+            return true;
+        }
+
+        static Ragdoll Make(Animator anim, IList<Collider> ignore, bool player)
+        {
+            var r = new Ragdoll { Born = Time.time, animator = anim };
             anim.enabled = false;
-            var colliders = new List<Collider>();
+            var colliders = r.Colliders;
             foreach (var part in Parts)
             {
                 var bone = anim.GetBoneTransform(part.Bone);
+                r.layers.Add((bone.gameObject, bone.gameObject.layer));
                 bone.gameObject.layer = Layer;
                 var body = bone.gameObject.AddComponent<Rigidbody>();
                 body.mass = Mass * part.Share;
                 body.linearDamping = 0.05f;
                 body.angularDamping = 0.6f;
                 body.interpolation = RigidbodyInterpolation.Interpolate;
-                body.solverIterations = 12;
-                body.maxDepenetrationVelocity = 3f;
+                body.solverIterations = player ? 16 : 12;
+                body.maxDepenetrationVelocity = player ? 2f : 3f;
+                // speculative contacts: a limb never tunnels into the street sheet, a car or a wall (cheap at eleven bodies)
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 r.added.Add(body);
                 r.Bodies.Add(body);
                 r.byBone[part.Bone] = body;
@@ -151,7 +224,33 @@ namespace OpenCity.Combat
             foreach (var c in added) if (c != null && !(c is Joint)) Object.Destroy(c);
             added.Clear();
             Bodies.Clear();
+            Colliders.Clear();
             byBone.Clear();
         }
+
+        /// <summary>The animated rig back (the player at the hospital): the physics gone at once, the bones on their own layers again
+        /// and the Animator posing them.</summary>
+        public void Restore()
+        {
+            foreach (var c in added) if (c != null && c is Joint) Object.DestroyImmediate(c);
+            foreach (var c in added) if (c != null && c is Collider) Object.DestroyImmediate(c);
+            foreach (var c in added) if (c != null) Object.DestroyImmediate(c);
+            added.Clear();
+            Bodies.Clear();
+            Colliders.Clear();
+            byBone.Clear();
+            Frozen = true;
+            foreach (var (go, layer) in layers) if (go != null) go.layer = layer;
+            layers.Clear();
+            if (animator != null)
+            {
+                animator.enabled = true;
+                animator.Rebind();
+                animator.Update(0f);
+            }
+        }
+
+        /// <summary>Where the hips are (the root's position when frozen and none is known).</summary>
+        public Vector3 HipsAt => animator != null && animator.GetBoneTransform(HumanBodyBones.Hips) != null ? animator.GetBoneTransform(HumanBodyBones.Hips).position : Vector3.zero;
     }
 }

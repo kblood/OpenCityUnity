@@ -17,7 +17,7 @@ namespace OpenCity.Session
     /// <summary>
     /// Lane police-combat: officers who fight. They are people the player's rounds hit (an <see cref="IPeople"/>: the walkers' analytic
     /// body capsule and head sphere, <see cref="PersonHealth"/>, a stagger or a knock-down by <see cref="HitReaction"/>), and they die
-    /// as the walkers do (a ragdoll within the tier's budget, else a fall about the feet; the body lies by <see cref="BodyRules"/>).
+    /// as the walkers do (a ragdoll on every tier under the shared cap of live ones; the body lies by <see cref="BodyRules"/>).
     /// Hurting one is an assault on the police that every officer saw (the whole force turns hostile); killing one is at least three
     /// stars. They carry the player's own guns (the Kestrel pistol; every other officer a Brant shotgun from three stars), drawn and
     /// aimed with the right arm (LimbIK), and fire at the player with the guard brain's reaction, telegraph and spread
@@ -145,6 +145,21 @@ namespace OpenCity.Session
         /// <summary>The dispatcher's last line (on a rise in the stars), from <see cref="RadioAt"/>.</summary>
         public string RadioLine { get; private set; } = "";
         public float RadioAt { get; private set; } = float.NegativeInfinity;
+        /// <summary>The player is down (the DOWN screen, <see cref="Down"/>): the scanner and the shouts are silent and off screen.</summary>
+        public bool PlayerDown => Down != null && Down();
+
+        /// <summary>The scanner's line and the last shout off the screen at once (the player went down).</summary>
+        public void Hush()
+        {
+            Bark = "";
+            BarkAt = float.NegativeInfinity;
+            RadioLine = "";
+            RadioAt = float.NegativeInfinity;
+            if (scanner != null) scanner.Stop();
+            if (voice != null) voice.Stop();
+        }
+        /// <summary>Dead officers who went limp (a ragdoll).</summary>
+        public int OfficerRagdolls { get; private set; }
         /// <summary>The dead officers lying.</summary>
         public IReadOnlyList<Officer> Fallen => bodies;
         public PoliceNavMesh NavMesh { get; private set; }
@@ -556,19 +571,20 @@ namespace OpenCity.Session
             o.FallDir = dir;
             o.Upright = Quaternion.Euler(0f, o.Yaw, 0f);
             o.FallStart = Time.time;
-            var quality = InjuryQuality.Of(Tier);
-            int ragdolls = 0;
-            foreach (var b in bodies) if (b.Ragdoll != null && !b.Ragdoll.Frozen) ragdolls++;
-            if (o.Anim != null && quality.Ragdolls > 0 && ragdolls < quality.Ragdolls)
+            // limp on every tier (lane ragdoll-death): the walkers' and the officers' ragdolls share the tier's cap of live ones, the
+            // oldest frozen where it lies past it
+            if (o.Anim != null)
             {
                 playerColliders.Clear();
                 if (Motor != null) Motor.GetComponentsInChildren(playerColliders);
-                o.Ragdoll = Ragdoll.Build(o.Anim, playerColliders);
+                o.Ragdoll = Ragdoll.Build(o.Anim, playerColliders, InjuryQuality.Of(Tier).Ragdolls);
                 if (o.Ragdoll != null)
                 {
+                    OfficerRagdolls++;
                     o.Ragdoll.Push(dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at);
                     return;
                 }
+                Debug.LogWarning($"[police] no ragdoll for officer {o.Id}: {Ragdoll.LastProblem}");
             }
             if (o.Anim != null) o.Anim.speed = 0f; // the pose he was in, falling
         }
@@ -619,7 +635,7 @@ namespace OpenCity.Session
         /// <paramref name="force"/>), with a whistle for "stop" and a short call otherwise.</summary>
         void Say(Officer o, string line, bool force = false)
         {
-            if (string.IsNullOrEmpty(line) || o == null) return;
+            if (string.IsNullOrEmpty(line) || o == null || PlayerDown) return;
             if (!force && Time.time < nextBarkOk) return;
             nextBarkOk = Time.time + BarkGap;
             Bark = line;
@@ -638,7 +654,8 @@ namespace OpenCity.Session
         void Escalate(int stars)
         {
             if (stars == 0 && !Busting) Hostile = false;
-            if (stars > lastStars && stars > 0)
+            // the DOWN screen: no dispatcher's line, no beeps (lane ragdoll-death); a rise meanwhile is not announced afterwards
+            if (stars > lastStars && stars > 0 && !PlayerDown)
             {
                 RadioLine = PoliceBarks.Radio(stars);
                 RadioAt = Time.time;

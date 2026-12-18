@@ -635,7 +635,6 @@ namespace OpenCity.Session
             RestCars();
             BackOnTheStreet();
             Hurt();
-            Falling();
         }
 
         PlayerCar injuring;
@@ -699,13 +698,15 @@ namespace OpenCity.Session
             return root;
         }
 
-        /// <summary>The player went down: no controls, the gun away; out of a car or off a bike happens at the hospital.</summary>
+        /// <summary>The player went down: no controls, the gun away, the police silent, limp (<see cref="Collapse"/>); out of a car or
+        /// off a bike happens at the hospital.</summary>
         void OnDown()
         {
             Hold(true);
             if (Weapons != null && Weapons.Slots != null) Weapons.Slots.Holster();
             downBanner = "";
             downBannerUntil = 0f;
+            if (Police != null) Police.Hush(); // no scanner line or shout over the DOWN screen
             Collapse();
         }
 
@@ -715,48 +716,42 @@ namespace OpenCity.Session
             downBannerUntil = Time.time + DownBannerSeconds;
         }
 
-        /// <summary>How long the player takes to go over on the DOWN screen (s): the crowd's fall, about the feet.</summary>
-        public const float CollapseSeconds = 0.7f;
-        Transform collapsing;
-        Quaternion collapseUpright;
-        float collapseStart = -1f;
-        FootIK collapseIK;
-        bool collapseIKWas;
-        /// <summary>How far the player has gone over (0 standing, 1 on the ground); 0 when he is not down on foot.</summary>
-        public float Collapsed => collapseStart < 0f ? 0f : Mathf.Clamp01((Time.time - collapseStart) / CollapseSeconds);
+        /// <summary>How the player lies on the DOWN screen (lane ragdoll-death): a ragdoll on foot, a slump in a seat.</summary>
+        public OpenCity.Combat.PlayerDeathPose DeathPose { get; private set; }
+        /// <summary>The push (N s, along his facing) that sends him over as he goes limp on foot.</summary>
+        public const float CollapsePush = 16f;
+        /// <summary>How far the player has gone down (0 standing, 1 lying or slumped); 0 when he is not down.</summary>
+        public float Collapsed => DeathPose != null ? DeathPose.Collapsed : 0f;
 
-        /// <summary>On foot he falls forward onto the street while the DOWN screen shows (in a car or on a bike he stays put).</summary>
+        /// <summary>
+        /// Zero health (lane ragdoll-death): on foot he goes limp, a ragdoll of his rig on every tier that collapses onto the street or
+        /// against the car or the wall beside him; in a car or on a bike he slumps in the seat (the car rolls on, as no one drives it).
+        /// </summary>
         void Collapse()
         {
-            if (Motor == null || Motor.Animator == null || collapseStart >= 0f) return;
-            if (CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot || BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot) return;
-            collapsing = Motor.Animator.transform;
-            if (collapsing == Motor.transform) { collapsing = null; return; }
-            collapseUpright = collapsing.localRotation;
-            collapseIK = collapsing.GetComponent<FootIK>();
-            collapseIKWas = collapseIK != null && collapseIK.enabled;
-            if (collapseIK != null) collapseIK.enabled = false; // no feet pinned to a body going over
-            Motor.Animator.speed = 0.3f; // the pose it was in, slowing as he goes
-            collapseStart = Time.time;
+            if (Motor == null) return;
+            DeathPose = OpenCity.Combat.PlayerDeathPose.For(Motor);
+            if (DeathPose.Down) return;
+            // walking to a door under the entry's control: he stops there and falls where he is
+            if (CarEntry != null && CarEntry.State == CarEntry.Phase.Approach) CarEntry.Cancel();
+            bool seated = CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot || BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot;
+            if (seated)
+            {
+                var seat = Car != null && Car.Model != null ? Car.Model : Bike != null ? Bike.transform : null;
+                DeathPose.Slump(seat);
+                Debug.Log($"[session] down in the seat of the {(Car != null ? Car.Data.Id : Bike != null ? Bike.Data.Id : "vehicle")}: slumped");
+                return;
+            }
+            Vector3 facing = Motor.Animator != null ? Motor.Animator.transform.forward : Motor.transform.forward;
+            facing = Vector3.ProjectOnPlane(facing, Vector3.up).normalized;
+            if (DeathPose.Fall(facing * CollapsePush)) Debug.Log("[session] down on foot: ragdoll");
+            else Debug.LogWarning("[session] down on foot without a ragdoll: " + DeathPose.Problem);
         }
 
-        void Falling()
-        {
-            if (collapseStart < 0f || collapsing == null) return;
-            float f = Collapsed, k = f * f;
-            collapsing.localRotation = Quaternion.AngleAxis(84f * k, Vector3.right) * collapseUpright;
-        }
-
-        /// <summary>Upright again (at the hospital, with the screen black).</summary>
+        /// <summary>Upright again (at the hospital, with the screen black): the animated rig back.</summary>
         void StandUp()
         {
-            if (collapseStart < 0f) return;
-            collapseStart = -1f;
-            if (collapsing != null) collapsing.localRotation = collapseUpright;
-            if (collapseIK != null) collapseIK.enabled = collapseIKWas;
-            if (Motor != null && Motor.Animator != null) Motor.Animator.speed = 1f;
-            collapsing = null;
-            collapseIK = null;
+            if (DeathPose != null) DeathPose.Restore();
         }
 
         void DownHud(OpenCity.Hud.HudModel m)

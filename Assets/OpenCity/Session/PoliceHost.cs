@@ -484,7 +484,7 @@ namespace OpenCity.Session
         void Chirp(PoliceUnit unit, int beeps)
         {
             var c = unit != null ? Force.Car(unit) : null;
-            if (c == null || scanner == null) return;
+            if (c == null || scanner == null || PlayerDown) return;
             Runner.EnginePose(c, out Vector3 p, out _);
             scanner.transform.position = p + Vector3.up * 1.2f;
             for (int i = 0; i < beeps; i++) scanner.PlayOneShot(chirpClip);

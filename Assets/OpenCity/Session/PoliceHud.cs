@@ -115,8 +115,10 @@ namespace OpenCity.Session
         {
             if (Police == null || Subtitle == null) return;
             float now = Time.time;
-            bool bark = Police.Bark.Length > 0 && now - Police.BarkAt < PoliceHost.BarkShown;
-            bool radio = Police.RadioLine.Length > 0 && now - Police.RadioAt < PoliceHost.RadioShown;
+            // nothing from the police over the DOWN screen (lane ragdoll-death)
+            bool down = Police.PlayerDown;
+            bool bark = !down && Police.Bark.Length > 0 && now - Police.BarkAt < PoliceHost.BarkShown;
+            bool radio = !down && Police.RadioLine.Length > 0 && now - Police.RadioAt < PoliceHost.RadioShown;
             string sub = bark ? "POLICE  " + Police.Bark : "";
             if (SubtitleText.text != sub) SubtitleText.text = sub;
             SubtitleText.style.display = bark ? DisplayStyle.Flex : DisplayStyle.None;

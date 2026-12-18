@@ -1612,7 +1612,8 @@ namespace OpenCity.Session
                 if (pose == null || pose.Mode != OpenCity.Combat.PlayerDeathPose.Kind.Ragdoll) { Fail($"the player on foot did not go limp ({pose?.Mode}, {pose?.Problem})"); yield break; }
                 // down and still before the fade (the DOWN screen shows 1.8 s)
                 for (float until = Time.time + 1.3f; (s.Collapsed < 1f || !pose.Resting) && Time.time < until;) yield return null;
-                if (s.Collapsed < 1f) Fail(FormattableString.Invariant($"the player did not go over on the DOWN screen ({s.Collapsed:0.00})"));
+                // 0.75: hips about 0.55 m up at most; lying on his back against a car's sill reads lower than flat on the street
+                if (s.Collapsed < 0.75f) Fail(FormattableString.Invariant($"the player did not go over on the DOWN screen ({s.Collapsed:0.00})"));
                 {
                     // nothing of him inside the car, a wall or the street
                     float worst = 0f;
@@ -1635,7 +1636,7 @@ namespace OpenCity.Session
                     Vector2 hj = s.City.Js(hips);
                     float over = hips.y - s.City.Ground(hj.x, hj.y).y;
                     string police = s.PoliceOverlay != null ? s.PoliceOverlay.Shown : "";
-                    Say(FormattableString.Invariant($"death: ragdoll down {s.Collapsed:0.00} after {pose.Since:0.00} s, resting {pose.Resting}, hips {over:0.00} m over the street, deepest contact {worst * 100f:0.0} cm into {into}, police on screen '{police}', scanner beeps while down {(s.Police != null ? s.Police.Chirps - chirps0 : 0)}"));
+                    Say(FormattableString.Invariant($"death: ragdoll down {s.Collapsed:0.00} after {pose.Since:0.00} s, resting {pose.Resting}, hips {over:0.00} m over the street, deepest contact {worst * 100f:0.0} cm into {into}, police on screen '{police}', scanner beeps while down {(s.Police != null ? s.Police.Chirps - chirps0 : 0)}, falls turned from a car or wall {OpenCity.Combat.PlayerDeathPose.TurnedFromWall}"));
                     if (worst > 0.08f) Fail(FormattableString.Invariant($"the ragdoll sank {worst * 100f:0} cm into {into}"));
                     if (over < -0.05f) Fail(FormattableString.Invariant($"the ragdoll's hips are {-over:0.00} m under the street"));
                     if (police.Length > 0) Fail($"the police subtitle shows over the DOWN screen: '{police}'");

@@ -87,6 +87,38 @@ namespace OpenCity.Combat
         /// <summary>Every limb has (nearly) stopped (true once slumped, or when no ragdoll simulates).</summary>
         public bool Resting => Mode == Kind.Slump ? Since >= SlumpSeconds : Ragdoll == null || Ragdoll.Frozen || Ragdoll.Still();
 
+        /// <summary>How near (m) a car or wall in the way of the push turns the fall away from it.</summary>
+        public const float WallReach = 1.0f;
+
+        /// <summary>How many falls were turned away from a car or wall right in front of him.</summary>
+        public static int TurnedFromWall { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => TurnedFromWall = 0;
+
+        /// <summary><paramref name="push"/>, or, when a car or a wall stands within <see cref="WallReach"/> of his chest that way, the
+        /// same push away from it: pushed into it he would fold up kneeling against it, propped up like a man still alive; away
+        /// from it he goes over on his back, his legs against it.</summary>
+        Vector3 AwayFromWall(Vector3 push)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(push, Vector3.up);
+            if (flat.sqrMagnitude < 1e-6f) return push;
+            Vector3 dir = flat.normalized;
+            Vector3 from = new Vector3(transform.position.x, Hips.y + 0.25f, transform.position.z);
+            float nearest = float.MaxValue;
+            Vector3 normal = Vector3.zero;
+            foreach (var hit in Physics.SphereCastAll(from, 0.18f, dir, WallReach, ~(1 << 2), QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider == null || own.Contains(hit.collider) || hit.collider is CharacterController) continue;
+                if (hit.distance <= 0f || hit.distance >= nearest) continue;
+                nearest = hit.distance;
+                normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
+            }
+            if (nearest == float.MaxValue || normal.sqrMagnitude < 1e-4f) return push;
+            TurnedFromWall++;
+            return normal.normalized * flat.magnitude + Vector3.up * push.y;
+        }
+
         /// <summary>He goes limp on foot: a ragdoll of his rig, pushed by <paramref name="push"/> (N s) at the chest. False (and
         /// <see cref="Problem"/>) when the rig has no humanoid bones.</summary>
         public bool Fall(Vector3 push)
@@ -102,6 +134,7 @@ namespace OpenCity.Combat
             feet = anim.GetComponent<FootIK>();
             feetWas = feet != null && feet.enabled;
             if (feet != null) feet.enabled = false;
+            push = AwayFromWall(push);
             Ragdoll = Ragdoll.BuildPlayer(anim, own);
             if (Ragdoll == null)
             {

@@ -98,7 +98,9 @@ namespace OpenCity.Tests
             Vector3 carWas = car.transform.position;
 
             var pose = PlayerDeathPose.For(motor);
+            int turned = PlayerDeathPose.TurnedFromWall;
             Assert.IsTrue(pose.Fall(-Vector3.right * 16f), "he goes limp: " + pose.Problem);
+            Assert.AreEqual(turned + 1, PlayerDeathPose.TurnedFromWall, "pushed toward the car right in front of him, he goes over away from it");
             Assert.AreEqual(PlayerDeathPose.Kind.Ragdoll, pose.Mode);
             Assert.IsFalse(motor.enabled, "the motor stops under the body");
             Assert.IsFalse(anim.enabled, "the Animator lets go");
@@ -115,7 +117,7 @@ namespace OpenCity.Tests
             Assert.Less(worstCar, 0.04f, "no limb inside the car: " + seen);
             Assert.Greater(lowest, -0.04f, "no limb under the floor: " + seen);
             Assert.Less(hips, 0.75f, "he went down: " + seen);
-            Assert.GreaterOrEqual(pose.Collapsed, 0.6f, seen);
+            Assert.GreaterOrEqual(pose.Collapsed, 0.75f, "down, not kneeling against the car: " + seen);
             Assert.Less(Vector3.Distance(car.transform.position, carWas), 0.05f, "a falling man does not shove a car: " + seen);
 
             // the hospital: the animated rig back

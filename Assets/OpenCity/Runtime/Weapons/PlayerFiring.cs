@@ -88,6 +88,16 @@ namespace OpenCity.Weapons
             return a;
         }
 
+        /// <summary>Weapon <paramref name="id"/> with these rounds in the magazine and in reserve (a loaded save), clamped to what it
+        /// holds; any reload is dropped. False when it is not a firearm of the catalog.</summary>
+        public bool SetAmmo(string id, int rounds, int reserve)
+        {
+            var info = id != null ? Manifest?.Get(id) : null;
+            if (info?.Fire == null || info.Fire.Capacity <= 0) return false;
+            ammo[id] = new FirearmState(info.Fire, Math.Max(0, rounds), Math.Max(0, reserve));
+            return true;
+        }
+
         /// <summary>The ammunition of the weapon in hand, null when holstered.</summary>
         public FirearmState CurrentAmmo => Ammo(Current?.Id);
 

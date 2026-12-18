@@ -9,7 +9,7 @@ namespace OpenCity.Session
     /// <see cref="HospitalRules.DownSeconds"/> (1.8 s, DEATH_DELAY), a fade to black, then <see cref="Respawn"/> (the host puts him at
     /// the nearest hospital, takes the bill and clears the wanted level), full health, black a little longer and a fade back in.
     /// <see cref="Downed"/> when he goes down (the host takes the controls), <see cref="Revived"/> once the screen is clear (it gives
-    /// them back). The debug hit stays development-only: F9 hits for <see cref="PlaySession.DebugHit"/> in development builds
+    /// them back). The debug hit stays development-only: F8 hits for <see cref="PlaySession.DebugHit"/> in development builds
     /// (Debug.isDebugBuild, the editor included); <see cref="DevelopmentOverride"/> lets a test or a smoke pick either.
     /// </summary>
     public sealed class DownedPlayer
@@ -46,7 +46,7 @@ namespace OpenCity.Session
 
         public DownedPlayer(Vitals vitals) => this.vitals = vitals ?? throw new ArgumentNullException(nameof(vitals));
 
-        /// <param name="debugKey">F9 was pressed this frame (and the player has the controls).</param>
+        /// <param name="debugKey">F8 was pressed this frame (and the player has the controls).</param>
         public void Tick(bool debugKey, float dt)
         {
             if (DevelopmentBuild && debugKey && State == Phase.Up)

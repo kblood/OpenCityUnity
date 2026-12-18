@@ -1176,6 +1176,11 @@ namespace OpenCity.Session
                     {
                         shotOfficer = true;
                         yield return Shot("25-police-officer");
+                        // the uniform close up: the camera turned to him, a little to the side so the player's back does not hide him
+                        FaceAt(p.Officers[0].At, 18f);
+                        s.Motor.cameraPitch = 0.1f;
+                        yield return null;
+                        yield return Shot("25a-police-uniform");
                         continue;
                     }
                     yield return null;

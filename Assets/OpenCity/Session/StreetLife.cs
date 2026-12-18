@@ -120,6 +120,11 @@ namespace OpenCity.Session
             foreach (var s in standing.Values) s.Seen = false;
             foreach (var car in CarEntry.Cars)
                 if (car != null && car.Model != null && car != Session.Car) changed |= Stand(car, car.Model, car.Data.DimensionsM.z);
+            // a reacting driver's car (hands up, getting out) is out of the traffic but not yet a car to take: the traffic behind
+            // must see it too, or it drives into it and the physics proxies throw it in the air (reactions-death smoke, 2026-12-17)
+            if (Session.Drivers != null)
+                foreach (var d in Session.Drivers.Drivers)
+                    if (d.Car != null && d.Car.Model != null && d.Car != Session.Car && !d.Registered) changed |= Stand(d.Car, d.Car.Model, d.Car.Data.DimensionsM.z);
             foreach (var bike in PlayerBike.All)
                 if (bike != null && !bike.Ridden) changed |= Stand(bike, bike.transform, BikeLengthM);
             left.Clear();

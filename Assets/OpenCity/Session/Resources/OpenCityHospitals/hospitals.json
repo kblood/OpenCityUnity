@@ -1,0 +1,60 @@
+{
+  "schema": "opencity-unity.hospitals.v1",
+  "note": "Written by tools/hospitals.mjs from the city export. JS frame. The browser's four hospitals (real-city.js): the first sidewalk spawn in each quarter; hospital-1 is the export's anchor.",
+  "exportSha256": "347183d5fa80988d99114989328681c1762424209e7b65408e8e50cee7acb2de",
+  "anchor": {
+    "name": "hospital-1",
+    "position": [
+      25,
+      0.16,
+      13.65
+    ],
+    "yaw": 1.571
+  },
+  "hospitals": [
+    {
+      "id": "hospital-1",
+      "district": "downtown",
+      "position": [
+        25,
+        0.16,
+        13.65
+      ],
+      "yaw": 1.571,
+      "walk": "walk:arterial.ew#6:right"
+    },
+    {
+      "id": "hospital-2",
+      "district": "midrise",
+      "position": [
+        -567.28,
+        0.16,
+        13.65
+      ],
+      "yaw": 1.571,
+      "walk": "walk:arterial.ew#2:right"
+    },
+    {
+      "id": "hospital-3",
+      "district": "corridor",
+      "position": [
+        -567.28,
+        0.16,
+        -13.65
+      ],
+      "yaw": 1.571,
+      "walk": "walk:arterial.ew#2:left"
+    },
+    {
+      "id": "hospital-4",
+      "district": "suburb",
+      "position": [
+        25,
+        0.16,
+        -13.65
+      ],
+      "yaw": 1.571,
+      "walk": "walk:arterial.ew#6:left"
+    }
+  ]
+}

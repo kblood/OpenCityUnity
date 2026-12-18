@@ -20,6 +20,8 @@ namespace OpenCity.Session
 
         readonly PlaySession session;
         int drivers;
+        /// <summary>Who the next driver is for the wanted level (null: the carjack's victim, "jack:" and the stolen car's id).</summary>
+        public System.Func<string> VictimFor;
 
         public StreetJack(PlaySession session) => this.session = session;
 
@@ -83,7 +85,7 @@ namespace OpenCity.Session
             var look = Looks.LookFor("carjack-" + n, 0, Looks.PedestrianCast[cast], crowd.seed);
             var body = crowd.Extra("Carjacked driver " + n, cast, look);
             if (body == null) return null;
-            who = new Who { Cast = cast, Look = look, Id = VictimId(session.Jack != null ? session.Jack.StolenId : null) };
+            who = new Who { Cast = cast, Look = look, Id = VictimFor != null ? VictimFor() : VictimId(session.Jack != null ? session.Jack.StolenId : null) };
             return body.gameObject;
         }
 

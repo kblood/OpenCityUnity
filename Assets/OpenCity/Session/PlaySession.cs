@@ -93,9 +93,19 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
-        /// <summary>Zero health (and F9 in development builds): <see cref="DownedPlayer"/>.</summary>
+        /// <summary>Zero health (and F9 in development builds): <see cref="DownedPlayer"/>, the DOWN screen and the hospital.</summary>
         public DownedPlayer Downed { get; private set; }
-        UnityEngine.UIElements.VisualElement fadeOverlay;
+        UnityEngine.UIElements.VisualElement fadeOverlay, downScreen;
+        /// <summary>BACKLOG 12: traffic drivers reacting to a gun aimed at them, to shots close by and to the player's car hitting theirs.</summary>
+        public DriverReactions Drivers { get; private set; }
+        /// <summary>The hospital the player last came to after going down, and the bill he paid there ($).</summary>
+        public HospitalSpot LastHospital { get; private set; }
+        public HospitalTrip Hospital { get; private set; }
+        public int LastBill { get; private set; }
+        string downBanner = "";
+        float downBannerUntil;
+        /// <summary>How long the HUD says "DOWN · Hospital bill" after the fade-in (s).</summary>
+        public const float DownBannerSeconds = 3.5f;
         /// <summary>Lane shooting (BACKLOG 15): the ammunition boxes near the spawn (null without weapons).</summary>
         public AmmoPickups Pickups { get; private set; }
         public readonly List<PlayerCar> Cars = new List<PlayerCar>();
@@ -134,8 +144,6 @@ namespace OpenCity.Session
         public readonly CrashInjury Injury = new CrashInjury();
         /// <summary>The debug key's hit (F9, development builds only: <see cref="DownedPlayer"/>), in points before armour.</summary>
         public const float DebugHit = 15f;
-        /// <summary>Until death and the hospital exist (backlog 14), development builds: at zero health the player is restored after this long (s).</summary>
-        public const float ReviveSeconds = 3f;
         public LoadingScreen Loading { get; private set; }
 
         /// <summary>The city is up and the player has the controls.</summary>
@@ -266,6 +274,12 @@ namespace OpenCity.Session
             Jack.Street = new StreetJack(this);
             Jack.CarStolen += car => Cars.Add(car);
             Jack.readKeys = !held;
+            Drivers = Runner.gameObject.AddComponent<DriverReactions>();
+            Drivers.Street = new StreetDrivers(this);
+            Drivers.Player = Motor.transform;
+            Drivers.OnFoot = () => CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot);
+            Drivers.Driving = () => Car;
+            Drivers.MaxActive = DriversFor(QualityTiers.Current);
             Roads = Runner.Traffic.Network;
             Street = Runner.gameObject.AddComponent<StreetLife>();
             Street.Session = this;
@@ -283,13 +297,15 @@ namespace OpenCity.Session
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Menu != null && Menu.Open;
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
-            Downed = new DownedPlayer(Vitals) { Respawn = RespawnAtStart };
+            Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
             fadeOverlay = new UnityEngine.UIElements.VisualElement { name = "downed-fade", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
             fadeOverlay.style.position = UnityEngine.UIElements.Position.Absolute;
             fadeOverlay.style.left = 0; fadeOverlay.style.top = 0; fadeOverlay.style.right = 0; fadeOverlay.style.bottom = 0;
             fadeOverlay.style.backgroundColor = Color.black;
             fadeOverlay.style.display = UnityEngine.UIElements.DisplayStyle.None;
             Missions.Panel.View.Root.Add(fadeOverlay);
+            downScreen = DownScreen();
+            Missions.Panel.View.Root.Add(downScreen);
             if (Weapons != null)
             {
                 WeaponHud = WeaponHud.Attach(Weapons, Missions.Panel.View.Root);
@@ -310,6 +326,7 @@ namespace OpenCity.Session
             Crime.Aim = () => Weapons != null && Weapons.Shown && Weapons.Aim.Aiming && Follow != null ? new Ray(Follow.transform.position, Follow.transform.forward) : (Ray?)null;
             // lane polish-1: E / pad B stops a call only on foot and outside the pause menu (B closes the menu, E is a bike's gear up)
             Crime.CanInteract = OnFootInPlay;
+            Drivers.Aim = Crime.Aim;
             CallMarkers = wanted.AddComponent<CallMarkers>();
             CallMarkers.Crime = Crime;
             Missions.Wanted = Crime.Level;
@@ -356,6 +373,7 @@ namespace OpenCity.Session
             Missions.ModelHook += SearchHud.Fill;
             Missions.ModelHook += PoliceHud;
             Missions.ModelHook += WitnessHud;
+            Missions.ModelHook += DownHud;
             City.Origin.Shifted += OnShifted;
 
             // ---- until the street is peopled and the cars have settled ----
@@ -400,7 +418,7 @@ namespace OpenCity.Session
         VehicleDescription description;
 
         /// <summary>A car as a witness describes it (model and paint); null on foot. A bike is not described yet (the browser's are not either).</summary>
-        VehicleDescription Describe(PlayerCar car)
+        internal VehicleDescription Describe(PlayerCar car)
         {
             if (car == null || car.Data == null) return null;
             if (car != described || car.Paint != describedPaint)
@@ -479,6 +497,8 @@ namespace OpenCity.Session
         void OnFired(ShotReport shot)
         {
             if (Crowd != null) Crowd.Alarm(shot.Origin, shot.Loudness);
+            // the drivers right there stop, put their hands up or get out and run; the rest of those who hear it speed away
+            if (Drivers != null) Drivers.Gunfire(shot.Origin);
             if (Runner != null) Runner.Alarm(shot.Origin, shot.Loudness);
             if (shot.FirstHit && Crowd != null) Crowd.Alarm(shot.FirstEnd, HitAlarmRadius);
             // the crime: whoever sees or hears it calls it in (hits on people come with damage to people: Crime.Hit)
@@ -580,6 +600,7 @@ namespace OpenCity.Session
             Feet.quality = FootIK.QualityForTier(tier);
             Radio?.SetTier(tier);
             if (Police != null) Police.Tier = tier;
+            if (Drivers != null) Drivers.MaxActive = DriversFor(tier);
             if (Perception != null) Perception.Tier = tier;
             Destroy(Crowd.gameObject);
             StartCrowd();
@@ -614,12 +635,13 @@ namespace OpenCity.Session
             RestCars();
             BackOnTheStreet();
             Hurt();
+            Falling();
         }
 
         PlayerCar injuring;
 
         /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit, development builds). Zero
-        /// health: <see cref="DownedPlayer"/> (the Wasted screen and the hospital come with backlog 14).</summary>
+        /// health: <see cref="DownedPlayer"/> (the DOWN screen, the hospital).</summary>
         void Hurt()
         {
             var car = Car != null && CarEntry.State == CarEntry.Phase.Seated ? Car : null;
@@ -640,21 +662,132 @@ namespace OpenCity.Session
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
             }
+            if (downScreen != null)
+            {
+                float shown = Downed != null ? Downed.Screen : 0f;
+                downScreen.style.display = shown > 0.001f ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
+                if (shown > 0.001f) downScreen.style.opacity = shown;
+            }
         }
 
-        /// <summary>Release builds at zero health, the screen black: back at the spawn (the vehicle with him when he sits in one).</summary>
-        void RespawnAtStart()
+        /// <summary>Reacting drivers at once by tier (the rest floor it): 1 on MINIMAL, 2 on LOW, 3 above.</summary>
+        public static int DriversFor(string tier) => tier == "MINIMAL" ? 1 : tier == "LOW" ? 2 : 3;
+
+        /// <summary>The DOWN screen: a dark red wash, "DOWN" large in the middle and the hospital transport under it.</summary>
+        static UnityEngine.UIElements.VisualElement DownScreen()
         {
-            var at = Starts[0];
-            Vector3 ground = City.Ground(at.X, at.Z);
-            Quaternion yaw = CitySetup.UnityYaw(at.Yaw);
-            if (Car != null && CarEntry != null && CarEntry.State == CarEntry.Phase.Seated) Car.Place(ground + Vector3.up * 0.1f, yaw);
-            else if (Bike != null) Bike.Place(ground + Vector3.up * 0.05f, yaw);
-            else Motor.Teleport(ground + Vector3.up * 0.05f, yaw.eulerAngles.y);
+            var root = new UnityEngine.UIElements.VisualElement { name = "down-screen", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
+            root.style.position = UnityEngine.UIElements.Position.Absolute;
+            root.style.left = 0; root.style.top = 0; root.style.right = 0; root.style.bottom = 0;
+            root.style.backgroundColor = new Color(0.28f, 0.02f, 0.03f, 0.45f);
+            root.style.alignItems = UnityEngine.UIElements.Align.Center;
+            root.style.justifyContent = UnityEngine.UIElements.Justify.Center;
+            root.style.display = UnityEngine.UIElements.DisplayStyle.None;
+            var title = new UnityEngine.UIElements.Label("DOWN") { name = "down-title", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
+            title.style.fontSize = 120;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = new Color(0.93f, 0.2f, 0.18f);
+            title.style.letterSpacing = 18;
+            title.style.unityTextOutlineColor = new Color(0f, 0f, 0f, 0.85f);
+            title.style.unityTextOutlineWidth = 2.5f;
+            var line = new UnityEngine.UIElements.Label("Hospital transport") { name = "down-line", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
+            line.style.fontSize = 26;
+            line.style.color = new Color(0.95f, 0.9f, 0.88f);
+            line.style.marginTop = 6;
+            root.Add(title);
+            root.Add(line);
+            return root;
+        }
+
+        /// <summary>The player went down: no controls, the gun away; out of a car or off a bike happens at the hospital.</summary>
+        void OnDown()
+        {
+            Hold(true);
+            if (Weapons != null && Weapons.Slots != null) Weapons.Slots.Holster();
+            downBanner = "";
+            downBannerUntil = 0f;
+            Collapse();
+        }
+
+        void OnRevived()
+        {
+            Hold(false);
+            downBannerUntil = Time.time + DownBannerSeconds;
+        }
+
+        /// <summary>How long the player takes to go over on the DOWN screen (s): the crowd's fall, about the feet.</summary>
+        public const float CollapseSeconds = 0.7f;
+        Transform collapsing;
+        Quaternion collapseUpright;
+        float collapseStart = -1f;
+        FootIK collapseIK;
+        bool collapseIKWas;
+        /// <summary>How far the player has gone over (0 standing, 1 on the ground); 0 when he is not down on foot.</summary>
+        public float Collapsed => collapseStart < 0f ? 0f : Mathf.Clamp01((Time.time - collapseStart) / CollapseSeconds);
+
+        /// <summary>On foot he falls forward onto the street while the DOWN screen shows (in a car or on a bike he stays put).</summary>
+        void Collapse()
+        {
+            if (Motor == null || Motor.Animator == null || collapseStart >= 0f) return;
+            if (CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot || BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot) return;
+            collapsing = Motor.Animator.transform;
+            if (collapsing == Motor.transform) { collapsing = null; return; }
+            collapseUpright = collapsing.localRotation;
+            collapseIK = collapsing.GetComponent<FootIK>();
+            collapseIKWas = collapseIK != null && collapseIK.enabled;
+            if (collapseIK != null) collapseIK.enabled = false; // no feet pinned to a body going over
+            Motor.Animator.speed = 0.3f; // the pose it was in, slowing as he goes
+            collapseStart = Time.time;
+        }
+
+        void Falling()
+        {
+            if (collapseStart < 0f || collapsing == null) return;
+            float f = Collapsed, k = f * f;
+            collapsing.localRotation = Quaternion.AngleAxis(84f * k, Vector3.right) * collapseUpright;
+        }
+
+        /// <summary>Upright again (at the hospital, with the screen black).</summary>
+        void StandUp()
+        {
+            if (collapseStart < 0f) return;
+            collapseStart = -1f;
+            if (collapsing != null) collapsing.localRotation = collapseUpright;
+            if (collapseIK != null) collapseIK.enabled = collapseIKWas;
+            if (Motor != null && Motor.Animator != null) Motor.Animator.speed = 1f;
+            collapsing = null;
+            collapseIK = null;
+        }
+
+        void DownHud(OpenCity.Hud.HudModel m)
+        {
+            if (Downed != null && Downed.Down) m.VehiclePrompt = ""; // no "F Enter" over the DOWN screen
+            if (downBanner.Length == 0 || Downed == null) return;
+            if (!Downed.Down && Time.time > downBannerUntil) { downBanner = ""; return; }
+            if (Downed.State == DownedPlayer.Phase.FadeIn || !Downed.Down) { m.Report = downBanner; m.ReportFailed = true; }
+        }
+
+        /// <summary>The screen is black: <see cref="HospitalTrip"/> (the nearest hospital, the bill, the wanted level cleared).</summary>
+        void AtHospital()
+        {
+            if (Hospital == null)
+                Hospital = new HospitalTrip
+                {
+                    Motor = Motor, Entry = CarEntry, Bike = () => Bike, Wallet = Wallet, Police = Police, Crime = Crime,
+                    Js = p => City.Js(p), Ground = (x, z) => City.Ground(x, z),
+                };
+            StandUp();
+            Hospital.Arrive();
+            if (Hospital.LeftCar != null && Hospital.LeftCar == heldCar) heldCar = null;
+            LastHospital = Hospital.Last;
+            LastBill = Hospital.LastBill;
+            downBanner = "DOWN · Hospital bill $" + LastBill;
         }
 
         void OnImpact(int crash, double deltaV)
         {
+            // the traffic car he hit: its driver honks, gets out angry or drives off
+            if (Drivers != null && injuring != null) Drivers.Rammed(injuring, deltaV);
             double hurt = Injury.Report(crash, deltaV);
             if (hurt > 0) Vitals.Damage(hurt, "crash");
             // a crash is heard by the police near (lane police-perception)

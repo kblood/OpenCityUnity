@@ -1499,16 +1499,20 @@ namespace OpenCity.Session
                     Vector3 side = Vector3.Dot(door - centre, car.right) >= 0f ? car.right : -car.right;
                     yield return WorldShot("29-hands-up", car.position + car.forward * 3.6f + side * 1.6f + Vector3.up * 1.55f, head, 40f);
                 }
-                // the gun away, then up to his door: he gets out and runs
-                for (int i = 0; i < 3; i++) yield return AimAt(Aimed, 1);
+                // the gun on him again after the shots (he drives off ThreatOver s after the last aim with the player KeepOff away),
+                // then away, then up to his door: he gets out and runs
+                for (float until = Time.time + 1.5f; Time.time - driver.AimedAt > 0.2f && Time.time < until;) yield return AimAt(Aimed, 1);
+                if (driver.Stage != DriverReactions.Stage.Seated || driver.Car == null || driver.Car.Model == null) { Fail(FormattableString.Invariant($"the hands-up driver drove off before the player went to his door ({driver.Stage}, last aimed {Time.time - driver.AimedAt:0.0} s ago)")); yield break; }
                 Buttons();
                 yield return rig.Tap(Key.Digit1);
                 yield return rig.Seconds(0.4f);
                 var taken = driver.Car;
                 var takenData = CarEntryData.Car(taken.Data.Id);
-                Vector3 DoorNow() => taken.Model.TransformPoint(CarFrame.Point(takenData.Seat(CarEntry.Driver).entry));
-                Vector3 OutNow() { Vector3 o = DoorNow() - taken.Model.position; o.y = 0f; return o.normalized; }
+                Vector3 lastDoor = door, lastOut = outward;
+                Vector3 DoorNow() => taken.Model != null ? lastDoor = taken.Model.TransformPoint(CarFrame.Point(takenData.Seat(CarEntry.Driver).entry)) : lastDoor;
+                Vector3 OutNow() { if (taken.Model == null) return lastOut; Vector3 o = DoorNow() - taken.Model.position; o.y = 0f; return lastOut = o.normalized; }
                 yield return rig.WalkTo(() => DoorNow() + OutNow() * 2.4f, 0.5f, 15f);
+                if (taken.Model == null) { Fail($"the hands-up car went away while the player walked to its door ({driver.Stage})"); yield break; }
                 for (float until = Time.time + 3f; driver.Stage == DriverReactions.Stage.Seated && Time.time < until;) yield return null;
                 if (driver.Stage == DriverReactions.Stage.Seated) { Fail("the hands-up driver stayed in his seat with the player at his door"); yield break; }
                 yield return rig.Seconds(0.9f);

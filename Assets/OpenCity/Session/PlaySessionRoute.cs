@@ -1181,10 +1181,25 @@ namespace OpenCity.Session
                         yield return Shot("24-police-arrive");
                         continue;
                     }
+                    if (!shotParked && struggled && p.Force.Units.Count(u => u.Closing && u.PulledUp) >= 2)
+                    {
+                        shotParked = true;
+                        yield return UnitsParked();
+                        continue;
+                    }
                     if (p.Officers.Count > 0 && p.Officers[0].Body != null && !shotOfficer && (p.Officers[0].At - s.Motor.transform.position).magnitude < 6f)
                     {
                         shotOfficer = true;
                         yield return Shot("25-police-officer");
+                        // the uniform close up: a camera 4.2 m in front of him (he walks on while the shot is taken), a little to his side, at head height
+                        {
+                            var o = p.Officers[0];
+                            Vector3 face = s.Motor.transform.position - o.At;
+                            face.y = 0f;
+                            face = face.sqrMagnitude > 0.01f ? face.normalized : o.Body.transform.forward;
+                            Vector3 side = Vector3.Cross(Vector3.up, face);
+                            yield return WorldShot("25a-police-uniform", o.At + face * 4.2f + side * 0.6f + Vector3.up * 1.6f, o.At + face * 0.8f + Vector3.up * 1.0f, 42f);
+                        }
                         continue;
                     }
                     yield return null;
@@ -1327,6 +1342,7 @@ namespace OpenCity.Session
                 for (float until = Time.time + 2f; p.Bark.Length == 0 && Time.time < until;) { KeepAlive(); yield return null; }
                 Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon?.Id}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));
                 // over the shoulder with the gun up (right button): the officer aiming back in the crosshair, big enough to read
+                if (!shotParked) yield return UnitsParked();
                 var aimingAt = target;
                 yield return AimAt(() => ChestOf(aimingAt) + Vector3.up * 0.1f, 24);
                 Buttons(right: true);
@@ -1375,6 +1391,40 @@ namespace OpenCity.Session
                 s.Vitals.Restore();
                 yield return rig.Seconds(1f);
                 meter.Skip();
+            }
+
+            /// <summary>
+            /// The units that came for the shootout, stopped: seen from above, and the gap between each two of them logged (their outlines
+            /// at least <see cref="GameSystems.Police.PoliceRules.UnitGap"/> apart while closing in; never one inside another).
+            /// </summary>
+            IEnumerator UnitsParked()
+            {
+                var p = s.Police;
+                var cars = new List<GameSystems.Traffic.TrafficCar>();
+                Vector3 me = s.Motor.transform.position;
+                foreach (var u in p.Force.Units)
+                    if (p.Force.Car(u) is { } c && Math.Abs(c.Speed) < 0.5)
+                    {
+                        s.Runner.EnginePose(c, out Vector3 at, out _);
+                        if ((at - me).magnitude < 45f) cars.Add(c);
+                    }
+                double least = double.PositiveInfinity;
+                for (int i = 0; i < cars.Count; i++)
+                    for (int j = 0; j < cars.Count; j++)
+                        if (i != j)
+                        {
+                            var a = cars[i].Pose; var b = cars[j].Pose;
+                            least = Math.Min(least, Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)));
+                        }
+                Say(FormattableString.Invariant($"police units parked: {cars.Count} stopped within 45 m, nearest two centres {least:0.0} m apart"));
+                if (cars.Count < 2) yield break;
+                Vector3 mid = Vector3.zero;
+                foreach (var c in cars) { s.Runner.EnginePose(c, out Vector3 at, out _); mid += at; }
+                mid /= cars.Count;
+                Vector3 back = me - mid;
+                back.y = 0f;
+                back = back.sqrMagnitude > 0.01f ? back.normalized : Vector3.forward;
+                yield return WorldShot("28a-police-units-parked", mid + back * 13f + Vector3.up * 11f, mid, 55f);
             }
 
             /// <summary>(c, after the kill) The nearest police car in sight shot until its engine dies: it stops and smokes.</summary>
@@ -1434,7 +1484,7 @@ namespace OpenCity.Session
                 if (s.Vitals.Health < 45) s.Vitals.Restore();
             }
 
-            bool shotOfficer, chased;
+            bool shotOfficer, chased, shotParked;
 
             // ---- the drivers and the hospital ----
 

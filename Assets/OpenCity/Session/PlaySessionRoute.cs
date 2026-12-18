@@ -670,9 +670,10 @@ namespace OpenCity.Session
             {
                 meter.Begin("map");
                 var map = s.Map;
-                double sim = s.Runner.SimTime;
                 yield return rig.Tap(Key.M);
                 if (!map.Open || Time.timeScale != 0f || !AudioListener.pause) { Fail($"M did not open the map paused (open {map.Open}, timeScale {Time.timeScale}, listener paused {AudioListener.pause})"); yield break; }
+                // read once the map is open: the traffic may still have stepped in the frame M was pressed, before the map paused
+                double sim = s.Runner.SimTime;
                 for (int i = 0; i < 4; i++) yield return null; // laid out and centred on the player
                 Vector2 at = map.View.WorldToViewport(target.x, target.y);
                 yield return Click(map, at);

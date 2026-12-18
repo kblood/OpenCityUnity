@@ -45,7 +45,7 @@ namespace OpenCity.Hud
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
             style.left = style.right = style.top = style.bottom = 0;
-            style.backgroundColor = new Color(0.04f, 0.06f, 0.07f, 0.97f);
+            style.backgroundColor = new Color(0.04f, 0.06f, 0.07f, 1f); // opaque: the paused game and its HUD do not show through
 
             var header = new VisualElement { name = "map-header", pickingMode = PickingMode.Ignore };
             header.style.position = Position.Absolute;
@@ -79,7 +79,7 @@ namespace OpenCity.Hud
             legend.style.right = Margin; legend.style.top = HeaderHeight; legend.style.width = LegendWidth;
             legend.style.paddingLeft = legend.style.paddingRight = 18;
             legend.style.paddingTop = legend.style.paddingBottom = 16;
-            legend.style.backgroundColor = new Color(20f / 255f, 30f / 255f, 33f / 255f, 0.94f);
+            legend.style.backgroundColor = new Color(20f / 255f, 30f / 255f, 33f / 255f, 1f);
             Frame(legend, Rule);
             Add(legend);
             Text(legend, "map-legend-title", "LEGEND", 17, Caption, true, 3).style.marginBottom = 10;

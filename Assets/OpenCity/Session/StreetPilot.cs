@@ -45,6 +45,12 @@ namespace OpenCity.Session
         public string Why { get; private set; } = "";
         public int Reds { get; private set; }
         public float WaitedSeconds => waited;
+        /// <summary>
+        /// Metres it can go on the arc it is on now (<see cref="Nose"/>) before its footprint comes within <see cref="Beside"/> of a traffic
+        /// car; under 1 m it stands nose in against one (the way's gap misses a car it points at once it is off its way).
+        /// </summary>
+        public float NoseGap { get; private set; } = float.PositiveInfinity;
+        public bool NoseIn => NoseGap < 1f;
 
         public StreetPilot(PlaySession session, float halfLength, float halfWidth)
         {
@@ -87,7 +93,7 @@ namespace OpenCity.Session
         }
 
         /// <summary>Reads the street from where the vehicle is: <paramref name="position"/> and <paramref name="yaw"/> in the JS frame.</summary>
-        public void Look(Vector2 position, float yaw, float speed)
+        public void Look(Vector2 position, float yaw, float speed, float turnRate = 0f)
         {
             // progress: onto the next leg when past its end
             while (segment < points.Count - 1 && Vector2.Dot(position - points[segment - 1], points[segment] - points[segment - 1]) >= (points[segment] - points[segment - 1]).sqrMagnitude) segment++;
@@ -135,6 +141,18 @@ namespace OpenCity.Session
             // whatever is on the way
             float gap = Gap(out string what);
             if (gap < Ahead) Limit(Before(gap - Room), what);
+
+            // A heading error it cannot close at this speed: the rider ran wide out of a slow turn (2.8 m, into cars waiting at the
+            // line across the street) while the bike leaned 8 degrees of the 20 asked. Slower, the bars turn it (StickFor, under 2.6 m/s).
+            float error = Mathf.Abs(Error);
+            if (error > 0.6f) Limit(Mathf.Lerp(CornerMps * 0.8f, 1.6f, Mathf.InverseLerp(0.6f, 1f, error)), "");
+
+            // and where it really goes: the arc it turns on (at walking pace the bars hold the arc it steers for), so it stops short of
+            // a car it points at instead of pushing into it
+            float curve = speed < 2.6f ? 2f * Mathf.Sin(Mathf.Clamp(Error, -1.5f, 1.5f)) / Mathf.Max(2f, LookAhead) : turnRate / Mathf.Max(1f, speed);
+            float reach = 2f + speed * speed / (2f * Brake);
+            NoseGap = Nose(position, yaw, curve, reach);
+            if (NoseGap < reach) Limit(Before(NoseGap - 0.6f), "car");
 
             WantMps = want;
             if (speed < 0.4f && want < 0.5f)
@@ -210,6 +228,25 @@ namespace OpenCity.Session
                 if (TrafficSystem.EdgesCross(edge, stop.Turn)) return "junction";
             }
             return null;
+        }
+
+        /// <summary>Metres along the arc from <paramref name="position"/> at <paramref name="yaw"/> turning <paramref name="curve"/> (1/m,
+        /// positive to the left) before its footprint comes within <see cref="Beside"/> of a traffic car, up to <paramref name="reach"/>.</summary>
+        float Nose(Vector2 position, float yaw, float curve, float reach)
+        {
+            double x = position.x, z = position.y, h = yaw;
+            for (float d = 0f; d < reach; d += 0.5f)
+            {
+                foreach (var car in session.Runner.Traffic.Cars)
+                    if ((car.Pose.X - x) * (car.Pose.X - x) + (car.Pose.Z - z) * (car.Pose.Z - z) < 100 &&
+                        (car.Pose.X - position.x) * Math.Sin(yaw) + (car.Pose.Z - position.y) * Math.Cos(yaw) > 0 && // not one behind it
+                        SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM) < Beside)
+                        return d;
+                x += Math.Sin(h) * 0.5;
+                z += Math.Cos(h) * 0.5;
+                h += curve * 0.5;
+            }
+            return float.PositiveInfinity;
         }
 
         /// <summary>

@@ -84,6 +84,9 @@ namespace OpenCity.Session
         }
 
         public readonly List<string> Errors = new List<string>(), Stuck = new List<string>(), Overlaps = new List<string>(), Late = new List<string>();
+        /// <summary>The car of the first overlap, frame by frame while it was within 2.5 m of the player's vehicle before it.</summary>
+        public readonly List<string> OverlapTrail = new List<string>();
+        readonly Queue<(string id, string text)> near = new Queue<(string, string)>();
         public int ErrorCount, ExceptionCount, WarningCount, OverlapFrames, LateFrames, BadFrames;
         public double MinGapM = double.PositiveInfinity, LongestStandS, WorstLateM = double.PositiveInfinity;
         public double MemoryStartMb, MemoryPeakMb, GcStartMb, GcPeakMb;
@@ -195,8 +198,23 @@ namespace OpenCity.Session
                     if (dx * dx + dz * dz > 400) continue;
                     double gap = BoxGap(js.x, js.y, yaw, length, width, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM);
                     MinGapM = Math.Min(MinGapM, gap);
+                    if (gap < 2.5)
+                    {
+                        // the last seconds of every car close to the player's vehicle: what led to an overlap
+                        double s2 = Math.Sin(yaw), c2 = Math.Cos(yaw);
+                        if (near.Count >= 240) near.Dequeue();
+                        near.Enqueue((car.Id, string.Format(Inv, "{0:0.00} s {1}: gap {2:0.00} m, {3:0.0} ahead {4:0.0} side, yaw {5:0} deg off, car {6:0.0} m/s on {7} at {8:0.0} (lateral {9:0.00}, avoid {10:0.00}, back {11:0.0}, body {12}), player {13:0.0} m/s at JS ({14:0.0}, {15:0.0})",
+                            Time.time, car.Id, gap, dx * s2 + dz * c2, dx * c2 - dz * s2, Mathf.DeltaAngle((float)(yaw * Mathf.Rad2Deg), (float)(car.Pose.Yaw * Mathf.Rad2Deg)), car.Speed, car.Edge, car.S, car.Lateral, car.Avoid, car.BackLeft, car.Body,
+                            runner.PlayerBody != null ? runner.PlayerBody.linearVelocity.magnitude : 0, js.x, js.y)));
+                    }
                     if (gap > -0.15) continue;
                     OverlapFrames++;
+                    if (OverlapTrail.Count == 0)
+                    {
+                        foreach (var line in near) if (line.id == car.Id) OverlapTrail.Add(line.text);
+                        if (OverlapTrail.Count > 40) OverlapTrail.RemoveRange(0, OverlapTrail.Count - 40);
+                        Debug.Log("[session] overlap trail:\n  " + string.Join("\n  ", OverlapTrail));
+                    }
                     if (Overlaps.Count < 6)
                     {
                         double sin = Math.Sin(yaw), cos = Math.Cos(yaw);
@@ -266,7 +284,7 @@ namespace OpenCity.Session
             b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
             b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
-            b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps));
+            b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps)).Append(",\"overlapTrail\":").Append(List(OverlapTrail));
             b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck)).Append(",\"longWaits\":").Append(List(LongWaits));
             b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"turnHolds\":").Append(Session.Street.TurnHolds).Append(",\"honks\":").Append(Session.Runner.Honks).Append(",\"reversals\":").Append(Session.Runner.Traffic.Reversals);
             var runner = Session.Runner;

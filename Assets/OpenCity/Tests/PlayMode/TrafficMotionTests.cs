@@ -40,6 +40,41 @@ namespace OpenCity.Tests
             return graph;
         }
 
+        /// <summary>Two lanes the same way along +z, 3.2 m apart (JS x 0 and 3.2), no junctions.</summary>
+        static LaneGraph TwoLanes()
+        {
+            var graph = new LaneGraph();
+            for (int i = 0; i < 2; i++)
+            {
+                double x = i * 3.2;
+                graph.Nodes.Add(new LaneNode { Id = "a" + i, X = x, Z = 0 });
+                graph.Nodes.Add(new LaneNode { Id = "b" + i, X = x, Z = LaneM });
+                graph.Edges.Add(new LaneEdge
+                {
+                    Id = "lane:road#" + i + ":f0", Kind = "lane", From = "a" + i, To = "b" + i, SpeedLimit = 13.4, DirectionX = 0, DirectionZ = 1,
+                    Path = new List<GraphPoint> { new GraphPoint(x, 0), new GraphPoint(x, LaneM) }, Class = "arterial", LaneIndex = i, Lanes = 2,
+                    Neighbor = "lane:road#" + (1 - i) + ":f0", Next = new List<string>(),
+                });
+            }
+            return graph;
+        }
+
+        /// <summary>The separation of two boxes on the ground (m; negative: overlap), as the play-session meter measures it.</summary>
+        static double BoxGap(double ax, double az, double ayaw, double al, double aw, double bx, double bz, double byaw, double bl, double bw)
+        {
+            double worst = double.NegativeInfinity, dx = bx - ax, dz = bz - az;
+            void Axis(double nx, double nz)
+            {
+                double Reach(double yaw, double l, double w) => Math.Abs(Math.Sin(yaw) * nx + Math.Cos(yaw) * nz) * l / 2 + Math.Abs(Math.Cos(yaw) * nx - Math.Sin(yaw) * nz) * w / 2;
+                worst = Math.Max(worst, Math.Abs(dx * nx + dz * nz) - Reach(ayaw, al, aw) - Reach(byaw, bl, bw));
+            }
+            Axis(Math.Sin(ayaw), Math.Cos(ayaw));
+            Axis(Math.Cos(ayaw), -Math.Sin(ayaw));
+            Axis(Math.Sin(byaw), Math.Cos(byaw));
+            Axis(Math.Cos(byaw), -Math.Sin(byaw));
+            return worst;
+        }
+
         struct Run
         {
             public double MinBumperM, MaxSlip, MinClearM, PassSpeed, EndSpeed;
@@ -194,6 +229,62 @@ namespace OpenCity.Tests
             Assert.That(bumper, Is.GreaterThan(2.5), "and keeps its distance");
             Assert.That(runner.ViewSnaps, Is.Zero, "the drawn body backs with it");
             Assert.That(worstView, Is.LessThan(0.6), "and stays with the sim's body (m)");
+        }
+
+        /// <summary>
+        /// The player's motorcycle (a rigidbody at 3 m/s, 2.1 x 0.8 m) rides the middle of the right lane of a two-lane road; a car comes
+        /// up behind it at the limit. On the game clock: the car never comes within 0.5 m of the bike (box to box), goes by it in the
+        /// other lane with at least the kit's pass clearance from its side, and its proxy collider never touches the bike's.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CarPassesASlowBikeWithRoom()
+        {
+            const float BikeLength = 2.1f, BikeWidth = 0.8f, BikeMps = 3f;
+            var bike = new GameObject("Bike");
+            made.Add(bike);
+            bike.transform.position = new Vector3(0, 0.6f, 40);
+            var body = bike.AddComponent<Rigidbody>();
+            body.useGravity = false;
+            body.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY | RigidbodyConstraints.FreezePositionX;
+            body.linearDamping = 0;
+            var shape = bike.AddComponent<BoxCollider>();
+            shape.size = new Vector3(BikeWidth, 1.2f, BikeLength);
+            shape.isTrigger = true;
+            var host = new GameObject("TrafficPassTest");
+            made.Add(host);
+            var runner = host.AddComponent<TrafficRunner>();
+            runner.observer = bike.transform;
+            runner.PlayerBody = body;
+            runner.PlayerLengthM = BikeLength;
+            runner.PlayerWidthM = BikeWidth;
+            runner.Density = 0;
+            runner.GameClock = true;
+            runner.Begin(TwoLanes(), 5, GameSystems.Traffic.Quality.High);
+            var car = runner.Traffic.Spawn("lane:road#0:f0", 8, new SpawnOptions { Speed = 13.4 });
+            Assert.That(car, Is.Not.Null, "spawned");
+            double simStart = runner.SimTime, least = double.PositiveInfinity, alongside = double.PositiveInfinity;
+            bool passed = false, touched = false;
+            float wallStart = Time.realtimeSinceStartup;
+            var box = new Collider[8];
+            while (runner.SimTime - simStart < 50 && Time.realtimeSinceStartup - wallStart < 300 && !(passed && car.S > bike.transform.position.z + 25))
+            {
+                body.linearVelocity = new Vector3(0, 0, BikeMps);
+                yield return null;
+                if (runner.Traffic.Get(car.Id) == null) break;
+                Vector3 at = bike.transform.position;
+                double gap = BoxGap(car.Pose.X, car.Pose.Z, car.Pose.Yaw, car.Length, TrafficRunner.CarWidthM, -at.x, at.z, 0, BikeLength, BikeWidth);
+                least = Math.Min(least, gap);
+                double ahead = car.Pose.Z - at.z;
+                if (Math.Abs(ahead) < (car.Length + BikeLength) / 2) alongside = Math.Min(alongside, gap);
+                if (ahead > (car.Length + BikeLength) / 2 + 2) passed = true;
+                int hits = Physics.OverlapBoxNonAlloc(at, shape.size / 2, box, bike.transform.rotation);
+                for (int i = 0; i < hits; i++) if (box[i] != shape && box[i].gameObject.layer == TrafficRunner.ProxyLayer) touched = true;
+            }
+            Debug.Log($"[traffic-motion] slow bike: least gap {least:0.00} m, alongside {alongside:0.00} m, passed {passed}, touched {touched}, lane changes {runner.Traffic.Stats().LaneChanges}, sim {runner.SimTime - simStart:0.0} s");
+            Assert.That(least, Is.GreaterThanOrEqualTo(0.5), "never within 0.5 m of the bike");
+            Assert.That(passed, Is.True, "goes by it");
+            Assert.That(alongside, Is.GreaterThanOrEqualTo(TrafficSystem.PassClearance), "with room to its side");
+            Assert.That(touched, Is.False, "its collider never reaches the bike");
         }
 
         [UnityTest]

@@ -1637,8 +1637,16 @@ namespace OpenCity.Session
                 float ahead = Room(b, b.Model.forward, 60f), behind = Room(b, -b.Model.forward, 60f);
                 bool back = ahead < 25f && behind > ahead;
                 rig.Keys(back ? Key.S : Key.W);
-                yield return rig.Seconds(back ? 3.2f : 3f);
+                int braked = 0;
+                for (float until = Time.time + (back ? 3.2f : 3f); Time.time < until;)
+                {
+                    // brake for people in the way (backing, it ran over a crossing full of walkers: an assault the police heard of)
+                    Vector3 way = back ? -b.Model.forward : b.Model.forward;
+                    if (s.Crowd != null && (braked = s.Crowd.Near(b.Model.position + way * 5f, 3.5f, out _, out _)) > 0) break;
+                    yield return null;
+                }
                 rig.Keys(Key.Space);
+                if (braked > 0) Say($"evade: braked for {braked} walker(s) in the way");
                 for (float until = Time.time + 6f; b.Rig.Body.linearVelocity.magnitude > 0.3f && Time.time < until;) yield return null;
                 rig.Keys();
                 Say(FormattableString.Invariant($"evade: {(back ? "backed" : "drove")} the SUV {(b.Model.position - parked).magnitude:0} m off the reported place ({ahead:0} m clear ahead, {behind:0} m behind)"));

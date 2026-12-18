@@ -15,7 +15,7 @@ namespace OpenCity.Radio
     /// the track, as a real one would. , and . (gamepad d-pad left and right) turn the dial through off and every station; each car
     /// remembers its station, a new one picks by its id. A short burst of static on every tune, the station's name on the HUD for
     /// 2.6 s, a crossfade between clips on HIGH and MEDIUM, the music dulled and quiet behind the pause menu, a fade as the door closes.
-    /// Plays at <see cref="RadioVolume.Radio"/> (music; master is on the listener). Automated runs (tests, smokes, batch mode) are muted.
+    /// Plays into the mix's Music bus (<see cref="RadioVolume"/>; master is on the listener). Automated runs (tests, smokes, batch mode) are muted.
     /// </summary>
     public sealed class CarRadio : MonoBehaviour
     {
@@ -130,6 +130,7 @@ namespace OpenCity.Radio
             s.volume = 0f;
             s.ignoreListenerPause = true; // the radio plays on, quietly, behind the pause menu
             s.bypassReverbZones = true;
+            OpenCity.Audio.AudioMix.Route(s, GameSystems.Soundscape.MixBus.Music);
             return s;
         }
 

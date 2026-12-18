@@ -31,7 +31,7 @@ namespace OpenCity.TwoWheel.Ride
         public bool Obstructed { get; private set; }
         public float Fov => cam != null ? cam.fieldOfView : baseFov;
         /// <summary>The field of view the rig asks for (BikeEntry blends the camera's own toward it).</summary>
-        public float RigFov => baseFov + 12f * chaseSpeed;
+        public float RigFov => baseFov + OpenCity.Player.ViewSettings.FovOffset + 12f * chaseSpeed;
         public float Distance => distance;
         public float RollDegrees => roll;
         public static int Mask => Physics.DefaultRaycastLayers & ~(1 << PlayerBike.Layer) & ~(1 << 2);
@@ -84,7 +84,7 @@ namespace OpenCity.TwoWheel.Ride
             Orbit(Time.time, speed, new Vector2(intent.Look.x, -intent.Look.y));
 
             chaseSpeed = Mathf.Lerp(chaseSpeed, Mathf.Min(1f, Mathf.Abs(speed) / FastMps), 1f - Mathf.Exp(-5f * dt));
-            cam.fieldOfView = baseFov + 12f * chaseSpeed;
+            cam.fieldOfView = RigFov;
             float scale = Mathf.Clamp(bike.Data.DimensionsM.z / 2.1f, 0.9f, 1.1f);
             float boom = (BoomRest + BoomFast * chaseSpeed) * scale;
 

@@ -80,6 +80,41 @@ namespace OpenCity.Session
             if (session.Menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
         }
 
+        /// <summary>
+        /// Lane audio-mix: Esc, down to Settings and Enter opens the settings page (a level per bus of the mix, mute, look
+        /// sensitivity, invert Y, field of view); Left takes the master a step down and Right back up, the listener staying at 0
+        /// in this automated run; Esc goes back to the first page and Esc closes the menu.
+        /// </summary>
+        public static IEnumerator Settings(PlaySession session, BikeRouteRig rig, SmokeRouteContext ctx, string shot)
+        {
+            var menu = session.Menu;
+            yield return rig.Tap(Key.Escape);
+            if (!menu.Open) { ctx.Fail(FailCode, "Esc did not open the pause menu"); yield break; }
+            for (int i = 0; i < 6 && menu.Selected != PauseMenu.SettingsItem; i++) yield return rig.Tap(Key.DownArrow);
+            yield return rig.Tap(Key.Enter);
+            if (!menu.OnSettings) { ctx.Fail(FailCode, $"Enter on '{menu.Selected}' did not open the settings page"); yield break; }
+            string bus = PauseMenu.BusItem(GameSystems.Soundscape.MixBus.Master);
+            if (menu.Selected != bus) { ctx.Fail(FailCode, $"the settings page opened on '{menu.Selected}', not the master volume"); yield break; }
+            float was = (float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master);
+            yield return rig.Tap(Key.LeftArrow);
+            float now = (float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master);
+            string shown = menu.Value(bus);
+            if (Mathf.Abs(now - (was - 0.1f)) > 0.01f || shown == null || !shown.Contains(Mathf.RoundToInt(now * 100f) + " %"))
+                ctx.Fail(FailCode, FormattableString.Invariant($"Left on the master volume: {was:0.00} to {now:0.00}, the row shows '{shown}'"));
+            if (AudioListener.volume != 0f) ctx.Fail(FailCode, FormattableString.Invariant($"an automated run is audible: the listener at {AudioListener.volume:0.00} after a volume change"));
+            // down to the field of view, the last row with a value: the whole page is drawn in the shot
+            for (int i = 0; i < 16 && menu.Selected != PauseMenu.FovItem; i++) yield return rig.Tap(Key.DownArrow);
+            yield return rig.Shot(shot);
+            for (int i = 0; i < 16 && menu.Selected != bus; i++) yield return rig.Tap(Key.UpArrow);
+            yield return rig.Tap(Key.RightArrow);
+            if (Mathf.Abs((float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master) - was) > 0.01f) ctx.Fail(FailCode, "Right did not put the master volume back");
+            yield return rig.Tap(Key.Escape);
+            if (!menu.Open || menu.OnSettings) ctx.Fail(FailCode, "Esc on the settings page did not go back to the first page");
+            yield return rig.Tap(Key.Escape);
+            if (menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
+            if (AudioListener.volume != 0f) ctx.Fail(FailCode, "an automated run is audible after the settings page");
+        }
+
         sealed class Play
         {
             readonly SmokeRouteContext ctx;
@@ -153,6 +188,7 @@ namespace OpenCity.Session
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
                 if (!Failed && !skip.Contains("car")) yield return Drive();
+                if (!Failed && !skip.Contains("car") && !skip.Contains("upright")) yield return Upright();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
                 if (s.Harm != null) Say(FormattableString.Invariant($"people hurt so far: {s.Harm.Hits} hits, {s.Harm.CarHits} by cars (the player's and traffic), {s.Harm.Downs} down, {s.Harm.GotUp} got up, {s.Harm.Kills} killed, {s.Harm.Ragdolls} ragdolls, {s.Harm.Bodies} bodies lying, {s.Harm.BodiesGone} gone"));
@@ -215,6 +251,21 @@ namespace OpenCity.Session
                 if (walked < 11f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 13"));
                 yield return Pause(s, rig, ctx, "play-03-paused");
                 meter.Skip();
+                if (skip.Contains("settings")) yield break;
+                yield return Settings(s, rig, ctx, "play-03b-settings");
+                meter.Skip();
+                Ambience();
+            }
+
+            /// <summary>Lane audio-mix: the city's background plays (into the Ambience bus) while the listener stays at 0 in this automated run.</summary>
+            void Ambience()
+            {
+                var a = s.Ambience;
+                if (a == null || a.Loop(CityAmbience.Traffic) == null || !a.Loop(CityAmbience.Traffic).isPlaying) { Fail("the city ambience is not playing"); return; }
+                var bus = a.Loop(CityAmbience.Traffic).outputAudioMixerGroup;
+                Say(FormattableString.Invariant($"ambience in {a.Input.District} at {a.Input.Hour:0.0} h, rain {a.Input.Rain:0.00}: {a.Target} (bus {bus?.name ?? "none"}, listener {AudioListener.volume:0.00})"));
+                if (bus == null || bus.name != GameSystems.Soundscape.MixBus.Ambience) Fail($"the ambience plays into {bus?.name ?? "no bus"}, not the Ambience bus");
+                if (AudioListener.volume != 0f) Fail("an automated run is audible");
             }
 
             /// <summary>The right mouse button and the wheel, as <see cref="BikeRouteRig"/> sends the keys.</summary>
@@ -638,11 +689,84 @@ namespace OpenCity.Session
                 Say(FormattableString.Invariant($"drove {drove:0} m round the blocks, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, nearest traffic {meter.MinGapM:0.00} m"));
                 if (!passed) Say("no traffic car came within 7 m while driving");
                 yield return Shot("06-parked");
+                yield return Horn(car);
+                if (Failed) yield break;
                 meter.Begin("leave-car");
                 yield return GetOut();
                 if (!Failed) yield return Shot("07-out");
                 yield return rig.Seconds(1f);
                 if (s.Radio.InCar || s.Radio.LiveSource != null && s.Radio.LiveSource.isPlaying) Fail("the radio played on after the player got out");
+            }
+
+            /// <summary>Lane audio-mix: H held at the wheel sounds the car class's horn (the hatch's bright one) into the Vehicles bus, and it stops when H is let go.</summary>
+            IEnumerator Horn(PlayerCar car)
+            {
+                int blasts = car.Horn.Blasts;
+                rig.Set(Key.H, true);
+                yield return rig.Seconds(0.4f);
+                var src = car.Horn.Source;
+                bool sounding = car.Horn.Sounding && src != null && src.isPlaying;
+                string clip = src != null && src.clip != null ? src.clip.name : "none", bus = src != null && src.outputAudioMixerGroup != null ? src.outputAudioMixerGroup.name : "none";
+                rig.Set(Key.H, false);
+                yield return rig.Seconds(0.4f);
+                Say(FormattableString.Invariant($"horn: H held 0.4 s on the {car.Data.Id}: {clip} into {bus}, {car.Horn.Blasts - blasts} blast, listener {AudioListener.volume:0.00}"));
+                if (!sounding) Fail($"H did not sound the horn of the {car.Data.Id} (sounding {car.Horn.Sounding}, clip {clip})");
+                else if (car.Horn.Sounding) Fail("the horn sounded on after H was let go");
+                else if (bus != GameSystems.Soundscape.MixBus.Vehicles) Fail($"the horn plays into {bus}, not the Vehicles bus");
+                if (AudioListener.volume != 0f) Fail("an automated run is audible");
+            }
+
+            /// <summary>
+            /// Lane audio-mix (BACKLOG 43): the hatch just parked is tipped onto its roof where it stood, the
+            /// HUD offers "G  Push upright" beside it, G rolls it back onto its wheels and it stays there.
+            /// </summary>
+            IEnumerator Upright()
+            {
+                meter.Begin("upright");
+                var car = s.Cars.First(c => c.Data.Id == "mote_hatch");
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail("not on foot for the push"); yield break; }
+                Vector3 size = car.Data.DimensionsM;
+                Vector3 me = s.Motor.transform.position, centre = car.Model.TransformPoint(0f, size.y * 0.5f, 0f);
+                Vector3 away = Vector3.ProjectOnPlane(centre - me, Vector3.up);
+                Vector3 side = -car.Model.right * Mathf.Sign(Vector3.Dot(away, car.Model.right) + 1e-4f); // the car's flank towards the player
+                // on its roof (a car with its weight low rolls off its flank back onto its wheels; on the roof it stays)
+                var roll = Quaternion.AngleAxis(180f, car.Model.forward) * car.Model.rotation;
+                float ground = car.Model.position.y;
+                // dropped from a hand's breadth over the street (over the kerb's lip) where it stood
+                Vector3 lieCentre = new Vector3(centre.x, ground + size.y * 0.5f + 0.1f, centre.z);
+                car.Place(lieCentre - roll * Vector3.up * (size.y * 0.5f), roll);
+                for (float until = Time.time + 6f; Time.time < until; )
+                {
+                    yield return null;
+                    var body = car.Rig.Body;
+                    if (CarUpright.Tipped(car) && body != null && body.linearVelocity.magnitude < 0.2f && body.angularVelocity.magnitude < 0.2f && Time.time > until - 4.5f) break;
+                }
+                if (!CarUpright.Tipped(car)) { Fail(FormattableString.Invariant($"the {car.Data.Id} would not stay on its roof (up.y {car.Model.up.y:0.00})")); yield break; }
+                // beside its flank, the side the player is on, clear of where it will stand
+                Vector3 Beside()
+                {
+                    Vector3 c = car.Model.TransformPoint(0f, size.y * 0.5f, 0f);
+                    return new Vector3(c.x, s.Motor.transform.position.y, c.z) + Vector3.ProjectOnPlane(side, Vector3.up).normalized * (size.x * 0.5f + 0.9f);
+                }
+                yield return rig.WalkTo(Beside, 0.5f, 15f);
+                yield return rig.Seconds(0.3f);
+                string hud = s.Leg.Hud().Prompt;
+                if (s.CarPush.Prompt != CarUpright.PushPrompt || hud != CarUpright.PushPrompt)
+                {
+                    yield return Shot("07a-tipped-no-prompt");
+                    Fail(FormattableString.Invariant($"no push prompt at the tipped {car.Data.Id} (upright '{s.CarPush.Prompt}', hud '{hud}', gap {CarUpright.Gap(car, s.Motor.transform.position):0.00} m)"));
+                    yield break;
+                }
+                yield return Shot("07a-tipped-prompt");
+                int righted = s.CarPush.Righted;
+                yield return rig.Tap(Key.G);
+                for (float until = Time.time + 5f; s.CarPush.Righted == righted && Time.time < until;) yield return null;
+                if (s.CarPush.Righted == righted) { Fail($"G did not push the {car.Data.Id} upright (pushing {s.CarPush.Pushing?.Data.Id ?? "nothing"})"); yield break; }
+                yield return rig.Seconds(2f);
+                Say(FormattableString.Invariant($"pushed the {car.Data.Id} upright with G: up.y {car.Model.up.y:0.000}, at {car.Model.position.y - ground:+0.00;-0.00} m"));
+                yield return Shot("07b-pushed-upright");
+                if (car.Model.up.y < 0.95f) Fail(FormattableString.Invariant($"the {car.Data.Id} did not stay on its wheels (up.y {car.Model.up.y:0.00})"));
+                if (s.CarPush.Prompt != null) Fail("the push prompt stays after the car stands");
             }
 
             /// <summary>Seated: the radio is on a station, live (the clip the schedule has on air, at its second), and . turns the dial.</summary>

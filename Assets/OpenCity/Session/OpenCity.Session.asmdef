@@ -2,6 +2,8 @@
     "name": "OpenCity.Session",
     "rootNamespace": "OpenCity.Session",
     "references": [
+        "GameSystems.Soundscape",
+        "GameSystems.Weather",
         "OpenCity.Runtime",
         "OpenCity.CityData",
         "OpenCity.CrowdData",

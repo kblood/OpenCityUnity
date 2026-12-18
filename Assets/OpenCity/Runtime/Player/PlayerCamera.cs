@@ -19,7 +19,9 @@ namespace OpenCity.Player
     public sealed class PlayerCamera : MonoBehaviour
     {
         public const float Boom = 4.65f, PivotHeight = 1.28f, Shoulder = 0.82f, Lift = 0.38f;
-        public const float Ahead = 0.65f, Lean = 0.47f, LookUp = 0.08f, Fov = 59f, CastRadius = 0.26f;
+        public const float Ahead = 0.65f, Lean = 0.47f, LookUp = 0.08f, CastRadius = 0.26f;
+        /// <summary>The hip field of view (degrees): the player's setting, 59 by default (<see cref="ViewSettings"/>).</summary>
+        public static float Fov => ViewSettings.Fov;
 
         public PlayerMotor target;
         public LayerMask obstacles = ~(1 << 2);
@@ -37,6 +39,7 @@ namespace OpenCity.Player
 
         float distance = -1f, pivotY;
         bool hasPivot, fovOwned;
+        int viewVersion;
         Camera cam;
 
         /// <summary>The boom length the camera has now (m, after walls), for tests and the HUD.</summary>
@@ -46,6 +49,7 @@ namespace OpenCity.Player
         {
             cam = GetComponent<Camera>();
             cam.fieldOfView = Fov;
+            viewVersion = ViewSettings.Version;
         }
 
         public void Snap() { hasPivot = false; distance = -1f; }
@@ -79,6 +83,13 @@ namespace OpenCity.Player
             Vector3 along = new Vector3(fwd.x * Mathf.Cos(pitch), -Mathf.Sin(pitch), fwd.z * Mathf.Cos(pitch));
             Vector3 lookDir = w > 0f && hipLook.sqrMagnitude > 1e-8f ? Vector3.Slerp(hipLook.normalized, along, (float)view.LookAlong) : hipLook;
             transform.rotation = Quaternion.LookRotation(lookDir, Vector3.up);
+            if (viewVersion != ViewSettings.Version && w <= 0f && !fovOwned)
+            {
+                // the settings page changed the field of view (the game is paused, nothing is blending)
+                viewVersion = ViewSettings.Version;
+                if (cam == null) cam = GetComponent<Camera>();
+                cam.fieldOfView = Fov;
+            }
             if (w > 0f || fovOwned)
             {
                 if (cam == null) cam = GetComponent<Camera>();

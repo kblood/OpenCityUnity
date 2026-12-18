@@ -136,15 +136,15 @@ namespace OpenCity.Session
             sirenClip = SirenClip();
             siren.clip = sirenClip;
             siren.loop = true;
-            scanner = Source("Scanner", 0.35f);
+            scanner = Source("Scanner", 0.35f, GameSystems.Soundscape.MixBus.Voice);
             chirpClip = ChirpClip();
         }
 
-        AudioSource Source(string name, float volume)
+        AudioSource Source(string name, float volume, string bus = GameSystems.Soundscape.MixBus.Sfx)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
-            var a = go.AddComponent<AudioSource>();
+            var a = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), bus);
             a.playOnAwake = false;
             a.spatialBlend = 1f;
             a.rolloffMode = AudioRolloffMode.Linear;

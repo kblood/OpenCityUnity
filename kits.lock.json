@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "f7c90bc900fb7d01c8c006c112fac84ff96a1206",
+  "commit": "c1cfcbf70abcc25d90edaef8d4a607b204a03d46",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -404,6 +404,30 @@
         "Runtime/Core/PersonDamage.cs.meta": "c9515800a01f4bff60d3765a5f2c5561a077b61d4a32ea40ab102e0567dd87e3",
         "package.json": "d23bbecb7c71df2ed87bbf0b29b1322887a8df81eeec61d7b2f489b9157f8561",
         "package.json.meta": "c87e628455e1a9043dd8838d77a56a7b1fea89c9ed430d556731d9f61c28f413"
+      }
+    },
+    "com.gamesystems.soundscape": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.soundscape/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "4251e14dd6cba54ac3e9ec5ab2930dfd8d81ec7dfb5058c2e1e514f11f951e54",
+        "LICENSE-NOTES.md.meta": "e249fb1db9a9bb870096dd437cab06347fdb76f277d1ed06c51c22a426a6417b",
+        "Runtime.meta": "536f5e9bd542a4203adcb8d0a4bf097a925a7d61b9f7ab4bf43e290e50541590",
+        "Runtime/Core.meta": "ace61e4e0a07e748e7a309bd3e8647ffc5d6fd5def086899b8526f99a144f3c9",
+        "Runtime/Core/Ambience.cs": "f01f3863d5a414fe837390bc63bae5bf9800d9291071877758725a992f178e9b",
+        "Runtime/Core/Ambience.cs.meta": "27cb75f0e7e2061fe9b08aca17be042a305564f9ac352c58b3cc1d5af40ec63d",
+        "Runtime/Core/GameSystems.Soundscape.asmdef": "d5a8b66d7cf589b5ad6bfb32a936228fd6d988cd36ecfbdb6d1c8795cd910b7b",
+        "Runtime/Core/GameSystems.Soundscape.asmdef.meta": "d6cb0304553c97ae7abcb916a4d99fa53389775a9b096396c11ed08d5b9214fb",
+        "Runtime/Core/Horns.cs": "9f23426d412f60f277de1522820cbef7071dbfe7ade0b3ba13efa2defe551fe5",
+        "Runtime/Core/Horns.cs.meta": "738c555d4654b90dc9bda9bf969fdaf66132ef955b1ce1ad2ae0c16dab0471e9",
+        "Runtime/Core/MixBus.cs": "13cb4e9d2bafd5f895f0613ae367d86d5297d6f3e41481ace54dc9f30d9145d7",
+        "Runtime/Core/MixBus.cs.meta": "937ccf49688e83afee150d82070544a898bd6eb1cbda804c3659d132b184f333",
+        "Runtime/Core/MixLevels.cs": "f9dc75cc2cbe83dc20c454eb719fbff6dbd99a951bd6fefca68fdaffed3e51c1",
+        "Runtime/Core/MixLevels.cs.meta": "a34e2d85b9364743d957441d496cab0d5f40bb88795186a4167edfa8e640462f",
+        "Runtime/Core/Thunder.cs": "2eb917d8b54d32b89bca1bd62e87d1a9ccba49256ef6503d532af0f318c2aaa7",
+        "Runtime/Core/Thunder.cs.meta": "0aab40ca2f03bd10c28d903aa574f0b7d901e15b03e85eef54bcfa05e5614846",
+        "package.json": "964daf0bd69e5b9618372841d591706a707bcd77bca3552761091021894829bc",
+        "package.json.meta": "2e168f862330b7235e90eb53dc316aebf18357f9e5ae9231a7ee256ed2661d62"
       }
     }
   }

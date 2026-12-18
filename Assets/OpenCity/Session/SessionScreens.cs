@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using GameSystems.Soundscape;
+using OpenCity.Audio;
 using OpenCity.Hud;
-using OpenCity.Radio;
+using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -131,26 +133,47 @@ namespace OpenCity.Session
     /// <summary>
     /// The pause menu: Esc, P or the gamepad's Start opens and closes it, and it opens by itself when the game's window loses the focus. While
     /// it is up time stands still (physics, traffic, people, missions) and nothing but the menu reads the devices. Resume, the quality
-    /// tier, the master and music volumes, quit; the arrow keys or the d-pad and Enter or A, or the mouse. It reads the Input System's devices itself, so it needs no
-    /// event system in the scene.
+    /// tier, Settings, quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
+    /// level bar per bus of the mix (<see cref="AudioMix"/>: master, music and radio, effects, vehicles, city ambience, voices), mute all,
+    /// look sensitivity, invert Y and the field of view (<see cref="ViewSettings"/>), kept in PlayerPrefs in a person's session; Esc, B or
+    /// Back return to the first page. It reads the Input System's devices itself, so it needs no event system in the scene.
     /// </summary>
     public sealed class PauseMenu : MonoBehaviour
     {
-        public const string ResumeItem = "resume", TierItem = "tier", MasterItem = "master", MusicItem = "music", QuitItem = "quit";
-        static readonly string[] Items = { ResumeItem, TierItem, MasterItem, MusicItem, QuitItem };
+        public const string ResumeItem = "resume", TierItem = "tier", SettingsItem = "settings", QuitItem = "quit";
+        public const string MuteItem = "mute", SensitivityItem = "sensitivity", InvertItem = "invertY", FovItem = "fov", BackItem = "back";
+        /// <summary>The settings row of a bus of the mix ("bus-Music").</summary>
+        public static string BusItem(string bus) => "bus-" + bus;
+        static readonly string[] MainItems = { ResumeItem, TierItem, SettingsItem, QuitItem };
+        static readonly string[] SettingsItems = Settings();
+
+        static string[] Settings()
+        {
+            var list = new List<string>();
+            foreach (string bus in MixBus.All) list.Add(BusItem(bus));
+            list.AddRange(new[] { MuteItem, SensitivityItem, InvertItem, FovItem, BackItem });
+            return list.ToArray();
+        }
 
         public bool Open { get; private set; }
+        /// <summary>The settings page is showing (else the first page).</summary>
+        public bool OnSettings => page == 1;
         /// <summary>The item the keys act on.</summary>
         public string Selected => Items[selected];
         /// <summary>Set by a smoke to see Quit without leaving; null quits the game.</summary>
         public Action Quit;
 
+        string[] Items => page == 0 ? MainItems : SettingsItems;
+
         PlaySession session;
         PanelSettings settings;
         VisualElement root;
-        readonly VisualElement[] rows = new VisualElement[Items.Length];
-        readonly Label[] values = new Label[Items.Length];
-        int selected;
+        readonly VisualElement[] boxes = new VisualElement[2];
+        readonly VisualElement[][] rows = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
+        readonly Label[][] values = { new Label[MainItems.Length], new Label[SettingsItems.Length] };
+        readonly VisualElement[][] fills = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
+        readonly VisualElement[][] bars = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
+        int selected, page;
         Vector2 pointer;
 
         static readonly (string keys, string pad, string what)[] Help =
@@ -158,7 +181,8 @@ namespace OpenCity.Session
             ("W A S D, mouse", "left stick, right stick", "walk, look; steer, throttle and brake in a vehicle"),
             ("Shift / Space", "L3 / A", "on foot: run / jump"),
             ("F", "X", "get in, get on, get out"),
-            ("Space", "A", "in a vehicle: handbrake"),
+            ("Space / H", "A / L3", "in a car: handbrake / horn"),
+            ("G", "Y", "on foot, at a car on its side or roof: push it upright"),
             ("R / C / L", "Y / R3 / d-pad up", "reverse (a fallen bike: upright) / look back / lights"),
             ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
             (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
@@ -183,74 +207,151 @@ namespace OpenCity.Session
             root.style.backgroundColor = new Color(0.03f, 0.05f, 0.06f, 0.55f);
             root.style.alignItems = Align.Center;
             root.style.justifyContent = Justify.Center;
-            var box = new VisualElement { name = "pause" };
-            box.style.width = 700;
-            box.style.paddingTop = box.style.paddingBottom = 30;
-            box.style.paddingLeft = box.style.paddingRight = 36;
-            box.style.backgroundColor = Page.Box;
-            Page.Frame(box, Page.Rule);
-            root.Add(box);
-            Page.Text(box, "pause-title", "PAUSED", 30, Page.Ink, true, 5).style.marginBottom = 20;
-            for (int i = 0; i < Items.Length; i++)
-            {
-                var row = new VisualElement { name = "pause-" + Items[i] };
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.justifyContent = Justify.SpaceBetween;
-                row.style.paddingTop = row.style.paddingBottom = 11;
-                row.style.paddingLeft = row.style.paddingRight = 14;
-                row.style.marginBottom = 6;
-                Page.Frame(row, Color.clear);
-                box.Add(row);
-                rows[i] = row;
-                Page.Text(row, row.name + "-label", Label(Items[i]), 21, Page.Ink, true);
-                if (Stepped(Items[i])) values[i] = Page.Text(row, "pause-" + Items[i] + "-value", "", 21, Page.Accent, true);
-            }
+            boxes[0] = Box("pause", "PAUSED", 0, 11f);
             var rule = new VisualElement();
             rule.style.height = 1;
             rule.style.marginTop = 14;
             rule.style.marginBottom = 16;
             rule.style.backgroundColor = Page.Rule;
-            box.Add(rule);
+            boxes[0].Add(rule);
             foreach (var (keys, pad, what) in Help)
             {
                 var line = new VisualElement();
                 line.style.flexDirection = FlexDirection.Row;
                 line.style.marginBottom = 6;
-                box.Add(line);
+                boxes[0].Add(line);
                 Page.Text(line, "", keys, 14, Page.Accent, true).style.width = 130;
                 Page.Text(line, "", pad, 14, Page.Caption).style.width = 170;
                 Page.Text(line, "", what, 14, Page.Ink);
             }
+            boxes[1] = Box("settings", "SETTINGS", 1, 6f);
+            var note = Page.Text(boxes[1], "settings-note", "Left and right change a setting; it is kept for the next game.", 14, Page.Caption);
+            note.style.marginTop = 10;
+            boxes[1].style.display = DisplayStyle.None;
             root.style.display = DisplayStyle.None;
             Mark();
         }
 
-        static string Label(string item) => item switch
+        VisualElement Box(string name, string title, int which, float pad)
         {
-            ResumeItem => "Resume", TierItem => "Quality", MasterItem => "Master volume", MusicItem => "Music (radio)", _ => "Quit to desktop",
-        };
+            var box = new VisualElement { name = name };
+            box.style.width = 700;
+            box.style.paddingTop = box.style.paddingBottom = which == 0 ? 30 : 24;
+            box.style.paddingLeft = box.style.paddingRight = 36;
+            box.style.backgroundColor = Page.Box;
+            Page.Frame(box, Page.Rule);
+            root.Add(box);
+            Page.Text(box, name + "-title", title, 30, Page.Ink, true, 5).style.marginBottom = which == 0 ? 20 : 14;
+            string[] items = which == 0 ? MainItems : SettingsItems;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (which == 1 && i == 0) Section(box, "Sound", true);
+                if (which == 1 && items[i] == SensitivityItem) Section(box, "View and controls", true);
+                var row = new VisualElement { name = "pause-" + items[i] };
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.justifyContent = Justify.SpaceBetween;
+                row.style.alignItems = Align.Center;
+                row.style.paddingTop = row.style.paddingBottom = pad;
+                row.style.paddingLeft = row.style.paddingRight = 14;
+                row.style.marginBottom = which == 0 ? 6 : 3;
+                Page.Frame(row, Color.clear);
+                box.Add(row);
+                rows[which][i] = row;
+                Page.Text(row, row.name + "-label", Label(items[i]), which == 0 ? 21 : 19, Page.Ink, true);
+                if (!Stepped(items[i])) continue;
+                var right = new VisualElement();
+                right.style.flexDirection = FlexDirection.Row;
+                right.style.alignItems = Align.Center;
+                row.Add(right);
+                if (items[i].StartsWith("bus-", StringComparison.Ordinal))
+                {
+                    var bar = new VisualElement { name = row.name + "-bar", pickingMode = PickingMode.Ignore };
+                    bar.style.width = 170;
+                    bar.style.height = 8;
+                    bar.style.marginRight = 14;
+                    bar.style.backgroundColor = Page.Rule;
+                    var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                    fill.style.height = Length.Percent(100);
+                    fill.style.backgroundColor = Page.Accent;
+                    bar.Add(fill);
+                    right.Add(bar);
+                    bars[which][i] = bar;
+                    fills[which][i] = fill;
+                }
+                var value = Page.Text(right, "pause-" + items[i] + "-value", "", which == 0 ? 21 : 19, Page.Accent, true);
+                value.style.minWidth = which == 0 ? 0 : 150;
+                value.style.unityTextAlign = TextAnchor.MiddleRight;
+                values[which][i] = value;
+            }
+            return box;
+        }
 
-        static bool Stepped(string item) => item == TierItem || item == MasterItem || item == MusicItem;
+        static void Section(VisualElement box, string text, bool show)
+        {
+            if (!show) return;
+            var l = Page.Text(box, "", text.ToUpperInvariant(), 13, Page.Caption, true, 2);
+            l.style.marginTop = 6;
+            l.style.marginBottom = 4;
+            l.style.marginLeft = 14;
+        }
 
-        /// <summary>The value a stepped row shows ("&lt;   HIGH   &gt;", "&lt;   70 %   &gt;").</summary>
+        static string Label(string item)
+        {
+            if (item.StartsWith("bus-", StringComparison.Ordinal)) return MixBus.Label(item.Substring(4));
+            return item switch
+            {
+                ResumeItem => "Resume", TierItem => "Quality", SettingsItem => "Settings", QuitItem => "Quit to desktop",
+                MuteItem => "Mute all sound", SensitivityItem => "Look sensitivity", InvertItem => "Invert look Y", FovItem => "Field of view",
+                _ => "Back",
+            };
+        }
+
+        static bool Stepped(string item) => item != ResumeItem && item != SettingsItem && item != QuitItem && item != BackItem;
+
+        /// <summary>The value a stepped row shows ("&lt;   HIGH   &gt;", "&lt;   70 %   &gt;"), on either page.</summary>
         public string Value(string item)
         {
-            int i = Array.IndexOf(Items, item);
-            return i >= 0 && values[i] != null ? values[i].text : null;
+            for (int p = 0; p < 2; p++)
+            {
+                int i = Array.IndexOf(p == 0 ? MainItems : SettingsItems, item);
+                if (i >= 0) return values[p][i] != null ? values[p][i].text : null;
+            }
+            return null;
+        }
+
+        string Text(string item)
+        {
+            if (item == TierItem) return QualityTiers.Current;
+            if (item.StartsWith("bus-", StringComparison.Ordinal)) return Percent((float)AudioMix.Levels.Level(item.Substring(4)));
+            return item switch
+            {
+                MuteItem => AudioMix.Levels.Muted ? "On" : "Off",
+                SensitivityItem => ViewSettings.Sensitivity.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " x",
+                InvertItem => ViewSettings.InvertY ? "On" : "Off",
+                FovItem => Mathf.RoundToInt(ViewSettings.Fov) + "°",
+                _ => "",
+            };
         }
 
         void Mark()
         {
-            for (int i = 0; i < Items.Length; i++)
+            for (int p = 0; p < 2; p++)
             {
-                if (values[i] == null) continue;
-                string v = Items[i] == TierItem ? QualityTiers.Current : Items[i] == MasterItem ? Percent(RadioVolume.Master) : Percent(RadioVolume.Music);
-                values[i].text = "<   " + v + "   >";
-            }
-            for (int i = 0; i < rows.Length; i++)
-            {
-                rows[i].style.backgroundColor = i == selected ? new Color(240f / 255f, 199f / 255f, 126f / 255f, 0.16f) : Color.clear;
-                Page.Frame(rows[i], i == selected ? Page.Accent : Color.clear);
+                string[] items = p == 0 ? MainItems : SettingsItems;
+                for (int i = 0; i < items.Length; i++)
+                {
+                    if (values[p][i] != null) values[p][i].text = "<   " + Text(items[i]) + "   >";
+                    if (fills[p][i] != null)
+                    {
+                        float level = (float)AudioMix.Levels.Level(items[i].Substring(4));
+                        fills[p][i].style.width = Length.Percent(level * 100f);
+                        fills[p][i].style.opacity = AudioMix.Levels.Muted ? 0.35f : 1f;
+                    }
+                    bool on = p == page && i == selected;
+                    rows[p][i].style.backgroundColor = on ? new Color(240f / 255f, 199f / 255f, 126f / 255f, 0.16f) : Color.clear;
+                    Page.Frame(rows[p][i], on ? Page.Accent : Color.clear);
+                }
+                if (boxes[p] != null) boxes[p].style.display = p == page ? DisplayStyle.Flex : DisplayStyle.None;
             }
         }
 
@@ -263,11 +364,31 @@ namespace OpenCity.Session
             Open = on;
             if (!on) ClosedFrame = Time.frameCount;
             selected = 0;
+            page = 0;
             session.Hold(on);
             Time.timeScale = on ? 0f : 1f;
             AudioListener.pause = on;
             root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-            if (on) Mark();
+            Mark();
+        }
+
+        /// <summary>Opens the settings page (true) or goes back to the first one; the selection goes to its top (or back to Settings).</summary>
+        public void ShowSettings(bool on)
+        {
+            if (!Open || OnSettings == on) return;
+            page = on ? 1 : 0;
+            selected = on ? 0 : Array.IndexOf(MainItems, SettingsItem);
+            Mark();
+        }
+
+        /// <summary>Selects an item of the page showing (false if it has none such).</summary>
+        public bool Select(string item)
+        {
+            int i = Array.IndexOf(Items, item);
+            if (i < 0) return false;
+            selected = i;
+            Mark();
+            return true;
         }
 
         void Update()
@@ -275,7 +396,9 @@ namespace OpenCity.Session
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
-            if (Hit(kb?.escapeKey) || Hit(kb?.pKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast))) { Show(!Open); return; }
+            bool back = Hit(kb?.escapeKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast));
+            if (Open && OnSettings && (back || Hit(kb?.backspaceKey))) { ShowSettings(false); return; }
+            if (back || Hit(kb?.pKey)) { Show(!Open); return; }
             if (!Open) return;
             if (Hit(kb?.downArrowKey) || Hit(kb?.sKey) || Hit(pad?.dpad.down) || Hit(pad?.leftStick.down)) Move(1);
             if (Hit(kb?.upArrowKey) || Hit(kb?.wKey) || Hit(pad?.dpad.up) || Hit(pad?.leftStick.up)) Move(-1);
@@ -290,11 +413,22 @@ namespace OpenCity.Session
             bool click = mouse.leftButton.wasPressedThisFrame;
             if (at == pointer && !click) return;
             pointer = at;
-            for (int i = 0; i < rows.Length; i++)
+            var here = rows[page];
+            for (int i = 0; i < here.Length; i++)
             {
-                if (!rows[i].worldBound.Contains(panel)) continue;
+                if (!here[i].worldBound.Contains(panel)) continue;
                 if (selected != i) { selected = i; Mark(); }
-                if (click) Do(values[i] != null && panel.x < values[i].worldBound.center.x ? -1f : 1f);
+                if (!click) return;
+                var bar = bars[page][i];
+                if (bar != null && panel.x >= bar.worldBound.xMin - 6f && panel.x <= bar.worldBound.xMax + 6f)
+                {
+                    // a click on a level bar sets the level there
+                    AudioMix.Set(Items[i].Substring(4), Mathf.InverseLerp(bar.worldBound.xMin, bar.worldBound.xMax, panel.x));
+                    Mark();
+                    return;
+                }
+                var value = values[page][i];
+                Do(value != null && panel.x < value.worldBound.center.x ? -1f : 1f);
                 return;
             }
         }
@@ -307,27 +441,36 @@ namespace OpenCity.Session
 
         static string Percent(float v) => Mathf.RoundToInt(v * 100f) + " %";
 
-        /// <summary>The selected row one step left (-1) or right (+1): the tier, or a volume by 10 %.</summary>
+        /// <summary>The selected row one step left (-1) or right (+1): the tier, a level by 10 %, a switch, the sensitivity or the field of view.</summary>
         public void Step(int by)
         {
-            if (Selected == MasterItem) { RadioVolume.Master += by * RadioVolume.Step; Mark(); return; }
-            if (Selected == MusicItem) { RadioVolume.Music += by * RadioVolume.Step; Mark(); return; }
-            if (Selected != TierItem) return;
-            int at = Mathf.Max(0, Array.IndexOf(QualityTiers.Names, QualityTiers.Current));
-            session.SetTier(QualityTiers.Names[(at + by + QualityTiers.Names.Length) % QualityTiers.Names.Length]);
+            string item = Selected;
+            if (item.StartsWith("bus-", StringComparison.Ordinal)) AudioMix.Levels.Step(item.Substring(4), by);
+            else if (item == MuteItem) AudioMix.Levels.SetMuted(!AudioMix.Levels.Muted);
+            else if (item == SensitivityItem) ViewSettings.Sensitivity += by * ViewSettings.SensitivityStep;
+            else if (item == InvertItem) ViewSettings.InvertY = !ViewSettings.InvertY;
+            else if (item == FovItem) ViewSettings.Fov += by * ViewSettings.FovStep;
+            else if (item == TierItem)
+            {
+                int at = Mathf.Max(0, Array.IndexOf(QualityTiers.Names, QualityTiers.Current));
+                session.SetTier(QualityTiers.Names[(at + by + QualityTiers.Names.Length) % QualityTiers.Names.Length]);
+            }
+            else return;
             Mark();
         }
 
-        /// <summary>The selected item; <paramref name="side"/> is where the mouse clicked the tier (left of it is lower, right is higher).</summary>
+        /// <summary>The selected item; <paramref name="side"/> is where the mouse clicked a value (left of it is lower, right is higher).</summary>
         void Do(float side)
         {
             switch (Selected)
             {
                 case ResumeItem: Show(false); break;
-                case TierItem: case MasterItem: case MusicItem: Step(side < 0f ? -1 : 1); break;
+                case SettingsItem: ShowSettings(true); break;
+                case BackItem: ShowSettings(false); break;
                 case QuitItem:
                     if (Quit != null) Quit(); else Application.Quit(0);
                     break;
+                default: Step(side < 0f ? -1 : 1); break;
             }
         }
 

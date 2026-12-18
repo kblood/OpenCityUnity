@@ -24,6 +24,15 @@ namespace OpenCity.Hud
         readonly VisualElement arrow = new VisualElement { name = "minimap-player", pickingMode = PickingMode.Ignore };
         /// <summary>Lane police-perception: the wanted area, a circle under the blips.</summary>
         readonly VisualElement area = new VisualElement { name = "minimap-wanted-area", pickingMode = PickingMode.Ignore };
+        /// <summary>BACKLOG 61: the GPS route still ahead, a line under the blips.</summary>
+        readonly VisualElement routeLayer = new VisualElement { name = "minimap-route", pickingMode = PickingMode.Ignore };
+        readonly List<Vector2> routeAt = new List<Vector2>();
+        Color routeColour;
+        /// <summary>The route as drawn: its points as offsets from the panel centre (px), empty when there is none.</summary>
+        public IReadOnlyList<Vector2> RouteDrawn => routeAt;
+        public Color RouteColour => routeColour;
+        /// <summary>The blips the last <see cref="Apply"/> showed (places off the map are left out).</summary>
+        public int ShownBlips { get; private set; }
         Vector2 areaAt;
         float areaRadius;
         Color areaColour;
@@ -58,6 +67,10 @@ namespace OpenCity.Hud
             area.style.display = DisplayStyle.None;
             area.generateVisualContent += DrawArea;
             Add(area);
+            routeLayer.style.position = Position.Absolute;
+            routeLayer.style.left = 0; routeLayer.style.top = 0; routeLayer.style.right = 0; routeLayer.style.bottom = 0;
+            routeLayer.generateVisualContent += DrawRoute;
+            Add(routeLayer);
             blipLayer.style.position = Position.Absolute;
             blipLayer.style.left = 0; blipLayer.style.top = 0; blipLayer.style.right = 0; blipLayer.style.bottom = 0;
             Add(blipLayer);
@@ -134,23 +147,29 @@ namespace OpenCity.Hud
                 map.style.scale = new Scale(new Vector3(s, s, 1f));
             }
             ApplyArea(m, screenPpm, half);
+            ApplyRoute(m, screenPpm, half);
             int count = 0;
             foreach (var b in m.Blips)
             {
                 var v = Offset(b.X - m.MapX, b.Z - m.MapZ, m.Heading, screenPpm);
                 float limit = half - BlipHalf - 1f, len = v.magnitude;
+                // a place (shop, hospital, car) shows only on the map; mission blips and the waypoint stay on the rim to point the way
+                if (b.Local && len > limit) continue;
                 if (len > limit) v *= limit / len;
                 var e = Blip(count++);
                 e.style.display = DisplayStyle.Flex;
+                float size = b.Local ? 0.75f : 1f;
                 e.style.left = half + v.x - BlipHalf; e.style.top = half + v.y - BlipHalf;
                 e.style.backgroundColor = Colour(b.Kind);
                 float pulse = Mathf.Clamp01(b.Pulse);
-                e.style.scale = new Scale(Vector3.one * (1f + 1.6f * pulse));
+                e.style.scale = new Scale(Vector3.one * size * (1f + 1.6f * pulse));
                 e.style.opacity = 1f - 0.55f * pulse;
-                float round = b.Kind == BlipKind.Witness ? BlipHalf : 0f;
+                float round = MapStyle.Round(b.Kind) ? BlipHalf : 0f;
                 e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = round;
+                e.style.rotate = new Rotate(new Angle(b.Kind == BlipKind.Waypoint ? 45f : 0f, AngleUnit.Degree));
             }
             for (int i = count; i < blips.Count; i++) blips[i].style.display = DisplayStyle.None;
+            ShownBlips = count;
         }
 
         void ApplyArea(HudModel m, double screenPpm, float half)
@@ -163,6 +182,51 @@ namespace OpenCity.Hud
             // red while they have him; searching, it flashes grey and blue
             areaColour = m.WantedAreaPursuit ? AreaRed : Mathf.Repeat(Time.unscaledTime * AreaFlashHz, 1f) < 0.5f ? AreaGrey : AreaBlue;
             area.MarkDirtyRepaint();
+        }
+
+        /// <summary>The route's points within reach of the panel, as offsets from its centre; the line is cut where it leaves the panel well behind.</summary>
+        void ApplyRoute(HudModel m, double screenPpm, float half)
+        {
+            routeAt.Clear();
+            routeColour = m.RouteToObjective ? MapStyle.ObjectiveRoute : MapStyle.WaypointRoute;
+            float reach = half * 2.5f;
+            bool lastIn = false;
+            Vector2 last = default;
+            for (int i = 0; i < m.Route.Count; i++)
+            {
+                var v = Offset(m.Route[i].X - m.MapX, m.Route[i].Z - m.MapZ, m.Heading, screenPpm);
+                bool inside = v.magnitude < reach;
+                if (inside && !lastIn && i > 0) routeAt.Add(last);
+                if (inside || lastIn) routeAt.Add(v);
+                if (!inside && lastIn) break; // the line ahead has left the map: the rest is not drawn
+                lastIn = inside;
+                last = v;
+            }
+            routeLayer.MarkDirtyRepaint();
+        }
+
+        void DrawRoute(MeshGenerationContext ctx)
+        {
+            if (routeAt.Count < 2) return;
+            var p = ctx.painter2D;
+            float half = Diameter / 2f - RimWidth;
+            var c = new Vector2(half, half);
+            p.lineJoin = LineJoin.Round;
+            p.lineCap = LineCap.Round;
+            p.strokeColor = new Color(0f, 0f, 0f, 0.45f);
+            p.lineWidth = 5f;
+            Line(p, c);
+            p.strokeColor = routeColour;
+            p.lineWidth = 3f;
+            Line(p, c);
+        }
+
+        void Line(Painter2D p, Vector2 c)
+        {
+            p.BeginPath();
+            p.MoveTo(c + routeAt[0]);
+            for (int i = 1; i < routeAt.Count; i++) p.LineTo(c + routeAt[i]);
+            p.Stroke();
         }
 
         void DrawArea(MeshGenerationContext ctx)
@@ -200,20 +264,7 @@ namespace OpenCity.Hud
             return blips[i];
         }
 
-        static Color Colour(BlipKind kind) => kind switch
-        {
-            BlipKind.MissionObjective => (Color)new Color32(0x65, 0xe6, 0xd2, 255),
-            BlipKind.MissionTarget => (Color)new Color32(0xfa, 0xe0, 0x8a, 255),
-            BlipKind.MissionEnemy => (Color)new Color32(0xfc, 0x69, 0x72, 255),
-            BlipKind.MissionStart => (Color)new Color32(0xef, 0xbc, 0x65, 255),
-            BlipKind.Safehouse => (Color)new Color32(0x9f, 0xe5, 0xfa, 255),
-            // a police car (the browser's map.js: #fc6972, blinking #fff4dc while the player is wanted)
-            BlipKind.Police => (Color)new Color32(0xfc, 0x69, 0x72, 255),
-            BlipKind.PoliceAlert => (Color)new Color32(0xff, 0xf4, 0xdc, 255),
-            // a witness calling the police (lane witness-stop): red, pulsing
-            BlipKind.Witness => (Color)new Color32(0xff, 0x3b, 0x30, 255),
-            _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
-        };
+        static Color Colour(BlipKind kind) => MapStyle.Colour(kind);
 
         static void DrawArrow(MeshGenerationContext ctx)
         {

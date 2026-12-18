@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "f7c90bc900fb7d01c8c006c112fac84ff96a1206",
+  "commit": "ebac31b5e25eb9f852a1dcece231e7f705077f26",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.7.2",
-      "tag": "com.gamesystems.traffic/v0.7.2",
+      "version": "0.8.0",
+      "tag": "com.gamesystems.traffic/v0.8.0",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
@@ -74,6 +74,8 @@
         "Runtime/Core/FixedSignals.cs.meta": "248453731db2be3f4df6a885ecd1f8cf168c8f214e1aadb00c33f768f79ee095",
         "Runtime/Core/GameSystems.Traffic.asmdef": "8c942454bdb20c2a2d5e04ed169edf6058f899d47735c802f84fa44b952b9a35",
         "Runtime/Core/GameSystems.Traffic.asmdef.meta": "e7fad79abdac70903a4c7bfaf2d713a52d888deedb93965e0a9037a78278d9c0",
+        "Runtime/Core/GpsRoute.cs": "083fef135da44b394730bfdd8c20e5e335302412d7fa4f8568da8b9888989f0e",
+        "Runtime/Core/GpsRoute.cs.meta": "42cf77ef86638644cebd1ecd77b1695de8ab76389cb2c846a1b513afe981f307",
         "Runtime/Core/JsMath.cs": "3de55cd0692571f2ec4e695e1d89539e82dd5407753a08ed38bbcdb6b202704c",
         "Runtime/Core/JsMath.cs.meta": "142e5b663468dc2d2ef7829974e18cdc5b1b8e16c3ed0bd4c228a1529ff265a0",
         "Runtime/Core/LaneGraph.cs": "451ec8e094e35505a40917f1ac480ca04c7f8500c18d8076f79bb1d5213368d9",
@@ -100,7 +102,7 @@
         "Runtime/Core/TrafficSystem.Steered.cs.meta": "89164864959feb9740bfe904ac7435cc6a85dcdc9c50eb07130c82e89efcd6ea",
         "Runtime/Core/TrafficSystem.cs": "8f9853c8d474a229f72a869e3f9eab857fa337a6d4ebabdec81db79043a0b0f9",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
-        "package.json": "ec7954422aa1e5f9aa9ac3d60bb3259cfb0c07fbe5aa717ac6a367e85a6008f1",
+        "package.json": "e496698fe11c9a1fcdc100a326420f4cdda83ec9ed05d007005a820483e1040b",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },

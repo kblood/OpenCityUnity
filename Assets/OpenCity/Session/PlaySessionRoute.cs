@@ -1176,11 +1176,15 @@ namespace OpenCity.Session
                     {
                         shotOfficer = true;
                         yield return Shot("25-police-officer");
-                        // the uniform close up: the camera turned to him, a little to the side so the player's back does not hide him
-                        FaceAt(p.Officers[0].At, 18f);
-                        s.Motor.cameraPitch = 0.1f;
-                        yield return null;
-                        yield return Shot("25a-police-uniform");
+                        // the uniform close up: a camera 2.6 m in front of him, a little to his side, at head height
+                        {
+                            var o = p.Officers[0];
+                            Vector3 face = s.Motor.transform.position - o.At;
+                            face.y = 0f;
+                            face = face.sqrMagnitude > 0.01f ? face.normalized : o.Body.transform.forward;
+                            Vector3 side = Vector3.Cross(Vector3.up, face);
+                            yield return WorldShot("25a-police-uniform", o.At + face * 2.6f + side * 0.9f + Vector3.up * 1.55f, o.At + Vector3.up * 1.05f, 45f);
+                        }
                         continue;
                     }
                     yield return null;
@@ -1323,6 +1327,7 @@ namespace OpenCity.Session
                 for (float until = Time.time + 2f; p.Bark.Length == 0 && Time.time < until;) { KeepAlive(); yield return null; }
                 Say(FormattableString.Invariant($"shootout: officer {target.Id} aims from {(target.At - s.Motor.transform.position).magnitude:0.0} m, {target.Weapon?.Id}, stance {target.Intent.Stance}, bark \"{p.Bark}\", shots so far {p.PoliceShots - shots0}"));
                 // over the shoulder with the gun up (right button): the officer aiming back in the crosshair, big enough to read
+                yield return UnitsParked();
                 var aimingAt = target;
                 yield return AimAt(() => ChestOf(aimingAt) + Vector3.up * 0.1f, 24);
                 Buttons(right: true);
@@ -1371,6 +1376,40 @@ namespace OpenCity.Session
                 s.Vitals.Restore();
                 yield return rig.Seconds(1f);
                 meter.Skip();
+            }
+
+            /// <summary>
+            /// The units that came for the shootout, stopped: seen from above, and the gap between each two of them logged (their outlines
+            /// at least <see cref="GameSystems.Police.PoliceRules.UnitGap"/> apart while closing in; never one inside another).
+            /// </summary>
+            IEnumerator UnitsParked()
+            {
+                var p = s.Police;
+                var cars = new List<GameSystems.Traffic.TrafficCar>();
+                Vector3 me = s.Motor.transform.position;
+                foreach (var u in p.Force.Units)
+                    if (p.Force.Car(u) is { } c && Math.Abs(c.Speed) < 0.5)
+                    {
+                        s.Runner.EnginePose(c, out Vector3 at, out _);
+                        if ((at - me).magnitude < 45f) cars.Add(c);
+                    }
+                double least = double.PositiveInfinity;
+                for (int i = 0; i < cars.Count; i++)
+                    for (int j = 0; j < cars.Count; j++)
+                        if (i != j)
+                        {
+                            var a = cars[i].Pose; var b = cars[j].Pose;
+                            least = Math.Min(least, Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)));
+                        }
+                Say(FormattableString.Invariant($"police units parked: {cars.Count} stopped within 45 m, nearest two centres {least:0.0} m apart"));
+                if (cars.Count < 2) yield break;
+                Vector3 mid = Vector3.zero;
+                foreach (var c in cars) { s.Runner.EnginePose(c, out Vector3 at, out _); mid += at; }
+                mid /= cars.Count;
+                Vector3 back = me - mid;
+                back.y = 0f;
+                back = back.sqrMagnitude > 0.01f ? back.normalized : Vector3.forward;
+                yield return WorldShot("28a-police-units-parked", mid + back * 13f + Vector3.up * 11f, mid, 55f);
             }
 
             /// <summary>(c, after the kill) The nearest police car in sight shot until its engine dies: it stops and smokes.</summary>

@@ -53,6 +53,9 @@ namespace OpenCity.Traffic
         /// <summary>A car's user value: paint (bits 0-2), shade 0..15 (bits 3-6), brake lamps lit (bit 7).</summary>
         public static uint Pack(int paint, int shade, bool braking) => (uint)(paint & 7) | (uint)((shade & 15) << 3) | (braking ? 128u : 0u);
 
+        /// <summary>Bit 9 of a car's user value: its lamps stay dark after nightfall (a parked car, lane parked-cars).</summary>
+        public const uint LampsOff = 512u;
+
         /// <summary>A shade that varies per car but is the same every run: the serial's hash.</summary>
         public static int ShadeOf(string carId)
         {

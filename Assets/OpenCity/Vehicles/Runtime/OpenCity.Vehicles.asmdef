@@ -6,6 +6,7 @@
         "OpenCity.Look",
         "OpenCity.CityData",
         "GameSystems.Vehicles",
+        "GameSystems.Parking",
         "GameSystems.Vehicles.Unity",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Core.Runtime",

@@ -84,6 +84,13 @@ namespace OpenCity.Vehicles
         public bool Parked;
         public bool Running = true;
         public bool Lights;
+        /// <summary>Lane parked-cars (BACKLOG 18): a parked car whose doors are locked. CarEntry passes it by; F at its driver's door
+        /// breaks the side window (<see cref="CarBreakIn"/>), which unlocks it.</summary>
+        public bool Locked;
+        /// <summary>The car has an alarm, which a break-in sets off.</summary>
+        public bool Alarmed;
+        /// <summary>The alarm's flash: head, tail and indicator lamps lit while true, whatever the lights say.</summary>
+        public bool Flash;
         public DrivingIntent Intent { get; private set; }
         public VehicleControls Controls { get; private set; }
 
@@ -438,7 +445,10 @@ namespace OpenCity.Vehicles
             Model.SetPositionAndRotation(position, rotation);
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
             Tyres?.Frame(Time.deltaTime);
-            Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
+            var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0);
+            if (!Running) lamps.Brake = lamps.Reverse = false; // the engine off: the held brake lights nothing (a parked car)
+            if (Flash) { lamps.Head = lamps.Tail = lamps.Left = lamps.Right = true; }
+            Visual.SetLamps(lamps);
             UpdateAudio();
         }
 

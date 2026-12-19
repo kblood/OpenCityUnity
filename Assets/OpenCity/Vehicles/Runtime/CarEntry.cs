@@ -454,6 +454,7 @@ namespace OpenCity.Vehicles
                 if (data?.seats == null) continue;
                 if (Flat(car.Model.position - feetAt).magnitude > data.entryRange + CoarseExtra) continue;
                 if (!Stopped(car) || car.Model.up.y < UprightY) continue;
+                if (car.Locked) continue; // a locked parked car: CarBreakIn's, through its window
                 foreach (var seat in data.seats)
                 {
                     if ((seat.id != Driver && seat.id != Passenger) || seat.entry == null || !seat.HasAnchors) continue;

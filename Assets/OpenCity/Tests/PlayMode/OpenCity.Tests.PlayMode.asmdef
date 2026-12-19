@@ -30,6 +30,7 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
+        "GameSystems.Parking",
         "GameSystems.Police",
         "Unity.AI.Navigation",
         "GameSystems.HitReact"

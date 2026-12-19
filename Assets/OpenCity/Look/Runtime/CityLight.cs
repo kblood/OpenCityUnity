@@ -83,6 +83,7 @@ namespace OpenCity.Look
         readonly Light sun;
         readonly float sunIntensity;
         readonly Color sunColour;
+        readonly float sunShadow = 1f;
         Color ambientSky, ambientEquator, ambientGround;
         readonly float reflection, skyExposure, skySunSize;
         readonly Color skyTint;
@@ -109,7 +110,7 @@ namespace OpenCity.Look
         CityLight(Light sun)
         {
             this.sun = sun;
-            if (sun != null) { sunIntensity = sun.intensity; sunColour = sun.color; }
+            if (sun != null) { sunIntensity = sun.intensity; sunColour = sun.color; sunShadow = sun.shadowStrength; }
             ambientSky = RenderSettings.ambientSkyColor;
             ambientEquator = RenderSettings.ambientEquatorColor;
             ambientGround = RenderSettings.ambientGroundColor;
@@ -243,6 +244,8 @@ namespace OpenCity.Look
             {
                 sun.intensity = sunIntensity * Mathf.Lerp(sunShare, MoonShare(cover), k);
                 sun.color = Color.Lerp(Color.Lerp(sunColour, Color.white, g * 0.6f), MoonColour, k);
+                // Under a closed deck the light is the sky's: the sun's shadows fade to a trace (contact shading stays).
+                sun.shadowStrength = sunShadow * Mathf.Lerp(Mathf.Lerp(1f, OvercastShadow, g), 1f, k);
             }
             // The trilight colours are gamma (as the Lighting window takes them): blend day to night in linear.
             RenderSettings.ambientSkyColor = Color.Lerp(Overcast(ambientSky.linear, g), NightSkylight(1f), k).gamma;
@@ -291,12 +294,18 @@ namespace OpenCity.Look
 
         /// <summary>The overcast day's haze (sRGB, as RenderSettings.fogColor): a flat light grey.</summary>
         public static Color OvercastFog = new Color(0.6f, 0.625f, 0.65f);
-        /// <summary>The procedural sky's tint under full gloom: neutral, so the sky reads grey, not blue.</summary>
-        public static Color OvercastSkyTint = new Color(0.5f, 0.5f, 0.5f);
+        /// <summary>
+        /// The procedural sky's tint under full gloom. Skybox/Procedural turns the tint into a scattering wavelength per channel
+        /// (0.65, 0.57, 0.475 µm +- 0.15 at tint 0.5, the default blue sky); this tint gives all three 0.57 µm, so the sky scatters
+        /// grey: an overcast sky on every tier (MINIMAL draws no cloud layer by day) and no blue between the clouds.
+        /// </summary>
+        public static Color OvercastSkyTint = new Color(0.767f, 0.5f, 0.183f);
         /// <summary>The overcast glass skyline band's sky (linear).</summary>
         static readonly Color OvercastZenith = new Color(0.30f, 0.32f, 0.35f), OvercastHorizon = new Color(0.46f, 0.48f, 0.5f);
         /// <summary>The sky's exposure and the default reflection under full gloom, against the clear day's.</summary>
-        public const float OvercastSkyExposure = 0.5f, OvercastReflection = 0.7f;
+        public const float OvercastSkyExposure = 0.6f, OvercastReflection = 0.7f;
+        /// <summary>The sun's shadow strength under full gloom, against the clear day's.</summary>
+        public const float OvercastShadow = 0.2f;
         /// <summary>How far the skylight turns grey under full gloom (its own luminance), and its brightness then.</summary>
         public const float OvercastGrey = 0.75f, OvercastSkylight = 0.9f;
         /// <summary>Gloom steps the sky probe and the ambient are re-rendered at (a blend refreshes about 25 times, not every frame).</summary>

@@ -41,6 +41,9 @@ namespace OpenCity.Session
         /// <summary>The quality tier: how often and how many lines of sight (<see cref="PerceptionBudget"/>).</summary>
         public string Tier = "HIGH";
         public PerceptionRules Rules = PerceptionRules.Default;
+        /// <summary>The police helicopter (five stars): an all-round air eye that sees him only in its beam; whoever sees him lit knows him.</summary>
+        public PoliceHelicopter Helicopter;
+        public const string HelicopterId = "air-1";
 
         /// <summary>One observer: a unit's car or an officer on foot.</summary>
         public sealed class Eye
@@ -131,6 +134,7 @@ namespace OpenCity.Session
                 Matches = level.Matches(car, look),
                 InArea = level.InArea(js),
                 Shooting = now - Crime.LastShot < ShootingFor,
+                Lit = Helicopter != null && Helicopter.Lit,
             };
             double night = Night != null ? Night() : 0;
             var budget = PerceptionBudget.For(Tier);
@@ -147,6 +151,8 @@ namespace OpenCity.Session
                 double off = PerceptionRules.OffAxis(e.Yaw, -flat.x, flat.z);
                 e.InField = Rules.InField(e.Sighting.Kind, e.Distance, off, night, e.Sighting.Alerted(now));
                 if (!e.InField) e.Line = false;
+                // the helicopter's line is its beam, read fresh every frame (no ray of the budget): a stale one would follow him out of it
+                else if (e.Tag is PoliceHelicopter lit) e.Line = lit.Lit;
                 else if (now >= e.NextRay && rays < budget.RaysPerFrame)
                 {
                     e.Line = Line(e, chest, js);
@@ -191,6 +197,7 @@ namespace OpenCity.Session
                 if (o.Body == null) continue;
                 Take(OfficerId(o), ObserverKind.Foot, o.At + Vector3.up * OfficerEye, OpenCity.CityData.CityPlacement.JsYawFromDegrees(o.Yaw), o);
             }
+            if (Helicopter != null && Helicopter.Flying) Take(HelicopterId, ObserverKind.Air, Helicopter.At, Helicopter.Yaw, Helicopter);
             gone.Clear();
             foreach (var kv in eyes) if (kv.Value.Frame != frame) gone.Add(kv.Key);
             foreach (var id in gone) eyes.Remove(id);
@@ -209,6 +216,8 @@ namespace OpenCity.Session
 
         bool Line(Eye e, Vector3 chest, WantedPoint js)
         {
+            // the helicopter sees him only where its light is (its own line of sight is in Lit)
+            if (e.Tag is PoliceHelicopter heli) return heli.Lit;
             if (Crime.UnitSees != null) return Crime.UnitSees(new WantedUnit(e.Id, CrimeReporter.Js(e.At), tag: e.Tag), js);
             return Crime.LineOfSight(e.At, chest);
         }

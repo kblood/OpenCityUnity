@@ -31,7 +31,7 @@ namespace OpenCity.Combat
     /// After the Animator, the foot IK (0) and the witnesses' gestures (400) in LateUpdate.
     /// </summary>
     [DefaultExecutionOrder(410)]
-    public sealed class CrowdDamage : MonoBehaviour, IPeople
+    public sealed class CrowdDamage : MonoBehaviour, IPeople, IPeopleNear
     {
         /// <summary>One person hurt: where, who (the witness id format "walker:slot#generation"), how.</summary>
         public struct Report
@@ -180,6 +180,31 @@ namespace OpenCity.Combat
                 hit = new PersonHit { Distance = d, Point = ray.origin + ray.direction * d, Normal = normal, Region = region, Owner = this, Id = b.Who.Slot, Generation = b.Who.Generation, Feet = root.position };
             }
             return any;
+        }
+
+        /// <summary>The walkers standing and the people down within <paramref name="radius"/> of <paramref name="at"/> (an explosion, lane car-damage).</summary>
+        public void Near(Vector3 at, float radius, List<PersonHit> into)
+        {
+            if (!Ready) return;
+            double now = Crowd.Now;
+            int n = HitboxCount;
+            float r2 = radius * radius;
+            for (int i = 0; i < n; i++)
+            {
+                ref readonly var w = ref Crowd.DrawnAt(i);
+                if (Taken(w)) continue;
+                Vector3 feet = FeetOf(w, now, out _);
+                Vector3 chest = feet + Vector3.up * 1.1f;
+                if ((chest - at).sqrMagnitude > r2) continue;
+                into.Add(new PersonHit { Distance = Vector3.Distance(chest, at), Point = chest, Normal = Vector3.up, Region = Region.Chest, Owner = this, Id = w.Slot, Generation = w.Generation, Feet = feet });
+            }
+            foreach (var b in bodies)
+            {
+                if (b.Dead || b.HandBackStart >= 0f || b.Rig == null || b.Who == null) continue;
+                Vector3 feet = b.Rig.transform.position, chest = feet + b.Rig.transform.up * 1.1f;
+                if ((chest - at).sqrMagnitude > r2) continue;
+                into.Add(new PersonHit { Distance = Vector3.Distance(chest, at), Point = chest, Normal = Vector3.up, Region = Region.Chest, Owner = this, Id = b.Who.Slot, Generation = b.Who.Generation, Feet = feet });
+            }
         }
 
         /// <summary>A round into someone lying down (or getting up): it can finish them where they are.</summary>

@@ -52,7 +52,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 38 | Population follows time and weather (fewer at night, faster in rain) | pedestrians | missing | S | 35, 36 | Cheap believability | todo |
 | 39 | Traffic lamps follow weather (lights on in rain) | lights | partial | S | 36 | Small believability fix | todo |
 | 40 | Tyre punctures and deflation (shots, spike strips) | damage | done | S | 6 | Data exists; needs a trigger | done lane/police-escalation: CarTyres on the player's car; a round along a wheel hub or a spike strip punctures it, it deflates to flat (lower grip, pulls to that side, squashed tyre, synthesised CC0 rim scrape); police from 3 stars aim every third shot at a front tyre |
-| 41 | Engine damage stages, misfire, smoke; fuel-tank leak, engine fire, explosion, wreck | damage | partial | L | 6 | Shooting cars is GTA staple; kit has Fire/Wreck stages | todo |
+| 41 | Engine damage stages, misfire, smoke; fuel-tank leak, engine fire, explosion, wreck | damage | partial | L | 6 | Shooting cars is GTA staple; kit has Fire/Wreck stages | done 9f43fcf (lane car-damage: CarBurn stages white/black smoke, misfire, tank leak, fire fuse, explosion falloff, 60 s wreck; police folded in) |
 | 42 | Grenades/throwables (ballistic, fuse, explosion falloff) | weapons | missing | M | 6, 41 | Second weapon class after guns | todo |
 | 43 | Push a tipped car upright (G) | vehicle interaction | missing | S | - | Players get stuck without it | done lane/audio-mix (on foot at a car on its side or roof: "G  Push upright", pad Y) |
 | 44 | Open/close doors, hood, trunk, fuel flap (E) | vehicle interaction | missing | M | - | Pivots exist; web parity | todo |
@@ -92,7 +92,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 78 | Ambient crime world: NPC carjacks, muggings, police response, foot chases | crime world | missing | XL | 13, 19, 22, lane carjack | Living city with crime | todo |
 | 79 | Store holdup (aim at clerk, bag fills, alarm; clerk complies/calls/heroes) | crime | missing | M | 6, 17, 67 | Big money crime | todo |
 | 80 | Bodied traffic cars that crash, dent and get shoved | traffic | missing | L | lane traffic-motion | Crashes into traffic feel fake with kinematic proxies | todo |
-| 81 | Runtime paint scratches, wear, grime, glass crash marks | damage | partial | M | - | Kit exists; only used at import | todo |
+| 81 | Runtime paint scratches, wear, grime, glass crash marks | damage | partial | M | - | Kit exists; only used at import | partial 9f43fcf (bullet dents + glass cracks at runtime; no scratches/grime yet) |
 | 82 | Turn indicators / hazard lights | lights | missing | S | - | Small believability extra | todo |
 | 83 | LOD: building LODs, octahedral impostors, dithered cross-fade | LOD | partial | L | - | Popping is visible; far detail per realism goal | todo |
 | 84 | Landmarks (Ledger Needle, Brindle Hoist, Cinder Twins) as silhouettes + map markers | far field | missing | M | - | Skyline orientation | todo |

@@ -2042,19 +2042,35 @@ namespace OpenCity.Session
                 rig.Set(Key.Space, true);
                 yield return rig.Seconds(0.5f);
                 rig.Set(Key.Space, false);
+                // then steered at a point in the lane 14 m on, key by key as a player would (fixed key times left it half in the kerb lane)
+                Vector3 ahead0 = car.Model.forward;
+                ahead0.y = 0f;
+                ahead0.Normalize();
+                Vector3 goal = start + road * 3.2f + ahead0 * 14f;
                 rig.Set(steer, true);
                 yield return rig.Seconds(0.3f);
                 rig.Set(Key.W, true);
-                yield return rig.Seconds(1.3f);
-                rig.Set(steer, false);
-                yield return rig.Seconds(1.2f);
+                for (float until = Time.time + 4f; Time.time < until;)
+                {
+                    Vector3 to = goal - car.Model.position, f = car.Model.forward;
+                    to.y = 0f;
+                    f.y = 0f;
+                    if (to.magnitude < 3f || Vector3.Dot(to, ahead0) < 0f) break;
+                    float angle = Vector3.SignedAngle(f, to, Vector3.up);
+                    rig.Set(Key.D, angle > 4f);
+                    rig.Set(Key.A, angle < -4f);
+                    yield return null;
+                }
+                rig.Set(Key.D, false);
+                rig.Set(Key.A, false);
+                yield return rig.Seconds(0.4f);
                 yield return Shot("40e-drive-off");
                 rig.Set(Key.W, false);
                 rig.Set(Key.Space, true);
                 yield return rig.Seconds(1.5f);
                 rig.Set(Key.Space, false);
                 float moved = Flat(car.Model.position, start);
-                Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; ") + Wanted("drive-off"));
+                Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot, {Vector3.Dot(car.Model.position - start, road):0.0} m out into the road; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; ") + Wanted("drive-off"));
                 if (moved < 4f) Fail(FormattableString.Invariant($"the broken-into car moved only {moved:0.0} m"));
                 yield return GetOut();
                 s.Crime.Level.Clear();

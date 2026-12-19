@@ -44,6 +44,11 @@ namespace OpenCity.Weapons
 
         /// <summary>Raised once per shot fired (all pellets), after its effects.</summary>
         public event Action<ShotReport> Fired;
+        /// <summary>
+        /// A player's round that ended on the world (not a person): where, and the way it flew. A car's tyres listen
+        /// (PlayerCar: a round by a wheel punctures it; lane police-escalation).
+        /// </summary>
+        public static event Action<RaycastHit, Vector3> RoundHit;
         /// <summary>Shots fired, pellets fired, pellets that hit something, reloads started.</summary>
         public int Shots { get; private set; }
         public int PelletsFired { get; private set; }
@@ -227,6 +232,7 @@ namespace OpenCity.Weapons
                     bool markable = body == null && rh.collider.gameObject.layer != 8;
                     target |= body != null || rh.collider.gameObject.layer == OpenCity.Tiers.PhysicsLayers.Vehicle || rh.collider.GetComponentInParent<Animator>() != null;
                     fx.Impact(rh.point, rh.normal, shotDir, markable, shotRng);
+                    RoundHit?.Invoke(rh, shotDir);
                 }
                 if (p < TracersPerShot) fx.Tracer(muzzle, end, pellets > 1 ? 0.012f : 0.018f);
                 if (p == 0 && !person) { firstEnd = end; firstHit = hit; }

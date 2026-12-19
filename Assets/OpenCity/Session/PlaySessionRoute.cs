@@ -32,7 +32,7 @@ namespace OpenCity.Session
     /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
     /// marker over them, the HUD's call bar), the player runs up and E stops the call.
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
-    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -196,6 +196,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("jack")) yield return Jack();
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
+                if (!Failed && !skip.Contains("escalate")) yield return Escalate();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 rig.Release();
@@ -2033,6 +2034,121 @@ namespace OpenCity.Session
                 s.Crime.Level.Clear();
                 p.StandDown();
                 yield return GetOut();
+            }
+
+            /// <summary>
+            /// Lane police-escalation (BACKLOG 40, 56, 58): three stars with the police believing him on the SUV's lane heading along it;
+            /// a roadblock goes up ahead of that (two police cars across the road, a spike strip before them, officers posted behind); he
+            /// rolls onto the strip at a walking pace and brakes short of the cars, the front tyres burst and go flat (drawn squashed);
+            /// five stars call the helicopter, whose beam finds him and the police know him. The police themselves are held off (no
+            /// units, no shots): the leg is about what the escalation looks like. Everything is taken down and the tyres renewed after.
+            /// </summary>
+            IEnumerator Escalate()
+            {
+                meter.Begin("escalate");
+                var p = s.Police;
+                var heli = s.Helicopter;
+                if (p == null || p.Force == null || heli == null) { Fail("escalate: no police or helicopter in the session"); yield break; }
+                var car = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "halden_suv") ?? s.Cars.FirstOrDefault(c => c != null);
+                if (car == null) { Say("escalate: no car at the kerb, skipped"); yield break; }
+                s.Crime.Level.Clear();
+                p.StandDown();
+                p.enabled = false;
+                var traffic = s.Runner.Traffic;
+                var net = traffic.Network;
+                // the believed place and heading: the car's lane, along it
+                var js0 = OpenCity.Wanted.CrimeReporter.Js(car.Model.position);
+                var lane = traffic.NearestLane(js0.X, js0.Z);
+                if (lane == null) { Say("escalate: no lane by the SUV, skipped"); p.enabled = true; yield break; }
+                double s0 = GameSystems.Traffic.TrafficGraph.ProjectArc(lane, js0.X, js0.Z).S;
+                var on = GameSystems.Traffic.TrafficGraph.SampleArc(lane, s0);
+                var believed = new GameSystems.Wanted.WantedPoint(on.X, on.HasY ? on.Y : 0, on.Z);
+                s.Crime.Level.Witnessed(GameSystems.Wanted.Crimes.PoliceAssault, believed, Time.time, atLeastStars: 3, officer: "smoke-officer");
+                s.Crime.Level.Identify("smoke-officer", believed, s.Crime.Vehicle?.Invoke(), s.Outfit != null ? s.Outfit.Id : null, on.Yaw, Time.time);
+                var block = p.RaiseRoadblock(3, 55, 120, inSight: true) ?? p.RaiseRoadblock(3, 30, 260, inSight: true);
+                if (block == null) { Say($"escalate: no roadblock site ahead of {lane.Id} at {s0:0} m, skipped"); s.Crime.Level.Clear(); p.enabled = true; yield break; }
+                var plan = block.Plan;
+                Say(FormattableString.Invariant($"escalate: {s.Crime.Stars} stars, believed at ({believed.X:0.0}, {believed.Z:0.0}) heading {on.Yaw * Mathf.Rad2Deg:0} deg: {plan}, {block.Posts.Count} officer(s) posted"));
+                // the SUV 26 m short of the strip on the block's lane, the road there cleared of civilians
+                var site = net.Edge(plan.Lane);
+                double startS = plan.S - GameSystems.Police.RoadblockRules.SpikeBack - 26;
+                if (startS < 2) { Say("escalate: the block's lane is too short to roll up to it, skipped"); p.ClearRoadblock("smoke"); s.Crime.Level.Clear(); p.enabled = true; yield break; }
+                var start = GameSystems.Traffic.TrafficGraph.SampleArc(site, startS);
+                foreach (var c in traffic.Cars.Where(c => c.Role == "civilian").ToList())
+                {
+                    double d0 = Math.Sqrt((c.Pose.X - start.X) * (c.Pose.X - start.X) + (c.Pose.Z - start.Z) * (c.Pose.Z - start.Z));
+                    double d1 = Math.Sqrt((c.Pose.X - plan.X) * (c.Pose.X - plan.X) + (c.Pose.Z - plan.Z) * (c.Pose.Z - plan.Z));
+                    if (d0 < 45 || d1 < 45) traffic.Remove(c.Id, "smoke-escalate");
+                }
+                Quaternion along = Quaternion.Euler(0f, OpenCity.CityData.CityPlacement.YawDegrees(start.Yaw), 0f);
+                car.Place(s.City.Ground(start.X, start.Z) + Vector3.up * 0.08f, along);
+                // he is put by its side (the car moved up to 260 m; a walk there would outlast GetIn's 25 s)
+                Vector3 kerbSide = car.Model.position - (along * Vector3.right) * 2.4f;
+                var kerbJs = OpenCity.Wanted.CrimeReporter.Js(kerbSide);
+                s.Motor.Teleport(s.City.Ground(kerbJs.X, kerbJs.Z) + Vector3.up * 0.05f, OpenCity.CityData.CityPlacement.YawDegrees(start.Yaw) + 90f);
+                yield return rig.Seconds(0.6f);
+                yield return GetIn(car, "50-escalate");
+                if (Failed) yield break;
+                Vector3 fwd = along * Vector3.forward, right = along * Vector3.right;
+                Vector3 strip = s.City.Ground(plan.Spikes.X, plan.Spikes.Z), cars = s.City.Ground(plan.X, plan.Z);
+                yield return WorldShot("51-escalate-roadblock", strip - fwd * 9f + right * 4.5f + Vector3.up * 3.2f, cars + Vector3.up * 0.6f - fwd * 5f, 55f);
+                // up to a walking pace, coast onto the strip, brake once the front wheels are over it
+                bool braking = false, pushing = false;
+                float rolled = 0f;
+                for (float until = Time.time + 25f; Time.time < until; rolled += Time.deltaTime)
+                {
+                    p.SpikeStep();
+                    float v = car.Rig.Body.linearVelocity.magnitude;
+                    float past = Vector3.Dot(car.Tyres.Contact(0) - strip, fwd);
+                    if (!braking && (past > 1.2f || car.Tyres.Damaged >= 2)) { braking = true; rig.Keys(Key.Space); }
+                    else if (!braking && (v < 4.5f) != pushing) { pushing = v < 4.5f; if (pushing) rig.Keys(Key.W); else rig.Keys(); }
+                    if (braking && v < 0.2f) break;
+                    yield return null;
+                }
+                rig.Keys();
+                for (float until = Time.time + 6f; Time.time < until; )
+                {
+                    p.SpikeStep();
+                    yield return null;
+                    if (car.Tyres.Condition(0) == GameSystems.Vehicles.TireCondition.Flat || car.Tyres.Condition(0) == GameSystems.Vehicles.TireCondition.Rim) break;
+                }
+                float left = Vector3.Dot(cars - car.Model.position, fwd);
+                Say(FormattableString.Invariant($"escalate: over the strip in {rolled:0.0} s, stopped {left:0.0} m short of the block; tyres {car.Tyres.Condition(0)}/{car.Tyres.Condition(1)}/{car.Tyres.Condition(2)}/{car.Tyres.Condition(3)}, {p.SpikeHits} spike hit(s), FL radius x{car.Tyres.RadiusScale(0):0.00}, grip {car.Rig.Chassis.TireProfiles[0].Grip:0.00}"));
+                if (car.Tyres.Damaged < 2) Fail($"escalate: the spike strip burst {car.Tyres.Damaged} tyre(s), not the two front ones");
+                Vector3 hub = car.Tyres.Hub(0);
+                Vector3 side = Vector3.Dot(hub - car.Model.position, car.Model.right) >= 0f ? car.Model.right : -car.Model.right;
+                yield return WorldShot("52-escalate-flat-tyre", hub + side * 2.4f + car.Model.forward * 1.3f + Vector3.up * 0.35f, hub - Vector3.up * 0.15f, 42f);
+                // five stars: the helicopter, near; its beam finds him and the police know him
+                var me = OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position);
+                s.Crime.Level.Witnessed(GameSystems.Wanted.Crimes.PoliceAssault, me, Time.time, atLeastStars: 5, officer: "smoke-officer");
+                heli.Call(me, 110);
+                int ids = s.Perception.Identifications;
+                float lit = -1f;
+                for (float until = Time.time + 30f; Time.time < until; )
+                {
+                    if (heli.Lit && lit < 0f) lit = Time.time;
+                    if (lit > 0f && Time.time - lit > 1.5f && heli.Pilot.Phase == GameSystems.Police.HeliPhase.Overhead) break;
+                    yield return null;
+                }
+                Say(FormattableString.Invariant($"escalate: helicopter {heli.Pilot?.Phase} at {heli.At.y - s.Motor.transform.position.y:0} m up, lit {heli.Lit} ({heli.LitSeconds:0.0} s), identified by the air eye {s.Perception.Identified(PolicePerception.HelicopterId)}, identifications {ids} -> {s.Perception.Identifications}, {s.Crime.State}"));
+                if (!heli.Flying) Fail("escalate: five stars brought no helicopter");
+                else if (lit < 0f) Fail("escalate: the helicopter's beam never found him in 30 s");
+                if (heli.Flying)
+                {
+                    Vector3 beam = heli.BeamPoint, up = heli.At;
+                    Vector3 away = beam - up;
+                    away.y = 0f;
+                    away = away.sqrMagnitude > 1f ? away.normalized : -fwd;
+                    yield return WorldShot("53-escalate-helicopter", beam + away * 34f + Vector3.up * 5f, Vector3.Lerp(beam, up, 0.42f), 62f);
+                }
+                p.ClearRoadblock("smoke");
+                heli.Dismiss();
+                s.Crime.Level.Clear();
+                p.StandDown();
+                p.enabled = true;
+                yield return GetOut();
+                car.Tyres.Repair();
+                Say("escalate: block and helicopter gone, tyres renewed");
             }
 
             /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>

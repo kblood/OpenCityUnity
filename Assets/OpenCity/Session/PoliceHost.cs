@@ -74,6 +74,8 @@ namespace OpenCity.Session
         public Func<Ray?> Aim;
         public Func<bool> Struggle;
         public Func<bool> Down;
+        /// <summary>The helicopter (five stars), sent home with the rest on a stand-down.</summary>
+        public PoliceHelicopter Helicopter;
 
         public PoliceForce Force { get; private set; }
         public bool SirenPlaying => siren != null && siren.isPlaying;
@@ -185,6 +187,7 @@ namespace OpenCity.Session
             Eyes();
             Escalate(stars);
             Chase(stars, car != null, speed, car);
+            RoadblockStep(stars, car, Motor.transform.position);
             Bodies();
             CarSmoke();
             Sound();
@@ -304,7 +307,7 @@ namespace OpenCity.Session
                 Vector3 to = me - o.At;
                 to.y = 0f;
                 float d = to.magnitude;
-                if (d > OfficerGiveUp) { Dismiss(o); continue; }
+                if (d > OfficerGiveUp && !o.Post) { Dismiss(o); continue; }
                 o.Reaction.Update(dt);
                 // not yet seen or heard where he is: the officer looks round (PoliceHost.Search.cs), unless he is down or holding him
                 if (o != Cuffer && Time.time >= o.DownUntil && Time.time >= o.StaggerUntil && Searching(o, dt)) continue;
@@ -349,6 +352,8 @@ namespace OpenCity.Session
                 if (Time.time < o.FlankUntil) { goal = o.Flank; stop = 0.3f; }
                 else if (intent.Cover && CoverFor(o, me, out Vector3 cover)) { goal = cover; stop = 0.25f; }
                 else if (intent.StopAt > 0) stop = Mathf.Max(stop, (float)intent.StopAt);
+                // posted at a roadblock: he keeps behind the cars while the player is still coming (PoliceHost.Roadblock.cs)
+                if (o.Post && (d > PostHold || driving && speed > PostLeaveSpeed)) { goal = o.PostAt; stop = 0.3f; }
                 Vector3 toGoal = goal - o.At;
                 toGoal.y = 0f;
                 float gap = toGoal.magnitude;
@@ -565,6 +570,8 @@ namespace OpenCity.Session
             Crime?.Level.Clear();
             Hostile = false;
             Force?.ReleaseAll();
+            ClearRoadblock("stand-down");
+            if (Helicopter != null) Helicopter.Dismiss();
             for (int i = Officers.Count - 1; i >= 0; i--) Dismiss(Officers[i]);
             ClearBodies();
             var traffic = Runner != null ? Runner.Traffic : null;
@@ -588,6 +595,7 @@ namespace OpenCity.Session
             Fade = 0f;
             if (Crime != null && Crime.Level != null) Crime.Level.Reported -= OnReported;
             PeopleHits.Unregister(this);
+            ClearRoadblock("gone");
             foreach (var o in Officers) { if (o.Body != null) Destroy(o.Body); if (o.Gun != null) Destroy(o.Gun); }
             Officers.Clear();
             ClearBodies();
@@ -599,6 +607,7 @@ namespace OpenCity.Session
         {
             foreach (var o in Officers) { o.At += delta; o.Cover += delta; o.Flank += delta; }
             foreach (var o in bodies) o.At += delta;
+            ShiftBlock(delta);
         }
     }
 }

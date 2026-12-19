@@ -2051,12 +2051,16 @@ namespace OpenCity.Session
                 rig.Set(steer, true);
                 yield return rig.Seconds(0.3f);
                 rig.Set(Key.W, true);
-                for (float until = Time.time + 4f; Time.time < until;)
+                float pulled = Time.time, top = 0f;
+                string ended = "6 s";
+                for (float until = Time.time + 6f; Time.time < until;)
                 {
                     Vector3 to = goal - car.Model.position, f = car.Model.forward;
                     to.y = 0f;
                     f.y = 0f;
-                    if (to.magnitude < 3f || Vector3.Dot(to, ahead0) < 0f) break;
+                    top = Mathf.Max(top, (float)Math.Abs(car.Rig.SignedSpeed));
+                    if (to.magnitude < 3f) { ended = "at the lane point"; break; }
+                    if (Vector3.Dot(to, ahead0) < 0f) { ended = "past the lane point"; break; }
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
                     rig.Set(Key.D, angle > 4f);
                     rig.Set(Key.A, angle < -4f);
@@ -2065,6 +2069,8 @@ namespace OpenCity.Session
                 rig.Set(Key.D, false);
                 rig.Set(Key.A, false);
                 yield return rig.Seconds(0.4f);
+                var held = car.Controls;
+                Say(FormattableString.Invariant($"parked: pulled out for {Time.time - pulled:0.0} s ({ended}), top {top * 3.6f:0} km/h, now {car.Rig.SignedSpeed * 3.6:0} km/h; parked {car.Parked}, running {car.Running}, input {car.AcceptInput}, power {car.Power:0.00}; forward {car.Intent.Forward}, throttle {held.Throttle:0.00}, brake {held.Brake:0.00}, handbrake {held.Handbrake}, gear {held.Gear}; entry {s.CarEntry.State}"));
                 yield return Shot("40e-drive-off");
                 rig.Set(Key.W, false);
                 rig.Set(Key.Space, true);

@@ -60,6 +60,11 @@ export function carEntry(id, commit, anchors, seats, vehicle) {
     return { id: doorId, node: p.node, pivot: p.pivot, axis: p.axis, openAngle: p.openAngleRad,
       openSeconds: Number.isFinite(p.openSeconds) ? p.openSeconds : DEFAULT_OPEN_SECONDS };
   });
+  // lane doors-passengers: every hinged part a person on foot opens and shuts (doors, bonnet, rear opening, fuel flap)
+  const panels = Object.entries(parts).filter(([, p]) => typeof p.node === 'string' && vec3(p.pivot) && vec3(p.axis) && Number.isFinite(p.openAngleRad))
+    .map(([partId, p]) => ({ id: partId, node: p.node, kind: p.kind, side: p.side ?? '', lockable: Boolean(p.lockable), pivot: p.pivot, axis: p.axis,
+      openAngle: p.openAngleRad, openSeconds: Number.isFinite(p.openSeconds) ? p.openSeconds : DEFAULT_OPEN_SECONDS }));
+  need(Array.isArray(vehicle.dimensionsM) && vehicle.dimensionsM.length === 3, `${id}: dimensionsM`);
   const seatList = seats.seats.map(s => {
     const a = anchors.seats?.[s.id];
     need(a, `${id}: seat ${s.id} has no anchors`);
@@ -83,6 +88,8 @@ export function carEntry(id, commit, anchors, seats, vehicle) {
     entryRange: ENTRY_RANGE,
     doorMounted: anchors.doorMounted ?? ['handle', 'innerHandle'],
     doors,
+    dimensionsM: vehicle.dimensionsM,
+    panels,
     seats: seatList,
   };
 }
@@ -107,7 +114,7 @@ function main() {
       continue;
     }
     writeFileSync(path, text);
-    say(`wrote ${path} (${data.doors.length} doors, ${data.seats.length} seats)`);
+    say(`wrote ${path} (${data.doors.length} doors, ${data.panels.length} panels, ${data.seats.length} seats)`);
   }
   if (a.check) {
     if (differ) { say(`${differ} file(s) differ; run without --check to rewrite`); process.exit(1); }

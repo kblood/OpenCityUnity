@@ -98,6 +98,9 @@ namespace OpenCity.Session
         public CarJack Jack { get; private set; }
         /// <summary>F at a locked parked car breaks its window (<see cref="Vehicles.CarBreakIn"/>, lane parked-cars, BACKLOG 18).</summary>
         public CarBreakIn BreakIn { get; private set; }
+        /// <summary>E at a parked car opens or shuts its doors, bonnet, rear opening or fuel flap (<see cref="Vehicles.CarPanelUse"/>,
+        /// lane doors-passengers, BACKLOG 44).</summary>
+        public CarPanelUse Panels { get; private set; }
         /// <summary>The cars parked along the kerbs, on the drives and in the lots round the player (lane parked-cars, BACKLOG 30); one he
         /// takes joins <see cref="Cars"/>.</summary>
         public ParkedCars Parked { get; private set; }
@@ -302,6 +305,10 @@ namespace OpenCity.Session
             Jack.readKeys = !held;
             BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
             BreakIn.readKeys = !held;
+            Panels = Motor.gameObject.AddComponent<CarPanelUse>();
+            Panels.readKeys = !held;
+            Panels.CanUse = OnFootInPlay;
+            Panels.Busy = () => CallOrWardrobe().Length > 0; // E stops a call or opens the wardrobe first
             StartParked();
             Drivers = Runner.gameObject.AddComponent<DriverReactions>();
             Drivers.Street = new StreetDrivers(this);
@@ -321,7 +328,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Panels = Panels, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
@@ -621,6 +628,7 @@ namespace OpenCity.Session
             if (CarEntry != null) CarEntry.readKeys = !on;
             if (Jack != null) Jack.readKeys = !on;
             if (BreakIn != null) BreakIn.readKeys = !on;
+            if (Panels != null) Panels.readKeys = !on;
             if (CarPush != null) CarPush.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;

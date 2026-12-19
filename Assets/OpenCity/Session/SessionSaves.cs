@@ -129,7 +129,7 @@ namespace OpenCity.Session
             bool down = s.Downed != null && s.Downed.Down;
             bool police = s.Police != null && (s.Police.Holding || s.Police.Fade > 0.001f);
             bool outfit = s.Outfit != null && s.Outfit.Fade > 0.001f;
-            bool menu = !fromMenu && s.Menu != null && s.Menu.Open;
+            bool menu = !fromMenu && s.Menu != null && s.Menu.Open || s.Map != null && s.Map.Open;
             bool bike = s.BikeEntry != null && s.BikeEntry.State != OpenCity.TwoWheel.Ride.BikeEntry.Phase.OnFoot && s.BikeEntry.State != OpenCity.TwoWheel.Ride.BikeEntry.Phase.Riding;
             return new SaveFacts
             {

@@ -41,6 +41,7 @@ Corner Courier's ring across the street.
 | 1 / 2 / 3, mouse wheel | d-pad left / right | on foot: pistol / shotgun / rifle (the same key again holsters) |
 | right mouse / left mouse | LT / RT | aim over the shoulder / fire (from the hip the gun comes up first; the rifle fires while held) |
 | R / Q | X while aiming / R3 | reload / swap the aim shoulder |
+| M | Back (View) | the city map, paused: drag / W A S D / left stick pan, wheel / Q E / triggers zoom, click or A sets the waypoint (again on it clears it); the GPS line runs to it (else to the mission objective) on the minimap |
 | Esc or P | Start | pause |
 | F5 / F9 | - | quick-save into the autosave slot (not while wanted or on a mission) / quick-load it |
 | F8 | - | debug (development builds): hurt the player by 15 (armour takes 65 % of it first) |

@@ -35,7 +35,9 @@ namespace OpenCity.Traffic
         /// <summary>User value bit 8: the light bar flashes (OCCar's police lenses).</summary>
         public const uint LightsBit = 256u;
 
-        public static bool IsPolice(string role) => role == "patrol" || role == "police";
+        public static bool IsPolice(string role) => role == "patrol" || role == "police" || role == "roadblock";
+        /// <summary>A police car with its bar flashing: one responding, or one parked across the road in a roadblock (lane police-escalation).</summary>
+        public static bool Flashing(string role) => role == "police" || role == "roadblock";
 
         /// <summary>The model of a traffic car of <paramref name="role"/>: the police car for the police, else by its serial.</summary>
         public static int ModelOf(string carId, string role) => IsPolice(role) ? PoliceModel : ModelOf(carId);

@@ -1,7 +1,9 @@
 {
     "name": "OpenCity.Hud",
     "rootNamespace": "OpenCity.Hud",
-    "references": [],
+    "references": [
+        "OpenCity.CityData"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

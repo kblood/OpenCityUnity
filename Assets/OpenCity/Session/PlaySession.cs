@@ -127,6 +127,10 @@ namespace OpenCity.Session
         public PauseMenu Menu { get; private set; }
         /// <summary>The saves: F5 / F9, the mission autosave, the pause menu's Save and Load (<see cref="SessionSaves"/>).</summary>
         public SessionSaves Saves { get; private set; }
+        /// <summary>The pause map and the GPS (BACKLOG 60, 61): M or the pad's Back.</summary>
+        public MapScreen Map { get; private set; }
+        /// <summary>A game screen pauses the game (the menu or the map).</summary>
+        public bool Paused => Menu != null && Menu.Open || Map != null && Map.Open;
         /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
@@ -140,6 +144,8 @@ namespace OpenCity.Session
         /// <summary>Lane police-perception: what the police see and hear, its HUD, and the player's clothes (part of the description).</summary>
         public PolicePerception Perception { get; private set; }
         public PoliceSearchHud SearchHud { get; private set; }
+        /// <summary>Lane police-escalation: the helicopter at five stars (roadblocks and spike strips are the PoliceHost's).</summary>
+        public PoliceHelicopter Helicopter { get; private set; }
         public PlayerOutfit Outfit { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
@@ -304,7 +310,7 @@ namespace OpenCity.Session
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
-            Radio.Paused = () => Menu != null && Menu.Open;
+            Radio.Paused = () => Paused;
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
             fadeOverlay = new UnityEngine.UIElements.VisualElement { name = "downed-fade", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
@@ -378,6 +384,14 @@ namespace OpenCity.Session
             Perception.Tier = QualityTiers.Current;
             Perception.Night = () => Setup.Night;
             Police.Perception = Perception;
+            Helicopter = wanted.AddComponent<PoliceHelicopter>();
+            Helicopter.Police = Police;
+            Helicopter.Crime = Crime;
+            Helicopter.Perception = Perception;
+            Helicopter.Motor = Motor;
+            Helicopter.SetTier(QualityTiers.Current);
+            Perception.Helicopter = Helicopter;
+            Police.Helicopter = Helicopter;
             SearchHud = PoliceSearchHud.Attach(Perception, Crime, Missions.Panel.View.Root);
             Missions.ModelHook += SearchHud.Fill;
             Missions.ModelHook += PoliceHud;
@@ -407,6 +421,7 @@ namespace OpenCity.Session
                 yield return Saves.Load(Setup.Load, fade: false);
             }
             Menu = PauseMenu.Create(this);
+            Map = MapScreen.Create(this);
         }
 
         bool SpawnPlayer()
@@ -601,6 +616,8 @@ namespace OpenCity.Session
         }
 
         bool held, motorRead = true;
+        /// <summary>The controls are off (<see cref="Hold"/>): a screen, a bust or the wardrobe has them.</summary>
+        public bool Held => held;
         PlayerCar heldCar;
         PlayerBike heldBike;
 
@@ -617,6 +634,7 @@ namespace OpenCity.Session
             if (Police != null) Police.Tier = tier;
             if (Drivers != null) Drivers.MaxActive = DriversFor(tier);
             if (Perception != null) Perception.Tier = tier;
+            if (Helicopter != null) Helicopter.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }
@@ -650,7 +668,8 @@ namespace OpenCity.Session
             RestCars();
             if (Saves == null || !Saves.Loading) BackOnTheStreet();
             Hurt();
-            Saves?.Tick(!held && Menu != null && !Menu.Open && Menu.ClosedFrame != Time.frameCount);
+            Saves?.Tick(!held && Menu != null && !Menu.Open && Menu.ClosedFrame != Time.frameCount
+                && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount));
         }
 
         PlayerCar injuring;
@@ -816,7 +835,8 @@ namespace OpenCity.Session
         /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
-            && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount);
+            && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
+            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount);
 
         string EdgeNotice()
         {

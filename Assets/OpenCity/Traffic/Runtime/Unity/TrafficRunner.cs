@@ -595,6 +595,9 @@ namespace OpenCity.Traffic
             if (v.Visible) { v.Go.SetActive(false); v.Visible = false; }
         }
 
+        /// <summary>Cars the runner does not draw: their owner draws them (PoliceHost's roadblock truck). Their proxies stay.</summary>
+        public Func<TrafficCar, bool> Hidden;
+
         /// <summary>How much farther than the tier's draw radius a police car is drawn (m).</summary>
         public const double PoliceDrawExtra = 32;
 
@@ -611,6 +614,7 @@ namespace OpenCity.Traffic
                 // a police car is drawn past the tier's radius, as far as the police keep it (PoliceHost: the tier's outer ring + 30 m):
                 // a unit coming with its bar flashing must be seen before it is on top of the player (MINIMAL draws 54 m)
                 if (d > (CarCatalog.IsPolice(car.Role) ? draw + PoliceDrawExtra : draw)) continue;
+                if (Hidden != null && Hidden(car)) continue; // drawn by its owner (the roadblock's box truck)
                 if (!views.TryGetValue(car.Id, out var v)) views[car.Id] = v = Spawn();
                 v.Stamp = frame;
                 // a fresh pose from the sim: re-anchor, then extrapolate along the heading at the car's speed
@@ -634,7 +638,7 @@ namespace OpenCity.Traffic
                 }
                 uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
-                if (police) LightBar(v, model, car.Role == "police");
+                if (police) LightBar(v, model, CarCatalog.Flashing(car.Role));
                 else if (v.Bar != null && v.Bar.activeSelf) v.Bar.SetActive(false);
                 double y = pose.HasY ? pose.Y : 0;
                 var p = origin != null ? origin.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);

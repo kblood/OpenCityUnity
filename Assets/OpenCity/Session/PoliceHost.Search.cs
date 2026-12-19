@@ -92,6 +92,8 @@ namespace OpenCity.Session
                 walks.Remove(o);
                 return false;
             }
+            // posted at a roadblock: he holds the road, not a search (PoliceHost.Roadblock.cs)
+            if (o.Post) { HoldPost(o, dt); return true; }
             float now = Time.time;
             if (!walks.TryGetValue(o, out var w))
             {

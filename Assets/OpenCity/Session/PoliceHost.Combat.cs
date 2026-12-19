@@ -239,6 +239,11 @@ namespace OpenCity.Session
         {
             if (Vitals == null || Vitals.Dead) return;
             Vector3 target = driving && car != null && car.Rig != null ? car.Rig.Body.worldCenterOfMass + Vector3.up * 0.35f : me + Vector3.up * 1.15f;
+            // from 3 stars every third shot at a moving car goes for a front tyre (lane police-escalation, BACKLOG 40)
+            int tyre = driving && car != null && car.Tyres != null && speed > 4 && Crime != null && Crime.Stars >= RoadblockRules.FromStars
+                && o.Shots % 3 == 2 ? FrontTyre(car, o.At) : -1;
+            Vector3 body = target;
+            if (tyre >= 0) target = car.Tyres.Hub(tyre);
             Vector3 muzzle = Muzzle(o, target, out Vector3 barrel);
             Vector3 aim = target - muzzle;
             float d = aim.magnitude;
@@ -260,10 +265,20 @@ namespace OpenCity.Session
                 bool world = Physics.Raycast(ray, out var rh, range, mask, QueryTriggerInteraction.Ignore);
                 float reach = world ? rh.distance : range;
                 bool meets;
-                float t;
-                if (driving) meets = PeopleHits.Sphere(muzzle, dir, target, 0.85f, out t) && t <= reach;
+                float t = 0f;
+                if (driving) meets = tyre < 0 && PeopleHits.Sphere(muzzle, dir, body, 0.85f, out t) && t <= reach;
                 else meets = PeopleHits.Standing(ray, reach, me, 1f, out t, out _, out _);
-                Vector3 end = meets ? muzzle + dir * t : world ? rh.point : muzzle + dir * range;
+                float at = reach;
+                int wheel = !meets && driving && car != null && car.Tyres != null ? car.Tyres.OnRay(muzzle, dir, reach, out at) : -1;
+                if (wheel >= 0)
+                {
+                    car.Tyres.Hit(wheel, new GameSystems.Vehicles.TireHit { Amount = CarTyres.ShotDamage, Cause = "police" });
+                    TyreHits++;
+                    world = false;
+                    reach = at;
+                    fx.Impact(muzzle + dir * at, -dir, dir, false, shotRng);
+                }
+                Vector3 end = meets ? muzzle + dir * t : world ? rh.point : muzzle + dir * Mathf.Min(reach, range);
                 if (meets)
                 {
                     double damage = (stats != null ? stats.DamageAt(t) : 38) * OfficerRules.PlayerShare * (driving ? 0.7 : 1);
@@ -284,6 +299,18 @@ namespace OpenCity.Session
             if (stats != null) fx.Flash(muzzle, barrel, stats, shotRng);
             if (o.Weapon != null) GunshotAudio.Get().Shot(o.Weapon, muzzle, false);
             Gunfire?.Invoke(muzzle, PoliceLoudness);
+        }
+
+        /// <summary>Tyres police rounds have hit.</summary>
+        public int TyreHits { get; private set; }
+
+        /// <summary>The front tyre on his side of the car (0 FL, 1 FR).</summary>
+        static int FrontTyre(PlayerCar car, Vector3 from)
+        {
+            Vector3 a = car.Tyres.Hub(0), b = car.Tyres.Hub(1);
+            int wheel = (from - a).sqrMagnitude <= (from - b).sqrMagnitude ? 0 : 1;
+            return car.Tyres.Condition(wheel) == GameSystems.Vehicles.TireCondition.Intact ? wheel
+                : car.Tyres.Condition(1 - wheel) == GameSystems.Vehicles.TireCondition.Intact ? 1 - wheel : wheel;
         }
 
         /// <summary>A clear line from his gun hand to the player (the car's middle while he drives), looked at again every 0.2 s.</summary>

@@ -1171,6 +1171,14 @@ namespace OpenCity.Session
                 if (first != TitleScreen.ContinueItem) Fail($"the title screen selected {first}, not Continue, with saves on disk");
             }
 
+            /// <summary>Why a number key might not draw: the gates PlayerWeapons reads (on foot, devices read, camera following).</summary>
+            string Arming()
+            {
+                var w = s.Weapons;
+                var f = s.Follow;
+                return FormattableString.Invariant($"car {s.CarEntry?.State}, bike {s.BikeEntry?.State}, motor on {s.Motor.enabled} reads {s.Motor.readDevices} controller {s.Motor.Controller != null && s.Motor.Controller.enabled}, follow on {f != null && f.enabled} point {(f != null && f.followPoint != null)}, weapons read {w?.readDevices} slot {w?.Slots?.Current ?? "holstered"} shown {w?.Shown}, jack {s.Jack?.Driver}, timeScale {Time.timeScale:0.##}");
+            }
+
             string Wanted(string when) => FormattableString.Invariant($"wanted after the {when}: {s.Crime.Stars} star(s), heat {s.Crime.Level.Heat:0}, {s.Crime.State}, {s.Crime.Witnessed} crime(s) reported, {s.Crime.Unwitnessed} unseen, {s.Crime.Level.PendingCount} call(s) pending; witnesses posed {s.Witnesses.Shown} ({s.Witnesses.Phoned} on the phone), {s.Witnesses.DrawnThisFrame} drawn now, crowd held {s.Crowd.Calls}");
 
             string Calls() => s.Crime.Calls.Count == 0 ? "no call on" : "calls " + string.Join(", ", s.Crime.Calls.Select(c => FormattableString.Invariant(
@@ -1872,9 +1880,14 @@ namespace OpenCity.Session
                 Vector3 stand = door + outward * 7f + rot * Vector3.back * 2f, look = centre - stand;
                 s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
                 yield return rig.Seconds(0.6f);
-                yield return rig.Tap(Key.Digit1);
-                yield return rig.Seconds(0.5f);
-                if (!w.Shown) { Fail("1 did not draw the pistol for the drivers"); yield break; }
+                if (w.Shown) Say("drivers: the pistol was already out at the leg's start (" + Arming() + ")");
+                else
+                {
+                    string before = Arming();
+                    yield return rig.Tap(Key.Digit1);
+                    yield return rig.Seconds(0.5f);
+                    if (!w.Shown) { Fail("1 did not draw the pistol for the drivers (before: " + before + "; after: " + Arming() + ")"); yield break; }
+                }
                 d.Force = DriverReactions.Reaction.HandsUp;
                 int before = d.Reacted;
                 s.Runner.Traffic.Halt(target.Id, 0);

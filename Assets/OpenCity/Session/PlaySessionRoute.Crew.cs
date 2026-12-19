@@ -130,6 +130,7 @@ namespace OpenCity.Session
                 yield return Shot("62-crew-stolen");
                 yield return GetOut();
                 p.StandDown();
+                Say("crew: on foot again: " + Arming());
             }
         }
     }

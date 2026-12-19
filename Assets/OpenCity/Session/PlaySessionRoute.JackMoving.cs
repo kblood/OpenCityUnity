@@ -115,6 +115,7 @@ namespace OpenCity.Session
                     onTheMove = speedAtF >= 0.5; // a car that had stopped for him: try for a moving one again
                 }
                 if (!onTheMove) Say("jack-moving: no car was taken on the move in six tries");
+                Say("jack-moving: on foot again: " + Arming());
                 s.Crime.Level.Clear();
             }
         }

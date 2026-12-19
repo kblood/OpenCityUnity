@@ -423,14 +423,13 @@ namespace OpenCity.Session
 
         // ---- the marks in the street ---------------------------------------------------------------------------------------------------
 
-        /// <summary>The bay painted on the pavement, the garage's sign over it and a ring at the market's door (scene roots: the floating
-        /// origin moves them).</summary>
+        /// <summary>The bay painted on the pavement and a ring at the market's door (scene roots: the floating origin moves them). The
+        /// garage's name is on the city's own fascia over the bay.</summary>
         public void Build()
         {
             if (props.Count > 0) return;
             var teal = Mat(new Color(0.36f, 0.86f, 0.80f), 0.85f);
             var fill = Mat(new Color(0.36f, 0.86f, 0.80f), 0.16f);
-            var board = Mat(new Color(0.07f, 0.10f, 0.11f), 0.9f);
             var bay = Prop("Slant bay", Here(BayX, StreetY + 0.025f, BayZ));
             Strip(bay.transform, "fill", Vector3.zero, new Vector2(BayHalfX * 2f, BayHalfZ * 2f), fill);
             const float w = 0.16f;
@@ -438,13 +437,6 @@ namespace OpenCity.Session
             Strip(bay.transform, "back", new Vector3(0f, 0.002f, -BayHalfZ + w / 2f), new Vector2(BayHalfX * 2f, w), teal);
             Strip(bay.transform, "left", new Vector3(BayHalfX - w / 2f, 0.002f, 0f), new Vector2(w, BayHalfZ * 2f), teal);
             Strip(bay.transform, "right", new Vector3(-BayHalfX + w / 2f, 0.002f, 0f), new Vector2(w, BayHalfZ * 2f), teal);
-            // the sign: in front of the canopy's edge (z 120.2), facing the street (+z)
-            var sign = Prop("Slant sign", Here(BayX, StreetY + 4.3f, 120.45));
-            sign.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-            var back = Strip(sign.transform, "board", new Vector3(0f, 0f, 0.03f), new Vector2(7.4f, 1.2f), board);
-            back.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-            Label(sign.transform, "SLANT MOTOR WORKS", new Vector3(0f, 0.17f, 0f), 0.11f, new Color(0.95f, 0.78f, 0.49f));
-            Label(sign.transform, "REPAIR  ·  RESPRAY", new Vector3(0f, -0.34f, 0f), 0.055f, new Color(0.36f, 0.86f, 0.80f));
             var door = Prop("Market door", Here(DoorX, StreetY + 0.025f, DoorZ - 0.5));
             Ring(door.transform, 0.75f, 0.1f, teal);
             Disc(door.transform, 0.7f, fill);
@@ -461,11 +453,11 @@ namespace OpenCity.Session
         /// <summary>Snaps the marks onto the street once its tiles are there (the anchors' height until then).</summary>
         void Ground()
         {
-            if (grounded.Count >= props.Count - 1 || Player == null) return;
+            if (grounded.Count >= props.Count || Player == null) return;
             Vector3 me = Player();
             foreach (var go in props)
             {
-                if (go == null || go.name == "Slant sign" || grounded.Contains(go)) continue;
+                if (go == null || grounded.Contains(go)) continue;
                 Vector3 p = go.transform.position;
                 if ((p - me).sqrMagnitude > 90f * 90f) continue;
                 if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 8f, Physics.DefaultRaycastLayers & ~OpenCity.Tiers.PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
@@ -537,27 +529,6 @@ namespace OpenCity.Session
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = m;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
-
-        static void Label(Transform parent, string text, Vector3 at, float size, Color color)
-        {
-            var go = new GameObject("text " + text);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = at;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var tm = go.AddComponent<TextMesh>();
-            tm.font = font;
-            tm.text = text;
-            tm.fontSize = 64;
-            tm.characterSize = size;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.alignment = TextAlignment.Center;
-            tm.fontStyle = FontStyle.Bold;
-            tm.color = color;
-            var r = go.GetComponent<MeshRenderer>();
-            if (font != null) r.sharedMaterial = font.material;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
         }

@@ -59,9 +59,10 @@ namespace OpenCity.Session
             (document, settings) = Page.Panel(gameObject, 80); // under the pause menu (90) and its slot pages (95)
             root = document.rootVisualElement;
             root.pickingMode = PickingMode.Ignore;
-            root.style.alignItems = Align.FlexEnd;
+            // on the left, clear of the HUD's right column (cash, bars, stars, the minimap) and above the car panel at the bottom
+            root.style.alignItems = Align.FlexStart;
             root.style.justifyContent = Justify.Center;
-            root.style.paddingRight = 90;
+            root.style.paddingLeft = 90;
             box = new VisualElement { name = "shop" };
             box.style.width = 560;
             box.style.paddingTop = box.style.paddingBottom = 24;

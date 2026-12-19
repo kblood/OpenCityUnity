@@ -186,6 +186,7 @@ namespace OpenCity.Session
             ("R / C / L", "Y / R3 / d-pad up", "reverse (a fallen bike: upright) / look back / lights"),
             ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
             (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
+            ("M", "Back", "the city map: waypoint, GPS route"),
             ("Esc or P", "Start", "pause"),
         };
 
@@ -355,6 +356,8 @@ namespace OpenCity.Session
             }
         }
 
+        bool MapBusy => session != null && session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount);
+
         /// <summary>The frame the menu last shut (-1: never): the key that shut it does nothing else that frame (B, a witness's E).</summary>
         public int ClosedFrame { get; private set; } = -1;
 
@@ -396,6 +399,7 @@ namespace OpenCity.Session
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
+            if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
             bool back = Hit(kb?.escapeKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast));
             if (Open && OnSettings && (back || Hit(kb?.backspaceKey))) { ShowSettings(false); return; }
             if (back || Hit(kb?.pKey)) { Show(!Open); return; }
@@ -476,7 +480,7 @@ namespace OpenCity.Session
 
         void OnApplicationFocus(bool focus)
         {
-            if (!focus && session != null && !session.Setup.Unattended) Show(true);
+            if (!focus && session != null && !session.Setup.Unattended && !MapBusy) Show(true);
         }
 
         void OnDestroy()

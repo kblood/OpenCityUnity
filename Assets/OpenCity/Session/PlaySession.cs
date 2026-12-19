@@ -122,6 +122,10 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
+        /// <summary>The pause map and the GPS (BACKLOG 60, 61): M or the pad's Back.</summary>
+        public MapScreen Map { get; private set; }
+        /// <summary>A game screen pauses the game (the menu or the map).</summary>
+        public bool Paused => Menu != null && Menu.Open || Map != null && Map.Open;
         /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
@@ -305,7 +309,7 @@ namespace OpenCity.Session
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
-            Radio.Paused = () => Menu != null && Menu.Open;
+            Radio.Paused = () => Paused;
             Ambience = CityAmbience.Create(this);
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
@@ -403,6 +407,7 @@ namespace OpenCity.Session
                 yield return null;
             }
             Menu = PauseMenu.Create(this);
+            Map = MapScreen.Create(this);
         }
 
         bool SpawnPlayer()
@@ -598,6 +603,8 @@ namespace OpenCity.Session
         }
 
         bool held, motorRead = true;
+        /// <summary>The controls are off (<see cref="Hold"/>): a screen, a bust or the wardrobe has them.</summary>
+        public bool Held => held;
         PlayerCar heldCar;
         PlayerBike heldBike;
 
@@ -812,7 +819,8 @@ namespace OpenCity.Session
         /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
-            && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount);
+            && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
+            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount);
 
         string EdgeNotice()
         {

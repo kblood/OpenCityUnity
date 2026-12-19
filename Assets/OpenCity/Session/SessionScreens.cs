@@ -17,6 +17,10 @@ namespace OpenCity.Session
 
         public static (UIDocument document, PanelSettings settings) Panel(GameObject go, int order)
         {
+            // Every page owns its panel, so it must not sit under another UIDocument (that one's panel would claim it).
+            for (var up = go.transform.parent; up != null; up = up.parent)
+                if (up.GetComponent<UIDocument>() != null)
+                    throw new InvalidOperationException($"{go.name}: a page may not sit under the UIDocument of {up.name}");
             var asset = Resources.Load<PanelSettings>(HudPanel.SettingsResource);
             var settings = asset != null ? UnityEngine.Object.Instantiate(asset) : ScriptableObject.CreateInstance<PanelSettings>();
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
@@ -226,7 +230,10 @@ namespace OpenCity.Session
                 Page.Text(line, "", what, 14, Page.Ink);
             }
             root.style.display = DisplayStyle.None;
-            Slots = SlotMenu.Create(transform, session);
+            // A sibling, not a child: a UIDocument under another UIDocument joins its parent's panel, and giving it panel
+            // settings of its own then fails an assertion in the player (UIDocument.set_panelSettings), which stopped the
+            // session on start in the IL2CPP build (smoke jmxtqc1clca78).
+            Slots = SlotMenu.Create(transform.parent, session);
             Mark();
         }
 

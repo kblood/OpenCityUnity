@@ -134,6 +134,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(5f);
                 c0 = car.Model.position;
                 yield return WorldShot("33-car-wreck", c0 + Side() * 5f - car.Model.forward * 2.5f + Vector3.up * 2.4f, c0 + Vector3.up * 0.6f, 50f);
+                yield return Blotches(c0 + Side() * 5f - car.Model.forward * 2.5f + Vector3.up * 2.4f, c0 + Vector3.up * 0.6f);
 
                 // a wreck: no power, no seat
                 if (car.Power != 0) Fail($"the wreck still has power ({car.Power})");
@@ -147,18 +148,55 @@ namespace OpenCity.Session
                 if (wrecks.Explosions - blasts0 != 1) Fail($"{wrecks.Explosions - blasts0} explosions, one expected");
                 var police = s.Police;
                 Say($"wreck: police rounds that cars took this session {(police != null ? police.CarRounds : 0)} ({wrecks.OtherHits} into session cars)");
-                if (!Failed) yield return SecondFire();
+                foreach (var (id, shot) in new[] { ("vireo_coupe", "31b-car-fire-coupe"), ("halden_suv", "31d-car-fire-suv"), ("mote_hatch", "31e-car-fire-hatch") })
+                    if (!Failed) yield return SecondFire(id, shot);
                 KeepAliveAll();
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("wreck") + ": cleared before the next leg"); s.Crime.Level.Clear(); }
                 yield return rig.Seconds(0.5f);
             }
 
             /// <summary>
-            /// Lane car-damage-polish: a second model's engine fire, close, to see the flames rise through its bonnet (the first car is the
-            /// hatch): a coupe parked on a free kerb spot, rounds put into its engine bay until it burns, a shot, and it goes before its fuse
-            /// runs out (the leg's one explosion is the hatch's).
+            /// Lane car-damage-polish: the wreck's view with time stopped, once as it is and then without each suspect for dark dithered
+            /// blotches on the wall behind a fire (HIGH): the fire's lights, its particles, the STP upscaler. A few frames between each
+            /// so the upscaler's history settles; everything back after.
             /// </summary>
-            IEnumerator SecondFire()
+            IEnumerator Blotches(Vector3 eye, Vector3 at)
+            {
+                var fx = CarFireEffects.Get();
+                var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+                var renderers = fx != null ? fx.GetComponentsInChildren<ParticleSystemRenderer>() : new ParticleSystemRenderer[0];
+                float scale = Time.timeScale;
+                Time.timeScale = 0f;
+                IEnumerator Settle() { for (int i = 0; i < 12; i++) yield return null; }
+                yield return Settle();
+                yield return WorldShot("33w-wreck-still", eye, at, 50f);
+                CarFireEffects.LightsOff = true;
+                yield return Settle();
+                yield return WorldShot("33x-wreck-no-fire-light", eye, at, 50f);
+                CarFireEffects.LightsOff = false;
+                foreach (var r in renderers) r.enabled = false;
+                yield return Settle();
+                yield return WorldShot("33y-wreck-no-particles", eye, at, 50f);
+                foreach (var r in renderers) r.enabled = true;
+                string upscaler = urp != null ? urp.upscalingFilter.ToString() : "none";
+                if (urp != null)
+                {
+                    var was = urp.upscalingFilter;
+                    urp.upscalingFilter = UnityEngine.Rendering.Universal.UpscalingFilterSelection.Linear;
+                    yield return Settle();
+                    yield return WorldShot("33z-wreck-no-stp", eye, at, 50f);
+                    urp.upscalingFilter = was;
+                }
+                Time.timeScale = scale;
+                Say($"wreck: blotch A/B shots 33w-33z (time stopped; {renderers.Length} fire particle renderers; upscaler {upscaler}, render scale {(urp != null ? urp.renderScale : 1f):0.00})");
+            }
+
+            /// <summary>
+            /// Lane car-damage-polish: one model's engine fire, close, to see the flames rise through its bonnet (the leg's own car may burn at
+            /// its tank): the model parked on a free kerb spot, rounds put into its engine bay until it burns, a shot, and it goes before its
+            /// fuse runs out (the leg's one explosion is the hatch's).
+            /// </summary>
+            IEnumerator SecondFire(string id, string shot)
             {
                 var wrecks = s.Wrecks;
                 PlayerCar car = null;
@@ -167,25 +205,25 @@ namespace OpenCity.Session
                     Vector3 at = s.City.Ground(WreckKerbX, z);
                     Quaternion yaw = CitySetup.UnityYaw(0);
                     if (Physics.CheckBox(at + Vector3.up * 1.1f, new Vector3(1.3f, 0.8f, 3f), yaw, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
-                    car = PlayerCar.Spawn("vireo_coupe", at + Vector3.up * 0.1f, yaw);
+                    car = PlayerCar.Spawn(id, at + Vector3.up * 0.1f, yaw);
                     CarVehicleLeg.Park(car);
                     CarEntry.Register(car);
                     s.Cars.Add(car);
                     break;
                 }
-                if (car == null) { Say("wreck: no free kerb spot for the second fire; left out"); yield break; }
+                if (car == null) { Say($"wreck: no free kerb spot for the {id} fire; left out"); yield break; }
                 yield return rig.Seconds(1.2f);
                 var an = CarFireAnchors.Of(car.Data.Id);
                 int rounds = 0;
                 while (!car.Burn.Burning && rounds < 40) { wrecks.Hit(car.Model.TransformPoint(an.Engine + Vector3.up * CarFireAnchors.UnderHood), 0.105, true); rounds++; yield return rig.Seconds(0.08f); }
-                if (!car.Burn.Burning) { Fail($"the coupe does not catch fire after {rounds} rounds into its engine bay ({car.Burn.Stage})"); yield break; }
+                if (!car.Burn.Burning) { Fail($"the {id} does not catch fire after {rounds} rounds into its engine bay ({car.Burn.Stage})"); yield break; }
                 yield return rig.Seconds(1.2f);
                 Vector3 c = car.Model.position, side = -car.Model.right;
                 Vector3 toPlayer = Vector3.ProjectOnPlane(s.Motor.transform.position - c, Vector3.up);
                 if (Vector3.Dot(side, toPlayer) < 0f) side = -side;
-                yield return WorldShot("31b-car-fire-coupe", c + side * 4.2f + car.Model.forward * 3.4f + Vector3.up * 1.9f, car.Model.TransformPoint(an.Engine) + Vector3.up * 0.3f, 50f);
-                Say($"wreck: the coupe on fire after {rounds} rounds into its bonnet, flames rooted at {FireNote(car)}, parts {Parts(car)}");
-                if (OpenDoors(car).Length > 0) Fail($"the burning coupe shows open doors ({OpenDoors(car)})");
+                yield return WorldShot(shot, c + side * 4.2f + car.Model.forward * 3.4f + Vector3.up * 1.9f, car.Model.TransformPoint(an.Engine) + Vector3.up * 0.3f, 50f);
+                Say($"wreck: the {id} on fire after {rounds} rounds into its bonnet, flames rooted at {FireNote(car)}, parts {Parts(car)}");
+                if (OpenDoors(car).Length > 0) Fail($"the burning {id} shows open doors ({OpenDoors(car)})");
                 CarEntry.Unregister(car);
                 s.Cars.Remove(car);
                 UnityEngine.Object.Destroy(car.gameObject);

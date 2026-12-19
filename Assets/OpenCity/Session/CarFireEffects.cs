@@ -174,12 +174,14 @@ namespace OpenCity.Session
 
         /// <summary>Flames rooted at <paramref name="at"/> (an engine bay under the bonnet, a tank, a wreck's cabin) across
         /// <paramref name="width"/> m, the tier's puffs at once: small at the root, swelling as they rise (about 0.7 m), gone above.</summary>
-        public void Flames(Vector3 at, Vector3 right, float width, float scale, System.Random rng)
+        public void Flames(Vector3 at, Vector3 right, float width, float scale, System.Random rng, bool sides = false)
         {
             int n = Spend.FlamePuffs;
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = at + right * (((float)rng.NextDouble() - 0.5f) * width) + new Vector3(0f, (float)rng.NextDouble() * 0.08f, 0f);
+                // sides: a fuel fire under the car shows along both sills (the floor hides its middle), not through the cabin
+                float across = sides ? (rng.NextDouble() < 0.5 ? 1f : -1f) * (0.36f + 0.14f * (float)rng.NextDouble()) : (float)rng.NextDouble() - 0.5f;
+                Vector3 p = at + right * (across * width) + new Vector3(0f, (float)rng.NextDouble() * 0.08f, 0f);
                 Vector3 v = new Vector3(0f, 1.1f, 0f) + Vector3.Scale(Jitter(rng, 0.22f), new Vector3(1f, 0.4f, 1f));
                 Emit(flames, p, v, 0.85f * scale, 0.6f, rng);
                 LastFlameAt = p;

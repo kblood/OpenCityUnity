@@ -355,8 +355,8 @@ namespace OpenCity.Session
             if (flames && now >= f.NextFlame)
             {
                 f.NextFlame = now + spend.FlameEvery;
-                float w = b.Exploded ? carWidth * 0.8f : tankFire ? carWidth * 0.45f : width;
-                effects.Flames(fire, right, w, b.Exploded ? 1.25f : 1f, rng);
+                float w = b.Exploded ? carWidth * 0.8f : tankFire ? carWidth : width;
+                effects.Flames(fire, right, w, b.Exploded ? 1.25f : 1f, rng, sides: tankFire);
             }
             if (b.Leaking && !b.Burning && now >= f.NextVapour)
             {

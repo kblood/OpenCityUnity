@@ -88,15 +88,18 @@ namespace OpenCity.Session
                 engine = new Vector3(box.center.x, top - UnderHood, box.center.z + front * box.size.z * 0.3f);
                 width = box.size.x * 0.55f;
             }
-            var tank = new Vector3(box.center.x, box.min.y + box.size.y * 0.24f, box.center.z - front * box.size.z * 0.32f);
+            var tank = new Vector3(box.center.x, box.min.y + box.size.y * TankHeight, box.center.z - front * box.size.z * 0.32f);
             return new Anchors(engine, width, top, tank, box, hoodAny);
         }
+
+        /// <summary>The tank's height in the body box: under the floor, so a fuel fire burns beneath the car and licks up its sides, not in the cabin.</summary>
+        const float TankHeight = 0.1f;
 
         static Anchors Guess(Vector3 dims)
         {
             var box = new Bounds(new Vector3(0f, dims.y * 0.5f, 0f), dims);
             float top = dims.y * 0.6f;
-            return new Anchors(new Vector3(0f, top - UnderHood, dims.z * 0.3f), dims.x * 0.55f, top, new Vector3(0f, dims.y * 0.24f, -dims.z * 0.32f), box, false);
+            return new Anchors(new Vector3(0f, top - UnderHood, dims.z * 0.3f), dims.x * 0.55f, top, new Vector3(0f, dims.y * TankHeight, -dims.z * 0.32f), box, false);
         }
 
         static bool IsWheel(Transform t, Transform root)

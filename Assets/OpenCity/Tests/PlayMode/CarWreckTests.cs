@@ -168,6 +168,31 @@ namespace OpenCity.Tests
         }
 
         [UnityTest]
+        public IEnumerator ARoundAtTheLowRearSideHolesTheTank()
+        {
+            var car = Car(Vector3.zero);
+            yield return Seconds(0.8f);
+            Physics.SyncTransforms();
+            // as the route shoots it: from 11 m off the car's side, at eye height
+            Vector3 side = car.Model.right;
+            Vector3 eye = car.Rig.Body.position + side * 11f + Vector3.up * (1.7f - car.Rig.Body.position.y);
+            Vector3 aim = CarWrecks.TankAim(car, side);
+            Assert.IsTrue(Physics.Raycast(eye, (aim - eye).normalized, out RaycastHit hit, 20f), "the round lands");
+            Assert.AreEqual(car.Rig.Body, hit.rigidbody, "the round lands on the car, not under it");
+            Vec3 local = CarWrecks.ShellLocal(car, hit.point, out Vec3 shell);
+            TestContext.WriteLine(System.FormattableString.Invariant($"tank round ends at shell ({local.X:0.00}, {local.Y:0.00}, {local.Z:0.00}) of ({shell.X:0.00}, {shell.Y:0.00}, {shell.Z:0.00})"));
+            Assert.AreEqual(HitSpot.Tank, CarBurn.SpotOf(local, shell), "the low rear quarter of the shell is the tank");
+            Assert.IsTrue(wrecks.Hit(hit.point, 0.105, true));
+            Assert.AreEqual(1, car.Burn.TankHits);
+            Assert.IsTrue(car.Burn.Leaking, "a holed tank leaks");
+            Assert.AreEqual(1, wrecks.Leaks);
+            // and a round at the bonnet from the same spot is the engine's
+            Vector3 bonnet = BonnetPoint(car);
+            Assert.IsTrue(Physics.Raycast(eye, (bonnet - eye).normalized, out hit, 20f));
+            Assert.AreEqual(HitSpot.Engine, CarBurn.SpotOf(CarWrecks.ShellLocal(car, hit.point, out shell), shell), "the front quarter is the engine");
+        }
+
+        [UnityTest]
         public IEnumerator TheBlastFallsOffWithDistance()
         {
             var bomb = Car(Vector3.zero);

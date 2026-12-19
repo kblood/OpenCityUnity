@@ -131,15 +131,18 @@ namespace OpenCity.Session
             {
                 if (car == null || car.Rig == null || car.Rig.Body == null || car.Burn == null) continue;
                 var body = car.Rig.Body;
-                Vec3 local = JsMirror.ToJs(Quaternion.Inverse(body.rotation) * (point - body.position));
-                Vec3 size = car.Rig.Tuning.ChassisSizeM;
-                if (Math.Abs(local.X) > size.X * 0.5 + HitMargin || Math.Abs(local.Y) > size.Y * 0.5 + HitMargin + 0.2 || Math.Abs(local.Z) > size.Z * 0.5 + HitMargin) continue;
+                Vec3 local = ShellLocal(car, point, out Vec3 size);
+                // the belly box and the wheels hang below the shell
+                double below = car.Rig.Tuning.ChassisSizeM.Y * car.Rig.Tuning.ChassisBelly + 0.2;
+                if (Math.Abs(local.X) > size.X * 0.5 + HitMargin || local.Y > size.Y * 0.5 + HitMargin || local.Y < -size.Y * 0.5 - below - HitMargin
+                    || Math.Abs(local.Z) > size.Z * 0.5 + HitMargin) continue;
                 float d = (point - body.position).sqrMagnitude;
                 if (d < bestD) { bestD = d; best = car; bestLocal = local; }
             }
             if (best != null)
             {
-                var events = best.Burn.Hit(damage, bestLocal, best.Rig.Tuning.ChassisSizeM);
+                ShellLocal(best, point, out Vec3 shell);
+                var events = best.Burn.Hit(damage, bestLocal, shell);
                 Hits++;
                 var f = FxOf(best);
                 f.ByPlayer |= byPlayer;
@@ -166,6 +169,36 @@ namespace OpenCity.Session
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// A world point relative to the centre of a car's shell, the chassis box above its ground clearance (JS frame: x right, y up,
+        /// z forward), and the shell's size. Rounds end on the shell collider, so the burn's spots (the front quarter the engine, the
+        /// low rear quarter the tank) are measured on it, not on the whole chassis box, whose lower half is the empty clearance.
+        /// </summary>
+        public static Vec3 ShellLocal(PlayerCar car, Vector3 world, out Vec3 size)
+        {
+            var t = car.Rig.Tuning;
+            double clearance = t.ChassisSizeM.Y * t.ChassisClearance;
+            size = new Vec3(t.ChassisSizeM.X, t.ChassisSizeM.Y - clearance, t.ChassisSizeM.Z);
+            return car.Rig.LocalModelPoint(world) - (t.ChassisOffsetM + new Vec3(0, clearance / 2, 0));
+        }
+
+        /// <summary>The world point at <paramref name="local"/> from the centre of a car's shell (the inverse of <see cref="ShellLocal"/>).</summary>
+        public static Vector3 ShellPoint(PlayerCar car, Vec3 local)
+        {
+            var t = car.Rig.Tuning;
+            double clearance = t.ChassisSizeM.Y * t.ChassisClearance;
+            Vec3 fromCentre = t.ChassisOffsetM + new Vec3(0, clearance / 2, 0) - t.CenterM + local;
+            return car.Rig.Body.position + car.Rig.Body.rotation * JsMirror.ToUnity(fromCentre);
+        }
+
+        /// <summary>Where to aim at a car's fuel tank from its <paramref name="side"/> (a flat world direction): the low rear quarter of
+        /// the shell, a little in from that side.</summary>
+        public static Vector3 TankAim(PlayerCar car, Vector3 side)
+        {
+            ShellLocal(car, car.Rig.Body.position, out Vec3 shell);
+            return ShellPoint(car, new Vec3(0, -shell.Y * 0.25, -shell.Z * 0.36)) + side.normalized * (float)(shell.X * 0.3);
         }
 
         /// <summary>A round's dent (the kit's damage units: about 3 cm deep).</summary>

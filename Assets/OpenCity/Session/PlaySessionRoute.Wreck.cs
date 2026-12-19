@@ -63,7 +63,7 @@ namespace OpenCity.Session
                 w.CurrentAmmo?.Pickup(w.CurrentAmmo.ReserveMax);
                 Vector3 dims = car.Data.DimensionsM;
                 Vector3 Bonnet() => car != null ? car.Model.TransformPoint(0f, dims.y * 0.55f, dims.z * 0.36f) : Vector3.zero;
-                Vector3 Tank() => car != null ? car.Model.TransformPoint(0f, dims.y * 0.28f, -dims.z * 0.36f) + Side() * (dims.x * 0.3f) : Vector3.zero;
+                Vector3 Tank() => car != null ? CarWrecks.TankAim(car, Side()) : Vector3.zero;
                 Vector3 Side() => Vector3.ProjectOnPlane(s.Motor.transform.position - car.Model.position, Vector3.up).normalized;
                 float started = Time.time;
                 int fired = 0, hits0 = wrecks.Hits;

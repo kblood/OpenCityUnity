@@ -1,36 +1,34 @@
+using GameSystems.Soundscape;
 using OpenCity.Audio;
-using UnityEngine;
 
 namespace OpenCity.Radio
 {
     /// <summary>
-    /// The player's master and music volumes (0..1, kept in PlayerPrefs; the browser's mixer defaults: master 0.7, radio 0.6).
-    /// Master is all game audio: it goes to <see cref="AutomationMute.SetMasterVolume"/> (the listener, which keeps an automated
-    /// run at 0). Music is the radio's own share on top of it.
+    /// The master and music volumes as the radio and the pause menu knew them, now two buses of the game's mix
+    /// (<see cref="AudioMix"/>, lane audio-mix): master goes to the listener (<see cref="AutomationMute.SetMasterVolume"/>, so an
+    /// automated run stays at 0), music is the Music bus the radio plays into. Defaults: master 100 %, music 70 % (the old
+    /// 0.7 / 0.6 under-drove everything; the mixer's buses now set the balance).
     /// </summary>
     public static class RadioVolume
     {
-        public const string MasterKey = "opencity.volume.master", MusicKey = "opencity.volume.music";
-        public const float DefaultMaster = 0.7f, DefaultMusic = 0.6f, Step = 0.1f;
+        public const float Step = (float)MixBus.Step;
 
         public static float Master
         {
-            get => PlayerPrefs.GetFloat(MasterKey, DefaultMaster);
-            set { PlayerPrefs.SetFloat(MasterKey, Round(value)); PlayerPrefs.Save(); Apply(); }
+            get => (float)AudioMix.Levels.Level(MixBus.Master);
+            set => AudioMix.Set(MixBus.Master, value);
         }
 
-        /// <summary>Puts the saved master volume on the listener (at the start of a session and on every change).</summary>
-        public static void Apply() => AutomationMute.SetMasterVolume(Master);
+        /// <summary>Puts the mix on the listener and the mixer (at the start of a session and on every change).</summary>
+        public static void Apply() => AudioMix.Apply();
 
         public static float Music
         {
-            get => PlayerPrefs.GetFloat(MusicKey, DefaultMusic);
-            set { PlayerPrefs.SetFloat(MusicKey, Round(value)); PlayerPrefs.Save(); }
+            get => (float)AudioMix.Levels.Level(MixBus.Music);
+            set => AudioMix.Set(MixBus.Music, value);
         }
 
-        /// <summary>The radio's gain under the listener's master volume.</summary>
-        public static float Radio => Music;
-
-        static float Round(float v) => Mathf.Round(Mathf.Clamp01(v) * 20f) / 20f;
+        /// <summary>The radio's own gain: 1 when its sources play into the Music bus (which carries the level), else the level itself.</summary>
+        public static float Radio => AudioMix.Group(MixBus.Music) != null ? 1f : (float)AudioMix.Levels.Effective(MixBus.Music);
     }
 }

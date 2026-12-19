@@ -725,7 +725,7 @@ namespace OpenCity.Vehicles
             {
                 var go = new GameObject("Driver horn");
                 go.transform.SetParent(transform, false);
-                horn = go.AddComponent<AudioSource>();
+                horn = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
                 horn.playOnAwake = false;
                 horn.spatialBlend = 1f;
                 horn.rolloffMode = AudioRolloffMode.Linear;

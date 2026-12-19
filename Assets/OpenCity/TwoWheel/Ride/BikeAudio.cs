@@ -159,7 +159,7 @@ namespace OpenCity.TwoWheel.Ride
 
         static AudioSource Source(GameObject host, AudioClip clip, bool loop)
         {
-            var s = host.AddComponent<AudioSource>();
+            var s = OpenCity.Audio.AudioMix.Route(host.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
             s.clip = clip;
             s.loop = loop;
             s.playOnAwake = false;

@@ -252,7 +252,7 @@ namespace OpenCity.Session
             cr.lightProbeUsage = LightProbeUsage.Off;
             cr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             cone = c.transform;
-            beat = model.AddComponent<AudioSource>();
+            beat = OpenCity.Audio.AudioMix.Route(model.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
             if (beatClip == null) beatClip = RotorClip(); // never ??=: a destroyed clip is not null to it
             beat.clip = beatClip;
             beat.loop = true;

@@ -258,7 +258,7 @@ namespace OpenCity.Vehicles
             if (!Alarm.Active) { Destroy(this); return; }
             if (horn == null)
             {
-                horn = gameObject.AddComponent<AudioSource>();
+                horn = OpenCity.Audio.AudioMix.Route(gameObject.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
                 horn.clip = ParkedCarSounds.Horn;
                 horn.loop = true;
                 horn.playOnAwake = false;
@@ -372,7 +372,7 @@ namespace OpenCity.Vehicles
             if (clip == null) return;
             var go = new GameObject("Sound " + clip.name);
             go.transform.position = at;
-            var s = go.AddComponent<AudioSource>();
+            var s = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Sfx);
             s.clip = clip;
             s.spatialBlend = 1f;
             s.minDistance = 4f;

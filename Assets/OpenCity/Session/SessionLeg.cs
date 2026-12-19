@@ -25,6 +25,8 @@ namespace OpenCity.Session
         public CarJack Jack;
         /// <summary>The break-in, whose "F  Break window" shows where no door, bike or carjack has the F key.</summary>
         public CarBreakIn BreakIn;
+        /// <summary>"G  Push upright" next to a tipped car, where nothing else has a prompt.</summary>
+        public CarUpright Upright;
         /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
         public Func<string> CallPrompt;
         /// <summary>No key prompts while it holds (the player in an officer's grip: F is the struggle, not a door).</summary>
@@ -81,6 +83,7 @@ namespace OpenCity.Session
             }
             if (string.IsNullOrEmpty(hud.Prompt) && Jack != null && !string.IsNullOrEmpty(Jack.Prompt)) hud.Prompt = Jack.Prompt;
             if (string.IsNullOrEmpty(hud.Prompt) && BreakIn != null && !string.IsNullOrEmpty(BreakIn.Prompt)) hud.Prompt = BreakIn.Prompt;
+            if (string.IsNullOrEmpty(hud.Prompt) && Upright != null && !string.IsNullOrEmpty(Upright.Prompt)) hud.Prompt = Upright.Prompt;
             return hud;
         }
     }

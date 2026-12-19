@@ -99,7 +99,7 @@ namespace OpenCity.Vehicles
             Orbit(Time.time, speed, new Vector2(intent.Look.x, -intent.Look.y), intent.LookBack);
 
             chaseSpeed = Mathf.Lerp(chaseSpeed, Mathf.Min(1f, Mathf.Abs(speed) / 26f), 1f - Mathf.Exp(-5f * dt));
-            cam.fieldOfView = baseFov + 13f * chaseSpeed;
+            cam.fieldOfView = baseFov + OpenCity.Player.ViewSettings.FovOffset + 13f * chaseSpeed;
             Vector3 dims = car.Data.DimensionsM;
             float framingBoom = dims.z > 5.5f ? dims.z / 4.1f : 1f, lift = dims.y > 2.2f ? (dims.y - 1.6f) * 1.15f : 0f;
             float boom = (6.7f + 3.2f * chaseSpeed) * framingBoom;

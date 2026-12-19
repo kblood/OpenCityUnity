@@ -144,7 +144,7 @@ namespace OpenCity.Weapons
                 leftLower = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
                 InitPose();
             }
-            click = gameObject.AddComponent<AudioSource>();
+            click = OpenCity.Audio.AudioMix.Route(gameObject.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Sfx);
             click.playOnAwake = false;
             click.spatialBlend = 0.7f;
             click.volume = 0.55f;

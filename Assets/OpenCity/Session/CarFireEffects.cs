@@ -71,7 +71,7 @@ namespace OpenCity.Session
         {
             var puff = Puff(48);
             var whiteMat = Material("Car smoke white", BlendMode.OneMinusSrcAlpha, puff, new Color(0.78f, 0.78f, 0.76f, 0.55f), -12);
-            var blackMat = Material("Car smoke black", BlendMode.OneMinusSrcAlpha, puff, new Color(0.06f, 0.055f, 0.05f, 0.9f), -11);
+            var blackMat = Material("Car smoke black", BlendMode.OneMinusSrcAlpha, puff, new Color(0.07f, 0.065f, 0.06f, 0.78f), -11);
             additive = Material("Car fire", BlendMode.One, Flame(48), new Color(1f, 0.55f, 0.18f, 1f), 10);
             var blastMat = Material("Car blast", BlendMode.One, Flame(48), new Color(1f, 0.72f, 0.36f, 1f), 11);
             white = System("White smoke", whiteMat, 256, -0.04f, Swell(0.5f, 1f, 0.3f));
@@ -89,8 +89,9 @@ namespace OpenCity.Session
         /// <summary>Tests and the smoke's A/B shot: no fire lights at all while set.</summary>
         public static bool LightsOff;
 
-        /// <summary>A point light that never casts a shadow (a fire's shadow of leaves on the walls is dithered blotches on HIGH); Forward+
-        /// culls it by its small range.</summary>
+        /// <summary>A point light that never casts a shadow; Forward+ culls it by its small range. (The dithered blotches seen on walls by
+        /// a fire on HIGH were not the light: they stay with the light off and go with STP off; they are dark smoke lumps the temporal
+        /// upscaler breaks up, hence the soft puff fringes.)</summary>
         Light MakeLight(string name, Color c, float range)
         {
             var go = new GameObject(name);
@@ -290,8 +291,10 @@ namespace OpenCity.Session
                     float dx = (x + 0.5f) / n * 2 - 1, dy = (y + 0.5f) / n * 2 - 1;
                     float body = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
                     float lump = 0f;
-                    foreach (var b in blobs) lump = Mathf.Max(lump, Mathf.Clamp01(1f - new Vector2(dx - b.x, dy - b.y).magnitude / b.z));
-                    float a = Mathf.Clamp01(Mathf.Pow(body, 0.9f) * (0.5f + 0.65f * lump));
+                    foreach (var b in blobs) lump = Mathf.Max(lump, Mathf.SmoothStep(0f, 1f, 1f - new Vector2(dx - b.x, dy - b.y).magnitude / b.z));
+                    // soft fringes: STP (HIGH) breaks a hard-edged dark lump drifting over a bright wall into dithered blotches
+                    float a = Mathf.Clamp01(Mathf.Pow(body, 1.3f) * (0.5f + 0.65f * lump));
+                    a = a * a * (3f - 2f * a);
                     px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
                 }
             t.SetPixels32(px);

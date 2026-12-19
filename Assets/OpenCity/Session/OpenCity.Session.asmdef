@@ -35,6 +35,7 @@
         "OpenCity.Radio",
         "GameSystems.Radio",
         "GameSystems.Saves",
+        "GameSystems.Shops",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime"
     ],

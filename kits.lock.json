@@ -411,6 +411,28 @@
         "package.json": "d23bbecb7c71df2ed87bbf0b29b1322887a8df81eeec61d7b2f489b9157f8561",
         "package.json.meta": "c87e628455e1a9043dd8838d77a56a7b1fea89c9ed430d556731d9f61c28f413"
       }
+    },
+    "com.gamesystems.saves": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.saves/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "2ba258fe97a8bcaa5f3eb72af44a84311cc1eab4159f16f4373357eb771c1e71",
+        "LICENSE-NOTES.md.meta": "ea59f9e0d3010b96dae3f9f3a807630f13d5b329dd6c73717345cb06b65fe295",
+        "Runtime.meta": "9bdbf78d09eb64bbdf8e90652e905be7dcb28869ddc3a8613525a951d9d7de38",
+        "Runtime/Core.meta": "8a86e1a13727ca7e5d4393ee90a12c7c09a468b331965c0afd89e5fc4a51d1ad",
+        "Runtime/Core/GameSystems.Saves.asmdef": "f061c999a03d03bf2062e1ef4b594a3b59bc0ee77953c96c4febc98d95f631eb",
+        "Runtime/Core/GameSystems.Saves.asmdef.meta": "6fc4b94817c506f713449a8b59723c4ae133f1db6dd711fabc94f91824b3d08b",
+        "Runtime/Core/SaveGame.cs": "6b02f802a14dd879978973c22964d5d770ddad4a2ae1ec834ee7a321e4db785e",
+        "Runtime/Core/SaveGame.cs.meta": "9f56615db1884f17b53031ce0ac8b36fa1535e723975756fc20a821372375851",
+        "Runtime/Core/SaveJson.cs": "17f95ccf6f4226dfeb502aa2670888317d61f383c75d99dfa38c832bd5b5f353",
+        "Runtime/Core/SaveJson.cs.meta": "abbe7f40886f52f9d3fb092d393e9f76301e67df481707b71d4826447477bd94",
+        "Runtime/Core/SaveRules.cs": "bdcab978d26b9b32e498a4c5d93c0f085d6a2f0a713eb2647d06681c91fabacc",
+        "Runtime/Core/SaveRules.cs.meta": "799ce51559cb4229f448b60935ad3bc94ff0a43202bb1039e8d3a330b58baa80",
+        "Runtime/Core/SaveStore.cs": "3e334c8802554d715ac1f9bb1b1dc8bbcfabb0d476315966e5bd7f3de2f7e04c",
+        "Runtime/Core/SaveStore.cs.meta": "11a641998ad7329dbef7129fad3a3abd1acb89e68add44ee81c1c46ccec45a09",
+        "package.json": "71f39e9f385b574f70c03cbe44faa92353ae99f51fd30281af7ba9aaadfa912c",
+        "package.json.meta": "8ca4e8fab374cc70af32bdd03f80c93f910136de99da47cab100fc840c8f1d0f"
+      }
     }
   }
 }

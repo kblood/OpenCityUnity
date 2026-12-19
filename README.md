@@ -20,7 +20,10 @@ Corner Courier's ring across the street.
    `Expand-Archive Builds\win64-<sha10>.zip C:\Games\OpenCity`).
 3. Double-click `C:\Games\OpenCity\OpenCity.exe`, or start it from a terminal. Add
    `-screen-fullscreen 0 -screen-width 1920 -screen-height 1080` for a window instead of full screen.
-4. Esc or P (Start on a gamepad) pauses: Resume, Quality (MINIMAL, LOW, MEDIUM, HIGH; left and right, or click either
+4. The title screen comes first: Continue (the newest save), New game, Load game (the autosave and three slots), Quit to
+   desktop; arrows or W/S, the d-pad or the left stick, Enter or A, Esc or B back (the mouse works too). Automated runs
+   (batch mode, -runTests, --smoke, OPENCITY_DESKTOP) skip it and start straight into play.
+5. Esc or P (Start on a gamepad) pauses: Resume, Save game (slots 1-3), Load game (autosave and slots 1-3), Quality (MINIMAL, LOW, MEDIUM, HIGH; left and right, or click either
    side; the choice is kept for the next start), Master volume and Music (radio) volume (10 % steps, kept) and Quit to
    desktop.
 
@@ -40,13 +43,21 @@ Corner Courier's ring across the street.
 | R / Q | X while aiming / R3 | reload / swap the aim shoulder |
 | M | Back (View) | the city map, paused: drag / W A S D / left stick pan, wheel / Q E / triggers zoom, click or A sets the waypoint (again on it clears it); the GPS line runs to it (else to the mission objective) on the minimap |
 | Esc or P | Start | pause |
-| F9 | - | debug: hurt the player by 15 (armour takes 65 % of it first) |
+| F5 / F9 | - | quick-save into the autosave slot (not while wanted or on a mission) / quick-load it |
+| F8 | - | debug (development builds): hurt the player by 15 (armour takes 65 % of it first) |
 
 HUD: top right the FPS, tier and position, under them the cash ($350 at the start; a mission's pay pops up beside it and the
 counter rolls up) and the health (100) and armour (40) bars. In a car the speedometer also shows the car's health, the engine
 (OK, SMOKING, FAILING, ON FIRE, DEAD, OFF) and the four tyres seen from above. Only car crashes (from about 25 km/h of
-delta-v, at most 40 points) and F9 hurt the player so far; at zero health the player is put back on full health after 3 s
+delta-v, at most 40 points) and F8 hurt the player so far; at zero health the player is put back on full health after 3 s
 (death and the hospital come later). On foot with a gun out, the ammunition (magazine / reserve) shows under the bars.
+
+Saves: JSON files (version 1) in `%USERPROFILE%\AppData\LocalLow\<company>\<product>\saves` (Unity's
+persistentDataPath): `auto.json` (F5 and every mission passed write it) and `slot1-3.json` (the pause menu's Save game). A save
+keeps where the player stands (in a vehicle: on the street beside it), cash, health and armour, the guns and their ammunition,
+the missions passed and the car he drove last with where it stands; not the traffic, the people or a running mission. A
+save is refused while wanted or on a mission; loading one fades to black, ends a running mission and clears the wanted
+level. Automated runs never touch these files.
 
 Guns: three ammunition boxes lie near the start (beside it, behind it and across the plaza): walk over one for a magazine
 for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people

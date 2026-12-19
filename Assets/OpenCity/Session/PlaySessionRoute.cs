@@ -80,10 +80,14 @@ namespace OpenCity.Session
                 keep.UnionWith(Groups[i].Keys);
             }
             var left = new HashSet<string>(Groups.SelectMany(g => g.Keys).Where(k => !keep.Contains(k)));
-            foreach (string key in (skip ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) left.Add(key.Trim());
-            // the older keys still leave out what they did: save the mission's save checks, polish the rotor's close shot
-            if (left.Contains("save")) left.Add("mission-save");
-            if (left.Contains("polish")) left.Add("rotor");
+            foreach (string key in (skip ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(k => k.Trim()))
+            {
+                left.Add(key);
+                // the older keys the user gives still leave out what they did: save the mission's save checks, polish the rotor's close
+                // shot (a group left out does not: the mission group checks its saves without the quick-save leg of core)
+                if (key == "save") left.Add("mission-save");
+                if (key == "polish") left.Add("rotor");
+            }
             return left;
         }
 

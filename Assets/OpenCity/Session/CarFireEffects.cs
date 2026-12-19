@@ -17,7 +17,7 @@ namespace OpenCity.Session
     {
         static CarFireEffects active;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => active = null;
+        static void ResetStatics() { active = null; LightsOff = false; }
 
         public static CarFireEffects Get()
         {
@@ -44,8 +44,9 @@ namespace OpenCity.Session
         {
             switch (tier)
             {
-                case "HIGH": return new Budget(9f, 0.06f, 3, 36, 40, 3, true, true);
-                case "MEDIUM": return new Budget(7f, 0.08f, 2, 26, 28, 2, true, true);
+                // lane car-damage-polish: HIGH spends what MEDIUM did on smoke and lights (the near fire's overdraw and lights cost it 15 fps)
+                case "HIGH": return new Budget(7f, 0.07f, 3, 36, 40, 2, true, true);
+                case "MEDIUM": return new Budget(6f, 0.08f, 2, 26, 28, 1, true, true);
                 case "LOW": return new Budget(5f, 0.11f, 2, 16, 16, 1, false, true);
                 default: return new Budget(3f, 0.16f, 1, 9, 8, 0, false, false); // MINIMAL
             }
@@ -75,12 +76,21 @@ namespace OpenCity.Session
             var blastMat = Material("Car blast", BlendMode.One, Flame(48), new Color(1f, 0.72f, 0.36f, 1f), 11);
             white = System("White smoke", whiteMat, 256, -0.04f, Swell(0.5f, 1f, 0.3f));
             black = System("Black smoke", blackMat, 384, -0.06f, Swell(0.45f, 1f, 0.25f));
-            flames = System("Flames", additive, 256, -0.25f, Swell(0.9f, 0.7f, 0.1f));
+            // flames start small at their root under the bonnet, swell as they clear it and die off above (they do not float)
+            flames = System("Flames", additive, 256, -0.12f, Swell(0.35f, 1f, 0.15f));
             blast = System("Blast", blastMat, 256, 0.6f, Swell(0.6f, 1f, 0.05f));
-            for (int i = 0; i < 3; i++) fireLights.Add(MakeLight("Fire light " + i, new Color(1f, 0.55f, 0.22f), 9f));
+            for (int i = 0; i < 3; i++) fireLights.Add(MakeLight("Fire light " + i, new Color(1f, 0.55f, 0.22f), FireLightRange));
             blastLight = MakeLight("Blast light", new Color(1f, 0.7f, 0.4f), 26f);
         }
 
+        /// <summary>A fire light's reach (m) and brightness: the car and the ground round it, not the walls across the pavement.</summary>
+        public const float FireLightRange = 5.5f, FireLightIntensity = 2.4f;
+
+        /// <summary>Tests and the smoke's A/B shot: no fire lights at all while set.</summary>
+        public static bool LightsOff;
+
+        /// <summary>A point light that never casts a shadow (a fire's shadow of leaves on the walls is dithered blotches on HIGH); Forward+
+        /// culls it by its small range.</summary>
         Light MakeLight(string name, Color c, float range)
         {
             var go = new GameObject(name);
@@ -92,6 +102,18 @@ namespace OpenCity.Session
             l.shadows = LightShadows.None;
             l.enabled = false;
             return l;
+        }
+
+        /// <summary>The fire lights that cast a shadow (always 0: the tests hold it).</summary>
+        public int ShadowedLights
+        {
+            get
+            {
+                int n = 0;
+                foreach (var l in fireLights) if (l != null && l.shadows != LightShadows.None) n++;
+                if (blastLight != null && blastLight.shadows != LightShadows.None) n++;
+                return n;
+            }
         }
 
         ParticleSystem System(string name, Material mat, int max, float gravity, AnimationCurve size)
@@ -147,14 +169,20 @@ namespace OpenCity.Session
             Puffs++;
         }
 
-        /// <summary>Flames over an engine bay of <paramref name="width"/> m, the tier's puffs at once.</summary>
-        public void Flames(Vector3 at, Vector3 right, float width, System.Random rng)
+        /// <summary>The last flame puff's root (tests: it sits on the car).</summary>
+        public Vector3 LastFlameAt { get; private set; }
+
+        /// <summary>Flames rooted at <paramref name="at"/> (an engine bay under the bonnet, a tank, a wreck's cabin) across
+        /// <paramref name="width"/> m, the tier's puffs at once: small at the root, swelling as they rise (about 0.7 m), gone above.</summary>
+        public void Flames(Vector3 at, Vector3 right, float width, float scale, System.Random rng)
         {
             int n = Spend.FlamePuffs;
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = at + right * (((float)rng.NextDouble() - 0.5f) * width) + Jitter(rng, 0.12f);
-                Emit(flames, p, new Vector3(0f, 1.6f, 0f) + Jitter(rng, 0.3f), 0.9f, 0.55f, rng);
+                Vector3 p = at + right * (((float)rng.NextDouble() - 0.5f) * width) + new Vector3(0f, (float)rng.NextDouble() * 0.08f, 0f);
+                Vector3 v = new Vector3(0f, 1.1f, 0f) + Vector3.Scale(Jitter(rng, 0.22f), new Vector3(1f, 0.4f, 1f));
+                Emit(flames, p, v, 0.85f * scale, 0.6f, rng);
+                LastFlameAt = p;
             }
             FlamePuffs += n;
         }
@@ -190,11 +218,13 @@ namespace OpenCity.Session
         public void FireLight(Vector3 at, float seed)
         {
             var b = Spend;
-            if (lightsUsed >= Mathf.Min(b.FireLights, fireLights.Count)) return;
+            if (LightsOff || lightsUsed >= Mathf.Min(b.FireLights, fireLights.Count)) return;
             var l = fireLights[lightsUsed++];
             l.transform.position = at;
+            // a cheap flicker: one noise lookup and a sine, no shadow
             float flicker = b.Flicker ? 0.75f + 0.25f * Mathf.PerlinNoise(Time.time * 9f, seed) + 0.15f * Mathf.Sin(Time.time * 23f + seed) : 1f;
-            l.intensity = 3.2f * flicker;
+            l.intensity = FireLightIntensity * flicker;
+            if (l.shadows != LightShadows.None) l.shadows = LightShadows.None;
             l.enabled = true;
         }
 

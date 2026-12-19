@@ -291,5 +291,108 @@ namespace OpenCity.Tests
             Assert.IsFalse(CarEntry.Cars.Contains(wreck));
             Assert.AreEqual(1, wrecks.Despawns);
         }
+
+        // ---- lane car-damage-polish ---------------------------------------------------------------------------------------------------
+
+        static readonly string[] Models = { "mote_hatch", "vireo_coupe", "halden_suv" };
+
+        /// <summary>Every model's engine fire roots in its engine bay under the bonnet (the rig's Hood node), not in the air before the
+        /// bumper; its tank fire low in the back; and the fire's light never casts a shadow.</summary>
+        [UnityTest]
+        public IEnumerator TheFireSitsOnTheBonnetOfEveryModel()
+        {
+            float x = 0f;
+            foreach (string id in Models)
+            {
+                var an = CarFireAnchors.Of(id);
+                TestContext.WriteLine(System.FormattableString.Invariant($"{id}: engine ({an.Engine.x:0.00}, {an.Engine.y:0.00}, {an.Engine.z:0.00}) width {an.EngineWidth:0.00}, bonnet top {an.HoodTop:0.00}, tank ({an.Tank.x:0.00}, {an.Tank.y:0.00}, {an.Tank.z:0.00}), box {an.Box.min:F2}..{an.Box.max:F2}, from the Hood node {an.FromHood}"));
+                Assert.IsTrue(an.FromHood, $"{id}: the bonnet is measured from its Hood node");
+                Assert.Less(an.Engine.y, an.HoodTop, $"{id}: the flames root under the bonnet's top");
+                Assert.Greater(an.Engine.y, an.Box.min.y + an.Box.size.y * 0.3f, $"{id}: ...in the engine bay, not under the car");
+                Assert.Greater(an.Engine.z, an.Box.center.z + an.Box.size.z * 0.12f, $"{id}: the engine bay is in the front");
+                Assert.Less(an.Engine.z, an.Box.max.z - 0.25f, $"{id}: ...behind the bumper");
+                Assert.Less(Mathf.Abs(an.Engine.x - an.Box.center.x), 0.1f, $"{id}: in the middle");
+                Assert.Less(an.Tank.z, an.Box.center.z - an.Box.size.z * 0.2f, $"{id}: the tank is in the back");
+                Assert.Less(an.Tank.y, an.Engine.y, $"{id}: the tank is low");
+
+                var car = Car(new Vector3(x, 0f, 0f), id);
+                x += 14f;
+                yield return Seconds(0.6f);
+                car.Burn.Ignite();
+                yield return Seconds(0.5f);
+                var fx = CarFireEffects.Get();
+                Vector3 l = car.Model.InverseTransformPoint(fx.LastFlameAt);
+                TestContext.WriteLine(System.FormattableString.Invariant($"{id}: last flame rooted at model ({l.x:0.00}, {l.y:0.00}, {l.z:0.00})"));
+                Assert.Less(Mathf.Abs(l.x), an.Box.extents.x, $"{id}: the flames are over the car, not beside it");
+                Assert.Less(l.y, an.HoodTop + 0.1f, $"{id}: the flames root at the bonnet, not above it");
+                Assert.Greater(l.z, an.Box.center.z, $"{id}: ...in the front half");
+                Assert.Less(l.z, an.Box.max.z - 0.2f, $"{id}: ...not before the bumper");
+                Assert.AreEqual(0, fx.ShadowedLights, "the fire's lights cast no shadow");
+                CarEntry.Unregister(car);
+                Object.Destroy(car.gameObject);
+                made.Remove(car);
+                yield return null;
+            }
+        }
+
+        /// <summary>A car shot to pieces from both sides keeps its doors shut (they opened at 30 % side damage); its blast blows one ajar at most.</summary>
+        [UnityTest]
+        public IEnumerator DoorsStayShutUntilTheBlastBlowsOneAjar()
+        {
+            var car = Car(Vector3.zero);
+            yield return Seconds(0.8f);
+            Vector3 d = car.Data.DimensionsM;
+            var doors = new List<Transform>();
+            foreach (var t in car.Model.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("Door_")) doors.Add(t);
+            Assert.GreaterOrEqual(doors.Count, 2, "the hatch has its front doors");
+            var shut = new Dictionary<Transform, Quaternion>();
+            foreach (var t in doors) shut[t] = t.localRotation;
+            int rounds = 0;
+            double Side(DamageZone z) => car.Rig.Damage.Zones[(int)z];
+            while ((Side(DamageZone.Left) < 0.4 || Side(DamageZone.Right) < 0.4) && rounds < 80 && !car.Wrecked)
+            {
+                float sx = rounds % 2 == 0 ? 1f : -1f;
+                wrecks.Hit(car.Model.TransformPoint(sx * d.x * 0.5f, d.y * 0.5f, 0.1f * (rounds % 5 - 2)), 0.105, true);
+                rounds++;
+                if (rounds % 6 == 0) yield return null;
+            }
+            yield return Seconds(1f); // the dents land, the parts follow
+            TestContext.WriteLine(System.FormattableString.Invariant($"{rounds} rounds: zones left {Side(DamageZone.Left):0.00} right {Side(DamageZone.Right):0.00}, health {car.Burn.State.Health:0.00}, stage {car.Burn.Stage}; parts {string.Join(", ", car.Parts.Modes())}"));
+            Assert.GreaterOrEqual(System.Math.Max(Side(DamageZone.Left), Side(DamageZone.Right)), 0.3, "the sides took what used to swing a door open");
+            foreach (var kv in car.Parts.Modes()) Assert.IsFalse(kv.Key.StartsWith("Door_"), $"{kv.Key} is {kv.Value}: doors stay shut");
+            foreach (var t in doors) Assert.Less(Quaternion.Angle(shut[t], t.localRotation), 0.5f, $"{t.name} swung");
+
+            if (!car.Wrecked) wrecks.Detonate(car);
+            yield return Seconds(0.5f);
+            int ajar = 0;
+            foreach (var t in doors)
+            {
+                float a = Quaternion.Angle(shut[t], t.localRotation);
+                if (a > 0.5f) ajar++;
+                Assert.Less(a, 25f, $"{t.name}: ajar, not flung open");
+                Assert.IsTrue(t.gameObject.activeInHierarchy, $"{t.name} stays on");
+            }
+            Assert.LessOrEqual(ajar, 1, "the blast blows one door ajar at most");
+            Assert.AreEqual(ajar, wrecks.DoorsAjar);
+        }
+
+        /// <summary>A police round into the car the player drives damages it as his own rounds do (PoliceHost.CarRound → HitCar), even
+        /// where it ends just off the shell (the police aim at a sphere round the car's middle).</summary>
+        [UnityTest]
+        public IEnumerator PoliceRoundsDamageThePlayersCar()
+        {
+            var car = Car(Vector3.zero);
+            yield return Seconds(0.8f);
+            double h0 = car.Burn.State.Health;
+            Vector3 off = car.Rig.Body.worldCenterOfMass + car.Model.right * (car.Data.DimensionsM.x * 0.5f + 0.6f) + Vector3.up * 0.35f;
+            Assert.IsTrue(wrecks.HitCar(car, off, 0.105, false), "the round counts on the car");
+            Assert.Less(car.Burn.State.Health, h0, "the car took it");
+            Assert.AreEqual(1, wrecks.OtherHits);
+            int rounds = 1;
+            while (car.Burn.Stage < EngineStage.Dark && rounds < 60) { wrecks.HitCar(car, car.Rig.Body.worldCenterOfMass, 0.105, false); rounds++; }
+            TestContext.WriteLine($"police rounds to black smoke: {rounds}, health {car.Burn.State.Health:0.00}");
+            Assert.GreaterOrEqual(car.Burn.Stage, EngineStage.Dark, "police fire runs the car's stages");
+            Assert.IsFalse(wrecks.HitCar(null, off, 0.105, false));
+        }
     }
 }

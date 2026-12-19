@@ -540,7 +540,10 @@ namespace OpenCity.Look
             }
             // MINIMAL and LOW light no lamps: their near pools take a share of their own (LookGlobals.UnlitNearPoolShare).
             float spot = CityLight.RadiusAt(tierIndex);
-            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex),
+            // The pools follow the lamps' own level (the night, or the weather's gloom by day), as the spot lights do, so the
+            // spot-to-pool handoff at the spot radius matches and MINIMAL/LOW light the street in the gloom too.
+            float poolDark = Mathf.Max(Night, Lights != null ? Lights.WeatherLamps : 0f);
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(poolDark, Wetness, tierIndex),
                 Lights != null && Lights.LampCount > 0 ? (spot > 0f ? spot : LookGlobals.UnlitPoolRadius) : 0f);
             if (pools != appliedPools)
             {

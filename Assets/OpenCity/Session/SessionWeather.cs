@@ -84,6 +84,9 @@ namespace OpenCity.Session
             }
             foreach (var car in session.Cars)
                 if (car != null) AutoLamps(car, car.Running && car == session.Car, lit, carLamps, c => c.Lights = lit);
+            // A driven car the session does not list (a mission car, a car a driver left) gets its lamps too.
+            var driven = session.Car;
+            if (driven != null && !session.Cars.Contains(driven)) AutoLamps(driven, driven.Running, lit, carLamps, c => c.Lights = lit);
         }
 
         /// <summary>A driven car or bike gets its lamps set when it is first driven and each time the switch flips; in between L is the player's.</summary>

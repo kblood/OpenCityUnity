@@ -257,7 +257,7 @@ namespace OpenCity.Look
             if (skybox != null)
             {
                 if (skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(Mathf.Lerp(1f, OvercastSkyExposure, g), SkyExposureNight, k) * SkyDisplay);
-                if (skybox.HasProperty("_SkyTint")) skybox.SetColor("_SkyTint", Color.Lerp(skyTint, OvercastSkyTint, g));
+                if (skybox.HasProperty("_SkyTint")) skybox.SetColor("_SkyTint", Color.Lerp(skyTint, OvercastSkyTint, g * (1f - k))); // the night sky keeps its calibrated blue (NightSkyDisplay)
                 if (skybox.HasProperty("_SunSize")) skybox.SetFloat("_SunSize", skySunSize * (1f - Mathf.Clamp01(g * 1.6f)));
             }
             RenderSettings.fogColor = Color.Lerp(Color.Lerp(dayFog, OvercastFog, g), NightFog, k);

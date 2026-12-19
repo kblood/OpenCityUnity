@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "3e1a64b61f7a78ce634cccac3f19e8add75968f1",
+  "commit": "5ac500310dfe1287e3390111cb2799d69f551ce3",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -61,8 +61,8 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.8.0",
-      "tag": "com.gamesystems.traffic/v0.8.0",
+      "version": "0.9.0",
+      "tag": "com.gamesystems.traffic/v0.9.0",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
@@ -94,26 +94,28 @@
         "Runtime/Core/TrafficModel.cs.meta": "1273e163aabc5c8ab690140013d15c983e945e787382b9b1256b1038ad07785b",
         "Runtime/Core/TrafficRun.cs": "f618c561e6819ab7608762112ea1acee0eb022814cb921152aa086d0bd3a2be5",
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
-        "Runtime/Core/TrafficSystem.Bicycle.cs": "213baddf4a28724f0ea84f16ccc91c75be25c0125e169996538bcfe799af4ead",
+        "Runtime/Core/TrafficSystem.Bicycle.cs": "6e0fe8a12a20889072cb72ce599934d5bd9c1400d4f1df5798e663eea278b0a1",
         "Runtime/Core/TrafficSystem.Bicycle.cs.meta": "657892c2dfcc1a2c2d0ffda6352e807dd6b66ca434d0d93f4986f1d584bd308f",
-        "Runtime/Core/TrafficSystem.PlayerVehicle.cs": "c1e33246f44f4096668aace0739c9e86fe37c0403e964d727b0908e98ef1ad34",
+        "Runtime/Core/TrafficSystem.PlayerVehicle.cs": "55831381202794db2d532405f1e480cc420aa03a21fce29de4396557dbd61be0",
         "Runtime/Core/TrafficSystem.PlayerVehicle.cs.meta": "f7587a32221ae3441ec4ebf9d67b45cea20034d42185ee2f7769c327aec27eca",
         "Runtime/Core/TrafficSystem.Steered.cs": "14cf97e263ee69fe2b1cfd10d033f8b8daa876b6637924978c24c2e8a179814b",
         "Runtime/Core/TrafficSystem.Steered.cs.meta": "89164864959feb9740bfe904ac7435cc6a85dcdc9c50eb07130c82e89efcd6ea",
-        "Runtime/Core/TrafficSystem.cs": "8f9853c8d474a229f72a869e3f9eab857fa337a6d4ebabdec81db79043a0b0f9",
+        "Runtime/Core/TrafficSystem.cs": "77ef954f52ff1edbbf010b99228f3f60a39dbe283285e53956c940e9025ac75b",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
-        "package.json": "e496698fe11c9a1fcdc100a326420f4cdda83ec9ed05d007005a820483e1040b",
+        "package.json": "a9e83fec5054f9fa5d7594562595ac18dd832c3963def70b0b3333409618a4a4",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.6.2",
-      "tag": "com.gamesystems.vehicles/v0.6.2",
+      "version": "0.7.0",
+      "tag": "com.gamesystems.vehicles/v0.7.0",
       "files": {
-        "LICENSE-NOTES.md": "3a108d122a26b0833dfc358f7a0b542a472656f26384093d92dfa4865c0d662e",
+        "LICENSE-NOTES.md": "0bb4f25fb87204347af7208adad96fd314229068bf1f3178a1f94f127355262f",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
         "Runtime.meta": "e2f3bb3d6d461f3c8b9691bb01e2640afb7791e8f3832eff238b96e4ff404feb",
         "Runtime/Core.meta": "f43009a9064cd97a7b630467ed3696bf291dbc9dfc44bf7f4534df186f84c6b9",
+        "Runtime/Core/CarBurn.cs": "5f7d6845f056d56dfebe7f15521ae92e961243e1e11e93c8b76aba65337bcf9a",
+        "Runtime/Core/CarBurn.cs.meta": "2a0437ef75665195498bab777fccf406b5e2a496e48e6ca43f0cf0afacb027d3",
         "Runtime/Core/ChassisShape.cs": "d41ebcfd6a1f1a994667662b6b0a29403393de326803d19e3aee2d9d0e4643d5",
         "Runtime/Core/ChassisShape.cs.meta": "be10588d6ec3769314c5faecbbae978b6e22dc224457485caf0ae1cde2442fed",
         "Runtime/Core/ChassisSolver.cs": "dd51b2615dcbcbbadd3e2757d778c62bb185abe7808adc76a6bda04053645ccc",
@@ -169,7 +171,7 @@
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
         "Runtime/Unity/VehicleRig.cs": "f662b5d7fa447553b95807cf22c78db742f55b8cd5fae24777a79922d66115e1",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "79b3169f244fe3db47aefeeaee8cb185434ab76cc6cd0eae398cd29aca833464",
+        "package.json": "ee4c14c185dad21d165a48b37369071148e8cdddc4501f0028bf23511b5a2cfa",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     },

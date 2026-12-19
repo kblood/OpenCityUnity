@@ -41,9 +41,8 @@ namespace OpenCity.Hud
         public Vector2 AreaOffset => areaAt;
         public float AreaRadiusPx => areaRadius;
         public Color AreaColour => areaColour;
-        static readonly Color AreaRed = new Color(1f, 0.23f, 0.19f, 1f), AreaGrey = new Color(0.62f, 0.66f, 0.68f, 1f), AreaBlue = new Color(0.33f, 0.56f, 1f, 1f);
-        /// <summary>Flashes per second of the searched area.</summary>
-        public const float AreaFlashHz = 1.4f;
+        /// <summary>Flashes per second of the searched area (<see cref="MapStyle.SearchFlashHz"/>).</summary>
+        public const float AreaFlashHz = MapStyle.SearchFlashHz;
         Texture2D raster;
         double x0, z0, ppm = 1;
         /// <summary>The map element's layout size in px (the raster's), and the part of the panel the map covers.</summary>
@@ -127,7 +126,7 @@ namespace OpenCity.Hud
 
         public void Apply(HudModel m)
         {
-            bool wantedArea = m.WantedArea && m.WantedAreaRadius > 0;
+            bool wantedArea = MapStyle.AreaShown(m);
             double areaDistance = wantedArea ? Math.Sqrt((m.WantedAreaX - m.MapX) * (m.WantedAreaX - m.MapX) + (m.WantedAreaZ - m.MapZ) * (m.WantedAreaZ - m.MapZ)) : 0;
             double target = ViewRadius(m.MapSpeed, wantedArea ? m.WantedAreaRadius : 0, areaDistance);
             // ease the zoom (about a second) when it changes by more than the speed's own few metres; the first frame snaps
@@ -166,7 +165,7 @@ namespace OpenCity.Hud
                 e.style.opacity = 1f - 0.55f * pulse;
                 float round = MapStyle.Round(b.Kind) ? BlipHalf : 0f;
                 e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = round;
-                e.style.rotate = new Rotate(new Angle(b.Kind == BlipKind.Waypoint ? 45f : 0f, AngleUnit.Degree));
+                e.style.rotate = new Rotate(new Angle(MapStyle.Diamond(b.Kind) ? 45f : 0f, AngleUnit.Degree));
             }
             for (int i = count; i < blips.Count; i++) blips[i].style.display = DisplayStyle.None;
             ShownBlips = count;
@@ -174,13 +173,13 @@ namespace OpenCity.Hud
 
         void ApplyArea(HudModel m, double screenPpm, float half)
         {
-            bool on = m.WantedArea && m.WantedAreaRadius > 0;
+            bool on = MapStyle.AreaShown(m);
             area.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (!on) { areaRadius = 0f; return; }
             areaAt = Offset(m.WantedAreaX - m.MapX, m.WantedAreaZ - m.MapZ, m.Heading, screenPpm);
             areaRadius = (float)(m.WantedAreaRadius * screenPpm);
-            // red while they have him; searching, it flashes grey and blue
-            areaColour = m.WantedAreaPursuit ? AreaRed : Mathf.Repeat(Time.unscaledTime * AreaFlashHz, 1f) < 0.5f ? AreaGrey : AreaBlue;
+            // red while they have him; searching, it flashes grey and blue (the pause map's colours and legend, MapStyle)
+            areaColour = MapStyle.AreaColour(m.WantedAreaPursuit, Time.unscaledTime);
             area.MarkDirtyRepaint();
         }
 

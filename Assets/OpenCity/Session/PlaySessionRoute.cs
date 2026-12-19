@@ -34,7 +34,7 @@ namespace OpenCity.Session
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
     /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
-    public static class PlaySessionRoute
+    public static partial class PlaySessionRoute
     {
         public const string Name = "play-session";
         public const int FailCode = 10;
@@ -115,7 +115,7 @@ namespace OpenCity.Session
             if (AudioListener.volume != 0f) ctx.Fail(FailCode, "an automated run is audible after the settings page");
         }
 
-        sealed class Play
+        sealed partial class Play
         {
             readonly SmokeRouteContext ctx;
             readonly BikeRouteRig rig;
@@ -193,6 +193,7 @@ namespace OpenCity.Session
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
+                if (!Failed && !skip.Contains("polish")) yield return Polish(); // lane polish-3 (PlaySessionRoute.Polish.cs)
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("car") && !skip.Contains("upright")) yield return Upright();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
@@ -547,6 +548,7 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"harm: the body lies with its hips {hips.y - body.position.y:0.00} m over its feet's start, {harm.Ragdolls} ragdolls made, {OpenCity.Combat.Ragdoll.Live} simulating, {OpenCity.Combat.Ragdoll.CapFrozen} frozen by the cap, {harm.RagdollFailures} rigs that could not go limp"));
                     if (harm.Kills > kills0 && harm.Ragdolls == 0) Say("harm: WARNING the dead walker did not go limp: " + OpenCity.Combat.Ragdoll.LastProblem);
                     yield return WorldShot("05e-body-close", hips + from * 2.6f + across * 1.2f + Vector3.up * 1.6f, hips, 50f);
+                    if (!skip.Contains("polish")) yield return PolishRagdoll(body, harm.Kills > kills0);
                 }
                 yield return rig.Tap(Key.Digit3); // back on the sling
                 yield return rig.Seconds(0.8f);
@@ -581,13 +583,16 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f);
             }
 
-            /// <summary>Waits at the kerb until nothing comes on the lane to pull into, as a driver looks over the shoulder.</summary>
+            /// <summary>
+            /// A glance over the shoulder at the kerb: a short fixed pause, then it pulls out whatever comes along the lane (it no longer
+            /// waits for a gap). Traffic gives way to a car pulling out (GameSystems traffic 0.9.0), and the route fails if a car or the
+            /// player's then stands too long, so these legs prove it.
+            /// </summary>
             IEnumerator LookBack(string lane, double atS)
             {
-                bool Clear() => !s.Runner.Traffic.Cars.Any(c => c.Edge == lane && c.S > atS - 9 - c.Speed * 2.5 && c.S < atS + (c.Speed > 3 ? 5 : 11));
-                float since = Time.time;
-                while (!Clear() && Time.time - since < 60f) yield return null;
-                if (Time.time - since > 1f) Say(FormattableString.Invariant($"waited {Time.time - since:0.0} s for a gap on {lane}"));
+                int near = s.Runner.Traffic.Cars.Count(c => c.Edge == lane && c.S > atS - 30 && c.S < atS + 11);
+                if (near > 0) Say(FormattableString.Invariant($"pulling out with {near} car(s) on {lane} within 30 m"));
+                yield return rig.Seconds(0.5f);
             }
 
             double ArcS(string lane, double x, double z) => TrafficGraph.ProjectArc(s.Roads.ById.Get(lane), x, z).S;
@@ -677,7 +682,7 @@ namespace OpenCity.Session
                 Vector2 pos = s.City.Js(car.Model.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
                 // the pause map first: a waypoint where the drive turns west, the GPS line along it on the minimap while driving (before
-                // the look back, so the car pulls out into the gap it waited for)
+                // the look back, so the car pulls out straight after it, whatever comes along the lane)
                 var bend = TrafficGraph.SampleArc(s.Roads.ById.Get(West), 100);
                 if (!skip.Contains("map")) yield return MapLeg(new Vector2((float)bend.X, (float)bend.Z));
                 if (Failed) yield break;
@@ -2265,6 +2270,7 @@ namespace OpenCity.Session
                     away.y = 0f;
                     away = away.sqrMagnitude > 1f ? away.normalized : -fwd;
                     yield return WorldShot("53-escalate-helicopter", beam + away * 34f + Vector3.up * 5f, Vector3.Lerp(beam, up, 0.42f), 62f);
+                    if (!skip.Contains("polish")) yield return PolishHelicopter(heli);
                 }
                 p.ClearRoadblock("smoke");
                 heli.Dismiss();

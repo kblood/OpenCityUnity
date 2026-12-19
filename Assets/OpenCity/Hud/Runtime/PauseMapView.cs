@@ -27,6 +27,8 @@ namespace OpenCity.Hud
         double ppm = 1;
         HudModel model;
         float minZoom = 0.5f;
+        /// <summary>The legend's search-area swatch: it flashes grey and blue with the circle on the map.</summary>
+        VisualElement searchSwatch;
 
         /// <summary>The map's centre (JS frame) and scale (panel px per metre).</summary>
         public double CenterX { get; private set; }
@@ -87,9 +89,11 @@ namespace OpenCity.Hud
             LegendRow(legend, MapStyle.Name(BlipKind.Waypoint), MapStyle.Colour(BlipKind.Waypoint), Shape.Diamond);
             LegendRow(legend, "GPS route", MapStyle.WaypointRoute, Shape.Line);
             LegendRow(legend, "Mission route", MapStyle.ObjectiveRoute, Shape.Line);
-            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar })
-                LegendRow(legend, MapStyle.Name(k), MapStyle.Colour(k), MapStyle.Round(k) ? Shape.Circle : Shape.Square);
-            LegendRow(legend, "Wanted area", new Color(1f, 0.23f, 0.19f, 1f), Shape.Ring);
+            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Crime })
+                LegendRow(legend, MapStyle.Name(k), MapStyle.Colour(k), MapStyle.Round(k) ? Shape.Circle : MapStyle.Diamond(k) ? Shape.Diamond : Shape.Square);
+            // the wanted area as the map draws it (MapStyle): red in pursuit, flashing grey and blue while the police search
+            LegendRow(legend, WantedAreaName, MapStyle.WantedArea, Shape.Ring);
+            searchSwatch = LegendRow(legend, SearchAreaName, MapStyle.SearchGrey, Shape.SearchRing);
             var rule = new VisualElement { pickingMode = PickingMode.Ignore };
             rule.style.height = 1; rule.style.marginTop = 10; rule.style.marginBottom = 10; rule.style.backgroundColor = Rule;
             legend.Add(rule);
@@ -102,9 +106,12 @@ namespace OpenCity.Hud
             hints.style.left = Margin; hints.style.right = Margin; hints.style.bottom = 20;
         }
 
-        enum Shape { Square, Circle, Diamond, Arrow, Line, Ring, Bar }
+        /// <summary>The legend's names for the wanted area in pursuit and while searched.</summary>
+        public const string WantedAreaName = "Wanted area", SearchAreaName = "Search area";
 
-        void LegendRow(VisualElement legend, string text, Color c, Shape shape)
+        enum Shape { Square, Circle, Diamond, Arrow, Line, Ring, SearchRing, Bar }
+
+        VisualElement LegendRow(VisualElement legend, string text, Color c, Shape shape)
         {
             var row = new VisualElement { pickingMode = PickingMode.Ignore };
             row.style.flexDirection = FlexDirection.Row;
@@ -121,13 +128,28 @@ namespace OpenCity.Hud
                 {
                     case Shape.Arrow: Arrow(p, mid, 0, 1.0f); break;
                     case Shape.Line: p.strokeColor = c; p.lineWidth = 4; p.lineCap = LineCap.Round; p.BeginPath(); p.MoveTo(new Vector2(2, 8)); p.LineTo(new Vector2(20, 8)); p.Stroke(); break;
-                    case Shape.Ring: p.strokeColor = c; p.lineWidth = 2; p.fillColor = new Color(c.r, c.g, c.b, 0.22f); p.BeginPath(); p.Arc(mid, 7, 0, 360); p.ClosePath(); p.Fill(); p.Stroke(); break;
+                    case Shape.Ring: Ring(p, mid, 7f, c); break;
+                    case Shape.SearchRing: Ring(p, mid, 7f, MapStyle.AreaColour(false, Time.unscaledTime)); break;
                     case Shape.Bar: p.fillColor = c; p.BeginPath(); p.MoveTo(new Vector2(0, 4)); p.LineTo(new Vector2(22, 4)); p.LineTo(new Vector2(22, 12)); p.LineTo(new Vector2(0, 12)); p.ClosePath(); p.Fill(); p.strokeColor = Rule; p.lineWidth = 1; p.Stroke(); break; // outlined: the dimmed land is near the legend's own colour
                     default: Blip(p, mid, c, shape == Shape.Circle, shape == Shape.Diamond, 6f); break;
                 }
             };
             row.Add(swatch);
             Text(row, "", text, 16, Ink);
+            return swatch;
+        }
+
+        /// <summary>The wanted area's look, on the map and in the legend: a faint fill and a 2 px rim of <paramref name="c"/>.</summary>
+        static void Ring(Painter2D p, Vector2 at, float radius, Color c)
+        {
+            p.BeginPath();
+            p.Arc(at, radius, 0f, 360f);
+            p.ClosePath();
+            p.fillColor = new Color(c.r, c.g, c.b, 0.2f);
+            p.Fill();
+            p.strokeColor = new Color(c.r, c.g, c.b, 0.9f);
+            p.lineWidth = 2f;
+            p.Stroke();
         }
 
         static Label Text(VisualElement parent, string name, string text, float size, Color color, bool bold = false, float spacing = 0f)
@@ -255,6 +277,7 @@ namespace OpenCity.Hud
                 }
             }
             overlay.MarkDirtyRepaint();
+            if (MapStyle.AreaShown(m) && !m.WantedAreaPursuit) searchSwatch?.MarkDirtyRepaint(); // flashes with the circle
         }
 
         void Draw(MeshGenerationContext ctx)
@@ -262,18 +285,9 @@ namespace OpenCity.Hud
             var m = model;
             if (m == null) return;
             var p = ctx.painter2D;
-            if (m.WantedArea && m.WantedAreaRadius > 0)
-            {
-                Color c = m.WantedAreaPursuit ? new Color(1f, 0.23f, 0.19f) : Mathf.Repeat(Time.unscaledTime * Minimap.AreaFlashHz, 1f) < 0.5f ? new Color(0.62f, 0.66f, 0.68f) : new Color(0.33f, 0.56f, 1f);
-                p.BeginPath();
-                p.Arc(WorldToViewport(m.WantedAreaX, m.WantedAreaZ), (float)(m.WantedAreaRadius * Zoom), 0f, 360f);
-                p.ClosePath();
-                p.fillColor = new Color(c.r, c.g, c.b, 0.2f);
-                p.Fill();
-                p.strokeColor = new Color(c.r, c.g, c.b, 0.9f);
-                p.lineWidth = 2f;
-                p.Stroke();
-            }
+            // only while the player is wanted, in the legend's colours (lane polish-3: a blue circle showed at 0 stars)
+            if (MapStyle.AreaShown(m))
+                Ring(p, WorldToViewport(m.WantedAreaX, m.WantedAreaZ), (float)(m.WantedAreaRadius * Zoom), MapStyle.AreaColour(m.WantedAreaPursuit, Time.unscaledTime));
             if (m.Route.Count > 1)
             {
                 p.lineJoin = LineJoin.Round;
@@ -298,7 +312,7 @@ namespace OpenCity.Hud
                     var at = WorldToViewport(b.X, b.Z);
                     var c = MapStyle.Colour(b.Kind);
                     if (b.Kind == BlipKind.Waypoint) Pin(p, at, c);
-                    else Blip(p, at, new Color(c.r, c.g, c.b, 1f - 0.5f * pulse), MapStyle.Round(b.Kind), false, (b.Local ? 5f : 6f) * (1f + pulse));
+                    else Blip(p, at, new Color(c.r, c.g, c.b, 1f - 0.5f * pulse), MapStyle.Round(b.Kind), MapStyle.Diamond(b.Kind), (b.Local ? 5f : 6f) * (1f + pulse));
                 }
             Arrow(p, WorldToViewport(m.MapX, m.MapZ), (float)m.Heading, 1.4f);
             if (Crosshair)

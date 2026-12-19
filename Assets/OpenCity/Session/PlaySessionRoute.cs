@@ -32,7 +32,7 @@ namespace OpenCity.Session
     /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
     /// marker over them, the HUD's call bar), the player runs up and E stops the call.
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
-    /// Options: --skip=walk,weapons,harm,car,bike,mission,witness,jack,police,evade,escalate,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static class PlaySessionRoute
     {
@@ -619,6 +619,11 @@ namespace OpenCity.Session
                 meter.Begin("drive");
                 Vector2 pos = s.City.Js(car.Model.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
+                // the pause map first: a waypoint where the drive turns west, the GPS line along it on the minimap while driving (before
+                // the look back, so the car pulls out into the gap it waited for)
+                var bend = TrafficGraph.SampleArc(s.Roads.ById.Get(West), 100);
+                if (!skip.Contains("map")) yield return MapLeg(new Vector2((float)bend.X, (float)bend.Z));
+                if (Failed) yield break;
                 yield return LookBack(South, pull);
                 var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
                 if (!pilot.Lanes(South, pull + 18, West, 100) || !pilot.Lanes(West, 100.5, North, home)) { Fail("no lane route round the blocks"); yield break; }
@@ -626,9 +631,17 @@ namespace OpenCity.Session
                 pilot.Point(306.4, 309).Point(FarKerbX, 303).Point(FarKerbX, 299.5);
                 float whole = pilot.Length;
                 int shots = 0;
-                bool passed = false, hudChecked = false;
+                bool passed = false, hudChecked = false, routeShot = skip.Contains("map");
                 yield return DriveAlong(pilot, at =>
                 {
+                    if (!routeShot && at > 30f)
+                    {
+                        routeShot = true;
+                        var drawn = s.Missions.Panel.View.Minimap.RouteDrawn;
+                        Say(FormattableString.Invariant($"gps while driving: {s.Map.Gps.Describe()}, {s.Missions.Model.Route.Count} points ahead, {drawn.Count} on the minimap, {s.Map.Gps.Plans} plans, {s.Map.Gps.Reroutes} reroutes, ground line {s.Map.Line?.Count ?? 0} points"));
+                        if (s.Map.Gps.HasWaypoint && drawn.Count < 2) Fail("the minimap does not draw the GPS route");
+                        return Shot("05b-minimap-route");
+                    }
                     if (!hudChecked && (hudChecked = true) && !(s.Missions.Model.CarStatus && s.Missions.Model.Engine == "OK" && s.Missions.Model.CarHealth > 0.99f && s.Missions.Model.Tyres == 0))
                         Fail($"the car HUD is not up while driving (car {s.Missions.Model.CarStatus}, engine {s.Missions.Model.Engine}, health {s.Missions.Model.CarHealth:0.00}, tyres {s.Missions.Model.Tyres})");
                     if (shots < 3 && at > whole * (0.25f + 0.25f * shots)) return Shot("05-drive-" + ++shots);
@@ -637,6 +650,12 @@ namespace OpenCity.Session
                 });
                 if (Failed) yield break;
                 Say(FormattableString.Invariant($"drove {drove:0} m round the blocks, {pilot.Reds} reds, stood {pilot.WaitedSeconds:0} s, nearest traffic {meter.MinGapM:0.00} m"));
+                if (!skip.Contains("map"))
+                {
+                    var gps = s.Map.Gps;
+                    Say(FormattableString.Invariant($"gps after the drive: waypoint {(gps.HasWaypoint ? "still set" : "reached and cleared")}, {gps.Plans} plans, {gps.Reroutes} reroutes, {gps.Planner.Searches} searches (last {gps.Planner.LastExpanded} nodes)"));
+                    gps.ClearWaypoint(); // the mission's route takes over
+                }
                 if (!passed) Say("no traffic car came within 7 m while driving");
                 yield return Shot("06-parked");
                 meter.Begin("leave-car");
@@ -644,6 +663,53 @@ namespace OpenCity.Session
                 if (!Failed) yield return Shot("07-out");
                 yield return rig.Seconds(1f);
                 if (s.Radio.InCar || s.Radio.LiveSource != null && s.Radio.LiveSource.isPlaying) Fail("the radio played on after the player got out");
+            }
+
+            /// <summary>The pause map (BACKLOG 60, 61), seated: M opens it and time stands still (the traffic too), the listener paused; a
+            /// click at <paramref name="target"/> sets the waypoint, a second click on it clears it, a third sets it again and the GPS line
+            /// runs to it; M shuts the map and time goes on.</summary>
+            IEnumerator MapLeg(Vector2 target)
+            {
+                string phase = meter.Phase;
+                meter.Begin("map");
+                var map = s.Map;
+                yield return rig.Tap(Key.M);
+                if (!map.Open || Time.timeScale != 0f || !AudioListener.pause) { Fail($"M did not open the map paused (open {map.Open}, timeScale {Time.timeScale}, listener paused {AudioListener.pause})"); yield break; }
+                // read once the map is open: the traffic may still have stepped in the frame M was pressed, before the map paused
+                double sim = s.Runner.SimTime;
+                for (int i = 0; i < 4; i++) yield return null; // laid out and centred on the player
+                Vector2 at = map.View.WorldToViewport(target.x, target.y);
+                yield return Click(map, at);
+                if (!map.Gps.HasWaypoint) { Fail($"a click on the map did not set the waypoint ({map.WaypointsSet} set)"); yield break; }
+                yield return Click(map, map.View.WorldToViewport(map.Gps.WaypointX, map.Gps.WaypointZ));
+                if (map.Gps.HasWaypoint) Fail("a click on the waypoint did not clear it");
+                yield return Click(map, at);
+                for (int i = 0; i < 5 && s.Missions.Model.Route.Count < 2; i++) yield return null;
+                yield return Shot("05a-map");
+                Say(FormattableString.Invariant($"map: waypoint at {map.Gps.WaypointX:0.0}, {map.Gps.WaypointZ:0.0} (wanted {target.x:0.0}, {target.y:0.0}), {map.WaypointsSet} set, {map.WaypointsCleared} cleared; {map.Gps.Describe()}, {s.Missions.Model.Route.Count} route points; zoom {map.View.Zoom:0.00}"));
+                if (!map.Gps.HasWaypoint || Math.Abs(map.Gps.WaypointX - target.x) + Math.Abs(map.Gps.WaypointZ - target.y) > 8) Fail("the waypoint is not where the map was clicked");
+                if (s.Missions.Model.Route.Count < 2) Fail("no GPS route to the waypoint: " + map.Gps.Describe());
+                if (s.Runner.SimTime != sim) Fail("the traffic ran on under the map");
+                yield return rig.Tap(Key.M);
+                if (map.Open || Time.timeScale != 1f || AudioListener.pause) Fail("M did not shut the map");
+                meter.Begin(phase);
+            }
+
+            /// <summary>The left button pressed and let go at viewport point <paramref name="local"/> of the map (as the desktop's mouse would).</summary>
+            IEnumerator Click(MapScreen map, Vector2 local)
+            {
+                var mouse = Mouse.current;
+                var panelSize = map.View.worldBound.size;
+                Vector2 p = UnityEngine.UIElements.VisualElementExtensions.LocalToWorld(map.View.Viewport, local);
+                var screen = new Vector2(p.x / panelSize.x * Screen.width, Screen.height - p.y / panelSize.y * Screen.height);
+                if (mouse == null) { Say("map: no mouse, the waypoint set directly"); map.ToggleAt(local); yield break; }
+                for (int i = 0; i < 6; i++)
+                {
+                    var state = new MouseState { position = screen };
+                    if (i >= 2 && i < 4) state = state.WithButton(MouseButton.Left);
+                    InputSystem.QueueStateEvent(mouse, state);
+                    yield return null;
+                }
             }
 
             /// <summary>Seated: the radio is on a station, live (the clip the schedule has on air, at its second), and . turns the dial.</summary>

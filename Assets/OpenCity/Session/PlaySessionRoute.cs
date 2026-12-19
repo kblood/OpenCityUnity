@@ -2032,25 +2032,33 @@ namespace OpenCity.Session
                 if (!s.Cars.Contains(car)) Fail("the broken-into car is not among the session's cars");
                 if (p.IsParked(car)) Fail("the broken-into car is still on its slot");
 
-                // off the slot the way a driver leaves a tight kerb: back up a little, then out towards the road at full lock, then
-                // along it (pulling straight out clipped the car parked in front)
+                // off the slot the way a driver leaves a tight kerb: back up about a metre, out at full lock until the nose is clear of
+                // the car in front (1.8 m out, or turned 30 degrees out), then steered key by key at a point in the lane further on (a
+                // shallow pull-out wedged its nose on the next parked car's corner)
                 Vector3 start = car.Model.position;
                 Vector3 road = -sidewalk;
                 Key steer = Vector3.Dot(road, car.Model.right) > 0f ? Key.D : Key.A;
+                Vector3 ahead0 = car.Model.forward;
+                ahead0.y = 0f;
+                ahead0.Normalize();
                 rig.Set(Key.S, true);
-                yield return rig.Seconds(0.8f);
+                for (float until = Time.time + 1.6f; Time.time < until && Vector3.Dot(car.Model.position - start, ahead0) > -1.0f;) yield return null;
                 rig.Set(Key.S, false);
                 rig.Set(Key.Space, true);
                 yield return rig.Seconds(0.5f);
                 rig.Set(Key.Space, false);
-                // then steered at a point in the lane 14 m on, key by key as a player would (fixed key times left it half in the kerb lane)
-                Vector3 ahead0 = car.Model.forward;
-                ahead0.y = 0f;
-                ahead0.Normalize();
-                Vector3 goal = start + road * 3.2f + ahead0 * 14f;
                 rig.Set(steer, true);
                 yield return rig.Seconds(0.3f);
                 rig.Set(Key.W, true);
+                for (float until = Time.time + 3f; Time.time < until;)
+                {
+                    Vector3 f = car.Model.forward;
+                    f.y = 0f;
+                    if (Vector3.Dot(car.Model.position - start, road) >= 1.8f || Vector3.Angle(f, ahead0) >= 30f) break;
+                    yield return null;
+                }
+                rig.Set(steer, false);
+                Vector3 goal = start + road * 3.0f + ahead0 * (Vector3.Dot(car.Model.position - start, ahead0) + 12f);
                 float pulled = Time.time, top = 0f, trackAt = 0f;
                 string ended = "6 s";
                 var track = new System.Text.StringBuilder();

@@ -45,6 +45,8 @@ namespace OpenCity.Combat
         public static void Register(IPeople people) { if (people != null && !all.Contains(people)) all.Add(people); }
         public static void Unregister(IPeople people) => all.Remove(people);
         public static int Registered => all.Count;
+        /// <summary>Everyone registered (an explosion asks those that can say who is near: <see cref="PeopleBlast"/>).</summary>
+        public static IReadOnlyList<IPeople> All => all;
 
         /// <summary>The nearest person along <paramref name="ray"/> within <paramref name="max"/> m, of anyone registered.</summary>
         public static bool Raycast(Ray ray, float max, out PersonHit hit)

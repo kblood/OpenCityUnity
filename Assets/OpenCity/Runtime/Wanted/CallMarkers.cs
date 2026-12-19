@@ -9,14 +9,30 @@ namespace OpenCity.Wanted
     /// A marker over every witness calling the police about the player (lane witness-stop): while they react a yellow "!" disc, once the
     /// phone is out a red disc with a white phone that pulses faster as the call nears its end. It sits just above the caller's head,
     /// following the head bone (lane polish-1; <see cref="Height"/> over the feet where the caller is not drawn as a rig). Camera-facing quads that keep at
-    /// least <see cref="MinPixels"/> high on screen (readable at 40 m), drawn over nothing else (no depth write), from two shared
-    /// materials and textures made here: a handful of quads at most, the same on every quality tier.
+    /// least <see cref="MinPixels"/> high on screen (readable at 40 m) and at most <see cref="MaxPixels"/> (a witness beside the
+    /// camera), fading out as the camera comes very close, drawn over nothing else (no depth write), from two shared materials and
+    /// textures made here: a handful of quads at most, the same on every quality tier.
     /// </summary>
     [DefaultExecutionOrder(450)]
     public sealed class CallMarkers : MonoBehaviour
     {
         /// <summary>The marker's centre above the caller's feet without a head bone (m), its smallest world size (m) and its smallest height on screen (px at 1080p).</summary>
         public const float Height = 2.25f, MinSize = 0.42f, MinPixels = 34f;
+        /// <summary>Lane car-damage-polish: the marker's largest height on screen (px at 1080p; a witness beside the camera drew a
+        /// "!" a quarter of the screen high), and the distances (m) over which it fades out as the camera comes very close.</summary>
+        public const float MaxPixels = 64f, FadeFrom = 3.2f, FadeTo = 1.4f;
+
+        /// <summary>The marker's world size at <paramref name="distance"/> m, <paramref name="metresPerPixel"/> m per reference pixel
+        /// at 1 m: at least <see cref="MinSize"/> and <see cref="MinPixels"/> high, never more than <see cref="MaxPixels"/>.</summary>
+        public static float SizeAt(float distance, float metresPerPixel)
+        {
+            float px = distance * metresPerPixel;
+            return Mathf.Min(Mathf.Max(MinSize, px * MinPixels), px * MaxPixels);
+        }
+
+        /// <summary>The marker's opacity at <paramref name="distance"/> m: whole beyond <see cref="FadeFrom"/>, gone at <see cref="FadeTo"/>.</summary>
+        public static float AlphaAt(float distance) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FadeTo, FadeFrom, distance));
+
         /// <summary>The marker's lower edge above the head bone (m): the crown is about 0.2 m above it.</summary>
         public const float HeadClear = 0.28f;
         public const int Pool = 6;
@@ -55,7 +71,9 @@ namespace OpenCity.Wanted
                     bool onHead = crime.CallerHead(c, out var head);
                     Vector3 at = onHead ? head + Vector3.up * HeadClear : c.Feet + Vector3.up * Height;
                     float distance = Vector3.Distance(eye, at);
-                    float size = Mathf.Max(MinSize, distance * k * MinPixels);
+                    float alpha = AlphaAt(distance);
+                    if (alpha <= 0.01f) continue; // beside the camera: no marker (the witness is in plain view)
+                    float size = SizeAt(distance, k);
                     if (onHead) at += Vector3.up * (size * 0.5f); // its lower edge just above the head, however big it is drawn
                     bool phone = c.Stage != CallStage.Reacting;
                     // a pulse that quickens toward the end of the call
@@ -65,6 +83,7 @@ namespace OpenCity.Wanted
                     t.rotation = Quaternion.LookRotation(at - eye, cam.transform.up);
                     t.localScale = Vector3.one * size * pulse;
                     r.sharedMaterial = phone ? phoneMat : alertMat;
+                    Fade(r, alpha);
                     t.gameObject.SetActive(true);
                     if (Shown == 0) { FirstAt = at; FirstSize = size; FirstOnHead = onHead; }
                     Shown++;
@@ -72,6 +91,21 @@ namespace OpenCity.Wanted
             }
             for (int i = Shown; i < quads.Count; i++) if (quads[i].t.gameObject.activeSelf) quads[i].t.gameObject.SetActive(false);
         }
+
+        /// <summary>The first shown marker's opacity this frame (tests).</summary>
+        public float FirstAlpha { get; private set; } = 1f;
+        MaterialPropertyBlock block;
+
+        void Fade(MeshRenderer r, float alpha)
+        {
+            if (Shown == 0) FirstAlpha = alpha;
+            if (alpha >= 0.999f) { if (r.HasPropertyBlock()) r.SetPropertyBlock(null); return; }
+            block ??= new MaterialPropertyBlock();
+            block.SetColor(BaseColor, new Color(1f, 1f, 1f, alpha));
+            r.SetPropertyBlock(block);
+        }
+
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         (Transform, MeshRenderer) Quad(int i)
         {

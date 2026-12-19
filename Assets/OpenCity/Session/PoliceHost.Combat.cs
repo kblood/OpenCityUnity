@@ -285,11 +285,15 @@ namespace OpenCity.Session
                     Vitals.Damage(damage, "police");
                     PlayerDamage += damage;
                     hitPlayer = true;
+                    // the round went into the car he drives: it takes the gun's vehicle damage, as his own rounds do to a car
+                    if (driving && car != null && CarRound != null) { CarRound(car, end, VehicleDamageOf(stats)); CarRounds++; }
                 }
                 else if (world)
                 {
                     bool markable = rh.rigidbody == null && rh.collider.gameObject.layer != PhysicsLayers.Vehicle;
                     fx.Impact(rh.point, rh.normal, dir, markable, shotRng);
+                    // a round that ends in a car (his, parked by the kerb, any): the session's car damage takes it
+                    if (!markable && CarRound != null && CarRound(null, rh.point, VehicleDamageOf(stats))) CarRounds++;
                 }
                 if (p < 2) fx.Tracer(muzzle, end, pellets > 1 ? 0.012f : 0.018f);
             }
@@ -303,6 +307,17 @@ namespace OpenCity.Session
 
         /// <summary>Tyres police rounds have hit.</summary>
         public int TyreHits { get; private set; }
+
+        /// <summary>
+        /// Lane car-damage-polish: an officer's round that ended in a car, the car he drives when it went into it (null: whatever car is
+        /// at the point), its point and the gun's vehicle damage; true when a car took it. The session hands it to its car damage
+        /// (CarWrecks), so police rounds smoke, burn and blow up the player's car as his own rounds do a car.
+        /// </summary>
+        public Func<PlayerCar, Vector3, double, bool> CarRound;
+        /// <summary>Police rounds a car took.</summary>
+        public int CarRounds { get; private set; }
+
+        static double VehicleDamageOf(FirearmStats stats) => stats != null && stats.VehicleDamage > 0 ? stats.VehicleDamage : 0.035;
 
         /// <summary>The front tyre on his side of the car (0 FL, 1 FR).</summary>
         static int FrontTyre(PlayerCar car, Vector3 from)
@@ -477,7 +492,7 @@ namespace OpenCity.Session
                 if (c == null) { gone.Add(kv.Key); continue; }
                 var h = kv.Value;
                 if (h.Disabled && c.HaltUntil < Runner.SimTime + 60) Runner.Traffic.Halt(c.Id, 3600);
-                if (h.Health >= CarSmokesBelow || Time.time < h.NextPuff) continue;
+                if (SmokeByDamage || h.Health >= CarSmokesBelow || Time.time < h.NextPuff) continue;
                 h.NextPuff = Time.time + every * (h.Disabled ? 1f : 2f);
                 Runner.EnginePose(c, out Vector3 at, out Quaternion rot);
                 fx ??= ShotEffects.Get();

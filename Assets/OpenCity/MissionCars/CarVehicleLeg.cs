@@ -146,7 +146,8 @@ namespace OpenCity.MissionCars
         {
             var damage = d.Rig.Damage;
             if (staged != d) { staged = d; stage = EngineStage.Clean; }
-            stage = VehicleDamage.Stage(damage.Engine, damage.Health <= 0, stage);
+            // the car's own stages when it has them (lane car-damage: a dead engine is FAILING, then fire and the wreck)
+            stage = d.Burn != null ? d.Burn.Stage : VehicleDamage.Stage(damage.Engine, damage.Health <= 0, stage);
             hud.Car = true;
             hud.Health = (float)damage.Health;
             (hud.Engine, hud.EngineLevel) = EngineLine(stage, d.Running);

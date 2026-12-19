@@ -51,6 +51,108 @@
       "openSeconds": 0.75
     }
   ],
+  "dimensionsM": [
+    2.064,
+    1.318,
+    4.621
+  ],
+  "panels": [
+    {
+      "id": "door_fl",
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "lockable": true,
+      "pivot": [
+        -0.8725,
+        0.6,
+        0.8
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngle": 1.18,
+      "openSeconds": 0.75
+    },
+    {
+      "id": "door_fr",
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "lockable": true,
+      "pivot": [
+        0.8725,
+        0.6,
+        0.8
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngle": -1.18,
+      "openSeconds": 0.75
+    },
+    {
+      "id": "hood",
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "lockable": false,
+      "pivot": [
+        0,
+        0.7824,
+        0.95
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngle": -1.1,
+      "openSeconds": 0.9
+    },
+    {
+      "id": "trunk",
+      "node": "Trunk",
+      "kind": "trunk",
+      "side": "rear",
+      "lockable": true,
+      "pivot": [
+        0,
+        0.9372,
+        -1.6
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngle": 1.18,
+      "openSeconds": 0.9
+    },
+    {
+      "id": "fuel_flap",
+      "node": "FuelFlap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "lockable": false,
+      "pivot": [
+        0.9115,
+        0.785,
+        -1.737
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngle": -1.4,
+      "openSeconds": 0.4
+    }
+  ],
   "seats": [
     {
       "id": "driver",

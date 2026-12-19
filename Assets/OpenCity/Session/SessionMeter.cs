@@ -231,6 +231,7 @@ namespace OpenCity.Session
             {
                 gone.Remove(car.Id);
                 if (car.Role == "roadblock") continue; // parked across the road on purpose (PoliceHost.Roadblock.cs)
+                if (Session.Wrecks != null && Session.Wrecks.Dead(car.Id)) continue; // shot dead or burning: it stands for good (CarWrecks tows it)
                 if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now); continue; }
                 double stands = now - s.since;
                 LongestStandS = Math.Max(LongestStandS, stands);

@@ -25,8 +25,28 @@ namespace OpenCity.Vehicles
             ("Glass_Windshield", new[] { F }), ("Glass_Quarter_L", new[] { Left }), ("Glass_Quarter_R", new[] { Right }),
         };
 
-        /// <summary>The rig of <paramref name="carId"/>, or an empty one for a car the browser has none for.</summary>
-        public static List<DamagePart> For(string carId)
+        /// <summary>The rig of <paramref name="carId"/>, or an empty one for a car the browser has none for. Its doors stay shut
+        /// (<see cref="KeepDoorsShut"/>).</summary>
+        public static List<DamagePart> For(string carId) => KeepDoorsShut(Rig(carId));
+
+        /// <summary>
+        /// Lane car-damage-polish: the doors never swing open or fall off from damage (a shot-up car showed an open door): only the
+        /// player or someone getting in opens one (<see cref="CarEntry"/>), and an explosion may blow one ajar (CarWrecks). The bonnet,
+        /// bumpers, rear opening, panes and lamps still open, crack and fall off as the browser's rig has them.
+        /// </summary>
+        public static List<DamagePart> KeepDoorsShut(List<DamagePart> parts)
+        {
+            foreach (var part in parts)
+            {
+                if (!part.Node.StartsWith("Door_", System.StringComparison.Ordinal)) continue;
+                part.Open = double.PositiveInfinity;
+                part.Detach = double.PositiveInfinity;
+                part.CrushOpen = double.PositiveInfinity;
+            }
+            return parts;
+        }
+
+        static List<DamagePart> Rig(string carId)
         {
             switch (carId)
             {

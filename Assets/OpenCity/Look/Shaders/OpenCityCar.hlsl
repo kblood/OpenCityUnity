@@ -13,6 +13,7 @@
 //   bits 3-6  shade, 0..15: the paint's lightness varies +-4% round its catalogue colour          (cars)
 //   bit 7     brake lamps lit                                                                    (cars)
 //   bit 8     light bar flashing: parts 5 red / 6 blue with the vertex colour's blue at 255        (police light bar)
+//   bit 9     lamps off: head and tail lamps stay dark after nightfall (a parked car)               (cars)
 //   bits 0-3  red, amber, green lamp, left arrow lit                                             (signal faces)
 //   bits 4-6  red figure lit, green figure lit, green figure flashing (1 Hz, in here)            (pedestrian heads)
 // A pedestrian head's figures are parts 5 (red) and 7 (green) with the vertex colour's green at 255 (every other mesh writes 0 there):
@@ -34,6 +35,7 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     uint data = unity_RendererUserValue;
     int part = (int)round(Part.r * 255.0 / 25.0);
     float night = saturate((_OC_Light.x - 0.3) * 3.0);
+    float lampNight = ((data >> 9) & 1u) != 0u ? 0.0 : night; // a parked car's lamps are off
     BaseColor = float3(0.5, 0.5, 0.5);
     Metallic = 0.0;
     Smoothness = 0.5;
@@ -49,13 +51,13 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     }
     else if (part == 1) { BaseColor = float3(0.012, 0.013, 0.015); Smoothness = 0.35; }
     else if (part == 2) { BaseColor = float3(0.018, 0.026, 0.034); Metallic = 0.1; Smoothness = 0.94; }
-    else if (part == 3) { BaseColor = float3(0.2, 0.215, 0.235); Metallic = 0.6; Smoothness = 0.92; Emission = float3(1.0, 0.9, 0.7) * 2.6 * night; } // a clear lens on a reflector: grey by day, or it vanishes on white paint
+    else if (part == 3) { BaseColor = float3(0.2, 0.215, 0.235); Metallic = 0.6; Smoothness = 0.92; Emission = float3(1.0, 0.9, 0.7) * 2.6 * lampNight; } // a clear lens on a reflector: grey by day, or it vanishes on white paint
     else if (part == 4)
     {
         bool braking = ((data >> 7) & 1u) != 0u;
         BaseColor = float3(0.12, 0.005, 0.005) * (braking ? 0.3 : 1.0);
         Smoothness = 0.85;
-        Emission = braking ? OC_LAMP_BRAKE : OC_LAMP_TAIL * night; // not the sum: 1.3 of red comes out of the tone mapping orange
+        Emission = braking ? OC_LAMP_BRAKE : OC_LAMP_TAIL * lampNight; // not the sum: 1.3 of red comes out of the tone mapping orange
     }
     else if (part == 8) { BaseColor = float3(0.012, 0.014, 0.014); Smoothness = 0.45; }
     else if (part == 10) { BaseColor = float3(0.55, 0.56, 0.57); Metallic = 1.0; Smoothness = 0.7; }

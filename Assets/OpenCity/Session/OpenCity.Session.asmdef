@@ -21,6 +21,7 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
+        "GameSystems.Parking",
         "GameSystems.HitReact",
         "GameSystems.Police",
         "Unity.AI.Navigation",
@@ -33,7 +34,9 @@
         "Unity.InputSystem",
         "OpenCity.Radio",
         "GameSystems.Radio",
-        "GameSystems.Saves"
+        "GameSystems.Saves",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

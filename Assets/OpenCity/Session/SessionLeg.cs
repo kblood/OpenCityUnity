@@ -23,10 +23,15 @@ namespace OpenCity.Session
         public Func<string> Notice;
         /// <summary>The carjack, whose "F  Steal car" shows where no door or bike has the F key.</summary>
         public CarJack Jack;
+        /// <summary>The break-in, whose "F  Break window" shows where no door, bike or carjack has the F key.</summary>
+        public CarBreakIn BreakIn;
         /// <summary>"G  Push upright" next to a tipped car, where nothing else has a prompt.</summary>
         public CarUpright Upright;
         /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
         public Func<string> CallPrompt;
+        /// <summary>"E  Open door" (hood, trunk, fuel flap) at a parked car (lane doors-passengers): alone, or after the car's own
+        /// "F  Enter"; never next to the carjack's, break-in's, bike's or push's line, and not while a call can be stopped (E).</summary>
+        public CarPanelUse Panels;
         /// <summary>No key prompts while it holds (the player in an officer's grip: F is the struggle, not a door).</summary>
         public Func<bool> Quiet;
         readonly CarEntry carEntry;
@@ -57,6 +62,12 @@ namespace OpenCity.Session
         {
             var hud = Controls();
             if (Quiet != null && Quiet()) { hud.Prompt = ""; return hud; }
+            string panel = Panels != null ? Panels.Prompt : null;
+            if (!string.IsNullOrEmpty(panel))
+            {
+                if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = panel;
+                else if (carEntry != null && hud.Prompt == carEntry.Prompt) hud.Prompt += "   " + panel;
+            }
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = CallPrompt?.Invoke() ?? "";
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = Notice?.Invoke() ?? "";
             return hud;
@@ -80,6 +91,7 @@ namespace OpenCity.Session
                 if (near != null) hud.Prompt = near.Fallen ? LiftPrompt : RidePrompt;
             }
             if (string.IsNullOrEmpty(hud.Prompt) && Jack != null && !string.IsNullOrEmpty(Jack.Prompt)) hud.Prompt = Jack.Prompt;
+            if (string.IsNullOrEmpty(hud.Prompt) && BreakIn != null && !string.IsNullOrEmpty(BreakIn.Prompt)) hud.Prompt = BreakIn.Prompt;
             if (string.IsNullOrEmpty(hud.Prompt) && Upright != null && !string.IsNullOrEmpty(Upright.Prompt)) hud.Prompt = Upright.Prompt;
             return hud;
         }

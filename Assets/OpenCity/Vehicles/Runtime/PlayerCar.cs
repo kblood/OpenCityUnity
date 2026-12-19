@@ -50,6 +50,18 @@ namespace OpenCity.Vehicles
         /// ticks (<see cref="VehicleClock.Owner"/>) and the cars stand braked in them.
         /// </summary>
         static readonly List<PlayerCar> active = new List<PlayerCar>();
+        /// <summary>
+        /// The cars a step goes over, copied from <see cref="active"/>: a crash can add a car while they step (a rammed driver's
+        /// car turned into a real one, DriverReactions.Rammed from <see cref="Impact"/>), which threw out of the loop over the list.
+        /// </summary>
+        static readonly List<PlayerCar> stepping = new List<PlayerCar>();
+
+        static List<PlayerCar> Stepping()
+        {
+            stepping.Clear();
+            stepping.AddRange(active);
+            return stepping;
+        }
         /// <summary>The enabled cars (read only).</summary>
         public static IReadOnlyList<PlayerCar> Active => active;
         static double accumulator;
@@ -72,6 +84,11 @@ namespace OpenCity.Vehicles
         public DentBinding Dents { get; private set; }
         /// <summary>The bonnet, bumpers, doors, panes and lamps that open, crack or fall off (the browser's damage rig).</summary>
         public DamagePartsBinding Parts { get; private set; }
+        /// <summary>The damage stages over the rig's damage (lane car-damage, GameSystems <see cref="CarBurn"/>): smoke, misfire and power
+        /// loss, the fuel tank leak, the fire and the wreck. The crashes add to the same state.</summary>
+        public CarBurn Burn { get; private set; }
+        /// <summary>The car blew up: a burnt-out wreck nobody drives (<see cref="CarEntry"/> offers no seat in it).</summary>
+        public bool Wrecked => Burn != null && Burn.Exploded;
         /// <summary>The tyres' damage: shots and spike strips (lane police-escalation, BACKLOG 40).</summary>
         public CarTyres Tyres { get; private set; }
         int partsHits = -1;
@@ -84,6 +101,13 @@ namespace OpenCity.Vehicles
         public bool Parked;
         public bool Running = true;
         public bool Lights;
+        /// <summary>Lane parked-cars (BACKLOG 18): a parked car whose doors are locked. CarEntry passes it by; F at its driver's door
+        /// breaks the side window (<see cref="CarBreakIn"/>), which unlocks it.</summary>
+        public bool Locked;
+        /// <summary>The car has an alarm, which a break-in sets off.</summary>
+        public bool Alarmed;
+        /// <summary>The alarm's flash: head, tail and indicator lamps lit while true, whatever the lights say.</summary>
+        public bool Flash;
         public DrivingIntent Intent { get; private set; }
         public VehicleControls Controls { get; private set; }
 
@@ -215,6 +239,7 @@ namespace OpenCity.Vehicles
             car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers);
             // the crash impulse estimate's friction: physics.js gives every body 0.65, Jolt's geometric mean keeps it
             car.Rig.ContactFriction = Friction;
+            car.Burn = new CarBurn(car.Rig.Damage);
 
             var model = Instantiate(prefab);
             model.name = "Car model " + id;
@@ -301,11 +326,11 @@ namespace OpenCity.Vehicles
             steppedFrame = Time.frameCount;
             bool held = VehicleClock.Owner != null; // a ridden bike runs this frame's ticks
             bool measure = false;
-            foreach (var car in active)
+            foreach (var car in Stepping())
             {
                 car.frameMs = 0;
                 car.ticks = 0;
-                if (car.Rig == null) continue;
+                if (car == null || car.Rig == null) continue;
                 car.Intent = car.AcceptInput && !held ? car.input.Read(Time.unscaledDeltaTime) : default;
                 if (car.Intent.ToggleLights) car.Lights = !car.Lights;
                 measure |= car.Measure;
@@ -315,13 +340,13 @@ namespace OpenCity.Vehicles
             while (accumulator >= Step)
             {
                 long t0 = Stopwatch.GetTimestamp();
-                foreach (var car in active)
+                foreach (var car in Stepping())
                 {
-                    if (car.Rig == null) continue;
+                    if (car == null || car.Rig == null) continue;
                     car.Controls = car.Parked ? Held : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
                     car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
                     car.Rig.RecordContacts = car.Measure;
-                    car.Rig.Step(car.Controls, car.Running, 1, Step);
+                    car.Rig.Step(car.Controls, car.Running, car.Power, Step);
                     car.dentsWorking = car.Dents != null && car.Dents.Working;
                 }
                 int gc0 = System.GC.CollectionCount(0);
@@ -331,12 +356,12 @@ namespace OpenCity.Vehicles
                 long t2 = Stopwatch.GetTimestamp();
                 ulong thread1 = measure ? CpuClock.Thread() : 0, process1 = measure ? CpuClock.Process() : 0;
                 int gc = System.GC.CollectionCount(0) - gc0;
-                foreach (var car in active) if (car.Rig != null) car.Rig.AfterSimulate(Step);
+                foreach (var car in Stepping()) if (car != null && car.Rig != null) car.Rig.AfterSimulate(Step);
                 long t3 = Stopwatch.GetTimestamp();
                 float tick = Ms(t3 - t0), simulate = Ms(t2 - t1);
-                foreach (var car in active)
+                foreach (var car in Stepping())
                 {
-                    if (car.Rig == null) continue;
+                    if (car == null || car.Rig == null) continue;
                     car.frameMs += tick;
                     car.ticks++;
                     if (car.Measure) car.MeasureTick(tick, simulate, gc, CpuClock.Ms(thread1 - thread0), CpuClock.Ms(process1 - process0));
@@ -347,6 +372,43 @@ namespace OpenCity.Vehicles
             }
             VehicleClock.Alpha = (float)(accumulator / Step);
         }
+
+        /// <summary>The engine's share of its power this tick: the damage's power loss and misfire (<see cref="CarBurn.PowerScale"/>), none
+        /// once it is dead or a wreck.</summary>
+        public double Power => Burn == null ? 1 : Burn.PowerScale(Rig.Ticks, Data != null ? Data.Id : "");
+
+        /// <summary>
+        /// The burnt-out look of a wreck (lane car-damage): every material of the model near black and matt, no lamp lit, the glass
+        /// sooted over. Per-renderer property blocks, so the shared materials and the other cars keep theirs.
+        /// </summary>
+        public void Char()
+        {
+            if (Model == null) return;
+            var block = new MaterialPropertyBlock();
+            foreach (var r in Model.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null) continue;
+                    r.GetPropertyBlock(block, m);
+                    float shade = 0.035f + 0.03f * Mathf.PerlinNoise(m * 0.37f, r.GetInstanceID() * 0.0013f);
+                    block.SetColor(CharBaseId, new Color(shade * 1.1f, shade, shade * 0.9f, 1f));
+                    block.SetColor(CharEmissionId, Color.black);
+                    block.SetFloat(CharSmoothId, 0.12f);
+                    block.SetFloat(CharMetallicId, 0.05f);
+                    r.SetPropertyBlock(block, m);
+                }
+            }
+            Lights = false;
+            Charred = true;
+        }
+
+        /// <summary><see cref="Char"/> ran.</summary>
+        public bool Charred { get; private set; }
+
+        static readonly int CharBaseId = Shader.PropertyToID("_BaseColor"), CharEmissionId = Shader.PropertyToID("_EmissionColor"),
+            CharSmoothId = Shader.PropertyToID("_Smoothness"), CharMetallicId = Shader.PropertyToID("_Metallic");
 
         /// <summary>The cars' ticks of this frame after all: the bike that owned the clock parked without running any.</summary>
         internal static void StepFrame()
@@ -441,7 +503,13 @@ namespace OpenCity.Vehicles
             Model.SetPositionAndRotation(position, rotation);
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
             Tyres?.Frame(Time.deltaTime);
-            Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
+            if (!Charred)
+            {
+                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0);
+                if (!Running) lamps.Brake = lamps.Reverse = false; // the engine off: the held brake lights nothing (a parked car)
+                if (Flash) { lamps.Head = lamps.Tail = lamps.Left = lamps.Right = true; }
+                Visual.SetLamps(lamps);
+            }
             UpdateAudio();
         }
 

@@ -195,7 +195,7 @@ namespace OpenCity.Session
             ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
             (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
             ("M", "Back", "the city map: waypoint, GPS route"),
-            ("F5 / F9", "", "quick-save (not while wanted or on a mission) / quick-load"),
+            ("F5 / F9", "", "quick-save / quick-load"),
             ("Esc or P", "Start", "pause"),
         };
 
@@ -320,7 +320,7 @@ namespace OpenCity.Session
             };
         }
 
-        static bool Stepped(string item) => item != ResumeItem && item != SettingsItem && item != QuitItem && item != BackItem;
+        static bool Stepped(string item) => item != ResumeItem && item != SaveItem && item != LoadItem && item != SettingsItem && item != QuitItem && item != BackItem;
 
         /// <summary>The value a stepped row shows ("&lt;   HIGH   &gt;", "&lt;   70 %   &gt;"), on either page.</summary>
         public string Value(string item)

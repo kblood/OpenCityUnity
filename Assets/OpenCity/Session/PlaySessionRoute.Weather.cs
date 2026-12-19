@@ -12,8 +12,8 @@ namespace OpenCity.Session
         {
             /// <summary>
             /// Lane weather (BACKLOG 36, 37, 39), the route's last leg (--skip=weather leaves it out), about 15 s: where the player
-            /// stands, a clear sky (a shot), then rain brought over 10 s (a shot half way, as the cloud builds and the lamps come on, and
-            /// one once it rains): the weather is rain, the streaks fall (a few on MINIMAL too), the lamps are switched on and lit (the
+            /// stands, a clear sky (a shot), then rain brought over 10 s (a shot at 8 s, as the cloud closes and the lamps come on, one
+            /// once it rains, and one turned to the street with its lamps lit): the weather is rain, the streaks fall (a few on MINIMAL too), the lamps are switched on and lit (the
             /// street lamps' lenses, the traffic's head and tail lamps), the day dims. Then five minutes of rain at once: the street
             /// wet and puddled and the tyres' grip down to 0.70-0.80 (a shot). Last, Y brings the next weather of the cycle (clear).
             /// </summary>
@@ -35,8 +35,8 @@ namespace OpenCity.Session
                 yield return Shot("50-weather-clear");
 
                 weather.Bring("rain", 10);
-                yield return rig.Seconds(5f);
-                Say(Report("weather: half way to rain"));
+                yield return rig.Seconds(8f); // the gloom builds late in the blend (cloud cover over 0.45): at 8 s it is about 0.7
+                Say(Report("weather: the rain arriving"));
                 yield return Shot("51-weather-arriving");
                 for (float until = Time.time + 8f; (w.Transitioning || CityWeather.LampLevel < 1f) && Time.time < until;) yield return null;
                 yield return rig.Seconds(1.5f);
@@ -46,6 +46,13 @@ namespace OpenCity.Session
                 if (!CityWeather.LampsOn || LookGlobals.LampLevel < 0.99f) Fail(FormattableString.Invariant($"the lamps are not on in the rain (switch {CityWeather.LampsOn}, level {LookGlobals.LampLevel:0.00})"));
                 if (day && sun != null && sun.intensity > sunClear * 0.4f) Fail(FormattableString.Invariant($"the sun is not behind the rain cloud: {sun.intensity:0.00} of {sunClear:0.00}"));
                 yield return Shot("52-weather-rain");
+                float yaw = s.Motor.cameraYaw, pitch = s.Motor.cameraPitch;
+                s.Motor.cameraYaw = Mathf.Repeat(yaw - 40f, 360f); // to the street: its lamps and the traffic's lamps
+                s.Motor.cameraPitch = 0.05f;
+                yield return rig.Seconds(0.6f);
+                yield return Shot("52b-weather-lamps");
+                s.Motor.cameraYaw = yaw;
+                s.Motor.cameraPitch = pitch;
 
                 // five minutes of rain at once: the street runs wet and the puddles stand
                 w.Step(300);

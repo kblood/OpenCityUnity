@@ -79,6 +79,8 @@ namespace OpenCity.Session
         {
             public float NextPuff, NextFlame, NextVapour, BlewAt = -1f;
             public bool ByPlayer;
+            /// <summary>The fire started at the holed tank (a second round into the leak): it burns low in the back, not in the engine bay.</summary>
+            public bool TankFire;
         }
 
         sealed class TrafficBurn
@@ -141,15 +143,7 @@ namespace OpenCity.Session
             }
             if (best != null)
             {
-                ShellLocal(best, point, out Vec3 shell);
-                var events = best.Burn.Hit(damage, bestLocal, shell);
-                Hits++;
-                var f = FxOf(best);
-                f.ByPlayer |= byPlayer;
-                // lane car-damage (BACKLOG 81, cheap): every round leaves a small dent, and cracks glass it lands on (the kit's crumple)
-                if (best.Dents != null && !best.Burn.Exploded)
-                    best.Dents.Queue(new DentHit { LocalPoint = best.Rig.LocalModelPoint(point), Damage = RoundDent });
-                Report(events, best.Burn, best.Rig.Body.worldCenterOfMass, "car " + best.Data.Id, byPlayer);
+                HitCar(best, point, bestLocal, damage, byPlayer);
                 return true;
             }
             if (Runner == null || Runner.Traffic == null) return false;
@@ -162,13 +156,48 @@ namespace OpenCity.Session
                     || Mathf.Abs(l.z) > TrafficRunner.CarLengthM * 0.5f + HitMargin) continue;
                 var s = StreetOf(car.Id);
                 var local = new Vec3(-l.x, l.y - TrafficRunner.CarHeightM * 0.5f, l.z);
+                bool leaking = s.Burn.Leaking;
                 var events = s.Burn.Hit(damage, local, TrafficSize);
                 Hits++;
                 s.Fx.ByPlayer |= byPlayer;
+                if ((events & BurnEvents.Ignited) != 0 && leaking && CarBurn.SpotOf(local, TrafficSize) == HitSpot.Tank) s.Fx.TankFire = true;
                 Report(events, s.Burn, at + Vector3.up * 0.8f, "traffic car " + car.Id, byPlayer);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>A round of <paramref name="damage"/> into session car <paramref name="car"/> at <paramref name="point"/> (on or
+        /// near its body: it counts at the nearest point of the shell). Lane car-damage-polish: the police's rounds into the car the
+        /// player drives come here (PoliceHost.CarRound), as his own rounds into any car do through <see cref="Hit"/>.</summary>
+        public bool HitCar(PlayerCar car, Vector3 point, double damage, bool byPlayer)
+        {
+            if (car == null || car.Rig == null || car.Rig.Body == null || car.Burn == null || !(damage > 0)) return false;
+            Vec3 local = ShellLocal(car, point, out Vec3 size);
+            local = new Vec3(Clamp(local.X, size.X * 0.5), Clamp(local.Y, size.Y * 0.5), Clamp(local.Z, size.Z * 0.5));
+            HitCar(car, point, local, damage, byPlayer);
+            return true;
+        }
+
+        static double Clamp(double v, double half) => Math.Max(-half, Math.Min(half, v));
+
+        /// <summary>Police rounds (and the like, not the player's) that damaged a session car.</summary>
+        public int OtherHits { get; private set; }
+
+        void HitCar(PlayerCar best, Vector3 point, Vec3 bestLocal, double damage, bool byPlayer)
+        {
+            ShellLocal(best, point, out Vec3 shell);
+            bool leaking = best.Burn.Leaking;
+            var events = best.Burn.Hit(damage, bestLocal, shell);
+            Hits++;
+            if (!byPlayer) OtherHits++;
+            var f = FxOf(best);
+            f.ByPlayer |= byPlayer;
+            if ((events & BurnEvents.Ignited) != 0 && leaking && CarBurn.SpotOf(bestLocal, shell) == HitSpot.Tank) f.TankFire = true;
+            // lane car-damage (BACKLOG 81, cheap): every round leaves a small dent, and cracks glass it lands on (the kit's crumple)
+            if (best.Dents != null && !best.Burn.Exploded)
+                best.Dents.Queue(new DentHit { LocalPoint = best.Rig.LocalModelPoint(point), Damage = RoundDent });
+            Report(events, best.Burn, best.Rig.Body.worldCenterOfMass, "car " + best.Data.Id, byPlayer);
         }
 
         /// <summary>
@@ -253,8 +282,8 @@ namespace OpenCity.Session
                 if (b.EngineDead && car.Running) car.Running = false;
                 Report(events & ~BurnEvents.Exploded, b, car.Rig.Body.worldCenterOfMass, "car " + car.Data.Id, f.ByPlayer);
                 if ((events & BurnEvents.Exploded) != 0) Blow(car, f);
-                Vector3 bonnet = Bonnet(car);
-                Draw(b, f, bonnet, car.Model.right, car.Data.DimensionsM.x * 0.7f, car.Model.TransformPoint(0f, 0.35f, -car.Data.DimensionsM.z * 0.4f), eye, spend, effects, car.GetInstanceID());
+                var an = CarFireAnchors.Of(car.Data.Id);
+                Draw(b, f, car.Model.TransformPoint(an.Engine), car.Model.TransformPoint(an.Tank), car.Model.right, an.EngineWidth, an.Box.size.x, eye, spend, effects, car.GetInstanceID());
                 if (b.Exploded && b.CanDespawn(Seen(car)))
                 {
                     Despawns++;
@@ -283,8 +312,8 @@ namespace OpenCity.Session
                     Report(events & ~BurnEvents.Exploded, b, at + Vector3.up * 0.8f, "traffic car " + id, s.Fx.ByPlayer);
                     if ((events & BurnEvents.Exploded) != 0) { BlowTraffic(id, s, at, rot); continue; }
                     if (b.EngineDead && !b.Burning && Tow(id, s, at, dt)) continue;
-                    Vector3 bonnet = at + rot * new Vector3(0f, 1.05f, 1.55f);
-                    Draw(b, s.Fx, bonnet, rot * Vector3.right, 1.3f, at + rot * new Vector3(0f, 0.35f, -1.8f), eye, spend, effects, id.GetHashCode() * 0.001f);
+                    var an = CarFireAnchors.Of(OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car.Id, car.Role)]);
+                    Draw(b, s.Fx, at + rot * an.Engine, at + rot * an.Tank, rot * Vector3.right, an.EngineWidth, an.Box.size.x, eye, spend, effects, id.GetHashCode() * 0.001f);
                 }
             }
 
@@ -295,38 +324,46 @@ namespace OpenCity.Session
                 var audio = CarFireAudio.Get();
                 foreach (var fire in fires)
                 {
-                    effects.FireLight(fire.at + Vector3.up * 0.6f, fire.seed);
+                    effects.FireLight(fire.at + Vector3.up * 0.45f, fire.seed);
                     audio.Burning(fire.at);
                 }
             }
         }
 
-        /// <summary>The smoke and flames of one car this frame, by its stage (a tier's budget of puffs).</summary>
-        void Draw(CarBurn b, Fx f, Vector3 bonnet, Vector3 right, float width, Vector3 tank, Vector3 eye, CarFireEffects.Budget spend, CarFireEffects effects, float seed)
+        /// <summary>
+        /// The smoke and flames of one car this frame, by its stage (a tier's budget of puffs). <paramref name="engine"/> is the engine bay
+        /// just under the bonnet (<see cref="CarFireAnchors"/>): smoke comes out of the bonnet's seams, flames root under it and lick up
+        /// through it; a tank fire burns low in the back (<paramref name="tank"/>); a wreck burns through the cabin between the two.
+        /// </summary>
+        void Draw(CarBurn b, Fx f, Vector3 engine, Vector3 tank, Vector3 right, float width, float carWidth, Vector3 eye, CarFireEffects.Budget spend, CarFireEffects effects, float seed)
         {
             float now = Time.time;
             float wreckAge = b.Exploded ? (float)b.WreckAge : 0f;
             bool flames = b.Burning || b.Exploded && wreckAge < WreckFlames;
             bool smoke = b.Smoking || b.Exploded && wreckAge < WreckSmoke;
+            bool tankFire = f.TankFire && !b.Exploded;
+            Vector3 seams = engine + Vector3.up * CarFireAnchors.UnderHood;
+            Vector3 fire = b.Exploded ? Vector3.Lerp(engine, tank, 0.45f) : tankFire ? tank : engine;
             if (smoke && now >= f.NextPuff)
             {
                 bool dark = b.Stage >= EngineStage.Dark;
                 float rate = spend.SmokePerSecond * (b.Stage == EngineStage.Light ? 0.6f : 1f) * (b.Exploded ? Mathf.Lerp(1.3f, 0.3f, wreckAge / WreckSmoke) : 1f);
                 f.NextPuff = now + 1f / Mathf.Max(0.5f, rate);
-                effects.Smoke(bonnet + Vector3.up * (flames ? 0.6f : 0f), dark, b.Exploded ? 1.4f : 1f, rng);
+                Vector3 from = flames ? fire + Vector3.up * (b.Exploded ? 1.1f : tankFire ? 0.9f : 0.75f) : seams;
+                effects.Smoke(from, dark, b.Exploded ? 1.4f : 1f, rng);
             }
             if (flames && now >= f.NextFlame)
             {
                 f.NextFlame = now + spend.FlameEvery;
-                float w = b.Exploded ? width * 1.6f : width;
-                effects.Flames(b.Exploded ? Vector3.Lerp(bonnet, tank, 0.45f) : bonnet, right, w, rng);
+                float w = b.Exploded ? carWidth * 0.8f : tankFire ? carWidth : width;
+                effects.Flames(fire, right, w, b.Exploded ? 1.25f : 1f, rng, sides: tankFire);
             }
             if (b.Leaking && !b.Burning && now >= f.NextVapour)
             {
                 f.NextVapour = now + 0.45f;
                 effects.Smoke(tank, false, 0.35f, rng); // fuel vapour from the holed tank
             }
-            if (flames) fires.Add(((bonnet - eye).sqrMagnitude, bonnet, seed));
+            if (flames) fires.Add(((fire - eye).sqrMagnitude, fire, seed));
         }
 
         /// <summary>Counts a dead traffic car's time out of sight and away from the player; tows it (out of the traffic) when it is up.</summary>
@@ -342,12 +379,6 @@ namespace OpenCity.Session
             Towed++;
             Debug.Log($"[wreck] traffic car {id}: dead engine, towed away out of sight");
             return true;
-        }
-
-        static Vector3 Bonnet(PlayerCar car)
-        {
-            Vector3 dims = car.Data.DimensionsM;
-            return car.Model.TransformPoint(0f, dims.y * 0.62f, dims.z * 0.32f);
         }
 
         /// <summary>The wreck is where the camera looks and not far (a wreck the player sees stays).</summary>
@@ -381,6 +412,7 @@ namespace OpenCity.Session
             car.Parked = true;
             car.AcceptInput = false;
             car.Char();
+            BlowDoorAjar(car);
             if (car.Dents != null)
             {
                 Vector3 d = car.Data.DimensionsM;
@@ -395,6 +427,30 @@ namespace OpenCity.Session
             }
             Debug.Log(FormattableString.Invariant($"[wreck] car {car.Data.Id} exploded at ({at.x:0.0}, {at.y:0.0}, {at.z:0.0})"));
             Blast(at, car, null, f.ByPlayer);
+        }
+
+        /// <summary>How far the blast swings one front door open (rad): ajar, not flung wide (the rig opens a door 0.75).</summary>
+        public const float DoorAjar = 0.32f;
+        /// <summary>Doors the explosions blew ajar (one a car at most).</summary>
+        public int DoorsAjar { get; private set; }
+
+        /// <summary>The blast blows one front door ajar, the only way a door opens without someone opening it (the damage rig keeps
+        /// them shut: CarDamageRigs.KeepDoorsShut). The hinge as the rig turns it: the node's origin, about Unity's down axis.</summary>
+        void BlowDoorAjar(PlayerCar car)
+        {
+            if (car.Model == null) return;
+            bool left = rng.NextDouble() < 0.5;
+            Transform door = Find(car.Model, left ? "Door_FL" : "Door_FR");
+            if (door == null) { left = !left; door = Find(car.Model, left ? "Door_FL" : "Door_FR"); }
+            if (door == null || !door.gameObject.activeInHierarchy) return;
+            door.localRotation *= Quaternion.AngleAxis((left ? DoorAjar : -DoorAjar) * Mathf.Rad2Deg, Vector3.down);
+            DoorsAjar++;
+        }
+
+        static Transform Find(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
         }
 
         void BlowTraffic(string id, TrafficBurn s, Vector3 at, Quaternion rot)

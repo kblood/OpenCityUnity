@@ -33,7 +33,9 @@
         "Unity.InputSystem",
         "OpenCity.Radio",
         "GameSystems.Radio",
-        "GameSystems.Saves"
+        "GameSystems.Saves",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

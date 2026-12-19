@@ -9,8 +9,8 @@ namespace OpenCity.Session
         public CarWrecks Wrecks { get; private set; }
 
         /// <summary>The burning cars: rounds from <see cref="OnFired"/>, the traffic and the parked cars, the player's body and vitals; the
-        /// police's shot-up cars smoke by their damage stage from here; a fire scares the street, an explosion more so (and is the player's
-        /// crime when they set it off).</summary>
+        /// police's shot-up cars smoke by their damage stage from here, and the police's rounds damage cars too; a fire scares the
+        /// street, an explosion more so (and is the player's crime when they set it off).</summary>
         void StartWrecks()
         {
             Wrecks = new GameObject("Car wrecks").AddComponent<CarWrecks>();
@@ -35,7 +35,12 @@ namespace OpenCity.Session
                 if (Runner != null) Runner.Alarm(at, BlastAlarmRadius);
                 if (byPlayer && Crime != null) Crime.Gunfire(at, BlastAlarmRadius);
             };
-            if (Police != null) Police.SmokeByDamage = true;
+            if (Police != null)
+            {
+                Police.SmokeByDamage = true;
+                // the police's rounds damage cars as the player's do: the car he drives smokes, burns and blows up under their fire
+                Police.CarRound = (car, at, damage) => car != null ? Wrecks.HitCar(car, at, damage, false) : Wrecks.Hit(at, damage, false);
+            }
         }
 
         /// <summary>How far a car fire and an explosion scare people and drivers (m).</summary>

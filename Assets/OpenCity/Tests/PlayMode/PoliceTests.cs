@@ -621,6 +621,68 @@ namespace OpenCity.Tests
             Assert.GreaterOrEqual(crime.Stars, 3, "killing an officer: three stars at least");
         }
 
+        /// <summary>
+        /// Lane playtest-fix: the owner shot each officer as he got out, and one car (traffic-298) put out eight, one after the other.
+        /// Every officer who comes out is shot dead a second later for 90 s (the stars rise with it): no car puts out more officers
+        /// than its crew (1-2), a car whose crew all fell stands there empty for good, and the cars that come are bounded by the
+        /// stars' demand, the reinforcements and the patrols lent in.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator KillingACarsCrewLeavesItEmptyAndNoOneElseGetsOutOfIt()
+        {
+            yield return Wanted();
+            var q = WantedQuality.Of(police.Tier);
+            var outOf = new Dictionary<string, int>();
+            var crews = new Dictionary<string, PoliceUnit>();
+            var seen = new Dictionary<PoliceHost.Officer, float>();
+            var responded = new HashSet<string>();
+            int kills = 0, most = 0, maxStars = 0, outOfEmpty = 0;
+            var emptied = new HashSet<string>();
+            for (int frame = 0; frame < 60 * 90; frame++)
+            {
+                maxStars = Math.Max(maxStars, crime.Stars);
+                foreach (var u in police.Force.Units) if (u.Responding) responded.Add(u.Id);
+                foreach (var o in police.Officers.ToList())
+                {
+                    if (o.Dead) continue;
+                    if (!seen.ContainsKey(o))
+                    {
+                        seen[o] = Time.time;
+                        if (o.Unit != null)
+                        {
+                            outOf[o.Unit.Id] = (outOf.TryGetValue(o.Unit.Id, out int n) ? n : 0) + 1;
+                            crews[o.Unit.Id] = o.Unit;
+                            if (emptied.Contains(o.Unit.Id)) outOfEmpty++;
+                        }
+                    }
+                    if (Time.time - seen[o] < 1f) continue;
+                    var hit = new OpenCity.Combat.PersonHit { Owner = police, Id = o.Id, Point = o.At + Vector3.up * 1.4f, Feet = o.At, Region = GameSystems.HitReact.Region.Chest };
+                    police.Hurt(hit, 500, motor.transform.forward, 2f, GameSystems.HitReact.HitCause.Shot, true);
+                    if (o.Dead) kills++;
+                }
+                foreach (var u in police.Force.Units) if (u.Abandoned) emptied.Add(u.Id);
+                most = Math.Max(most, police.Officers.Count);
+                yield return null;
+            }
+            var abandoned = police.Force.Units.Where(u => u.Abandoned).ToList();
+            Line($"{kills} officers killed out of {outOf.Count} cars ({string.Join(", ", outOf.Select(kv => $"{kv.Key}: {kv.Value} of {crews[kv.Key].Crew}"))}); {police.Emptied} cars left empty, {abandoned.Count} still there; at most {most} officers out at once; {responded.Count} cars responded; stars up to {maxStars}; {Where}");
+            Assert.Greater(kills, 0, "nobody got out to be shot: " + Where);
+            foreach (var kv in outOf)
+                Assert.LessOrEqual(kv.Value, crews[kv.Key].Crew, $"{kv.Key} put out more officers than its crew: " + Where);
+            Assert.AreEqual(0, outOfEmpty, "an officer got out of a car whose crew had all fallen");
+            Assert.Greater(police.Emptied, 0, "no car was left empty: " + Where);
+            foreach (var u in abandoned)
+            {
+                var car = police.Force.Car(u);
+                if (car == null) continue;
+                Assert.Less(car.Speed, 0.5, $"{u.Id}, empty, drives off: " + Where);
+                Assert.IsFalse(u.Responding || u.Lights || u.Siren, $"{u.Id}, empty, still responds: " + Where);
+            }
+            int cap = WantedQuality.PlayerDemand(maxStars, q.Units) + PoliceRules.Reinforcements(maxStars) + Math.Max(1, q.Units / 2);
+            Assert.LessOrEqual(responded.Count, cap, "an endless stream of cars: " + Where);
+            Assert.LessOrEqual(most, Math.Max(1, q.Officers), "more officers out at once than the tier's cap");
+        }
+
         /// <summary>A police car shot up: the force hostile and two stars at the first hit, smoke as it weakens, and at 0 its engine dead
         /// (halted where it is, thick smoke) and three stars.</summary>
         [UnityTest]

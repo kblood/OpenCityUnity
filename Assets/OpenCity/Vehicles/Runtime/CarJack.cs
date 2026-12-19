@@ -1,8 +1,10 @@
 // CarJack: the player steals a traffic car on foot (the browser's carjack, src/game/city/life.js setAmbientEntry and
 // src/game/vehicles/index.js, without its paired mocap).
-//  - Candidate: a traffic car going at most MaxSpeed (the browser's CARJACK_SPEED, 2.2 m/s, about 8 km/h) whose driver's door
-//    entry point (player-vehicles.json `cars`, the same three models as the parked cars) is within the car's entryRange of the
-//    feet, with a clear line to it. It takes F through EntryClaims like CarEntry and BikeEntry; prompt "F  Steal car".
+//  - Candidate: a traffic car going at most MaxSpeed (5 m/s, 18 km/h, BACKLOG 46; the browser's CARJACK_SPEED was 2.2 m/s) whose
+//    driver's or front passenger's door entry point (player-vehicles.json `cars`, the same three models as the parked cars) is
+//    within the car's entryRange + ReachExtra of the feet, with a clear line to it. It takes F through EntryClaims like CarEntry and
+//    BikeEntry; prompt "F  Steal car". From the passenger's door the driver gets out of his own at once and the player climbs across.
+//    An empty car (a police car whose crew was killed) is taken without a driver.
 //  - At F: the car leaves the traffic (IStreet.Take) and a player car of its model and paint takes its place, rolling at its speed,
 //    held parked; a crowd body sits in the driver's seat (the seated take); CarEntry.EnterTaken walks the player to the driver's
 //    door and plays the enter take, which holds with the door open while this pulls the driver out: the driver's exit take,
@@ -24,7 +26,16 @@ namespace OpenCity.Vehicles
     [DisallowMultipleComponent]
     public sealed class CarJack : MonoBehaviour, CarEntry.IPullOut
     {
-        public const float MaxSpeed = 2.2f, NearRadius = 9f;
+        /// <summary>
+        /// A traffic car is taken at up to this speed (m/s, 18 km/h, BACKLOG 46): it brakes to a stop with its driver in it while the player
+        /// goes to the door. Lane playtest-fix: up to then only 2.2 m/s (the browser's CARJACK_SPEED), and the owner could take nothing
+        /// that moved, nor anything from the pavement side (the driver's door only), nor a car that stood at a red light but pulled away as
+        /// he came; the play-session's own carjack had hidden it by halting the car it walked to.
+        /// </summary>
+        public const float MaxSpeed = 5f, NearRadius = 10f;
+        /// <summary>Added to the car's entryRange for a traffic car's door (m): it may be moving, and a car stopped in the next lane is
+        /// as far as the kerb lets him come.</summary>
+        public const float ReachExtra = 1f;
         public const string StealPrompt = "F  Steal car";
         /// <summary>The driver's exit take runs this much faster: he is pulled.</summary>
         public const float PullSpeed = 1.7f;
@@ -44,6 +55,8 @@ namespace OpenCity.Vehicles
             public Vector3 Position;
             public Quaternion Rotation;
             public float Speed;
+            /// <summary>Nobody at the wheel (a police car whose crew was killed): taken without a pull-out.</summary>
+            public bool Empty;
         }
 
         /// <summary>What the carjack needs from the street: the traffic and the crowd.</summary>
@@ -71,6 +84,10 @@ namespace OpenCity.Vehicles
         public PlayerCar Stolen { get; private set; }
         /// <summary>The traffic id of the last car taken (the one F picked, which need not be the one the player aimed at).</summary>
         public string StolenId { get; private set; }
+        /// <summary>The seat whose door the last carjack went through (<see cref="CarEntry.Driver"/>, or the front passenger's from the pavement side).</summary>
+        public string StolenThrough { get; private set; }
+        /// <summary>The seat whose door the candidate's nearest door is (set with <see cref="Candidate(out TrafficCar, out float)"/>).</summary>
+        public string CandidateSeat { get; private set; }
         public int Steals { get; private set; }
         public int DriversOut { get; private set; }
         /// <summary>Where the last driver joined the street.</summary>
@@ -123,11 +140,12 @@ namespace OpenCity.Vehicles
             if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot) return;
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
-            if (!Candidate(out var target, out float metres)) return;
+            if (!Candidate(out var target, out float metres, out string seat)) return;
+            CandidateSeat = seat;
             EntryClaims.Offer(this, metres + ParkedFirst);
             if (!EntryClaims.Wins(this)) return;
             Prompt = StealPrompt;
-            if (press || (readKeys && FootPressed())) Steal(target);
+            if (press || (readKeys && FootPressed())) Steal(target, seat);
         }
 
         static bool FootPressed()
@@ -138,10 +156,16 @@ namespace OpenCity.Vehicles
         }
 
         /// <summary>The nearest traffic car slow enough whose driver's door is in reach, and how far that door is from the feet (m).</summary>
-        public bool Candidate(out TrafficCar best, out float bestMetres)
+        public bool Candidate(out TrafficCar best, out float bestMetres) => Candidate(out best, out bestMetres, out _);
+
+        /// <summary>The nearest traffic car slow enough (<see cref="MaxSpeed"/>) with a front door in reach (the car's entryRange plus
+        /// <see cref="ReachExtra"/>, a clear line to it): the driver's door, or the front passenger's from the pavement side (lane
+        /// playtest-fix). How far that door is from the feet (m), and whose door it is.</summary>
+        public bool Candidate(out TrafficCar best, out float bestMetres, out string bestSeat)
         {
             best = default;
             bestMetres = float.MaxValue;
+            bestSeat = null;
             if (Street == null) return false;
             Vector3 feet = transform.position;
             near.Clear();
@@ -151,18 +175,25 @@ namespace OpenCity.Vehicles
             {
                 if (c.Speed > MaxSpeed || string.IsNullOrEmpty(c.Model)) continue;
                 var data = CarEntryData.Car(c.Model);
-                var seat = data?.Seat(CarEntry.Driver);
-                if (seat?.entry == null) continue;
-                Vector3 door = c.Position + c.Rotation * CarFrame.Point(seat.entry);
-                float d = Vector3.Distance(feet, door);
-                if (d > data.entryRange || d >= bestMetres) continue;
-                if (Blocked(feet + Vector3.up * CarEntry.SightLift, door + Vector3.up * CarEntry.SightLift)) continue;
-                best = c;
-                bestMetres = d;
-                found = true;
+                if (data == null) continue;
+                foreach (string id in Doors)
+                {
+                    var seat = data.Seat(id);
+                    if (seat?.entry == null || !seat.HasAnchors) continue;
+                    Vector3 door = c.Position + c.Rotation * CarFrame.Point(seat.entry);
+                    float d = Vector3.Distance(feet, door);
+                    if (d > data.entryRange + ReachExtra || d >= bestMetres) continue;
+                    if (Blocked(feet + Vector3.up * CarEntry.SightLift, door + Vector3.up * CarEntry.SightLift)) continue;
+                    best = c;
+                    bestMetres = d;
+                    bestSeat = id;
+                    found = true;
+                }
             }
             return found;
         }
+
+        static readonly string[] Doors = { CarEntry.Driver, CarEntry.Passenger };
 
         static readonly RaycastHit[] Hits = new RaycastHit[16];
 
@@ -177,8 +208,13 @@ namespace OpenCity.Vehicles
             return false;
         }
 
-        /// <summary>Takes <paramref name="target"/> out of the traffic and the player into it (the F press).</summary>
-        public bool Steal(TrafficCar target)
+        /// <summary>Takes <paramref name="target"/> out of the traffic and the player into it through the driver's door (the F press).</summary>
+        public bool Steal(TrafficCar target) => Steal(target, CarEntry.Driver);
+
+        /// <summary>Takes <paramref name="target"/> out of the traffic and the player into it through the door of <paramref name="seatId"/>:
+        /// at the driver's door he pulls the driver out; at the front passenger's the driver bails out of his own door as the player
+        /// comes, and the player climbs across once he is out.</summary>
+        public bool Steal(TrafficCar target, string seatId)
         {
             if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot) return false;
             if (!Street.Take(target.Id, out var taken)) return false;
@@ -190,12 +226,16 @@ namespace OpenCity.Vehicles
             CarEntry.Register(spawned);
             Stolen = spawned;
             StolenId = target.Id;
+            StolenThrough = seatId == CarEntry.Passenger ? CarEntry.Passenger : CarEntry.Driver;
             Steals++;
             EntryClaims.Release(this);
             CarStolen?.Invoke(spawned);
-            SeatDriver(spawned);
+            if (!target.Empty && !taken.Empty) SeatDriver(spawned);
+            // from the other side he does not wait to be pulled: he gets out of his own door at once
+            if (body != null && StolenThrough != CarEntry.Driver) { state = DriverState.Pulled; t = 0f; }
             Jacked?.Invoke(spawned, body != null);
-            if (entry.EnterTaken(spawned, this)) return true;
+            Debug.Log(FormattableString.Invariant($"[carjack] {target.Id} ({taken.Model}) at {taken.Speed:0.0} m/s through the {StolenThrough} door{(body != null ? "" : ", empty")}"));
+            if (entry.EnterTaken(spawned, this, StolenThrough)) return true;
             // the player cannot get in (no takes for it): the car stands there, its driver runs
             if (body != null) { StartStumble(); }
             return true;

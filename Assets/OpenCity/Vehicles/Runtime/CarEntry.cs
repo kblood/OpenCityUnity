@@ -314,11 +314,16 @@ namespace OpenCity.Vehicles
         /// there, then the enter take, which holds with the door open while <paramref name="pullOut"/> pulls the driver out.
         /// False when the player cannot start (not on foot, held by another vehicle, no takes for the car).
         /// </summary>
-        public bool EnterTaken(PlayerCar car, IPullOut pullOut)
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut) => EnterTaken(car, pullOut, Driver);
+
+        /// <summary>As <see cref="EnterTaken(PlayerCar, IPullOut)"/> through the door of <paramref name="seatId"/>: the front
+        /// passenger's (lane playtest-fix, the kerb side) climbs over into the driver's seat once the driver is out of his own door.</summary>
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut, string seatId)
         {
             if (State != Phase.OnFoot || car == null || car.Data == null || car.Model == null) return false;
             var data = CarEntryData.Car(car.Data.Id);
-            var seat = data?.Seat(Driver);
+            var seat = data?.Seat(seatId) ?? data?.Seat(Driver);
+            if (seat != null && seat.id != Driver && (seat.entry == null || !seat.HasAnchors)) seat = data.Seat(Driver);
             if (seat == null || seat.entry == null || !seat.HasAnchors) return false;
             pull = pullOut;
             BeginEntry(car, data, seat);

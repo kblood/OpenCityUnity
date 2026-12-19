@@ -205,6 +205,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
+                if (!Failed && !skip.Contains("crew")) yield return CrewDown();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
@@ -1320,51 +1321,72 @@ namespace OpenCity.Session
                     float ahead = Vector3.Dot(d, way);
                     return ahead > 0f && ahead < 16f && Vector3.Cross(way, d).magnitude < 2.5f;
                 });
+                // lane playtest-fix: the leg used to halt its car (Traffic.Halt) and walk to the driver's door in the road, which hid what the
+                // owner met: nothing to steal from the pavement, and a car at a red pulled away as he came. Now the car is not held: the
+                // player comes from the kerb side (the front passenger's door), on W and the mouse, and presses F the frame "F  Steal car"
+                // shows, whether the car still stands or is moving off (up to CarJack.MaxSpeed). A car that got away is followed by another.
                 GameSystems.Traffic.TrafficCar target = null;
-                for (float until = Time.time + 90f; target == null && Time.time < until;)
+                var tried = new HashSet<string>();
+                float jackedAt = 0f;
+                for (int attempt = 0; attempt < 4 && s.Jack.Steals == 0; attempt++)
                 {
-                    target = s.Runner.Traffic.Cars.Where(c => c.Speed < 0.5 && !c.Stationary && !OpenCity.Traffic.CarCatalog.IsPolice(c.Role) && Gap(c) < 150 && Clear(c)).OrderBy(Gap).FirstOrDefault();
-                    if (target == null) yield return rig.Seconds(0.5f);
+                    target = null;
+                    for (float until = Time.time + 90f; target == null && Time.time < until;)
+                    {
+                        me = s.Motor.transform.position;
+                        target = s.Runner.Traffic.Cars.Where(c => c.Speed < 0.5 && !c.Stationary && !tried.Contains(c.Id) && !OpenCity.Traffic.CarCatalog.IsPolice(c.Role) && Gap(c) < 150 && Clear(c)).OrderBy(Gap).FirstOrDefault();
+                        if (target == null) yield return rig.Seconds(0.5f);
+                    }
+                    if (target == null) { Fail("no traffic car stood with room ahead within 150 m for 90 s"); yield break; }
+                    tried.Add(target.Id);
+                    var aim = target;
+                    string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(aim.Id, aim.Role)];
+                    var seat = CarEntryData.Car(model).Seat(CarEntry.Passenger) ?? CarEntryData.Car(model).Seat(CarEntry.Driver);
+                    Vector3 last = Vector3.zero;
+                    Vector3 Door()
+                    {
+                        if (s.Runner.Traffic.Get(aim.Id) == null) return last;
+                        s.Runner.EnginePose(aim, out Vector3 p, out Quaternion r);
+                        return last = p + r * CarFrame.Point(seat.entry);
+                    }
+                    s.Runner.EnginePose(aim, out Vector3 centre, out _);
+                    Vector3 door = Door(), outward = door - centre;
+                    outward.y = 0f;
+                    outward.Normalize();
+                    Vector3 stand = door + outward * 2.4f;
+                    Vector3 look = -outward;
+                    s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                    Say(FormattableString.Invariant($"carjack: {aim.Id} ({model}) stands at JS ({aim.Pose.X:0.0}, {aim.Pose.Z:0.0}), not held; the player comes to its {seat.id} door"));
+                    yield return rig.Seconds(0.3f);
+                    bool Offered() => s.Leg.Hud().Prompt == CarJack.StealPrompt;
+                    yield return rig.WalkTo(Door, 0.7f, 12f, Offered);
+                    if (!Offered()) yield return rig.Seconds(0.3f);
+                    double speed = s.Runner.Traffic.Get(aim.Id)?.Speed ?? -1;
+                    if (!Offered())
+                    {
+                        Say(FormattableString.Invariant($"carjack: no steal prompt at {aim.Id} (speed {speed:0.0} m/s, prompt '{s.Leg.Hud().Prompt}'): it got away"));
+                        if (attempt == 3) { Fail($"the prompt at the traffic car's door is '{s.Leg.Hud().Prompt}' after four cars"); yield break; }
+                        continue;
+                    }
+                    // the carjack's own report, apart from what the shots earlier made
+                    s.Crime.Level.Clear();
+                    yield return Shot("18-jack-door");
+                    meter.Begin("carjack");
+                    jackedAt = Time.time;
+                    yield return rig.Tap(Key.F);
+                    Say(FormattableString.Invariant($"carjack: F at {aim.Id} going {speed:0.0} m/s: {s.Jack.Steals} steal(s), through the {s.Jack.StolenThrough} door"));
+                    if (s.Jack.Steals != 1 || s.Jack.Stolen == null) { Fail("F at the steal prompt did not take the car out of the traffic"); yield break; }
                 }
-                if (target == null) { Fail("no traffic car stood with room ahead within 150 m for 90 s"); yield break; }
-                // it stands until the player is at its door: Halt stops it in place (Collision only keeps it from being taken away, and the
-                // car the HIGH run picked, waiting at a red, drove off on the green before the player got to it)
-                s.Runner.Traffic.Halt(target.Id, 40);
-                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id, target.Role)];
-                var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
-                Vector3 Door()
-                {
-                    s.Runner.EnginePose(target, out Vector3 p, out Quaternion r);
-                    return p + r * CarFrame.Point(seat.entry);
-                }
-                s.Runner.EnginePose(target, out Vector3 centre, out _);
-                Vector3 door = Door(), outward = door - centre;
-                outward.y = 0f;
-                outward.Normalize();
-                Vector3 stand = door + outward * 2.4f;
-                Vector3 look = -outward;
-                s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
-                Say(FormattableString.Invariant($"carjack: {target.Id} ({model}) stands at JS ({target.Pose.X:0.0}, {target.Pose.Z:0.0}), {Gap(target):0} m from where the player was"));
-                yield return rig.Seconds(0.6f);
-                yield return rig.WalkTo(Door, 0.7f, 12f);
-                yield return rig.Seconds(0.3f);
-                string prompt = s.Leg.Hud().Prompt;
-                if (prompt != CarJack.StealPrompt) { Fail($"the prompt at the traffic car's door is '{prompt}'"); yield break; }
-                // the carjack's own report, apart from what the shots earlier made
-                s.Crime.Level.Clear();
-                yield return Shot("18-jack-door");
-                meter.Begin("carjack");
-                float jackedAt = Time.time;
-                yield return rig.Tap(Key.F);
-                if (s.Jack.Steals != 1 || s.Jack.Stolen == null) { Fail("F at the traffic car's door did not take it out of the traffic"); yield break; }
+                if (s.Jack.Steals != 1 || s.Jack.Stolen == null) { Fail("no car stolen"); yield break; }
                 var car = s.Jack.Stolen;
                 // F takes whichever slow car's door is nearest: one that pulled up in the near lane may stand between the player and the target
                 if (s.Jack.StolenId != target.Id) Say($"carjack: F took {s.Jack.StolenId} ({car.Data.Id}), which pulled up nearer than {target.Id}");
                 if (s.Runner.Traffic.Get(s.Jack.StolenId) != null) Fail($"the stolen car {s.Jack.StolenId} is still in the traffic");
                 Say(FormattableString.Invariant($"carjack: {s.Crime.LastWitnesses.Count} witness(es) ({string.Join(", ", s.Crime.LastWitnesses.GetRange(0, Math.Min(6, s.Crime.LastWitnesses.Count)).ConvertAll(w => FormattableString.Invariant($"{w.Id} {w.Delay:0.00} s")))}{(s.Crime.LastWitnesses.Count > 6 ? ", ..." : "")}), caller {s.Crime.LastCaller.Id}"));
                 if (s.Crime.LastCrime != GameSystems.Wanted.Crimes.Carjack) Fail("the carjack was not reported to the wanted level (" + Wanted("carjack") + ")");
-                for (float until = Time.time + 12f; !s.CarEntry.Pulling && Time.time < until;) yield return null;
-                if (!s.CarEntry.Pulling) { Fail($"the player did not open the door to pull the driver out ({s.CarEntry.State}, {s.Jack.Driver})"); yield break; }
+                // at the driver's door he pulls the driver out; at the passenger's the driver gets out of his own door as the player comes
+                for (float until = Time.time + 12f; !s.CarEntry.Pulling && s.Jack.Driver != CarJack.DriverState.Stumbling && s.Jack.DriversOut == 0 && Time.time < until;) yield return null;
+                if (s.Jack.StolenThrough == CarEntry.Driver && !s.CarEntry.Pulling) { Fail($"the player did not open the door to pull the driver out ({s.CarEntry.State}, {s.Jack.Driver})"); yield break; }
                 yield return rig.Seconds(0.45f);
                 yield return Shot("19-jack-pull");
                 for (float until = Time.time + 6f; s.Jack.Driver != CarJack.DriverState.Stumbling && Time.time < until;) yield return null;

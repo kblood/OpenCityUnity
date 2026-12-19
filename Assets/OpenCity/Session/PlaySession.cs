@@ -568,6 +568,7 @@ namespace OpenCity.Session
             bool blink = Crime != null && Crime.Stars > 0 && (int)(Time.unscaledTime * 1000f / 325f) % 2 == 1;
             foreach (var unit in Police.Force.Units)
             {
+                if (unit.Abandoned) continue; // an emptied car is no police on the map (lane playtest-fix)
                 var car = Police.Force.Car(unit);
                 if (car == null) continue;
                 m.Blips.Add(new OpenCity.Hud.MapBlip { X = car.Pose.X, Z = car.Pose.Z, Kind = blink ? OpenCity.Hud.BlipKind.PoliceAlert : OpenCity.Hud.BlipKind.Police });

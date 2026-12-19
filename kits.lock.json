@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "86e46b31f47b509f2980f67cbd26fbbc4c4740dc",
+  "commit": "d97e8933c7ca82a0a467e68ff011ea482497890f",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,15 +25,17 @@
       }
     },
     "com.gamesystems.weather": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.weather/v0.2.0",
+      "version": "0.3.0",
+      "tag": "com.gamesystems.weather/v0.3.0",
       "files": {
-        "LICENSE-NOTES.md": "70f9c7f4622dac7f507df97663cb72cb5464a65c8aad738bccbc7eda6ee48eb0",
+        "LICENSE-NOTES.md": "a82267354348d8434d9d7d618691e37f041e37eba195a15dde5731ef667fb1e4",
         "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
         "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
         "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
         "Runtime/Core/GameSystems.Weather.asmdef": "c371db6af3f45f79e1823aaf78224794854ccc3188ec53eff63b4309ffcf2859",
         "Runtime/Core/GameSystems.Weather.asmdef.meta": "347e10eb8de7250b1d5c6e6eaef58f1fd605a3cd7cb336c27523dab9cafebe82",
+        "Runtime/Core/PlayWeather.cs": "1ee407d6f4276e599a92fed8eb375fdf2748965c900e8bc1079f71fdbf05fa6e",
+        "Runtime/Core/PlayWeather.cs.meta": "0f9e5aa8c189bc4cf6241c0e7f061678d21fc687c15917670e2c5050c4bea237",
         "Runtime/Core/SkyClock.cs": "c8f7d4cdd5400063dce706cff6623ec32ee482382cddecea3c6756d4567ceb2f",
         "Runtime/Core/SkyClock.cs.meta": "af3e44ab1ca4341725236d0a44cd8efdff5a6cdae245974c8dca2241c0c7ccf5",
         "Runtime/Core/SkyLighting.cs": "21e560aaad257c785c45a4d4853d2b30c35d270e71b81edff9390339c88e260c",
@@ -56,7 +58,7 @@
         "Runtime/Unity/Shaders/GSPrecipitation.hlsl.meta": "574805074a896c2db2bb11877d77a376a0da10e03fa6dbfcbc1f8b38d1f1dd21",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph": "9176f6ef6f470c49bc0e91f325ad6e76bcdd3a6350ed7da3ea090ada8705ddb5",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
-        "package.json": "1b5aef7da740fded7e899f098d1d02806995923d846e8e42e6e9d73001caa519",
+        "package.json": "ede3b5902d014e81ead9af821277834898634ecc1d6e96201a2b65d938ae79f1",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
     },
@@ -107,15 +109,19 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.7.0",
-      "tag": "com.gamesystems.vehicles/v0.7.0",
+      "version": "0.8.0",
+      "tag": "com.gamesystems.vehicles/v0.8.0",
       "files": {
-        "LICENSE-NOTES.md": "0bb4f25fb87204347af7208adad96fd314229068bf1f3178a1f94f127355262f",
+        "LICENSE-NOTES.md": "013e070204958621e7e8160d4720cd4c7fe6f10b7b5e193ad943a2595437f057",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
         "Runtime.meta": "e2f3bb3d6d461f3c8b9691bb01e2640afb7791e8f3832eff238b96e4ff404feb",
         "Runtime/Core.meta": "f43009a9064cd97a7b630467ed3696bf291dbc9dfc44bf7f4534df186f84c6b9",
-        "Runtime/Core/CarBurn.cs": "5f7d6845f056d56dfebe7f15521ae92e961243e1e11e93c8b76aba65337bcf9a",
+        "Runtime/Core/CarBurn.cs": "80d74f059f14cfa656386f61d2d129bd4e2cabf5e5c5000d65f16eea899893f1",
         "Runtime/Core/CarBurn.cs.meta": "2a0437ef75665195498bab777fccf406b5e2a496e48e6ca43f0cf0afacb027d3",
+        "Runtime/Core/CarPanels.cs": "60710e6b1c757f97dda97ea098739f2a15b25d3e4f7a2147a7d4bf2a6db71076",
+        "Runtime/Core/CarPanels.cs.meta": "17a0053b74596faffa746aec3ffbfa9185367817cb0362a4eddbde191322895e",
+        "Runtime/Core/CarSeats.cs": "b745e3818493a48a454d1f96b74309590b1437130911be26c2a92aaa5341b991",
+        "Runtime/Core/CarSeats.cs.meta": "010dd8672c54ace9e26b9d23d258ca7a38f4a466ec4a85fc8cf1b4010a422c5e",
         "Runtime/Core/ChassisShape.cs": "d41ebcfd6a1f1a994667662b6b0a29403393de326803d19e3aee2d9d0e4643d5",
         "Runtime/Core/ChassisShape.cs.meta": "be10588d6ec3769314c5faecbbae978b6e22dc224457485caf0ae1cde2442fed",
         "Runtime/Core/ChassisSolver.cs": "dd51b2615dcbcbbadd3e2757d778c62bb185abe7808adc76a6bda04053645ccc",
@@ -150,7 +156,7 @@
         "Runtime/Core/Vec3.cs.meta": "a9b5f4ab1fc98409453f8b2356dce7762e4f1c6a3306a097bd3ce69d5d32d39b",
         "Runtime/Core/VehicleChassis.cs": "3dd0d9860ed2910841713e65f8dec9ad9fb64820d0983adaca3b28063b814d32",
         "Runtime/Core/VehicleChassis.cs.meta": "a0bdf2693ad3d4af12806464f623451e8d7fe568ca4cc0e9085073c0438ae8ae",
-        "Runtime/Core/VehicleDamage.cs": "c76cd5b1896e916517639b9dfdbb058b899769ef9ef787c2ae5c660ee45131f3",
+        "Runtime/Core/VehicleDamage.cs": "fded1db9d8a2c3c4970e1e052387ce95333cdc6b145ef2dd992a810c4834778d",
         "Runtime/Core/VehicleDamage.cs.meta": "750b82bc0c63aa5a6f4c472e62ecf77b566f7b254ad26c871fee45fc19552996",
         "Runtime/Core/WearMaterial.cs": "b7e254a44910f07de3590cd1b82f7e4f44556ec947047107e7ad80495922aa9d",
         "Runtime/Core/WearMaterial.cs.meta": "7cc8e47edd888ab59fafbf43990fa97a977b356e9aca79596bb60d83893e426b",
@@ -171,7 +177,7 @@
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
         "Runtime/Unity/VehicleRig.cs": "f662b5d7fa447553b95807cf22c78db742f55b8cd5fae24777a79922d66115e1",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "ee4c14c185dad21d165a48b37369071148e8cdddc4501f0028bf23511b5a2cfa",
+        "package.json": "9857ff375eb5eda7cf622e484be393761d401463f7d835fd318aba68861ebab4",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     },
@@ -367,8 +373,8 @@
       }
     },
     "com.gamesystems.police": {
-      "version": "0.6.0",
-      "tag": "com.gamesystems.police/v0.6.0",
+      "version": "0.7.0",
+      "tag": "com.gamesystems.police/v0.7.0",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -384,15 +390,15 @@
         "Runtime/Core/Perception.cs.meta": "befdc54a05ca9074e0effaa6f9e3c78bb11112165095a32808416c70bc3d9e6f",
         "Runtime/Core/PoliceDispatch.cs": "b0a9be505bbb0edfdda9c95c3118c803dd6f16e13c3ca6587dbafab246044c3c",
         "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
-        "Runtime/Core/PoliceForce.cs": "b3bd0190b9136ca7aa1376563591fcb80c674487b6200d0077b45a6a114eeeca",
+        "Runtime/Core/PoliceForce.cs": "f5e6c28987754a8edd1f9e107705d63e6ed892b0036bf5a751acfe2d2f0afe7e",
         "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
-        "Runtime/Core/PoliceRules.cs": "3ba1d3b7b0f2a2b7c47f788dcf44ac39a032ae33596facc3637a728f63e98f25",
+        "Runtime/Core/PoliceRules.cs": "4e2c3831678e6213d1bc2d0336278b97defcffe6f242e147631637184f6613ce",
         "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
         "Runtime/Core/RoadPaths.cs": "b2d81900f83f2926c914f4b849fdb2daab476840e057a8f114fe8730b6166375",
         "Runtime/Core/RoadPaths.cs.meta": "10ef5c1d16b880676f2f8fa6787d27d2c643f79aa84f842871fa9e4fa765a8f7",
         "Runtime/Core/Roadblock.cs": "fe9d890375023ccd04f9816ec622544815b60f8b2e66ba38fa260403a7dd0b01",
         "Runtime/Core/Roadblock.cs.meta": "b474f8976c1c04a615573d8a5cd6e3e6fbf773d9a11ca4697db1eea655410afa",
-        "package.json": "1be43b2bfee1de2b403fe1a56af0cb7d7dbbd88c272d8593ed58aef2fc2da1f1",
+        "package.json": "6f361a79f13e5f73b2f535cc0845300a9764e6f842ba13682b44be0281fe9f90",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     },

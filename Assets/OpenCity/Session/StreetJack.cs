@@ -45,9 +45,22 @@ namespace OpenCity.Session
             {
                 double dx = car.Pose.X - me.x, dz = car.Pose.Z - me.y;
                 if (dx * dx + dz * dz > radius * radius) continue;
+                // a police car only once its crew was killed (it stands empty); one with an officer in it, or out of it, is theirs
+                bool empty = false;
+                if (TrafficCatalog.IsPolice(car.Role) && !EmptyPolice(car.Id, out empty)) continue;
                 runner.EnginePose(car, out Vector3 p, out Quaternion r);
-                into.Add(Describe(car, p, r));
+                var c = Describe(car, p, r);
+                c.Empty = empty;
+                into.Add(c);
             }
+        }
+
+        /// <summary>Whether police car <paramref name="id"/> may be taken: only a unit whose whole crew fell (lane playtest-fix).</summary>
+        bool EmptyPolice(string id, out bool empty)
+        {
+            var unit = session.Police != null && session.Police.Force != null ? session.Police.Force.Unit(id) : null;
+            empty = unit != null && unit.Abandoned;
+            return empty;
         }
 
         static CarJack.TrafficCar Describe(GameSystems.Traffic.TrafficCar car, Vector3 p, Quaternion r) => new CarJack.TrafficCar
@@ -67,6 +80,7 @@ namespace OpenCity.Session
             var car = runner?.Traffic?.Get(id);
             if (car == null) return false;
             var described = Describe(car, default, default);
+            if (TrafficCatalog.IsPolice(car.Role)) { if (!EmptyPolice(id, out bool empty)) return false; described.Empty = empty; }
             if (!runner.Take(id, out Vector3 p, out Quaternion r, out double speed)) return false;
             described.Position = p;
             described.Rotation = r;

@@ -1970,7 +1970,11 @@ namespace OpenCity.Session
                 {
                     // brake for people in the way (backing, it ran over a crossing full of walkers: an assault the police heard of)
                     Vector3 way = back ? -b.Model.forward : b.Model.forward;
-                    if (s.Crowd != null && (braked = s.Crowd.Near(b.Model.position + way * 5f, 3.5f, out _, out _)) > 0) break;
+                    // look as far as the SUV needs to stop from its speed (a walker hit is an assault: a new report that names the SUV)
+                    float reach = 5f + b.Rig.Body.linearVelocity.magnitude * 1.2f;
+                    if (s.Crowd != null)
+                        for (float d = 4f; d <= reach && braked == 0; d += 3f) braked = s.Crowd.Near(b.Model.position + way * d, 3.5f, out _, out _);
+                    if (braked > 0) break;
                     yield return null;
                 }
                 rig.Keys(Key.Space);

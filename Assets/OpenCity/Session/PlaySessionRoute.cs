@@ -206,6 +206,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
                 if (!Failed && !skip.Contains("crew")) yield return CrewDown();
+                if (!Failed && !skip.Contains("jack") && !skip.Contains("jackmove")) yield return JackMoving();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
@@ -783,7 +784,7 @@ namespace OpenCity.Session
                 yield return rig.WalkTo(Beside, 0.5f, 15f);
                 yield return rig.Seconds(0.3f);
                 string hud = s.Leg.Hud().Prompt;
-                if (s.CarPush.Prompt != CarUpright.PushPrompt || hud != CarUpright.PushPrompt)
+                if (s.CarPush.Prompt != CarUpright.PushPrompt || !hud.StartsWith(CarUpright.PushPrompt, StringComparison.Ordinal))
                 {
                     yield return Shot("07a-tipped-no-prompt");
                     Fail(FormattableString.Invariant($"no push prompt at the tipped {car.Data.Id} (upright '{s.CarPush.Prompt}', hud '{hud}', gap {CarUpright.Gap(car, s.Motor.transform.position):0.00} m)"));
@@ -892,7 +893,7 @@ namespace OpenCity.Session
                 yield return rig.WalkTo(() => bike.transform.position, 1.3f, 20f);
                 yield return rig.Seconds(0.3f);
                 string prompt = s.Leg.Hud().Prompt;
-                if (prompt != SessionLeg.RidePrompt) { Fail($"the prompt at the motorcycle is '{prompt}'"); yield break; }
+                if (!prompt.StartsWith(SessionLeg.RidePrompt, StringComparison.Ordinal)) { Fail($"the prompt at the motorcycle is '{prompt}'"); yield break; }
                 yield return Shot("09-bike-prompt");
                 yield return rig.GetOn();
                 if (Failed) yield break;
@@ -1354,12 +1355,12 @@ namespace OpenCity.Session
                     Vector3 door = Door(), outward = door - centre;
                     outward.y = 0f;
                     outward.Normalize();
-                    Vector3 stand = door + outward * 2.4f;
+                    Vector3 stand = door + outward * 4f; // outside the reach (entryRange + ReachExtra, 3.45 m): W and the mouse bring him in
                     Vector3 look = -outward;
                     s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
                     Say(FormattableString.Invariant($"carjack: {aim.Id} ({model}) stands at JS ({aim.Pose.X:0.0}, {aim.Pose.Z:0.0}), not held; the player comes to its {seat.id} door"));
                     yield return rig.Seconds(0.3f);
-                    bool Offered() => s.Leg.Hud().Prompt == CarJack.StealPrompt;
+                    bool Offered() => s.Leg.Hud().Prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal);
                     yield return rig.WalkTo(Door, 0.7f, 12f, Offered);
                     if (!Offered()) yield return rig.Seconds(0.3f);
                     double speed = s.Runner.Traffic.Get(aim.Id)?.Speed ?? -1;
@@ -2029,7 +2030,7 @@ namespace OpenCity.Session
                 yield return rig.WalkTo(Door, 0.7f, 12f);
                 yield return rig.Seconds(0.3f);
                 string prompt = s.Leg.Hud().Prompt;
-                if (prompt != CarBreakIn.BreakPrompt) { Fail($"the prompt at the locked car's door is '{prompt}' (break-in '{s.BreakIn.Prompt}', entry '{s.CarEntry.Prompt}', claim {EntryClaims.Engaged})"); yield break; }
+                if (!prompt.StartsWith(CarBreakIn.BreakPrompt, StringComparison.Ordinal)) { Fail($"the prompt at the locked car's door is '{prompt}' (break-in '{s.BreakIn.Prompt}', entry '{s.CarEntry.Prompt}', claim {EntryClaims.Engaged})"); yield break; }
                 yield return Shot("40b-break-in-door");
                 int panes = car.Model.GetComponentsInChildren<Transform>(false).Count(t => t.name.StartsWith("Glass_Door", StringComparison.Ordinal));
                 yield return rig.Tap(Key.F);

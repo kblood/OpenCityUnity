@@ -80,7 +80,9 @@ namespace OpenCity.Session
             var car = runner?.Traffic?.Get(id);
             if (car == null) return false;
             var described = Describe(car, default, default);
-            if (TrafficCatalog.IsPolice(car.Role)) { if (!EmptyPolice(id, out bool empty)) return false; described.Empty = empty; }
+            // whether an emptied police car (no driver to seat); which police cars may be stolen is Near's to say (a crewed one never
+            // is a candidate): CarWrecks takes a blown-up police car through here too, crew or not, to leave its burning wreck
+            if (TrafficCatalog.IsPolice(car.Role)) { EmptyPolice(id, out bool empty); described.Empty = empty; }
             if (!runner.Take(id, out Vector3 p, out Quaternion r, out double speed)) return false;
             described.Position = p;
             described.Rotation = r;

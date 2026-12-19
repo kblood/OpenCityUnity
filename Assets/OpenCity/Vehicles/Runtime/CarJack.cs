@@ -88,6 +88,8 @@ namespace OpenCity.Vehicles
         public string StolenThrough { get; private set; }
         /// <summary>The seat whose door the candidate's nearest door is (set with <see cref="Candidate(out TrafficCar, out float)"/>).</summary>
         public string CandidateSeat { get; private set; }
+        /// <summary>The traffic id of the car whose door that is (null when none is in reach).</summary>
+        public string CandidateId { get; private set; }
         public int Steals { get; private set; }
         public int DriversOut { get; private set; }
         /// <summary>Where the last driver joined the street.</summary>
@@ -115,6 +117,12 @@ namespace OpenCity.Vehicles
         float t, footOut, release;
         Vector3 outward, stumbleFrom, stumbleDir;
         float stumbleYaw, startYaw;
+        // the driver's own door while he gets out by himself (taken from the passenger's side, or the entry called off): CarEntry
+        // turns only the door of the player's take, so this turns his along exit_d's door curve and shuts it as he stumbles off
+        Transform ownDoor;
+        Quaternion ownDoorClosed;
+        float ownDoorOpen, ownDoorF;
+        bool ownDoorDriven;
         static readonly int SpeedId = Animator.StringToHash("Speed");
 
         void Awake()
@@ -137,11 +145,13 @@ namespace OpenCity.Vehicles
             bool press = queuedPress;
             queuedPress = false;
             Prompt = null;
+            CandidateId = null;
             if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot) return;
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
             if (!Candidate(out var target, out float metres, out string seat)) return;
             CandidateSeat = seat;
+            CandidateId = target.Id;
             EntryClaims.Offer(this, metres + ParkedFirst);
             if (!EntryClaims.Wins(this)) return;
             Prompt = StealPrompt;
@@ -197,7 +207,9 @@ namespace OpenCity.Vehicles
 
         static readonly RaycastHit[] Hits = new RaycastHit[16];
 
-        /// <summary>Anything of the city (not a vehicle, not the player) between a and b.</summary>
+        /// <summary>Anything of the city (not a traffic car, not the player) between a and b, or a car of the player's kind (a parked
+        /// car: lane playtest-fix, the passenger's door of a car in the near lane is in reach across a parked car from the pavement,
+        /// and the walk to it would only run into that car).</summary>
         bool Blocked(Vector3 a, Vector3 b)
         {
             Vector3 d = b - a;
@@ -205,6 +217,9 @@ namespace OpenCity.Vehicles
             if (length < 1e-4f) return false;
             int n = Physics.RaycastNonAlloc(a, d / length, Hits, length, Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (!Hits[i].collider.transform.IsChildOf(transform)) return true;
+            n = Physics.RaycastNonAlloc(a, d / length, Hits, length, PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (!Hits[i].collider.transform.IsChildOf(transform) && Hits[i].collider.GetComponentInParent<PlayerCar>() != null) return true;
             return false;
         }
 
@@ -231,8 +246,8 @@ namespace OpenCity.Vehicles
             EntryClaims.Release(this);
             CarStolen?.Invoke(spawned);
             if (!target.Empty && !taken.Empty) SeatDriver(spawned);
-            // from the other side he does not wait to be pulled: he gets out of his own door at once
-            if (body != null && StolenThrough != CarEntry.Driver) { state = DriverState.Pulled; t = 0f; }
+            // from the other side he does not wait to be pulled: he gets out of his own door at once, opening it himself
+            if (body != null && StolenThrough != CarEntry.Driver) { state = DriverState.Pulled; t = 0f; ownDoorDriven = true; }
             Jacked?.Invoke(spawned, body != null);
             Debug.Log(FormattableString.Invariant($"[carjack] {target.Id} ({taken.Model}) at {taken.Speed:0.0} m/s through the {StolenThrough} door{(body != null ? "" : ", empty")}"));
             if (entry.EnterTaken(spawned, this, StolenThrough)) return true;
@@ -270,7 +285,32 @@ namespace OpenCity.Vehicles
             release = Mathf.Lerp(stand, outClip.duration, 0.5f);
             state = DriverState.Seated;
             t = 0f;
+            ownDoorDriven = false;
+            BindOwnDoor(c);
             Pose(seatClip, 0f, Vector3.zero);
+        }
+
+        void BindOwnDoor(PlayerCar c)
+        {
+            ownDoor = null;
+            ownDoorF = 0f;
+            var data = CarEntryData.Car(c.Data.Id);
+            var info = data?.Door(outClip.doorId) ?? data?.DoorByNode(outClip.doorNode);
+            string node = !string.IsNullOrEmpty(outClip.doorNode) ? outClip.doorNode : info?.node;
+            if (string.IsNullOrEmpty(node)) return;
+            ownDoor = CarEntry.FindDeep(c.Model, node);
+            if (ownDoor == null) return;
+            var prefab = CarCatalog.Model(c.Data.Id);
+            var closed = prefab != null ? CarEntry.FindDeep(prefab.transform, node) : null;
+            ownDoorClosed = closed != null ? closed.localRotation : ownDoor.localRotation;
+            ownDoorOpen = info != null ? info.openAngle : outClip.openAngle;
+        }
+
+        void OwnDoorTo(float f)
+        {
+            if (!ownDoorDriven || ownDoor == null || !ownDoor.gameObject.activeInHierarchy) return;
+            ownDoorF = Mathf.Clamp01(f);
+            ownDoor.localRotation = CarFrame.Door(ownDoorClosed, ownDoorOpen, ownDoorF);
         }
 
         /// <summary>CarEntry's pull-out: the door is open; true while the driver is still in the way.</summary>
@@ -291,13 +331,14 @@ namespace OpenCity.Vehicles
                 case DriverState.Seated:
                     t += dt;
                     // the entry was called off before the door: he stays put until the player is gone, then gets out by himself
-                    if (entry.State == CarEntry.Phase.OnFoot) { state = DriverState.Pulled; t = 0f; }
+                    if (entry.State == CarEntry.Phase.OnFoot) { state = DriverState.Pulled; t = 0f; ownDoorDriven = true; }
                     Pose(seatClip, seatClip.loop && seatClip.duration > 0f ? t % seatClip.duration : Mathf.Min(t, seatClip.duration), Vector3.zero);
                     break;
                 case DriverState.Pulled:
                     t += dt * PullSpeed;
                     float k = Smooth(footOut, outClip.duration, t);
                     Pose(outClip, Mathf.Min(t, outClip.duration), (outward * DragOut + Vector3.back * DragBack) * k);
+                    if (ownDoorDriven) OwnDoorTo(outClip.Float(outClip.door, Mathf.Min(t, outClip.duration)));
                     if (t >= outClip.duration) StartStumble();
                     break;
                 case DriverState.Stumbling:
@@ -346,7 +387,10 @@ namespace OpenCity.Vehicles
             float w = 1f - Smooth(0f, 0.55f, k);
             if (w > 0f) bodyPose.Apply(outClip, outClip.duration, null, 0f, 1f, w);
             else bodyPose.Release();
+            // the door he got out of swings shut behind him
+            if (ownDoorDriven) OwnDoorTo(Mathf.Min(ownDoorF, 1f - Smooth(0f, 1f, k)));
             if (k < 1f) return;
+            if (ownDoorDriven) { OwnDoorTo(0f); ownDoorDriven = false; }
             tf.rotation = Quaternion.Euler(0f, yaw, 0f);
             var from = car != null && car.Model != null ? car.Model.position : at - stumbleDir;
             var handed = body;

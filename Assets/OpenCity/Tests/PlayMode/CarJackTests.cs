@@ -287,8 +287,25 @@ namespace OpenCity.Tests
             Assert.AreEqual(CarEntry.Passenger, jack.StolenThrough, "the door on his side");
             var car = jack.Stolen;
             Assert.IsNotNull(car);
-            yield return Until(() => cars.State == CarEntry.Phase.Seated, 20f, () => "into the seat: " + Where);
+            // he gets out of his own door: it opens for him (it used to stay shut, his body through it) and shuts again
+            var exitD = VehicleClips.Get(VehicleClips.Take(car.Data.Id, "exit_d"));
+            var ownDoor = exitD != null && !string.IsNullOrEmpty(exitD.doorNode) ? CarEntry.FindDeep(car.Model, exitD.doorNode) : null;
+            var prefabDoor = ownDoor != null && OpenCity.Vehicles.CarCatalog.Model(car.Data.Id) != null ? CarEntry.FindDeep(OpenCity.Vehicles.CarCatalog.Model(car.Data.Id).transform, exitD.doorNode) : null;
+            Quaternion shut = prefabDoor != null ? prefabDoor.localRotation : ownDoor != null ? ownDoor.localRotation : Quaternion.identity;
+            float widest = 0f;
+            for (int i = 0; i < 60 * 20 && cars.State != CarEntry.Phase.Seated; i++)
+            {
+                if (ownDoor != null) widest = Mathf.Max(widest, Quaternion.Angle(shut, ownDoor.localRotation));
+                yield return null;
+            }
+            yield return Until(() => cars.State == CarEntry.Phase.Seated, 1f, () => "into the seat: " + Where);
             yield return Until(() => street.Joined == 1, 4f, () => "the driver to the street: " + Where);
+            Line($"the driver's own door ({exitD?.doorNode}) opened up to {widest:0} degrees, {(ownDoor != null ? Quaternion.Angle(shut, ownDoor.localRotation) : -1f):0} now");
+            if (ownDoor != null)
+            {
+                Assert.Greater(widest, 20f, "the driver's door opened as he got out of it");
+                Assert.Less(Quaternion.Angle(shut, ownDoor.localRotation), 3f, "and shut behind him");
+            }
             Assert.AreEqual(CarEntry.Driver, cars.ClaimSeat.id, "at the wheel");
             Assert.AreSame(car, cars.Car);
             Assert.IsTrue(CarEntry.Stopped(car), "the car he took stopped");
@@ -306,7 +323,8 @@ namespace OpenCity.Tests
             yield return Stand(door + outward * 1.1f, -outward);
             Assert.AreEqual(CarJack.StealPrompt, jack.Prompt, "stopped: " + Where);
             float z = 0f, v = 0f;
-            for (int i = 0; i < 30; i++)
+            // up to 11 km/h (3 m/s), past the browser's old CARJACK_SPEED of 2.2 m/s, the door still in reach
+            for (int i = 0; i < 240 && v < 3f; i++)
             {
                 v = Mathf.Min(3f, v + 2.5f * Time.deltaTime);
                 z += v * Time.deltaTime;
@@ -315,7 +333,7 @@ namespace OpenCity.Tests
                 Keys();
                 yield return null;
             }
-            Assert.Greater(v, 1f, "it pulls away");
+            Assert.GreaterOrEqual(v, 2.9f, "it pulls away, faster than the old 2.2 m/s cap");
             Assert.AreEqual(CarJack.StealPrompt, jack.Prompt, "moving off: " + Where);
             Keys(Key.F);
             yield return null;

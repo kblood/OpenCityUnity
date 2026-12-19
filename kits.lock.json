@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "d97e8933c7ca82a0a467e68ff011ea482497890f",
+  "commit": "5abd7abdcae7a972536f31624e5aa225d4a9d374",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -373,8 +373,8 @@
       }
     },
     "com.gamesystems.police": {
-      "version": "0.7.0",
-      "tag": "com.gamesystems.police/v0.7.0",
+      "version": "0.7.1",
+      "tag": "com.gamesystems.police/v0.7.1",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -390,15 +390,15 @@
         "Runtime/Core/Perception.cs.meta": "befdc54a05ca9074e0effaa6f9e3c78bb11112165095a32808416c70bc3d9e6f",
         "Runtime/Core/PoliceDispatch.cs": "b0a9be505bbb0edfdda9c95c3118c803dd6f16e13c3ca6587dbafab246044c3c",
         "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
-        "Runtime/Core/PoliceForce.cs": "f5e6c28987754a8edd1f9e107705d63e6ed892b0036bf5a751acfe2d2f0afe7e",
+        "Runtime/Core/PoliceForce.cs": "e6922724dfc6845c38ae6d5d410d2ed13c74662bc3980444f8d82ef6c376ed91",
         "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
-        "Runtime/Core/PoliceRules.cs": "4e2c3831678e6213d1bc2d0336278b97defcffe6f242e147631637184f6613ce",
+        "Runtime/Core/PoliceRules.cs": "500edfc013b7d74faec0450d8ebee1fd0356edf30c8a83a485873478c074323a",
         "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
         "Runtime/Core/RoadPaths.cs": "b2d81900f83f2926c914f4b849fdb2daab476840e057a8f114fe8730b6166375",
         "Runtime/Core/RoadPaths.cs.meta": "10ef5c1d16b880676f2f8fa6787d27d2c643f79aa84f842871fa9e4fa765a8f7",
         "Runtime/Core/Roadblock.cs": "fe9d890375023ccd04f9816ec622544815b60f8b2e66ba38fa260403a7dd0b01",
         "Runtime/Core/Roadblock.cs.meta": "b474f8976c1c04a615573d8a5cd6e3e6fbf773d9a11ca4697db1eea655410afa",
-        "package.json": "6f361a79f13e5f73b2f535cc0845300a9764e6f842ba13682b44be0281fe9f90",
+        "package.json": "cc88753835441b6595a3a6b10e21c09a89879ed2ead1fcb8d2f06f5911d8d023",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     },

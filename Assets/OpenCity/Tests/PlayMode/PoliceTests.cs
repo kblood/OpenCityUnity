@@ -678,7 +678,7 @@ namespace OpenCity.Tests
                 Assert.Less(car.Speed, 0.5, $"{u.Id}, empty, drives off: " + Where);
                 Assert.IsFalse(u.Responding || u.Lights || u.Siren, $"{u.Id}, empty, still responds: " + Where);
             }
-            int cap = WantedQuality.PlayerDemand(maxStars, q.Units) + PoliceRules.Reinforcements(maxStars) + Math.Max(1, q.Units / 2);
+            int demand = WantedQuality.PlayerDemand(maxStars, q.Units), cap = demand + PoliceRules.Reinforcements(maxStars, demand) + Math.Max(1, q.Units / 2);
             Assert.LessOrEqual(responded.Count, cap, "an endless stream of cars: " + Where);
             Assert.LessOrEqual(most, Math.Max(1, q.Officers), "more officers out at once than the tier's cap");
         }

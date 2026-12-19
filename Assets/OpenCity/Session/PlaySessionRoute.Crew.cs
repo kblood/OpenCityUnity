@@ -73,7 +73,7 @@ namespace OpenCity.Session
                     if (empty != null && Time.time - emptyAt > 15f) break;
                     yield return null;
                 }
-                int cap = GameSystems.Wanted.WantedQuality.PlayerDemand(maxStars, q.Units) + PoliceRules.Reinforcements(maxStars) + Math.Max(1, q.Units / 2);
+                int demand = GameSystems.Wanted.WantedQuality.PlayerDemand(maxStars, q.Units), cap = demand + PoliceRules.Reinforcements(maxStars, demand) + Math.Max(1, q.Units / 2);
                 Say($"crew: {kills} officers shot dead out of {outOf.Count} cars ({string.Join(", ", outOf.Select(kv => $"{kv.Key} {kv.Value} of {crews[kv.Key]}"))}); {p.Emptied} cars left empty; {responded.Count} cars responded (cap {cap}); at most {most} officers out; stars up to {maxStars}; {afterEmpty} out of an emptied car");
                 if (kills == 0) { Fail("crew: no officer got out to be shot in 75 s"); yield break; }
                 foreach (var kv in outOf)
@@ -115,7 +115,8 @@ namespace OpenCity.Session
                     s.Motor.Teleport(s.City.Ground(js.X, js.Z) + Vector3.up * 0.05f, Mathf.Atan2(at.x - near.x, at.z - near.z) * Mathf.Rad2Deg);
                     yield return rig.Seconds(0.5f);
                 }
-                bool Offered() => s.Leg.Hud().Prompt == CarJack.StealPrompt;
+                // the prompt for this car (another emptied police car, or one queued behind it, may be in reach on the way)
+                bool Offered() => s.Leg.Hud().Prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) && s.Jack.CandidateId == empty.Id;
                 yield return rig.WalkTo(() => door, 0.7f, 25f, Offered);
                 if (!Offered()) yield return rig.Seconds(0.3f);
                 if (!Offered()) { Fail($"crew: no steal prompt at the empty police car's door (prompt '{s.Leg.Hud().Prompt}', {Vector3.Distance(door, s.Motor.transform.position):0.0} m off)"); p.StandDown(); yield break; }

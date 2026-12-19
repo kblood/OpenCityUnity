@@ -30,6 +30,9 @@ namespace OpenCity.Session
         int segment = 1;
         float waitingSince = -1f, waited;
         TrafficCar inFront;
+        /// <summary>What stops it when no traffic car queues in front (lane polish-3): the traffic car its nose points at, or the
+        /// session's own, a parked or a wrecked car on its way, by id (the stand used to read "parked car" for all of these).</summary>
+        string blocker = "";
 
         public float CruiseMps = 10.5f, CornerMps = 5f;
         public float Length => cumulative.Count == 0 ? 0f : cumulative[cumulative.Count - 1];
@@ -152,7 +155,7 @@ namespace OpenCity.Session
             float curve = speed < 2.6f ? 2f * Mathf.Sin(Mathf.Clamp(Error, -1.5f, 1.5f)) / Mathf.Max(2f, LookAhead) : turnRate / Mathf.Max(1f, speed);
             float reach = 2f + speed * speed / (2f * Brake);
             NoseGap = Nose(position, yaw, curve, reach);
-            if (NoseGap < reach) Limit(Before(NoseGap - 0.6f), "car");
+            if (NoseGap < reach && Before(NoseGap - 0.6f) < want - 0.01f) { Limit(Before(NoseGap - 0.6f), "car"); inFront = null; blocker = noseCar; }
 
             WantMps = want;
             if (speed < 0.4f && want < 0.5f)
@@ -181,7 +184,7 @@ namespace OpenCity.Session
         /// <summary>What the car at the head of the queue in front waits for.</summary>
         string Queue()
         {
-            if (inFront == null) return "parked car";
+            if (inFront == null) return blocker.Length > 0 ? blocker : "car off the lanes";
             var traffic = session.Runner.Traffic;
             var edge = session.Roads.Edge(inFront.Edge);
             if (edge == null || !edge.IsLane) return "car in the junction";
@@ -232,8 +235,11 @@ namespace OpenCity.Session
 
         /// <summary>Metres along the arc from <paramref name="position"/> at <paramref name="yaw"/> turning <paramref name="curve"/> (1/m,
         /// positive to the left) before its footprint comes within <see cref="Beside"/> of a traffic car, up to <paramref name="reach"/>.</summary>
+        string noseCar = "";
+
         float Nose(Vector2 position, float yaw, float curve, float reach)
         {
+            noseCar = "";
             double x = position.x, z = position.y, h = yaw;
             for (float d = 0f; d < reach; d += 0.5f)
             {
@@ -241,7 +247,10 @@ namespace OpenCity.Session
                     if ((car.Pose.X - x) * (car.Pose.X - x) + (car.Pose.Z - z) * (car.Pose.Z - z) < 100 &&
                         (car.Pose.X - position.x) * Math.Sin(yaw) + (car.Pose.Z - position.y) * Math.Cos(yaw) > 0 && // not one behind it
                         SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM) < Beside)
+                    {
+                        noseCar = "nose against " + car.Id;
                         return d;
+                    }
                 x += Math.Sin(h) * 0.5;
                 z += Math.Cos(h) * 0.5;
                 h += curve * 0.5;
@@ -257,6 +266,7 @@ namespace OpenCity.Session
         {
             what = "car";
             inFront = null;
+            blocker = "";
             int k = segment, j = segment;
             for (float d = 1f; d < Ahead; d += 1f)
             {
@@ -278,7 +288,12 @@ namespace OpenCity.Session
                 {
                     if (car == null || car == session.Car) continue;
                     Vector2 at = session.City.Js(car.Model.position);
-                    if (Touches(at.x, at.y, CitySetup.JsYaw(car.Model), car.Data.DimensionsM.z, car.Data.DimensionsM.x)) return d;
+                    if (Touches(at.x, at.y, CitySetup.JsYaw(car.Model), car.Data.DimensionsM.z, car.Data.DimensionsM.x))
+                    {
+                        var parked = session.Parked;
+                        blocker = (parked != null && parked.IsParked(car) ? "parked " : session.Cars.Contains(car) ? "session car " : "car ") + car.Data.Id;
+                        return d;
+                    }
                 }
                 Vector2 nose = p + way * halfLength;
                 foreach (var w in session.Crowd.OnStreet)

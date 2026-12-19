@@ -98,6 +98,19 @@ A smoke that plays the same start with real input: `--smoke play-session` (walk,
 Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start
 makes (it is the one smoke that does not set its own scene up). Run both through gpu-run like any smoke.
 
+The whole play-session route runs past the 1800 s job limit on HIGH, so it runs in groups with `--groups=`:
+
+| Group | Legs | HIGH, about |
+|---|---|---|
+| `core` (the default; the owner build's smoke) | start, system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death | 8 min |
+| `bike` | the crossing and the 2 km motorcycle ride | 14 min |
+| `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
+| `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
+| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers | 4 min |
+
+Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
+job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.
+
 ## Layout
 
 ```

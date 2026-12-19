@@ -1968,7 +1968,24 @@ namespace OpenCity.Session
                     s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(-sidewalk.x, -sidewalk.z) * Mathf.Rad2Deg);
                     yield return rig.Seconds(1.8f); // the stream steps every 0.2 s and makes one car real a step
                     var locked = p.RealCars.Where(c => c != null && c.Model != null && c.Locked && Flat(c.Model.position, stand) < 12f).ToList();
-                    car = locked.OrderByDescending(c => c.Alarmed).ThenBy(c => Flat(c.Model.position, stand)).FirstOrDefault();
+                    // room to pull out: the nearest parked car ahead of its nose in its own row (a car with a free slot ahead first; a tight
+                    // slot had the leg's pull-out clip the car in front)
+                    float Room(PlayerCar c)
+                    {
+                        Vector3 f = c.Model.forward, at0 = c.Model.position;
+                        f.y = 0f;
+                        f.Normalize();
+                        float best = 99f;
+                        foreach (var o in p.Views.Select(v => v.at).Concat(p.RealCars.Where(r => r != null && r != c && r.Model != null).Select(r => r.Model.position)))
+                        {
+                            Vector3 d = o - at0;
+                            d.y = 0f;
+                            float ahead = Vector3.Dot(d, f), side = Mathf.Abs(Vector3.Dot(d, new Vector3(f.z, 0f, -f.x)));
+                            if (ahead > 0.5f && side < 1.6f) best = Mathf.Min(best, ahead);
+                        }
+                        return best;
+                    }
+                    car = locked.OrderByDescending(c => Room(c) >= 8.5f).ThenByDescending(c => c.Alarmed).ThenBy(c => Flat(c.Model.position, stand)).FirstOrDefault();
                     Say(FormattableString.Invariant($"parked: kerb at JS ({k.X:0.0}, {k.Z:0.0}): {p.ViewCount} drawn, {p.RealCount} real ({locked.Count} locked) on {p.Stream.Tier.Name}"));
                     if (car != null) break;
                 }

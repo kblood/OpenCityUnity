@@ -2074,6 +2074,7 @@ namespace OpenCity.Session
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
                     rig.Set(Key.D, angle > 4f);
                     rig.Set(Key.A, angle < -4f);
+                    rig.Set(Key.W, car.Rig.SignedSpeed < 4.0); // about 14 km/h: off a kerb, not into the queue at the lights
                     yield return null;
                 }
                 rig.Set(Key.D, false);
@@ -2092,8 +2093,11 @@ namespace OpenCity.Session
                 Say(FormattableString.Invariant($"parked: pulled out for {Time.time - pulled:0.0} s ({ended}), top {top * 3.6f:0} km/h, now {car.Rig.SignedSpeed * 3.6:0} km/h; parked {car.Parked}, running {car.Running}, input {car.AcceptInput}, power {car.Power:0.00}; forward {car.Intent.Forward}, throttle {held.Throttle:0.00}, brake {held.Brake:0.00}, handbrake {held.Handbrake}, gear {held.Gear}; entry {s.CarEntry.State}"));
                 yield return Shot("40e-drive-off");
                 rig.Set(Key.W, false);
+                rig.Set(Key.S, true); // the brake while it rolls forward; let go once stopped, before it backs up
+                for (float until = Time.time + 4f; car.Rig.SignedSpeed > 0.3 && Time.time < until;) yield return null;
+                rig.Set(Key.S, false);
                 rig.Set(Key.Space, true);
-                yield return rig.Seconds(1.5f);
+                yield return rig.Seconds(0.8f);
                 rig.Set(Key.Space, false);
                 float moved = Flat(car.Model.position, start);
                 Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot, {Vector3.Dot(car.Model.position - start, road):0.0} m out into the road; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; ") + Wanted("drive-off"));

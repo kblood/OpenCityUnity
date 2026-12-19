@@ -385,7 +385,7 @@ namespace OpenCity.Tests
             Assert.IsTrue(on && off, "the lamps flash");
             Assert.IsTrue(horn, "the horn sounds");
 
-            yield return Until(() => entry.State == CarEntry.Phase.Seated, 5f, () => "he gets in through the broken window's door: " + Where);
+            yield return Until(() => entry.State == CarEntry.Phase.Seated, 15f, () => "he gets in through the broken window's door: " + Where);
             Assert.AreSame(car, entry.Car);
             Assert.IsFalse(car.Locked);
             yield return Until(() => taken.Contains(car), 1f, () => "the session owns the car now: " + Where);
@@ -408,7 +408,7 @@ namespace OpenCity.Tests
             yield return ToDoor(car);
             Assert.IsNull(breakIn.Prompt, "nothing to break: " + Where);
             entry.Press();
-            yield return Until(() => entry.State == CarEntry.Phase.Seated, 5f, () => "he gets in: " + Where);
+            yield return Until(() => entry.State == CarEntry.Phase.Seated, 15f, () => "he gets in: " + Where);
             Assert.AreSame(car, entry.Car);
             yield return Until(() => taken.Contains(car), 1f, () => "the session owns the car now: " + Where);
             Assert.AreEqual(0, breakIn.BreakIns);

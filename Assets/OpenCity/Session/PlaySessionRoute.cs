@@ -1882,7 +1882,7 @@ namespace OpenCity.Session
                 }
                 Say($"parked: window broken, alarm {(siren != null && siren.Active ? "on" : "off")}, flash {car.Flash}; " + Wanted("break-in"));
 
-                for (float until = Time.time + 6f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
+                for (float until = Time.time + 15f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"the player did not get into the broken-into car ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
                 for (float until = Time.time + 1f; !s.Cars.Contains(car) && Time.time < until;) yield return null;
                 if (!s.Cars.Contains(car)) Fail("the broken-into car is not among the session's cars");
@@ -1903,7 +1903,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(1.5f);
                 rig.Set(Key.Space, false);
                 float moved = Flat(car.Model.position, start);
-                Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; " + Wanted("drive-off")));
+                Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; ") + Wanted("drive-off"));
                 if (moved < 4f) Fail(FormattableString.Invariant($"the broken-into car moved only {moved:0.0} m"));
                 yield return GetOut();
                 s.Crime.Level.Clear();

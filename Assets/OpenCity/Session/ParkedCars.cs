@@ -27,6 +27,7 @@ using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.Rendering;
+using CarCatalog = OpenCity.Traffic.CarCatalog;
 
 namespace OpenCity.Session
 {

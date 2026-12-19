@@ -1888,15 +1888,23 @@ namespace OpenCity.Session
                 if (!s.Cars.Contains(car)) Fail("the broken-into car is not among the session's cars");
                 if (p.IsParked(car)) Fail("the broken-into car is still on its slot");
 
-                // off the slot: out towards the road, then along it
+                // off the slot the way a driver leaves a tight kerb: back up a little, then out towards the road at full lock, then
+                // along it (pulling straight out clipped the car parked in front)
                 Vector3 start = car.Model.position;
                 Vector3 road = -sidewalk;
                 Key steer = Vector3.Dot(road, car.Model.right) > 0f ? Key.D : Key.A;
-                rig.Set(Key.W, true);
+                rig.Set(Key.S, true);
+                yield return rig.Seconds(0.8f);
+                rig.Set(Key.S, false);
+                rig.Set(Key.Space, true);
+                yield return rig.Seconds(0.5f);
+                rig.Set(Key.Space, false);
                 rig.Set(steer, true);
-                yield return rig.Seconds(1.1f);
+                yield return rig.Seconds(0.3f);
+                rig.Set(Key.W, true);
+                yield return rig.Seconds(1.3f);
                 rig.Set(steer, false);
-                yield return rig.Seconds(1.4f);
+                yield return rig.Seconds(1.2f);
                 yield return Shot("40e-drive-off");
                 rig.Set(Key.W, false);
                 rig.Set(Key.Space, true);

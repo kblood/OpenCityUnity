@@ -181,6 +181,17 @@ namespace OpenCity.Tests
             Assert.AreEqual(ShopResult.Bought, host.Screen.Press("accept"), "Enter again buys: " + Where);
         }
 
+        /// <summary>The parked-car fill keeps the kerb in front of Slant's bay and the run-up east of it free (a parked car there
+        /// would block the way in).</summary>
+        [Test]
+        public void SlantsKerbIsKeptFreeOfParkedCars()
+        {
+            var circles = new List<Vector3>(ShopHost.ParkingReserved());
+            bool Free(double x, double z) => circles.Exists(c => (c.x - x) * (c.x - x) + (c.y - z) * (c.y - z) < c.z * c.z);
+            for (double x = ShopHost.BayX - 6; x <= ShopHost.BayX + 24; x += 1)
+                Assert.IsTrue(Free(x, 126.4), FormattableString.Invariant($"the kerb lane at JS ({x:0}, 126.4) is kept free"));
+        }
+
         [UnityTest]
         public IEnumerator TheRepairTakesAShotUpCarBackToNew()
         {

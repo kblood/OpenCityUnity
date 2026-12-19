@@ -682,6 +682,7 @@ namespace OpenCity.Session
             foreach (var bike in BikeCity.Spots) Parked.Reserved.Add(new Vector3((float)bike.X, (float)bike.Z, 5f));
             foreach (var (dx, dz) in AmmoBoxes) Parked.Reserved.Add(new Vector3((float)(Starts[0].X + dx), (float)(Starts[0].Z + dz), 4f));
             for (float z = ReservedFromZ; z <= ReservedToZ; z += 8f) Parked.Reserved.Add(new Vector3(ReservedX, z, 7f));
+            Parked.Reserved.AddRange(ShopHost.ParkingReserved()); // lane respray-shop: Slant Motor Works' kerb
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
         }

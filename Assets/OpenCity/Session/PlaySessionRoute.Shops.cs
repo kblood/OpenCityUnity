@@ -93,7 +93,14 @@ namespace OpenCity.Session
                 rig.Keys();
                 if (!host.InBay(car))
                 {
-                    Say(FormattableString.Invariant($"shops: the drive in did not end in the bay (at JS {s.City.Js(car.Model.position).x:0.0}, {s.City.Js(car.Model.position).y:0.0}); the hatch put in it"));
+                    Vector2 jsAt = s.City.Js(car.Model.position);
+                    float nearestParked = float.PositiveInfinity;
+                    if (s.Parked != null)
+                    {
+                        foreach (var v in s.Parked.Views) nearestParked = Mathf.Min(nearestParked, Vector3.Distance(v.at, car.Model.position));
+                        foreach (var r in s.Parked.RealCars) if (r != null && r.Model != null) nearestParked = Mathf.Min(nearestParked, Vector3.Distance(r.Model.position, car.Model.position));
+                    }
+                    Say(FormattableString.Invariant($"shops: the drive in did not end in the bay (at JS {jsAt.x:0.0}, {jsAt.y:0.0}, {car.Rig.Body.linearVelocity.magnitude:0.0} m/s; controls {(s.Held ? "held" : "free")}, input {car.AcceptInput}, running {car.Running}, {car.Burn.Stage}, seated {s.CarEntry.State}, nearest parked car {nearestParked:0.0} m); the hatch put in it"));
                     car.Place(s.City.Ground(ShopHost.BayX, ShopHost.BayZ) + Vector3.up * 0.1f, west);
                     yield return rig.Seconds(1f);
                 }

@@ -66,7 +66,9 @@
 //  - FloatingOrigin: one Shifted handler shifts every registered car's rig, the feet and snaps both cameras.
 //  - Carjack (CarJack): EnterTaken walks to the driver's door of a car whatever its speed and plays the enter take with a pull-out
 //    hook (IPullOut): once the take has the door open (95 % of its swing) it holds there while the hook pulls the driver out.
-//  - Not ported: Shift+F passenger seat, rear seats, tipped-car escape exits, interrupt before seat_contact.
+//  - Shift+F passenger and rear seats, tipped-car escape exits: CarEntry.Ride.cs (lane doors-passengers). A door the player
+//    opened by hand (CarPanels, E) is taken over by the take's drive where it stands and handed back shut.
+//  - Not ported: interrupt before seat_contact.
 
 using System;
 using System.Collections.Generic;
@@ -85,7 +87,7 @@ namespace OpenCity.Vehicles
     /// </summary>
     [DefaultExecutionOrder(-50)]
     [DisallowMultipleComponent]
-    public sealed class CarEntry : MonoBehaviour
+    public sealed partial class CarEntry : MonoBehaviour
     {
         public enum Phase { OnFoot, Approach, Entering, Seated, Exiting }
 
@@ -247,6 +249,8 @@ namespace OpenCity.Vehicles
             public Transform T;
             public Quaternion ClosedBase, DamageRot, LastWrite;
             public float OpenAngle, OpenSeconds = 1f, F, DamageF;
+            /// <summary>Opened by hand before the take: the drive keeps it at least this open until clip time HeldUntil.</summary>
+            public float Held, HeldUntil = -1f;
             public Vector3 Hinge;          // car-local, Unity axes
             public bool Driven;
         }
@@ -332,8 +336,8 @@ namespace OpenCity.Vehicles
         void Update()
         {
             float dt = Time.deltaTime;
-            bool press = queuedPress;
-            queuedPress = false;
+            bool press = queuedPress, pressRide = queuedRide;
+            queuedPress = queuedRide = false;
             if (ignoreUntil >= 0f && Time.time >= ignoreUntil && State == Phase.OnFoot) RestoreCollisions();
             if (State != Phase.OnFoot && (Car == null || Car.Model == null)) { Cancel(); return; }
 
@@ -344,11 +348,16 @@ namespace OpenCity.Vehicles
                     Prompt = null;
                     if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
                     if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) break; // in mid-air no door is in reach (as at the bikes)
-                    if (!Candidate(out var car, out var data, out var seat, out float metres)) break;
-                    EntryClaims.Offer(this, metres);
+                    bool plain = Candidate(out var car, out var data, out var seat, out float metres);
+                    bool rides = RideCandidate(out var rideCar, out var rideData, out var rideSeat, out float rideMetres);
+                    if (!plain && !rides) break;
+                    EntryClaims.Offer(this, Mathf.Min(plain ? metres : float.MaxValue, rides ? rideMetres : float.MaxValue));
                     if (!EntryClaims.Wins(this)) break;
-                    Prompt = EnterPrompt;
-                    if (press || (readKeys && FootPressed())) BeginEntry(car, data, seat);
+                    Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
+                    bool f = press || (readKeys && FootPressed());
+                    // Shift+F takes a passenger seat where one is in reach; otherwise it is a plain F (Shift is also sprint)
+                    if (rides && (pressRide || (f && readKeys && ShiftHeld()))) BeginRide(rideCar, rideData, rideSeat);
+                    else if (plain && f) BeginEntry(car, data, seat);
                     break;
                 }
                 case Phase.Approach:
@@ -358,7 +367,7 @@ namespace OpenCity.Vehicles
                 default:
                     Prompt = null;
                     StepClips(dt);
-                    if (State == Phase.Seated && (press || (readKeys && Car.AcceptInput && Car.Intent.Enter))) TryExit();
+                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? FootPressed() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
                     break;
             }
             if (dt > 0f) DoorUpdate(dt);
@@ -378,6 +387,8 @@ namespace OpenCity.Vehicles
             // from the pose the player stood in into the take, or from the take before it
             if (prev != null) pose.Apply(cur, curT, prev, prevT, FadeWeight, 1f);
             else pose.Apply(cur, curT, null, 0f, 1f, FadeWeight, true);
+            float arms = ArmsOverride();
+            if (arms > 0f) pose.ApplyArms(ride.Arms, ride.ArmsT, arms);
             DoorWrite();
             HandsUpdate();
             if (State == Phase.Seated && seatMeasureAt >= 0f && Time.time >= seatMeasureAt && Log.Enter != null)
@@ -478,11 +489,11 @@ namespace OpenCity.Vehicles
 
         // ---------------------------------------------------------------- entry
 
-        void BeginEntry(PlayerCar car, CarEntryCar data, CarEntrySeat seat)
+        void BeginEntry(PlayerCar car, CarEntryCar data, CarEntrySeat seat, RidePlan plan = null)
         {
             if (motor == null || anim == null || feet == null) { Message = "The player cannot get in (no motor, animator or feet)."; return; }
-            var claim = data.Seat(Driver) ?? seat; // plain F claims the driver seat
-            var enter = VehicleClips.Get(VehicleClips.Take(car.Data.Id, seat.id == Driver ? "enter_d" : "enter_p"));
+            var claim = plan != null ? seat : data.Seat(Driver) ?? seat; // plain F claims the driver seat, Shift+F the seat itself
+            var enter = plan != null ? plan.Enter : VehicleClips.Get(VehicleClips.Take(car.Data.Id, seat.id == Driver ? "enter_d" : "enter_p"));
             var idle = VehicleClips.Get(VehicleClips.Take(car.Data.Id, "idle"));
             if (enter == null || idle == null || !HasPose(enter) || !HasPose(idle))
             {
@@ -496,6 +507,7 @@ namespace OpenCity.Vehicles
             RestoreCollisions();
             Car = car;
             carData = data;
+            ride = seatPlan = plan;
             entrySeat = seat;
             claimSeat = claim;
             exitSeat = null;
@@ -507,7 +519,7 @@ namespace OpenCity.Vehicles
             Log.EnterDoor = enter.doorId ?? "";
             if (blend != null) blend.ResetMeasures();
 
-            car.Running = true;
+            if (plan == null) car.Running = true; // a passenger does not start the engine
             car.Parked = true;
             car.AcceptInput = false;
             IgnoreCar(car);
@@ -654,7 +666,7 @@ namespace OpenCity.Vehicles
         /// <summary>How far the take has faded in, from the take before it or (entering) from the pose the player stood in.</summary>
         float FadeWeight => fadeDur <= 0f ? 1f : Mathf.Clamp01(fadeT / fadeDur);
 
-        void StartClip(VehicleClip clip, float blendSeconds, bool warp)
+        void StartClip(VehicleClip clip, float blendSeconds, bool warp, float startT = 0f)
         {
             if (!inClips)
             {
@@ -673,8 +685,8 @@ namespace OpenCity.Vehicles
             prevT = curT;
             prevLog = curLog;
             cur = clip;
-            curT = 0f;
-            curEventT = -1f;
+            curT = startT;
+            curEventT = startT > 0f ? startT : -1f;
             fadeT = 0f;
             fadeDur = blendSeconds * BlendScale;
             clipFrame = Time.frameCount;
@@ -700,6 +712,7 @@ namespace OpenCity.Vehicles
                     start = CarFrame.Point(js);
                     startYaw = CarFrame.Yaw(yr);
                 }
+                start += RideShift(clip, 0f); // a seat's borrowed take starts at its own door
                 warpPos = transform.localPosition - start;
                 warpYaw = Mathf.DeltaAngle(startYaw, transform.localEulerAngles.y);
                 // the walking capsule floats its skin (2 cm) over the ground: that part goes at once, only a kerb waits for the seat
@@ -739,6 +752,9 @@ namespace OpenCity.Vehicles
                 fadeT += dt;
                 if (prev != null) prevT += dt * prev.speed;
                 if (!cur.loop) curT = Mathf.Min(curT, cur.duration + 1f);
+                // a passenger's enter take holds its seated frame (the passenger side's goes on with a climb to the driver's seat)
+                if (ride != null && cur == enterClip) curT = Mathf.Min(curT, ride.EnterEnd);
+                if (seatPlan != null && prev == enterClip) prevT = Mathf.Min(prevT, seatPlan.EnterEnd);
             }
             if (pull != null && cur == enterClip && pullAt >= 0f && curT >= pullAt)
             {
@@ -750,6 +766,11 @@ namespace OpenCity.Vehicles
             FireEvents();
             if (prev != null && FadeWeight >= 1f) { prev = null; prevLog = null; }
             PoseRoot();
+            if (ride != null && cur == enterClip)
+            {
+                if (curT >= ride.EnterEnd && State == Phase.Entering) RideSeated();
+                return;
+            }
             if (cur.loop || curT < cur.duration) return;
             if (cur == enterClip) EnterDone();
             else if (cur == exitClip) HandBack();
@@ -774,6 +795,7 @@ namespace OpenCity.Vehicles
             clip.Root(t, out Vector3 js, out float yawRad);
             local = CarFrame.Point(js);
             yaw = CarFrame.Yaw(yawRad);
+            local += RideShift(clip, t);
             if (clip == exitClip) local.y += exitLift * Smooth(exitFootOut, exitStand, t); // up a kerb or down from one as he stands up
             if (clip != warpClip) return;
             float k = 1f - Smooth(0f, StartEase, t), ky = 1f - Smooth(SeatEaseFrom, SeatEaseTo, t);
@@ -818,6 +840,8 @@ namespace OpenCity.Vehicles
         {
             Message = null;
             if (!Stopped(Car)) { Refuse(StopMessage); return; }
+            if (Car.Model.up.y < UprightY) { TippedExit(); return; }
+            if (ride != null) { TryRideExit(); return; }
             var order = new List<CarEntrySeat>();
             if (claimSeat != null) order.Add(claimSeat);
             foreach (var id in new[] { Driver, Passenger })
@@ -869,11 +893,11 @@ namespace OpenCity.Vehicles
 
         /// <summary>Room to stand where the exit clip ends: up to 0.7 m along the car from the seat's exit point, which
         /// <see cref="ExitTarget"/> (the browser's check) sweeps.</summary>
-        bool LandingFree(PlayerCar car, VehicleClip clip, float ground)
+        bool LandingFree(PlayerCar car, VehicleClip clip, float ground, Vector3 shift = default)
         {
             if (clip == null) return true;
             clip.Root(clip.duration, out Vector3 js, out _);
-            Vector3 p = car.Model.TransformPoint(CarFrame.Point(js));
+            Vector3 p = car.Model.TransformPoint(CarFrame.Point(js) + shift);
             int n = Physics.OverlapCapsuleNonAlloc(new Vector3(p.x, ground + 0.3f, p.z), new Vector3(p.x, ground + 1.6f, p.z), LandingRadius, Overlaps,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (!Own(Overlaps[i], car)) return false;
@@ -1014,6 +1038,7 @@ namespace OpenCity.Vehicles
             Physics.SyncTransforms();
             if (anim != null) anim.Play(StandState, 0, 0f); // under the take's pose, which fades out (FadeOut)
             Car = null;
+            ride = seatPlan = null;
             EntryClaims.Release(this);
             SetPhase(Phase.OnFoot);
         }
@@ -1036,7 +1061,7 @@ namespace OpenCity.Vehicles
                 // the car the player leaves stays parked with the engine off
                 Car.Parked = true;
                 Car.AcceptInput = false;
-                Car.Running = false;
+                if (ride == null) Car.Running = false;
             }
             if (State == Phase.Approach)
             {
@@ -1045,6 +1070,7 @@ namespace OpenCity.Vehicles
                 feet.FlushStances();
                 feet.Segment = savedSegment;
                 Car = null;
+                ride = seatPlan = null;
                 EntryClaims.Release(this);
                 SetPhase(Phase.OnFoot);
             }
@@ -1069,16 +1095,22 @@ namespace OpenCity.Vehicles
 
         // ---------------------------------------------------------------- door
 
+        /// <summary>The door node a take drives: a borrowed take turns its seat's own door.</summary>
+        string DoorNodeOf(VehicleClip clip) => clip != null && ride?.Door != null && (clip == ride.Enter || clip == ride.Exit) ? ride.Door.node : clip?.doorNode;
+
         void BindDoor(VehicleClip clip)
         {
-            if (string.IsNullOrEmpty(clip.doorNode) && string.IsNullOrEmpty(clip.doorId)) return;
-            var info = carData?.Door(clip.doorId) ?? carData?.DoorByNode(clip.doorNode);
-            string node = !string.IsNullOrEmpty(clip.doorNode) ? clip.doorNode : info?.node;
+            bool own = ride?.Door != null && (clip == ride.Enter || clip == ride.Exit);
+            if (!own && string.IsNullOrEmpty(clip.doorNode) && string.IsNullOrEmpty(clip.doorId)) return;
+            var info = own ? ride.Door : carData?.Door(clip.doorId) ?? carData?.DoorByNode(clip.doorNode);
+            string node = own ? info.node : !string.IsNullOrEmpty(clip.doorNode) ? clip.doorNode : info?.node;
             if (string.IsNullOrEmpty(node)) return;
             if (door != null && door.Node == node && door.T != null) return;
             ReleaseDoor();
             var t = FindDeep(Car.Model, node);
             if (t == null) { Debug.LogWarning($"CarEntry: {Car.Data.Id} has no door node {node}"); return; }
+            // a door opened by hand (E): the drive takes it over where it stands and holds it there until the take opens it as far
+            float held = CarPanels.Find(Car)?.Claim(node) ?? 0f;
             var prefab = CarCatalog.Model(Car.Data.Id);
             var closed = prefab != null ? FindDeep(prefab.transform, node) : null;
             float open = info != null ? info.openAngle : clip.openAngle;
@@ -1092,6 +1124,9 @@ namespace OpenCity.Vehicles
                 Hinge = info?.pivot != null && info.pivot.Length >= 3 ? CarFrame.Point(info.pivot) : Vector3.zero,
                 DamageRot = t.localRotation,
                 LastWrite = t.localRotation,
+                F = held,
+                Held = held,
+                HeldUntil = held > 0f ? OpenAt(clip) : -1f,
             };
             door.DamageF = CarFrame.DoorFraction(door.ClosedBase, t.localRotation, open);
         }
@@ -1109,6 +1144,11 @@ namespace OpenCity.Vehicles
                 door.LastWrite = now;
             }
             float target = DoorTarget(out bool driven, out var log);
+            if (door.Held > 0f)
+            {
+                if (!driven || target >= door.Held || curT >= door.HeldUntil) door.Held = 0f;
+                else target = door.Held;
+            }
             door.Driven = driven;
             door.F = Mathf.MoveTowards(door.F, target, dt / Mathf.Max(0.05f, door.OpenSeconds));
             if (log != null) log.DoorMaxDeg = Mathf.Max(log.DoorMaxDeg, Mathf.Max(door.F, door.DamageF) * Mathf.Abs(door.OpenAngle) * Mathf.Rad2Deg);
@@ -1118,13 +1158,13 @@ namespace OpenCity.Vehicles
         {
             driven = false;
             log = null;
-            if (cur != null && cur.doorNode == door.Node)
+            if (cur != null && DoorNodeOf(cur) == door.Node)
             {
                 driven = true;
                 log = curLog;
                 return cur.Float(cur.door, curT);
             }
-            if (prev != null && prev.doorNode == door.Node && FadeWeight < 1f)
+            if (prev != null && DoorNodeOf(prev) == door.Node && FadeWeight < 1f)
             {
                 driven = true;
                 log = prevLog;
@@ -1150,6 +1190,7 @@ namespace OpenCity.Vehicles
         {
             if (door == null) return;
             if (door.T != null && door.T.gameObject.activeInHierarchy) door.T.localRotation = door.DamageRot;
+            if (Car != null) CarPanels.Find(Car)?.Unclaim(door.Node);
             door = null;
         }
 
@@ -1265,7 +1306,15 @@ namespace OpenCity.Vehicles
             }
             Vector3 local = CarFrame.Point(clip.Vec3(track, t));
             weight = Mathf.Clamp01(clip.Float(left ? clip.handLW : clip.handRW, t));
-            if (door != null && clip.doorNode == door.Node && clip.Step(left ? clip.handLDoor : clip.handRDoor, t) > 0.5f)
+            bool doorHand = clip.Step(left ? clip.handLDoor : clip.handRDoor, t) > 0.5f;
+            if (ride != null)
+            {
+                // a borrowed take: the hand on the door moves with the door, the other with the body; none holds the wheel
+                local += doorHand ? ride.DoorShift : RideShift(clip, t);
+                if (!doorHand && RideWheel(clip, t)) weight = 0f;
+                if (doorHand && ride.Far) weight *= 1f - RideK(clip, t);
+            }
+            if (door != null && DoorNodeOf(clip) == door.Node && doorHand)
             {
                 onDoor = true;
                 // on the door: follow the door's actual opening, not the baked one (anchors.js door-mounted anchors)

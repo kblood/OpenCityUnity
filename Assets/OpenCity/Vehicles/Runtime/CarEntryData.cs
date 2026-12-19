@@ -22,6 +22,17 @@ namespace OpenCity.Vehicles
         public float openAngle, openSeconds;
     }
 
+    /// <summary>A hinged part a person on foot opens and shuts (vehicle.json parts, lane doors-passengers): a door, the bonnet, the
+    /// rear opening (hatch, trunk, tailgate) or the fuel flap; side front, rear, left (JS -X) or right; signed open angle (rad).</summary>
+    [Serializable]
+    public sealed class CarEntryPanel
+    {
+        public string id, node, kind, side;
+        public bool lockable;
+        public float[] pivot, axis;
+        public float openAngle, openSeconds;
+    }
+
     [Serializable]
     public sealed class CarEntryWheel
     {
@@ -58,6 +69,9 @@ namespace OpenCity.Vehicles
         public float entryRange = 2.45f;
         public string[] doorMounted;
         public CarEntryDoor[] doors;
+        /// <summary>Width, height, length (m), and the panels (lane doors-passengers).</summary>
+        public float[] dimensionsM;
+        public CarEntryPanel[] panels;
         public CarEntrySeat[] seats;
 
         public CarEntrySeat Seat(string seatId)

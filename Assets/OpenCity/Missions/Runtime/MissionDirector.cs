@@ -46,6 +46,8 @@ namespace OpenCity.Missions
         public int ObjectivesEntered => objectivesEntered;
         public string LastPassed { get; private set; }
         public int LastPayout { get; private set; }
+        /// <summary>After a mission is passed and paid (the mission is over by then): the session's autosave (BACKLOG 29).</summary>
+        public event Action<MissionDefinition, int> Passed;
         public double StartRadius => content.Catalog.Rules.StartRadius;
         /// <summary>Missions this build cannot run (<see cref="IMissionVehicleLeg.Refusal"/>) have no ring, blip or prompt: the game
         /// offers only what can be finished. Off (the mission smokes) they show and say why.</summary>
@@ -100,6 +102,27 @@ namespace OpenCity.Missions
             LastPayout = payout;
             Vehicles.EndMission();
             Say($"Mission passed · {mission.Name} · ${payout.ToString("N0", CultureInfo.InvariantCulture)}", false);
+            Passed?.Invoke(mission, payout);
+        }
+
+        /// <summary>Ends the running mission without pay or failure (a loaded save: the world it ran in is gone). Returns whether one ran.</summary>
+        public bool Abandon()
+        {
+            if (runner.Mission == null) return false;
+            runner.Cancel();
+            failure = null;
+            reportLeft = 0;
+            Vehicles.EndMission();
+            return true;
+        }
+
+        /// <summary>The story so far from a save: how often each mission was passed (what later payouts go by). Replaces what there was.</summary>
+        public void RestorePasses(IEnumerable<KeyValuePair<string, int>> passes)
+        {
+            completed.Clear();
+            if (passes == null) return;
+            foreach (var p in passes)
+                if (!string.IsNullOrEmpty(p.Key) && p.Value > 0) completed[p.Key] = p.Value;
         }
 
         void Say(string text, bool bad)

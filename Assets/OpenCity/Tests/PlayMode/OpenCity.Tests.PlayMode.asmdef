@@ -33,7 +33,8 @@
         "GameSystems.Wanted",
         "GameSystems.Police",
         "Unity.AI.Navigation",
-        "GameSystems.HitReact"
+        "GameSystems.HitReact",
+        "GameSystems.Shops"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

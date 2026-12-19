@@ -203,6 +203,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
+                if (!Failed && !skip.Contains("shops")) yield return Shops(); // lane respray-shop (PlaySessionRoute.Shops.cs)
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("death")) yield return Death();

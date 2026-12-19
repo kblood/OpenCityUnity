@@ -432,6 +432,7 @@ namespace OpenCity.Session
             }
             Menu = PauseMenu.Create(this);
             Map = MapScreen.Create(this);
+            StartShops(); // lane respray-shop: Slant Motor Works and Wren Corner Market (PlaySession.Shops.cs)
         }
 
         bool SpawnPlayer()
@@ -704,7 +705,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Saves != null ? Saves.Fade : 0f);
+                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f));
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -837,11 +838,14 @@ namespace OpenCity.Session
             if (Perception != null && Motor != null) Perception.Crash(Motor.transform.position, deltaV);
         }
 
-        /// <summary>"E  Stop call" by a caller, else "E  Change clothes" by a wardrobe (lane police-perception).</summary>
+        /// <summary>"E  Stop call" by a caller, else a shop's ("E  Shop · Wren Corner Market", lane respray-shop), else "E  Change clothes"
+        /// by a wardrobe (lane police-perception).</summary>
         string CallOrWardrobe()
         {
             string call = Crime != null ? Crime.Prompt : "";
             if (call.Length > 0) return call;
+            string shop = Shops != null ? Shops.PromptNow : "";
+            if (shop.Length > 0) return shop;
             return Outfit != null ? Outfit.PromptNow : "";
         }
 
@@ -849,7 +853,8 @@ namespace OpenCity.Session
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
-            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount);
+            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)
+            && (Shops == null || !Shops.Busy);
 
         string EdgeNotice()
         {

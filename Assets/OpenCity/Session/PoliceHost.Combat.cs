@@ -450,7 +450,7 @@ namespace OpenCity.Session
                 if (c == null) { gone.Add(kv.Key); continue; }
                 var h = kv.Value;
                 if (h.Disabled && c.HaltUntil < Runner.SimTime + 60) Runner.Traffic.Halt(c.Id, 3600);
-                if (h.Health >= CarSmokesBelow || Time.time < h.NextPuff) continue;
+                if (SmokeByDamage || h.Health >= CarSmokesBelow || Time.time < h.NextPuff) continue;
                 h.NextPuff = Time.time + every * (h.Disabled ? 1f : 2f);
                 Runner.EnginePose(c, out Vector3 at, out Quaternion rot);
                 fx ??= ShotEffects.Get();

@@ -32,9 +32,9 @@ namespace OpenCity.Session
     /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
     /// marker over them, the HUD's call bar), the player runs up and E stops the call.
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
-    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,drivers,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,drivers,wreck,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
-    public static class PlaySessionRoute
+    public static partial class PlaySessionRoute
     {
         public const string Name = "play-session";
         public const int FailCode = 10;
@@ -80,7 +80,7 @@ namespace OpenCity.Session
             if (session.Menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
         }
 
-        sealed class Play
+        sealed partial class Play
         {
             readonly SmokeRouteContext ctx;
             readonly BikeRouteRig rig;
@@ -161,6 +161,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
+                if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 rig.Release();
                 meter.Begin("end");

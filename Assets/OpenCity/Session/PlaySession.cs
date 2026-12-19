@@ -33,7 +33,7 @@ namespace OpenCity.Session
     /// scene, where the floating origin moves them. The player's root moves with whatever it sits in or on, so the origin, the streamer,
     /// the crowd and the traffic all follow that one transform. <see cref="StreetLife"/> lets the systems see each other.
     /// </summary>
-    public sealed class PlaySession : MonoBehaviour
+    public sealed partial class PlaySession : MonoBehaviour
     {
         public static PlaySession Active { get; private set; }
 
@@ -381,6 +381,7 @@ namespace OpenCity.Session
             Missions.ModelHook += WitnessHud;
             Missions.ModelHook += DownHud;
             City.Origin.Shifted += OnShifted;
+            StartWrecks(); // lane car-damage: cars that burn and blow up (PlaySession.Wrecks.cs)
 
             // ---- until the street is peopled and the cars have settled ----
             for (float until = Time.realtimeSinceStartup + 20f, least = Time.realtimeSinceStartup + 1.5f; ;)
@@ -512,6 +513,8 @@ namespace OpenCity.Session
             if (Crime != null) Crime.Gunfire(shot.Origin, shot.Loudness);
             // lane police-combat: a round past an officer is a shot at the police, one in a police car damages it
             if (Police != null) Police.PlayerFired(shot);
+            // lane car-damage: a round in any car damages it (smoke, fire, explosion)
+            Wrecks?.Shot(shot);
         }
 
         /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>

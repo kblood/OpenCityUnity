@@ -576,6 +576,16 @@
       "author": "OpenCityUnity contributors",
       "source": "hand-written in lane polish-1 (copies of the bootstrap URP Lit material with other colours)",
       "notes": "Ammo box case (olive) and band (yellow) URP Lit materials; no textures."
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Session/CarFireAudio.cs",
+        "Assets/OpenCity/Session/CarFireEffects.cs"
+      ],
+      "licence": "CC0-1.0",
+      "author": "OpenCityUnity contributors",
+      "source": "generated at runtime by these two files (lane car-damage): seeded synthesis of the explosion (low thump, noise crack, rumbling tail) and the fire loop (filtered roar, random crackles), and procedural smoke-puff and flame textures; no recording, no sample, no third-party image",
+      "notes": "No asset file is committed: the clips and textures are made in memory at start-up. Listed so the provenance of the car fire and explosion sound and particles is on record."
     }
   ]
 }

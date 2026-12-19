@@ -58,7 +58,7 @@ namespace OpenCity.Session
             root.Add(box);
             title = Page.Text(box, "slots-title", "", 30, Page.Ink, true, 5);
             title.style.marginBottom = 8;
-            why = Page.Text(box, "slots-why", "", 16, new Color32(0xef, 0x88, 0x7f, 255));
+            why = Page.Text(box, "slots-why", "", 16, Problem);
             why.style.marginBottom = 14;
             why.style.whiteSpace = WhiteSpace.Normal;
             list = new MenuList(box, "slots");
@@ -82,7 +82,8 @@ namespace OpenCity.Session
             var rows = MenuList.SlotRows(slots, s => save || s.Ok);
             rows.Add(new MenuList.Row { Id = BackItem, Label = "Back" });
             list.Set(rows, select);
-            Say(save ? Refusal : (rows.Count(r => r.Enabled) == 1 ? "Nothing saved yet" : null));
+            if (save) Say(Refusal, Problem);
+            else Say(rows.Count(r => r.Enabled) == 1 ? "Nothing saved yet" : null, Page.Caption);
             root.style.display = DisplayStyle.Flex;
         }
 
@@ -92,9 +93,13 @@ namespace OpenCity.Session
             if (root != null) root.style.display = DisplayStyle.None;
         }
 
-        void Say(string text)
+        /// <summary>A refusal or failure reads red; what a choice did reads in the accent.</summary>
+        static readonly Color Problem = new Color32(0xef, 0x88, 0x7f, 255);
+
+        void Say(string text, Color color)
         {
             why.text = text ?? "";
+            why.style.color = color;
             why.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
@@ -122,8 +127,8 @@ namespace OpenCity.Session
             if (!Open || row == null || !row.Enabled) return null;
             if (item == BackItem) { Hide(); return null; }
             if (!Saving) return item;
-            if (session.Saves.SaveTo(item)) { Show(true, item); Say("Saved to " + SaveStore.TitleOf(item)); }
-            else Say(Refusal ?? "The game could not be saved");
+            if (session.Saves.SaveTo(item)) { Show(true, item); Say("Saved to " + SaveStore.TitleOf(item), Page.Accent); }
+            else Say(Refusal ?? "The game could not be saved", Problem);
             return null;
         }
 

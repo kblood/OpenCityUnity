@@ -159,6 +159,7 @@ namespace OpenCity.Session
         readonly Label[] values = new Label[Items.Length];
         int selected;
         Vector2 pointer;
+        VisualElement box;
 
         static readonly (string keys, string pad, string what)[] Help =
         {
@@ -191,7 +192,7 @@ namespace OpenCity.Session
             root.style.backgroundColor = new Color(0.03f, 0.05f, 0.06f, 0.55f);
             root.style.alignItems = Align.Center;
             root.style.justifyContent = Justify.Center;
-            var box = new VisualElement { name = "pause" };
+            box = new VisualElement { name = "pause" };
             box.style.width = 700;
             box.style.paddingTop = box.style.paddingBottom = 30;
             box.style.paddingLeft = box.style.paddingRight = 36;
@@ -318,6 +319,13 @@ namespace OpenCity.Session
                 if (click) Do(values[i] != null && panel.x < values[i].worldBound.center.x ? -1f : 1f);
                 return;
             }
+        }
+
+        // A slot page stands in for the menu's box rather than over it (its rows read through the page's translucent box,
+        // play-session 03d/03e); after the frame's input and the route's coroutines, so a page opened or shut this frame counts.
+        void LateUpdate()
+        {
+            if (box != null) box.style.visibility = Open && Slots.Open ? Visibility.Hidden : Visibility.Visible;
         }
 
         void Move(int by)

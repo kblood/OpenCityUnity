@@ -48,6 +48,11 @@ namespace OpenCity.Session
             public long TrafficSeed = 7;
             /// <summary>Tiles load within this of the player (m; the smoke's --load-radius makes the streamer work on the ride).</summary>
             public float LoadRadius = PlaySession.LoadRadius;
+            /// <summary>A save to start from (the title screen's Continue and Load), or null for a new game.</summary>
+            public GameSystems.Saves.SaveGame Load;
+            /// <summary>Where the saves are read and written; null: the player's own (<see cref="GameSaves.PlayerFolder"/>), or an
+            /// unattended run's apart from them (<see cref="GameSaves.AutomationFolder"/>).</summary>
+            public string SaveFolder;
         }
 
         /// <summary>A vehicle's or the player's place, JS frame (x east, z south), heading radians (0 = +z).</summary>
@@ -95,7 +100,7 @@ namespace OpenCity.Session
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
         public WeaponHud WeaponHud { get; private set; }
-        /// <summary>Zero health (and F9 in development builds): <see cref="DownedPlayer"/>, the DOWN screen and the hospital.</summary>
+        /// <summary>Zero health (and F8 in development builds): <see cref="DownedPlayer"/>, the DOWN screen and the hospital.</summary>
         public DownedPlayer Downed { get; private set; }
         UnityEngine.UIElements.VisualElement fadeOverlay, downScreen;
         /// <summary>BACKLOG 12: traffic drivers reacting to a gun aimed at them, to shots close by and to the player's car hitting theirs.</summary>
@@ -122,6 +127,8 @@ namespace OpenCity.Session
         public MissionHost Missions { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
+        /// <summary>The saves: F5 / F9, the mission autosave, the pause menu's Save and Load (<see cref="SessionSaves"/>).</summary>
+        public SessionSaves Saves { get; private set; }
         /// <summary>The pause map and the GPS (BACKLOG 60, 61): M or the pad's Back.</summary>
         public MapScreen Map { get; private set; }
         /// <summary>A game screen pauses the game (the menu or the map).</summary>
@@ -152,7 +159,7 @@ namespace OpenCity.Session
         public readonly Wallet Wallet = new Wallet();
         /// <summary>The driver's injury in a crash of the car the player drives: modest, nothing below 7 m/s of delta-v.</summary>
         public readonly CrashInjury Injury = new CrashInjury();
-        /// <summary>The debug key's hit (F9, development builds only: <see cref="DownedPlayer"/>), in points before armour.</summary>
+        /// <summary>The debug key's hit (F8, development builds only: <see cref="DownedPlayer"/>), in points before armour.</summary>
         public const float DebugHit = 15f;
         public LoadingScreen Loading { get; private set; }
 
@@ -416,6 +423,12 @@ namespace OpenCity.Session
                 Loading.Progress(0.92f + 0.08f * Mathf.Clamp01(Crowd.PeopleCap > 0 ? Crowd.Visible / (Crowd.PeopleCap * 0.5f) : 0f), "Waking the street");
                 yield return null;
             }
+            Saves = new SessionSaves(this, GameSaves.FolderFor(Setup.SaveFolder, Setup.Unattended));
+            if (Setup.Load != null)
+            {
+                Loading.Progress(1f, "Loading the save");
+                yield return Saves.Load(Setup.Load, fade: false);
+            }
             Menu = PauseMenu.Create(this);
             Map = MapScreen.Create(this);
         }
@@ -663,13 +676,15 @@ namespace OpenCity.Session
         {
             if (!Ready || Time.timeScale <= 0f) return;
             RestCars();
-            BackOnTheStreet();
+            if (Saves == null || !Saves.Loading) BackOnTheStreet();
             Hurt();
+            Saves?.Tick(!held && Menu != null && !Menu.Open && Menu.ClosedFrame != Time.frameCount
+                && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount));
         }
 
         PlayerCar injuring;
 
-        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F9 (a debug hit, development builds). Zero
+        /// <summary>The vitals' sources so far: crashes of the car the player drives, and F8 (a debug hit, development builds). Zero
         /// health: <see cref="DownedPlayer"/> (the DOWN screen, the hospital).</summary>
         void Hurt()
         {
@@ -682,11 +697,11 @@ namespace OpenCity.Session
                 if (car != null) car.Impact += OnImpact;
             }
             var kb = Keyboard.current;
-            Downed?.Tick(!held && kb != null && kb.f9Key.wasPressedThisFrame, Time.deltaTime);
+            Downed?.Tick(!held && kb != null && kb.f8Key.wasPressedThisFrame, Time.deltaTime);
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f);
+                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Saves != null ? Saves.Fade : 0f);
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -878,6 +893,7 @@ namespace OpenCity.Session
         void OnDestroy()
         {
             if (injuring != null) injuring.Impact -= OnImpact;
+            Saves?.Dispose();
             if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
             if (Active == this) Active = null;
         }

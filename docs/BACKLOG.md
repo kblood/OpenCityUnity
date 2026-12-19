@@ -39,8 +39,8 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 25 | Night Manifest mission | missions | missing | S | 18, 24 | Cheap once Tolvan and break-in land | todo |
 | 26 | Glass Invoice mission | missions | missing | M | 3, 6, 18, 23 | Second story mission; shows guns + break-in | todo |
 | 27 | Last Known Address mission | missions | missing | L | 19, 23 | Finishes the 4 web missions | todo |
-| 28 | Save slots, minimal GTA-style: player, wallet, owned cars + where parked, story progress | saves | missing | M | 2 | Progress must survive a restart; no migration work | todo |
-| 29 | Mission autosave on pass | saves | missing | S | 28 | One call once saves exist | todo |
+| 28 | Save slots, minimal GTA-style: player, wallet, owned cars + where parked, story progress | saves | missing | M | 2 | Progress must survive a restart; no migration work | done lane/saves-title (autosave + 3 slots, JSON v1 under persistentDataPath/saves; GameSystems saves 0.1.0; no car ownership yet, so the last driven car and where it stands) |
+| 29 | Mission autosave on pass | saves | missing | S | 28 | One call once saves exist | done lane/saves-title |
 | 30 | Parked cars along every kerb, lot and driveway (district density, varied models/paint, taken/broken-in) | parking | partial | L | 24 | Empty kerbs are the most visible gap; also supply for stealing | todo |
 | 31 | Audio mixer buses + volume sliders + mute | audio | missing | S | - | Radio, guns and ambience need levels | done lane/audio-mix (OpenCityMix mixer: Master / Music+radio / SFX / Vehicles / Ambience / Voice, every source routed; levels 100/70/90/80/70/100 % and mute on the pause menu's Settings page, PlayerPrefs; automated runs stay silent: listener 0 and the mixer master at -80 dB; GameSystems soundscape 0.1.0) |
 | 32 | Car audio: engine by rpm/gear/damage, skid, impact, glass, scrape, doors; traffic cars audible | vehicle audio | partial | M | 31 | One engine loop only; driving feel | engine done, landed from lane/engine-audio 2026-12-16 after 90e416b (CC0 recordings layered by rpm and load, starter/shutdown, per-car idle and pitch; motorcycle loops recorded too; docs/evidence/engine-audio/); damage, skid, impact, glass, scrape, doors, traffic cars still todo |
@@ -81,9 +81,9 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 67 | Wren Corner Market counter (first aid, vest) | shops | missing | M | 1, 2, 62 | Heal/armour loop; counter at the door, walk-in later (#118) | todo |
 | 68 | Safehouse Wren Flat: save ring, cot rest +6 h | properties | missing | M | 28, 35 | Where the player saves | todo |
 | 69 | Wren Flat Garage: buy used Mote $240, register driven car, sell parked car | properties | missing | M | 2, 28 | Owned cars, as the owner wants in saves | todo |
-| 70 | Quick-save/quick-load checkpoint | saves | missing | S | 28 | Testing and player convenience | todo |
+| 70 | Quick-save/quick-load checkpoint | saves | missing | S | 28 | Testing and player convenience | done lane/saves-title (F5 / F9 through the autosave slot; refused while wanted or on a mission; the debug hit moved to F8) |
 | 71 | Phone: contacts to start missions, quick-save, abandon mission | phone | missing | M | 28 | Missions now start only at rings | todo |
-| 72 | Title screen + New game / Continue / Load | menus | missing | S | 28 | Game boots straight into play | todo |
+| 72 | Title screen + New game / Continue / Load | menus | missing | S | 28 | Game boots straight into play | done lane/saves-title (keyboard, pad and mouse; automated runs skip it) |
 | 73 | Settings page: mouse sensitivity, invert Y, FOV, shake, resolution, window, vsync, frame cap | settings | missing | S | - | Desktop basics | partial lane/audio-mix (pause menu Settings page: volumes, mute, look sensitivity, invert Y, FOV in PlayerPrefs; still to do: shake, resolution, window, vsync, frame cap) |
 | 74 | Settings: weather pick, day length | settings | missing | S | 35, 36 | Web parity | todo |
 | 75 | Automatic quality tier from frame time | LOD | missing | S | - | Web parity; manual tier only | todo |

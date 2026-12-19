@@ -137,6 +137,8 @@ namespace OpenCity.Session
         /// <summary>Lane police-perception: what the police see and hear, its HUD, and the player's clothes (part of the description).</summary>
         public PolicePerception Perception { get; private set; }
         public PoliceSearchHud SearchHud { get; private set; }
+        /// <summary>Lane police-escalation: the helicopter at five stars (roadblocks and spike strips are the PoliceHost's).</summary>
+        public PoliceHelicopter Helicopter { get; private set; }
         public PlayerOutfit Outfit { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
@@ -375,6 +377,14 @@ namespace OpenCity.Session
             Perception.Tier = QualityTiers.Current;
             Perception.Night = () => Setup.Night;
             Police.Perception = Perception;
+            Helicopter = wanted.AddComponent<PoliceHelicopter>();
+            Helicopter.Police = Police;
+            Helicopter.Crime = Crime;
+            Helicopter.Perception = Perception;
+            Helicopter.Motor = Motor;
+            Helicopter.SetTier(QualityTiers.Current);
+            Perception.Helicopter = Helicopter;
+            Police.Helicopter = Helicopter;
             SearchHud = PoliceSearchHud.Attach(Perception, Crime, Missions.Panel.View.Root);
             Missions.ModelHook += SearchHud.Fill;
             Missions.ModelHook += PoliceHud;
@@ -614,6 +624,7 @@ namespace OpenCity.Session
             if (Police != null) Police.Tier = tier;
             if (Drivers != null) Drivers.MaxActive = DriversFor(tier);
             if (Perception != null) Perception.Tier = tier;
+            if (Helicopter != null) Helicopter.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }

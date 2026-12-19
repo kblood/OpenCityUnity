@@ -85,7 +85,17 @@ namespace OpenCity.Session
         {
             public CarBurn Burn = new CarBurn();
             public Fx Fx = new Fx();
+            /// <summary>How long a dead traffic car has stood out of sight and away from the player (s).</summary>
+            public float Unseen;
         }
+
+        /// <summary>A traffic car shot dead (not burning) is towed away once it has stood this long out of sight (s) and this far from
+        /// the player (m): the traffic queued behind it cannot drive round it.</summary>
+        public const float TowSeconds = 20f, TowBeyond = 40f;
+        public int Towed { get; private set; }
+
+        /// <summary>Traffic car <paramref name="id"/> stands with a dead engine (shot dead or burning): it stands on purpose.</summary>
+        public bool Dead(string id) => traffic.TryGetValue(id, out var s) && s.Burn.EngineDead;
 
         readonly Dictionary<PlayerCar, Fx> fx = new Dictionary<PlayerCar, Fx>();
         readonly Dictionary<string, TrafficBurn> traffic = new Dictionary<string, TrafficBurn>();
@@ -239,6 +249,7 @@ namespace OpenCity.Session
                     if (b.EngineDead && car.HaltUntil < Runner.SimTime + 60) Runner.Traffic.Halt(id, 3600);
                     Report(events & ~BurnEvents.Exploded, b, at + Vector3.up * 0.8f, "traffic car " + id, s.Fx.ByPlayer);
                     if ((events & BurnEvents.Exploded) != 0) { BlowTraffic(id, s, at, rot); continue; }
+                    if (b.EngineDead && !b.Burning && Tow(id, s, at, dt)) continue;
                     Vector3 bonnet = at + rot * new Vector3(0f, 1.05f, 1.55f);
                     Draw(b, s.Fx, bonnet, rot * Vector3.right, 1.3f, at + rot * new Vector3(0f, 0.35f, -1.8f), eye, spend, effects, id.GetHashCode() * 0.001f);
                 }
@@ -283,6 +294,21 @@ namespace OpenCity.Session
                 effects.Smoke(tank, false, 0.35f, rng); // fuel vapour from the holed tank
             }
             if (flames) fires.Add(((bonnet - eye).sqrMagnitude, bonnet, seed));
+        }
+
+        /// <summary>Counts a dead traffic car's time out of sight and away from the player; tows it (out of the traffic) when it is up.</summary>
+        bool Tow(string id, TrafficBurn s, Vector3 at, float dt)
+        {
+            bool near = Player != null && (Player.position - at).sqrMagnitude < TowBeyond * TowBeyond;
+            bool seen = View != null && (at - View.transform.position).sqrMagnitude < 250f * 250f
+                && GeometryUtility.TestPlanesAABB(planes, new Bounds(at + Vector3.up * 0.7f, new Vector3(5f, 2f, 5f)));
+            s.Unseen = near || seen ? 0f : s.Unseen + dt;
+            if (s.Unseen < TowSeconds) return false;
+            traffic.Remove(id);
+            Runner.Traffic.Remove(id, "towed");
+            Towed++;
+            Debug.Log($"[wreck] traffic car {id}: dead engine, towed away out of sight");
+            return true;
         }
 
         static Vector3 Bonnet(PlayerCar car)

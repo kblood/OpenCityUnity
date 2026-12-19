@@ -77,6 +77,8 @@ namespace OpenCity.Vehicles
         public CarBurn Burn { get; private set; }
         /// <summary>The car blew up: a burnt-out wreck nobody drives (<see cref="CarEntry"/> offers no seat in it).</summary>
         public bool Wrecked => Burn != null && Burn.Exploded;
+        /// <summary>The tyres' damage: shots and spike strips (lane police-escalation, BACKLOG 40).</summary>
+        public CarTyres Tyres { get; private set; }
         int partsHits = -1;
         double partsZones = -1;
         public string Quality { get; private set; }
@@ -229,6 +231,7 @@ namespace OpenCity.Vehicles
             car.Dents.Prepare(); // the per-car mesh copies now, not in the frame of the first crash
             // a lamp the crush broke stays dark when the lights come on (visuals.js onBreak)
             car.Dents.Broken = (renderer, slot, kind) => { if (kind == DentMeshKind.Lamp) car.Visual.BreakLamp(renderer, slot); };
+            car.Tyres = new CarTyres(car);
             car.Place(root, rotation);
             car.SetupAudio();
             return car;
@@ -261,16 +264,32 @@ namespace OpenCity.Vehicles
             if (active.Count == 1) accumulator = 0;
             VehicleClock.Join(this);
             CityLight.BeamSources.Add(this);
+            OpenCity.Weapons.PlayerWeapons.RoundHit += OnRound;
+        }
+
+        /// <summary>A player's round that ended on the world: the tyre of this car it went through (or ended by) is punctured.</summary>
+        void OnRound(RaycastHit hit, Vector3 direction)
+        {
+            if (Tyres == null || Rig == null || Rig.Body == null || direction.sqrMagnitude < 1e-6f) return;
+            Vector3 dir = direction.normalized;
+            Vector3 from = hit.point - dir * hit.distance;
+            // only a round that passes within 4 m of this car's middle
+            Vector3 mid = Rig.Body.position;
+            float along = Mathf.Clamp(Vector3.Dot(mid - from, dir), 0f, hit.distance);
+            if ((from + dir * along - mid).sqrMagnitude > 16f) return;
+            if (Tyres.ShotAlong(from, dir, hit.distance + 0.05f) < 0) Tyres.Shot(hit.point);
         }
 
         void OnDisable()
         {
             // a car resting far off (PlaySession.RestCars) or switched off stops its Update: its engine must not hold the last volume
             engine?.Silence();
+            Tyres?.Silence();
             EngineGain = 0f;
             active.Remove(this);
             VehicleClock.Leave(this);
             CityLight.BeamSources.Remove(this);
+            OpenCity.Weapons.PlayerWeapons.RoundHit -= OnRound;
         }
 
         void OnDestroy()
@@ -325,6 +344,7 @@ namespace OpenCity.Vehicles
                     car.ticks++;
                     if (car.Measure) car.MeasureTick(tick, simulate, gc, CpuClock.Ms(thread1 - thread0), CpuClock.Ms(process1 - process0));
                     car.Crumple();
+                    car.Tyres?.Tick(Step);
                 }
                 accumulator -= Step;
             }
@@ -396,6 +416,7 @@ namespace OpenCity.Vehicles
                 if (car.Rig == null) continue;
                 car.Rig.AfterSimulate(Step);
                 car.Crumple();
+                car.Tyres?.Tick(Step); // a punctured tyre goes down while a bike owns the clock too
             }
         }
 
@@ -459,6 +480,7 @@ namespace OpenCity.Vehicles
             Rig.ModelPose(VehicleClock.Alpha, out Vector3 position, out Quaternion rotation);
             Model.SetPositionAndRotation(position, rotation);
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
+            Tyres?.Frame(Time.deltaTime);
             if (!Charred) Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
             UpdateAudio();
         }

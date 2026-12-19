@@ -2051,14 +2051,16 @@ namespace OpenCity.Session
                 rig.Set(steer, true);
                 yield return rig.Seconds(0.3f);
                 rig.Set(Key.W, true);
-                float pulled = Time.time, top = 0f;
+                float pulled = Time.time, top = 0f, trackAt = 0f;
                 string ended = "6 s";
+                var track = new System.Text.StringBuilder();
                 for (float until = Time.time + 6f; Time.time < until;)
                 {
                     Vector3 to = goal - car.Model.position, f = car.Model.forward;
                     to.y = 0f;
                     f.y = 0f;
                     top = Mathf.Max(top, (float)Math.Abs(car.Rig.SignedSpeed));
+                    if (Time.time >= trackAt) { trackAt = Time.time + 1f; Vector2 js = s.City.Js(car.Model.position); track.Append(FormattableString.Invariant($" ({js.x:0.0}, {js.y:0.0}) {car.Rig.SignedSpeed * 3.6:0} km/h;")); }
                     if (to.magnitude < 3f) { ended = "at the lane point"; break; }
                     if (Vector3.Dot(to, ahead0) < 0f) { ended = "past the lane point"; break; }
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
@@ -2070,6 +2072,15 @@ namespace OpenCity.Session
                 rig.Set(Key.A, false);
                 yield return rig.Seconds(0.4f);
                 var held = car.Controls;
+                {
+                    // what is in front of the car when it stands
+                    Vector3 fwd = car.Model.forward;
+                    fwd.y = 0f;
+                    fwd.Normalize();
+                    var near = Physics.OverlapBox(car.Model.position + fwd * 3.2f + Vector3.up * 0.8f, new Vector3(1.4f, 0.7f, 1.6f), Quaternion.LookRotation(fwd), Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                    var names = near.Where(c => c != null && !c.transform.IsChildOf(car.transform) && (car.Model == null || !c.transform.IsChildOf(car.Model))).Select(c => $"{c.name} (layer {c.gameObject.layer}, under {(c.transform.root != null ? c.transform.root.name : "-")}, {(c.attachedRigidbody != null ? (c.attachedRigidbody.isKinematic ? "kinematic" : "dynamic") : "static")})").Distinct().Take(8);
+                    Say("parked: in front of the car: " + string.Join("; ", names) + "; track" + track);
+                }
                 Say(FormattableString.Invariant($"parked: pulled out for {Time.time - pulled:0.0} s ({ended}), top {top * 3.6f:0} km/h, now {car.Rig.SignedSpeed * 3.6:0} km/h; parked {car.Parked}, running {car.Running}, input {car.AcceptInput}, power {car.Power:0.00}; forward {car.Intent.Forward}, throttle {held.Throttle:0.00}, brake {held.Brake:0.00}, handbrake {held.Handbrake}, gear {held.Gear}; entry {s.CarEntry.State}"));
                 yield return Shot("40e-drive-off");
                 rig.Set(Key.W, false);

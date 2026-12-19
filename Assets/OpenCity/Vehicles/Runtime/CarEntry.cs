@@ -450,6 +450,7 @@ namespace OpenCity.Vehicles
                 var car = Cars[i];
                 if (car == null) { Cars.RemoveAt(i); continue; }
                 if (!car.isActiveAndEnabled || car.Model == null || car.Rig == null || car.Data == null) continue;
+                if (car.Wrecked) continue; // a burnt-out wreck has no seat to get into (lane car-damage)
                 var data = CarEntryData.Car(car.Data.Id);
                 if (data?.seats == null) continue;
                 if (Flat(car.Model.position - feetAt).magnitude > data.entryRange + CoarseExtra) continue;

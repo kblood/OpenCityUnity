@@ -579,6 +579,16 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Session/CarFireAudio.cs",
+        "Assets/OpenCity/Session/CarFireEffects.cs"
+      ],
+      "licence": "CC0-1.0",
+      "author": "OpenCityUnity contributors",
+      "source": "generated at runtime by these two files (lane car-damage): seeded synthesis of the explosion (low thump, noise crack, rumbling tail) and the fire loop (filtered roar, random crackles), and procedural smoke-puff and flame textures; no recording, no sample, no third-party image",
+      "notes": "No asset file is committed: the clips and textures are made in memory at start-up. Listed so the provenance of the car fire and explosion sound and particles is on record."
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/rain_loop.ogg",
         "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/birds_day.ogg",
         "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/insects_night.ogg",

@@ -378,7 +378,8 @@ namespace OpenCity.Session
                 bool broken = r.Locked && !r.Car.Locked;
                 bool moved = (r.Car.Model.position - r.At).sqrMagnitude > MovedLimit * MovedLimit;
                 bool alarm = r.Car.GetComponent<CarAlarmSiren>() != null;
-                if (held || broken || moved || alarm) scratch.Add(kv.Key);
+                bool wrecked = r.Car.Charred; // a burnt-out car stays a wreck, not a fresh view again (lane car-damage)
+                if (held || broken || moved || alarm || wrecked) scratch.Add(kv.Key);
             }
             foreach (int slot in scratch) TakeSlot(slot);
         }

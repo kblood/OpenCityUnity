@@ -34,9 +34,9 @@ namespace OpenCity.Session
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
     /// Before the last (BACKLOG 18, 30): a kerb lined with parked cars, F at a locked one breaks its window (the alarm when it has one,
     /// the break-in reported), the player gets in and drives it off its slot.
-    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
-    public static class PlaySessionRoute
+    public static partial class PlaySessionRoute
     {
         public const string Name = "play-session";
         public const int FailCode = 10;
@@ -117,7 +117,7 @@ namespace OpenCity.Session
             if (AudioListener.volume != 0f) ctx.Fail(FailCode, "an automated run is audible after the settings page");
         }
 
-        sealed class Play
+        sealed partial class Play
         {
             readonly SmokeRouteContext ctx;
             readonly BikeRouteRig rig;
@@ -206,6 +206,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
+                if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 rig.Release();

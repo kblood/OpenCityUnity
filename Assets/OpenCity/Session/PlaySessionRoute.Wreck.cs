@@ -156,20 +156,16 @@ namespace OpenCity.Session
             }
 
             /// <summary>
-            /// Lane car-damage-polish: the wreck's view with time stopped, once as it is and then without each suspect for dark dithered
-            /// blotches on the wall behind a fire (HIGH): the fire's lights, its particles, the STP upscaler. A few frames between each
-            /// so the upscaler's history settles; everything back after.
+            /// Lane car-damage-polish: the wreck's view, right after shot 33 (a dark dithered blotch showed on the wall there, live but not
+            /// with time stopped), without each suspect in turn while time runs: the fire's lights, its particles, the STP upscaler; then
+            /// everything on with time stopped. A few frames between each so the upscaler's history settles; everything back after.
             /// </summary>
             IEnumerator Blotches(Vector3 eye, Vector3 at)
             {
                 var fx = CarFireEffects.Get();
                 var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
                 var renderers = fx != null ? fx.GetComponentsInChildren<ParticleSystemRenderer>() : new ParticleSystemRenderer[0];
-                float scale = Time.timeScale;
-                Time.timeScale = 0f;
-                IEnumerator Settle() { for (int i = 0; i < 12; i++) yield return null; }
-                yield return Settle();
-                yield return WorldShot("33w-wreck-still", eye, at, 50f);
+                IEnumerator Settle() { for (int i = 0; i < 6; i++) yield return null; }
                 CarFireEffects.LightsOff = true;
                 yield return Settle();
                 yield return WorldShot("33x-wreck-no-fire-light", eye, at, 50f);
@@ -187,8 +183,12 @@ namespace OpenCity.Session
                     yield return WorldShot("33z-wreck-no-stp", eye, at, 50f);
                     urp.upscalingFilter = was;
                 }
+                float scale = Time.timeScale;
+                Time.timeScale = 0f;
+                for (int i = 0; i < 12; i++) yield return null;
+                yield return WorldShot("33w-wreck-still", eye, at, 50f);
                 Time.timeScale = scale;
-                Say($"wreck: blotch A/B shots 33w-33z (time stopped; {renderers.Length} fire particle renderers; upscaler {upscaler}, render scale {(urp != null ? urp.renderScale : 1f):0.00})");
+                Say($"wreck: blotch A/B shots 33x-33z live, 33w time stopped ({renderers.Length} fire particle renderers; upscaler {upscaler}, render scale {(urp != null ? urp.renderScale : 1f):0.00})");
             }
 
             /// <summary>

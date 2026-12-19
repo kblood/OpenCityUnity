@@ -1010,7 +1010,9 @@ namespace OpenCity.Session
                 if (director.Mission?.Id != mission.Id) { Fail("J at the start ring did not start Corner Courier"); yield break; }
                 if (!skip.Contains("save"))
                 {
-                    // no quick-save on a mission
+                    // no quick-save on a mission (a star left from the ride, a walker clipped on the bike, would refuse it for being
+                    // wanted first: this checks the mission's own refusal)
+                    if (s.Crime.Stars > 0) { Say($"to-mission: {s.Crime.Stars} star(s) left from the ride ({s.Crime.State}), cleared for the save check"); s.Crime.Level.Clear(); yield return null; }
                     int refused = s.Saves.Refusals;
                     yield return rig.Tap(Key.F5);
                     if (s.Saves.Refusals != refused + 1 || s.Saves.LastRefusal != GameSystems.Saves.SaveRules.MissionRefusal) { Fail($"F5 on a mission was not refused (\"{s.Saves.LastRefusal}\")"); yield break; }

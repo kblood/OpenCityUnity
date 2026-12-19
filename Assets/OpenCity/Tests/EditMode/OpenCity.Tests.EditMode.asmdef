@@ -26,6 +26,7 @@
         "GameSystems.Traffic",
         "GameSystems.Weapons",
         "GameSystems.Wanted",
+        "GameSystems.Parking",
         "GameSystems.Crowd",
         "GameSystems.HitReact",
         "GameSystems.Saves",

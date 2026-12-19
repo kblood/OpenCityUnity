@@ -32,7 +32,9 @@ namespace OpenCity.Session
     /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
     /// marker over them, the HUD's call bar), the player runs up and E stops the call.
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
-    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Before the last (BACKLOG 18, 30): a kerb lined with parked cars, F at a locked one breaks its window (the alarm when it has one,
+    /// the break-in reported), the player gets in and drives it off its slot.
+    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -206,6 +208,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("shops")) yield return Shops(); // lane respray-shop (PlaySessionRoute.Shops.cs)
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
+                if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 rig.Release();
                 meter.Begin("end");
@@ -1918,6 +1921,190 @@ namespace OpenCity.Session
                 if (s.Jack.Steals != steals || s.CarEntry.Pulling) Fail("getting into the abandoned car was a carjack");
                 yield return GetOut();
                 d.Force = DriverReactions.Reaction.None;
+            }
+
+            // ---- parked cars (BACKLOG 18, 30) ----
+
+            /// <summary>
+            /// To a kerb lined with parked cars away from the session's own spots, the shot along it, then F at a locked one: the window
+            /// goes (the shards, the sound), its alarm when it has one (the lamps flash, the horn), the break-in reported to the wanted
+            /// level; the player gets in through that door, the car is his (the session's cars) and he drives it off its slot.
+            /// </summary>
+            IEnumerator ParkedLeg()
+            {
+                meter.Begin("parked");
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                var p = s.Parked;
+                if (p == null || !p.Ready) { Fail("no parked cars in the session"); yield break; }
+                var slots = p.Stream.Grid.Slots;
+                Vector2 from = Me;
+                bool Free(GameSystems.Parking.Slot k)
+                {
+                    foreach (var r in p.Reserved) if (new Vector2((float)k.X - r.x, (float)k.Z - r.y).magnitude < r.z + 25f) return false;
+                    return true;
+                }
+                int Lined(GameSystems.Parking.Slot k) => slots.Count(o => o.Kind == GameSystems.Parking.SlotKind.Kerb && Math.Abs(o.X - k.X) < 16 && Math.Abs(o.Z - k.Z) < 16);
+                var kerbs = slots.Where(k => k.Kind == GameSystems.Parking.SlotKind.Kerb && new Vector2((float)k.X - from.x, (float)k.Z - from.y).magnitude < 320f && Free(k))
+                    .OrderBy(k => new Vector2((float)k.X - from.x, (float)k.Z - from.y).magnitude).ToList();
+                var tried = new List<Vector2>();
+                PlayerCar car = null;
+                Vector3 stand = default, kerbAt = default, sidewalk = default;
+                foreach (var k in kerbs)
+                {
+                    if (tried.Count >= 8) break;
+                    var at = new Vector2((float)k.X, (float)k.Z);
+                    if (tried.Any(t => (t - at).magnitude < 60f) || Lined(k) < 5) continue;
+                    tried.Add(at);
+                    var lane = s.Runner.Traffic.NearestLane(k.X, k.Z);
+                    if (lane == null) continue;
+                    var on = TrafficGraph.SampleArc(lane, TrafficGraph.ProjectArc(lane, k.X, k.Z).S);
+                    var out2 = new Vector2((float)(k.X - on.X), (float)(k.Z - on.Z));
+                    if (out2.magnitude < 0.5f) continue;
+                    out2.Normalize();
+                    kerbAt = s.City.Ground(k.X, k.Z);
+                    stand = s.City.Ground(k.X + out2.x * 3.4, k.Z + out2.y * 3.4);
+                    sidewalk = stand - kerbAt;
+                    sidewalk.y = 0f;
+                    sidewalk.Normalize();
+                    s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(-sidewalk.x, -sidewalk.z) * Mathf.Rad2Deg);
+                    yield return rig.Seconds(1.8f); // the stream steps every 0.2 s and makes one car real a step
+                    var locked = p.RealCars.Where(c => c != null && c.Model != null && c.Locked && Flat(c.Model.position, stand) < 12f).ToList();
+                    // room to pull out: the nearest parked car ahead of its nose in its own row (a car with a free slot ahead first; a tight
+                    // slot had the leg's pull-out clip the car in front)
+                    float Room(PlayerCar c)
+                    {
+                        Vector3 f = c.Model.forward, at0 = c.Model.position;
+                        f.y = 0f;
+                        f.Normalize();
+                        float best = 99f;
+                        foreach (var o in p.Views.Select(v => v.at).Concat(p.RealCars.Where(r => r != null && r != c && r.Model != null).Select(r => r.Model.position)))
+                        {
+                            Vector3 d = o - at0;
+                            d.y = 0f;
+                            float ahead = Vector3.Dot(d, f), side = Mathf.Abs(Vector3.Dot(d, new Vector3(f.z, 0f, -f.x)));
+                            if (ahead > 0.5f && side < 1.6f) best = Mathf.Min(best, ahead);
+                        }
+                        return best;
+                    }
+                    car = locked.OrderByDescending(c => Room(c) >= 8.5f).ThenByDescending(c => c.Alarmed).ThenBy(c => Flat(c.Model.position, stand)).FirstOrDefault();
+                    Say(FormattableString.Invariant($"parked: kerb at JS ({k.X:0.0}, {k.Z:0.0}): {p.ViewCount} drawn, {p.RealCount} real ({locked.Count} locked) on {p.Stream.Tier.Name}"));
+                    if (car != null) break;
+                }
+                if (car == null) { Fail("no locked parked car at " + tried.Count + " kerbs"); yield break; }
+                if (p.ViewCount > p.Stream.Tier.MaxViews || p.RealCount > p.Stream.Tier.MaxReal) Fail($"the parked pool is over its bounds: {p.ViewCount} drawn, {p.RealCount} real");
+                if (!car.Alarmed) { Say("parked: no car with an alarm at this kerb; the leg gives this one one"); car.Alarmed = true; }
+                {
+                    Vector3 along = car.Model.forward;
+                    along.y = 0f;
+                    along.Normalize();
+                    yield return WorldShot("40-parked-kerb", stand + sidewalk * 1.5f - along * 11f + Vector3.up * 2.2f, kerbAt + along * 9f + Vector3.up * 0.7f, 55f);
+                }
+
+                // the break-in
+                s.Crime.Level.Clear();
+                Vector3 Door() => CarBreakIn.DoorOf(car, out Vector3 d, out _) ? d : car.Model.position;
+                yield return rig.WalkTo(Door, 0.7f, 12f);
+                yield return rig.Seconds(0.3f);
+                string prompt = s.Leg.Hud().Prompt;
+                if (prompt != CarBreakIn.BreakPrompt) { Fail($"the prompt at the locked car's door is '{prompt}' (break-in '{s.BreakIn.Prompt}', entry '{s.CarEntry.Prompt}', claim {EntryClaims.Engaged})"); yield break; }
+                yield return Shot("40b-break-in-door");
+                int panes = car.Model.GetComponentsInChildren<Transform>(false).Count(t => t.name.StartsWith("Glass_Door", StringComparison.Ordinal));
+                yield return rig.Tap(Key.F);
+                for (float until = Time.time + 1.2f; s.BreakIn.BreakIns == 0 && Time.time < until;) yield return null;
+                if (s.BreakIn.BreakIns != 1) { Fail("F at the locked car did not break its window"); yield break; }
+                yield return null;
+                yield return Shot("40c-break-in");
+                int left = car.Model.GetComponentsInChildren<Transform>(false).Count(t => t.name.StartsWith("Glass_Door", StringComparison.Ordinal));
+                if (left != panes - 1) Fail($"the window did not go: {panes} door panes before, {left} after");
+                var siren = car.GetComponent<CarAlarmSiren>();
+                if (siren == null || !siren.Active) Fail("the alarm did not go off");
+                if (s.Crime.LastCrime != GameSystems.Wanted.Crimes.CarAlarm && s.Crime.LastCrime != GameSystems.Wanted.Crimes.BreakIn) Fail($"the break-in was not reported (last crime {s.Crime.LastCrime})");
+                for (float until = Time.time + 0.5f; !car.Flash && Time.time < until;) yield return null;
+                {
+                    Vector3 fore = car.Model.forward, right = car.Model.right;
+                    yield return WorldShot("40d-alarm", car.Model.position + fore * 6.5f + right * 2.5f * Mathf.Sign(Vector3.Dot(sidewalk, right)) + Vector3.up * 1.7f, car.Model.position + Vector3.up * 0.6f, 50f);
+                }
+                Say($"parked: window broken, alarm {(siren != null && siren.Active ? "on" : "off")}, flash {car.Flash}; " + Wanted("break-in"));
+
+                for (float until = Time.time + 15f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
+                if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"the player did not get into the broken-into car ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                for (float until = Time.time + 1f; !s.Cars.Contains(car) && Time.time < until;) yield return null;
+                if (!s.Cars.Contains(car)) Fail("the broken-into car is not among the session's cars");
+                if (p.IsParked(car)) Fail("the broken-into car is still on its slot");
+
+                // off the slot the way a driver leaves a tight kerb: back up about a metre, out at full lock until the nose is clear of
+                // the car in front (1.8 m out, or turned 30 degrees out), then steered key by key at a point in the lane further on (a
+                // shallow pull-out wedged its nose on the next parked car's corner)
+                Vector3 start = car.Model.position;
+                Vector3 road = -sidewalk;
+                Key steer = Vector3.Dot(road, car.Model.right) > 0f ? Key.D : Key.A;
+                Vector3 ahead0 = car.Model.forward;
+                ahead0.y = 0f;
+                ahead0.Normalize();
+                rig.Set(Key.S, true);
+                for (float until = Time.time + 1.6f; Time.time < until && Vector3.Dot(car.Model.position - start, ahead0) > -1.0f;) yield return null;
+                rig.Set(Key.S, false);
+                rig.Set(Key.Space, true);
+                yield return rig.Seconds(0.5f);
+                rig.Set(Key.Space, false);
+                rig.Set(steer, true);
+                yield return rig.Seconds(0.3f);
+                rig.Set(Key.W, true);
+                for (float until = Time.time + 3f; Time.time < until;)
+                {
+                    Vector3 f = car.Model.forward;
+                    f.y = 0f;
+                    if (Vector3.Dot(car.Model.position - start, road) >= 1.8f || Vector3.Angle(f, ahead0) >= 30f) break;
+                    yield return null;
+                }
+                rig.Set(steer, false);
+                Vector3 goal = start + road * 3.0f + ahead0 * (Vector3.Dot(car.Model.position - start, ahead0) + 12f);
+                float pulled = Time.time, top = 0f, trackAt = 0f;
+                string ended = "6 s";
+                var track = new System.Text.StringBuilder();
+                for (float until = Time.time + 6f; Time.time < until;)
+                {
+                    Vector3 to = goal - car.Model.position, f = car.Model.forward;
+                    to.y = 0f;
+                    f.y = 0f;
+                    top = Mathf.Max(top, (float)Math.Abs(car.Rig.SignedSpeed));
+                    if (Time.time >= trackAt) { trackAt = Time.time + 1f; Vector2 js = s.City.Js(car.Model.position); track.Append(FormattableString.Invariant($" ({js.x:0.0}, {js.y:0.0}) {car.Rig.SignedSpeed * 3.6:0} km/h;")); }
+                    if (to.magnitude < 3f) { ended = "at the lane point"; break; }
+                    if (Vector3.Dot(to, ahead0) < 0f) { ended = "past the lane point"; break; }
+                    float angle = Vector3.SignedAngle(f, to, Vector3.up);
+                    rig.Set(Key.D, angle > 4f);
+                    rig.Set(Key.A, angle < -4f);
+                    rig.Set(Key.W, car.Rig.SignedSpeed < 4.0); // about 14 km/h: off a kerb, not into the queue at the lights
+                    yield return null;
+                }
+                rig.Set(Key.D, false);
+                rig.Set(Key.A, false);
+                yield return rig.Seconds(0.4f);
+                var held = car.Controls;
+                {
+                    // what is in front of the car when it stands
+                    Vector3 fwd = car.Model.forward;
+                    fwd.y = 0f;
+                    fwd.Normalize();
+                    var near = Physics.OverlapBox(car.Model.position + fwd * 3.2f + Vector3.up * 0.8f, new Vector3(1.4f, 0.7f, 1.6f), Quaternion.LookRotation(fwd), Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                    var names = near.Where(c => c != null && !c.transform.IsChildOf(car.transform) && (car.Model == null || !c.transform.IsChildOf(car.Model))).Select(c => $"{c.name} (layer {c.gameObject.layer}, under {(c.transform.root != null ? c.transform.root.name : "-")}, {(c.attachedRigidbody != null ? (c.attachedRigidbody.isKinematic ? "kinematic" : "dynamic") : "static")})").Distinct().Take(8);
+                    Say("parked: in front of the car: " + string.Join("; ", names) + "; track" + track);
+                }
+                Say(FormattableString.Invariant($"parked: pulled out for {Time.time - pulled:0.0} s ({ended}), top {top * 3.6f:0} km/h, now {car.Rig.SignedSpeed * 3.6:0} km/h; parked {car.Parked}, running {car.Running}, input {car.AcceptInput}, power {car.Power:0.00}; forward {car.Intent.Forward}, throttle {held.Throttle:0.00}, brake {held.Brake:0.00}, handbrake {held.Handbrake}, gear {held.Gear}; entry {s.CarEntry.State}"));
+                yield return Shot("40e-drive-off");
+                rig.Set(Key.W, false);
+                rig.Set(Key.S, true); // the brake while it rolls forward; let go once stopped, before it backs up
+                for (float until = Time.time + 4f; car.Rig.SignedSpeed > 0.3 && Time.time < until;) yield return null;
+                rig.Set(Key.S, false);
+                rig.Set(Key.Space, true);
+                yield return rig.Seconds(0.8f);
+                rig.Set(Key.Space, false);
+                float moved = Flat(car.Model.position, start);
+                Say(FormattableString.Invariant($"parked: drove {moved:0.0} m off the slot, {Vector3.Dot(car.Model.position - start, road):0.0} m out into the road; alarm {(car.GetComponent<CarAlarmSiren>() != null ? "still on" : "off")}; {s.Cars.Count} session cars; pool peak {p.PeakViews} drawn, {p.PeakReal} real, {p.PeakObjects} view objects, {p.Promotions} promoted, {p.TakenCount} taken; ") + Wanted("drive-off"));
+                if (moved < 4f) Fail(FormattableString.Invariant($"the broken-into car moved only {moved:0.0} m"));
+                yield return GetOut();
+                s.Crime.Level.Clear();
             }
 
             /// <summary>

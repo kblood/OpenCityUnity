@@ -23,6 +23,8 @@ namespace OpenCity.Session
         public Func<string> Notice;
         /// <summary>The carjack, whose "F  Steal car" shows where no door or bike has the F key.</summary>
         public CarJack Jack;
+        /// <summary>The break-in, whose "F  Break window" shows where no door, bike or carjack has the F key.</summary>
+        public CarBreakIn BreakIn;
         /// <summary>"G  Push upright" next to a tipped car, where nothing else has a prompt.</summary>
         public CarUpright Upright;
         /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
@@ -80,6 +82,7 @@ namespace OpenCity.Session
                 if (near != null) hud.Prompt = near.Fallen ? LiftPrompt : RidePrompt;
             }
             if (string.IsNullOrEmpty(hud.Prompt) && Jack != null && !string.IsNullOrEmpty(Jack.Prompt)) hud.Prompt = Jack.Prompt;
+            if (string.IsNullOrEmpty(hud.Prompt) && BreakIn != null && !string.IsNullOrEmpty(BreakIn.Prompt)) hud.Prompt = BreakIn.Prompt;
             if (string.IsNullOrEmpty(hud.Prompt) && Upright != null && !string.IsNullOrEmpty(Upright.Prompt)) hud.Prompt = Upright.Prompt;
             return hud;
         }

@@ -84,20 +84,25 @@ namespace OpenCity.Look
         readonly float sunIntensity;
         readonly Color sunColour;
         Color ambientSky, ambientEquator, ambientGround;
-        readonly float reflection, skyExposure;
+        readonly float reflection, skyExposure, skySunSize;
+        readonly Color skyTint;
         readonly Material skybox;
         readonly Color dayFog;
         readonly float dayExposure;
         Volume nightVolume;
         readonly List<Light> lamps = new List<Light>();
-        float night = -1f, cover;
+        float night = -1f, cover, gloom, sunShare = 1f, weatherLamps, appliedLamps = -1f;
         int tier = -1;
         Vector3 lastCamera = new Vector3(float.MaxValue, 0f, 0f);
 
         public int LampCount => lamps.Count;
         public int LampsOn { get; private set; }
         /// <summary>The sky's colour over the clouds (linear): the glass skyline band's zenith, day to night.</summary>
-        public Color CloudSky => Color.Lerp(DayZenith, NightZenith, Mathf.Max(night, 0f));
+        public Color CloudSky => Color.Lerp(Color.Lerp(DayZenith, OvercastZenith, gloom), NightZenith, Mathf.Max(night, 0f));
+        /// <summary>The weather's gloom the day light follows (0 clear .. 1 rain; <see cref="SetWeather"/>).</summary>
+        public float Gloom => gloom;
+        /// <summary>The street lamps' level from the weather (0..1, GameSystems LampSwitch): lit by day under overcast and rain.</summary>
+        public float WeatherLamps => weatherLamps;
         /// <summary>The night exposure volume's weight (0 by day, the night level after dark).</summary>
         public float NightExposureWeight => nightVolume != null ? nightVolume.weight : 0f;
 
@@ -117,6 +122,8 @@ namespace OpenCity.Look
                 skybox = new Material(RenderSettings.skybox) { name = RenderSettings.skybox.name + " (night)" };
                 RenderSettings.skybox = skybox;
                 skyExposure = skybox.HasProperty("_Exposure") ? skybox.GetFloat("_Exposure") : 1f;
+                skyTint = skybox.HasProperty("_SkyTint") ? skybox.GetColor("_SkyTint") : Color.grey;
+                skySunSize = skybox.HasProperty("_SunSize") ? skybox.GetFloat("_SunSize") : 0f;
             }
         }
 
@@ -230,22 +237,30 @@ namespace OpenCity.Look
             k = Mathf.Clamp01(k);
             if (Mathf.Approximately(k, night)) return;
             night = k;
+            // By day the weather's gloom (SetWeather) takes the sun behind the cloud, greys the skylight, the sky and the haze.
+            float g = gloom;
             if (sun != null)
             {
-                sun.intensity = sunIntensity * Mathf.Lerp(1f, MoonShare(cover), k);
-                sun.color = Color.Lerp(sunColour, MoonColour, k);
+                sun.intensity = sunIntensity * Mathf.Lerp(sunShare, MoonShare(cover), k);
+                sun.color = Color.Lerp(Color.Lerp(sunColour, Color.white, g * 0.6f), MoonColour, k);
             }
             // The trilight colours are gamma (as the Lighting window takes them): blend day to night in linear.
-            RenderSettings.ambientSkyColor = Color.Lerp(ambientSky.linear, NightSkylight(1f), k).gamma;
-            RenderSettings.ambientEquatorColor = Color.Lerp(ambientEquator.linear, NightSkylight(0.5f), k).gamma;
-            RenderSettings.ambientGroundColor = Color.Lerp(ambientGround.linear, NightSkylight(0f), k).gamma;
+            RenderSettings.ambientSkyColor = Color.Lerp(Overcast(ambientSky.linear, g), NightSkylight(1f), k).gamma;
+            RenderSettings.ambientEquatorColor = Color.Lerp(Overcast(ambientEquator.linear, g), NightSkylight(0.5f), k).gamma;
+            RenderSettings.ambientGroundColor = Color.Lerp(Overcast(ambientGround.linear, g), NightSkylight(0f), k).gamma;
             // The default reflection (what MINIMAL, which renders no realtime probe, reflects) is the day sky: dim it with the sky.
-            RenderSettings.reflectionIntensity = reflection * Mathf.Lerp(1f, ReflectionNight, k);
+            RenderSettings.reflectionIntensity = reflection * Mathf.Lerp(Mathf.Lerp(1f, OvercastReflection, g), ReflectionNight, k);
             SkyDisplay = Mathf.Lerp(1f, Mathf.Max(NightSkyDisplay, 0.01f), k);
-            if (skybox != null && skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(1f, SkyExposureNight, k) * SkyDisplay);
-            RenderSettings.fogColor = Color.Lerp(dayFog, NightFog, k);
+            if (skybox != null)
+            {
+                if (skybox.HasProperty("_Exposure")) skybox.SetFloat("_Exposure", skyExposure * Mathf.Lerp(Mathf.Lerp(1f, OvercastSkyExposure, g), SkyExposureNight, k) * SkyDisplay);
+                if (skybox.HasProperty("_SkyTint")) skybox.SetColor("_SkyTint", Color.Lerp(skyTint, OvercastSkyTint, g));
+                if (skybox.HasProperty("_SunSize")) skybox.SetFloat("_SunSize", skySunSize * (1f - Mathf.Clamp01(g * 1.6f)));
+            }
+            RenderSettings.fogColor = Color.Lerp(Color.Lerp(dayFog, OvercastFog, g), NightFog, k);
             NightExposure(k);
-            LookGlobals.SetSky(Color.Lerp(DayZenith, NightZenith, k), Color.Lerp(DayHorizon, NightHorizon, k), Color.Lerp(DayGround, NightGround, k));
+            LookGlobals.SetSky(Color.Lerp(Color.Lerp(DayZenith, OvercastZenith, g), NightZenith, k), Color.Lerp(Color.Lerp(DayHorizon, OvercastHorizon, g), NightHorizon, k),
+                Color.Lerp(DayGround, NightGround, k));
             refreshSky?.Invoke();
             lastCamera = new Vector3(float.MaxValue, 0f, 0f);
         }
@@ -272,14 +287,53 @@ namespace OpenCity.Look
             if (night > 0.001f) Reapply(refreshSky);
         }
 
-        /// <summary>Lamp lights near <paramref name="camera"/> on, faded by distance; all off by day. Cheap: one pass over the lamps when the camera moved.</summary>
+        // ---- The day under cloud (lane weather, BACKLOG 36): GameSystems PlayWeather.Sky's gloom and sun share ----
+
+        /// <summary>The overcast day's haze (sRGB, as RenderSettings.fogColor): a flat light grey.</summary>
+        public static Color OvercastFog = new Color(0.6f, 0.625f, 0.65f);
+        /// <summary>The procedural sky's tint under full gloom: neutral, so the sky reads grey, not blue.</summary>
+        public static Color OvercastSkyTint = new Color(0.5f, 0.5f, 0.5f);
+        /// <summary>The overcast glass skyline band's sky (linear).</summary>
+        static readonly Color OvercastZenith = new Color(0.30f, 0.32f, 0.35f), OvercastHorizon = new Color(0.46f, 0.48f, 0.5f);
+        /// <summary>The sky's exposure and the default reflection under full gloom, against the clear day's.</summary>
+        public const float OvercastSkyExposure = 0.5f, OvercastReflection = 0.7f;
+        /// <summary>How far the skylight turns grey under full gloom (its own luminance), and its brightness then.</summary>
+        public const float OvercastGrey = 0.75f, OvercastSkylight = 0.9f;
+        /// <summary>Gloom steps the sky probe and the ambient are re-rendered at (a blend refreshes about 25 times, not every frame).</summary>
+        public const float GloomStep = 1f / 24f;
+
+        static Color Overcast(Color day, float g)
+        {
+            float y = day.r * 0.2126f + day.g * 0.7152f + day.b * 0.0722f;
+            return Color.Lerp(day, new Color(y, y, y * 1.04f), g * OvercastGrey) * Mathf.Lerp(1f, OvercastSkylight, g);
+        }
+
+        /// <summary>
+        /// The weather's light: <paramref name="dayGloom"/> 0 (clear) .. 1 (rain) greys the day's sky, skylight and haze, and
+        /// <paramref name="sun"/> (0.15..1) is the share of the sun the cloud lets through; both in steps of <see cref="GloomStep"/>
+        /// (a step re-renders the sky probe through <paramref name="refreshSky"/>). <paramref name="lamps"/> 0..1 lights the street
+        /// lamps by day (the night lights them anyway).
+        /// </summary>
+        public void SetWeather(float dayGloom, float sun, float lamps, System.Action refreshSky)
+        {
+            weatherLamps = Mathf.Clamp01(lamps);
+            if (Mathf.Abs(weatherLamps - appliedLamps) > 0.004f) { appliedLamps = weatherLamps; lastCamera = new Vector3(float.MaxValue, 0f, 0f); }
+            float g = Mathf.Round(Mathf.Clamp01(dayGloom) / GloomStep) * GloomStep;
+            float s = Mathf.Round(Mathf.Clamp(sun, 0f, 1f) / GloomStep) * GloomStep;
+            if (Mathf.Approximately(g, gloom) && Mathf.Approximately(s, sunShare)) return;
+            gloom = g;
+            sunShare = s;
+            Reapply(refreshSky);
+        }
+
+        /// <summary>Lamp lights near <paramref name="camera"/> on, faded by distance; off by day unless the weather lights them. Cheap: one pass over the lamps when the camera moved.</summary>
         public void UpdateLamps(Vector3 camera, int tierIndex)
         {
             if (tierIndex != tier) { tier = tierIndex; lastCamera = new Vector3(float.MaxValue, 0f, 0f); }
             if ((camera - lastCamera).sqrMagnitude < 1f) return;
             lastCamera = camera;
             float radius = RadiusAt(tier);
-            float level = night <= 0.001f ? 0f : night;
+            float level = Mathf.Max(night <= 0.001f ? 0f : night, weatherLamps);
             int on = 0;
             lamps.RemoveAll(l => l == null);
             for (int i = 0; i < lamps.Count; i++)

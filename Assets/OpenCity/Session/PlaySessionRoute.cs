@@ -209,6 +209,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
+                if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();
                 meter.Begin("end");
                 yield return rig.Seconds(1f);

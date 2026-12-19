@@ -4,6 +4,7 @@
     "references": [
         "GameSystems.Soundscape",
         "GameSystems.Weather",
+        "GameSystems.Weather.Unity",
         "OpenCity.Runtime",
         "OpenCity.CityData",
         "OpenCity.CrowdData",

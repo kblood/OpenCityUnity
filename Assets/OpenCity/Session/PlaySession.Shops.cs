@@ -30,6 +30,9 @@ namespace OpenCity.Session
             Shops.Engine = (x, y, z) => City.Engine(x, y, z);
             Shops.Js = p => City.Js(p);
             Shops.Build();
+            // the near kerb in front of the bay and the run-up east of it kept free of parked cars, so a car can always pull in
+            if (Parked != null)
+                for (double x = ShopHost.BayX - 8; x <= ShopHost.BayX + 26; x += 6) Parked.Reserved.Add(new Vector3((float)x, ShopHost.KerbZ, 5f));
             Missions.ModelHook += Shops.Fill;
         }
 

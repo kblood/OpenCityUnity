@@ -30,6 +30,8 @@ namespace OpenCity.Session
 
         /// <summary>The middle of the garage's bay: the pavement in front of the Slant unit of Wren Service Row (the city export's
         /// respray anchor at 220.72, 119.39 under the canopy; the street's kerb at z 124.0).</summary>
+        /// <summary>The near kerb lane of Wren Service Row in front of the bay (JS z): kept free of parked cars.</summary>
+        public const float KerbZ = 126.2f;
         public const double BayX = 220.719, BayZ = 122.6;
         /// <summary>The bay's half size along the street (x) and across it (z): a car parked in it either way round fits.</summary>
         public const float BayHalfX = 3.6f, BayHalfZ = 2.4f;

@@ -92,6 +92,8 @@ namespace OpenCity.Session
         public FootIK Feet { get; private set; }
         public PlayerCamera Follow { get; private set; }
         public CarEntry CarEntry { get; private set; }
+        /// <summary>G next to a tipped car pushes it back on its wheels.</summary>
+        public CarUpright CarPush { get; private set; }
         /// <summary>F at a slow traffic car steals it (<see cref="Vehicles.CarJack"/>); a stolen car joins <see cref="Cars"/>.</summary>
         public CarJack Jack { get; private set; }
         public BikeEntry BikeEntry { get; private set; }
@@ -149,6 +151,8 @@ namespace OpenCity.Session
         public PlayerOutfit Outfit { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
+        /// <summary>The city's background: traffic hum, birds, insects, rain and thunder (lane audio-mix).</summary>
+        public CityAmbience Ambience { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
         public readonly Vitals Vitals = new Vitals();
         /// <summary>The player's cash: $350 at the start, the missions pay into it.</summary>
@@ -233,6 +237,9 @@ namespace OpenCity.Session
         IEnumerator Compose()
         {
             yield return null; // a smoke's harness sets its tier in this frame
+            // the player's mix and view settings; an unattended session (a test, a smoke) runs at the defaults and saves nothing
+            OpenCity.Audio.AudioMix.Begin(gameObject, !Setup.Unattended);
+            ViewSettings.Begin(!Setup.Unattended);
             if (!Setup.Unattended)
             {
                 string tier = PlayerPrefs.GetString(TierKey, "");
@@ -267,6 +274,7 @@ namespace OpenCity.Session
             CarEntry = Motor.gameObject.AddComponent<CarEntry>();
             CarEntry.origin = City.Origin;
             CarEntry.follow = Follow;
+            CarPush = Motor.gameObject.AddComponent<CarUpright>();
             BikeEntry = BikeCity.Install(Motor, City.Cam, City.Origin, QualityTiers.Current);
             Weapons = PlayerWeapons.Install(Motor, Follow, () => CarEntry.State == CarEntry.Phase.OnFoot && BikeEntry.State == BikeEntry.Phase.OnFoot);
             Hold(true);
@@ -305,12 +313,13 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Paused;
+            Ambience = CityAmbience.Create(this);
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
             fadeOverlay = new UnityEngine.UIElements.VisualElement { name = "downed-fade", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
@@ -597,6 +606,7 @@ namespace OpenCity.Session
             if (on) Motor.Intent = default;
             if (CarEntry != null) CarEntry.readKeys = !on;
             if (Jack != null) Jack.readKeys = !on;
+            if (CarPush != null) CarPush.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
             if (Radio != null) Radio.ReadKeys = !on;

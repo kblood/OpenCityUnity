@@ -201,7 +201,7 @@ namespace OpenCity.Vehicles
             var go = new GameObject("Tyre scrape");
             go.transform.SetParent(on.transform, false);
             go.transform.localPosition = new Vector3(0f, 0.3f, 0f);
-            var a = go.AddComponent<AudioSource>();
+            var a = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
             a.playOnAwake = false;
             a.loop = true;
             a.spatialBlend = 1f;

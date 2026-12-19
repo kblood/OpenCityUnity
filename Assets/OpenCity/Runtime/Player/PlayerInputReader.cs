@@ -69,6 +69,7 @@ namespace OpenCity.Player
                 intent.Look += pad.rightStick.ReadValue() * new Vector2(1f, 1f) * StickLookPixelsPerSecond * dt;
             }
             if (mouse != null) intent.Look += mouse.delta.ReadValue();
+            intent.Look = ViewSettings.Shape(intent.Look);
             intent.Move = move;
             intent.Speed = speed;
             intent.Sprint = sprint;

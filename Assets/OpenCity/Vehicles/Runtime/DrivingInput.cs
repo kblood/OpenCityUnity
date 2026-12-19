@@ -8,6 +8,8 @@ namespace OpenCity.Vehicles
     public struct DrivingIntent
     {
         public bool Forward, Brake, Reverse, Handbrake, LookBack, Enter, ToggleLights;
+        /// <summary>The horn, held (H, or the left stick's press).</summary>
+        public bool Horn;
         /// <summary>Steer, JS sign: +1 is left (A, Left arrow, stick left).</summary>
         public float Steer;
         /// <summary>Camera orbit input in mouse pixels (a stick is scaled to pixels per frame).</summary>
@@ -17,9 +19,10 @@ namespace OpenCity.Vehicles
     /// <summary>
     /// The browser build's drive keys (OpenCity src/game/input.js): W or Up drives, S or Down brakes (and reverses from a stop),
     /// A/D or Left/Right steer, R reverses, Space is the handbrake, C looks back, F gets in and out (here: the temporary spawn
-    /// key, U5e does the real entry), L toggles the lamps. Gamepad (standard mapping): right trigger drives (over 0.13), left
-    /// trigger brakes, left stick steers, south button is the handbrake, west button is F, north button is R, right stick
-    /// looks and its press looks back.
+    /// key, U5e does the real entry), L toggles the lamps, H holds the horn. Gamepad (standard mapping): right trigger drives
+    /// (over 0.13), left trigger brakes, left stick steers and its press is the horn, south button is the handbrake, west
+    /// button is F, north button is R, right stick looks and its press looks back. The look input takes the player's
+    /// sensitivity and Y inversion (<see cref="OpenCity.Player.ViewSettings"/>).
     /// </summary>
     public sealed class DrivingInput
     {
@@ -39,6 +42,7 @@ namespace OpenCity.Vehicles
                 i.LookBack |= kb.cKey.isPressed;
                 i.Enter |= kb.fKey.wasPressedThisFrame;
                 i.ToggleLights |= kb.lKey.wasPressedThisFrame;
+                i.Horn |= kb.hKey.isPressed;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steer += 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer -= 1f;
             }
@@ -51,12 +55,14 @@ namespace OpenCity.Vehicles
                 i.Reverse |= pad.buttonNorth.isPressed;
                 i.LookBack |= pad.rightStickButton.isPressed;
                 i.Enter |= pad.buttonWest.wasPressedThisFrame;
+                i.Horn |= pad.leftStickButton.isPressed;
                 float x = pad.leftStick.ReadValue().x;
                 if (Mathf.Abs(x) > StickDeadzone) steer -= x;
                 i.Look += pad.rightStick.ReadValue() * StickLookPixelsPerSecond * dt;
             }
             var mouse = Mouse.current;
             if (mouse != null) i.Look += mouse.delta.ReadValue();
+            i.Look = OpenCity.Player.ViewSettings.Shape(i.Look);
             i.Steer = Mathf.Clamp(steer, -1f, 1f);
             return i;
         }

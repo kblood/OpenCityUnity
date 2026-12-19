@@ -79,6 +79,7 @@ namespace OpenCity.TwoWheel.Ride
             }
             var mouse = Mouse.current;
             if (mouse != null) i.Look += mouse.delta.ReadValue();
+            i.Look = OpenCity.Player.ViewSettings.Shape(i.Look);
             i.Lean = Mathf.Clamp(lean, -1f, 1f);
             return i;
         }

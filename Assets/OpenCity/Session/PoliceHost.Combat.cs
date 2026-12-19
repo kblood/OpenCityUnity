@@ -177,7 +177,7 @@ namespace OpenCity.Session
         void BeginCombat()
         {
             if (Crime != null && Crime.Level != null) Crime.Level.Reported += OnReported;
-            voice = Source("Officer voice", 0.8f);
+            voice = Source("Officer voice", 0.8f, GameSystems.Soundscape.MixBus.Voice);
             voice.maxDistance = 60f;
             whistleClip = WhistleClip();
             callClip = CallClip();

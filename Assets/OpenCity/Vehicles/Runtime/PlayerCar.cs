@@ -94,6 +94,8 @@ namespace OpenCity.Vehicles
         int offsetChangesBefore;
         bool dentsWorking;
         CarEngineAudio engine;
+        CarHorn horn;
+        bool hornArmed;
         int previousGear;
         float shiftUntil;
 
@@ -278,6 +280,7 @@ namespace OpenCity.Vehicles
         {
             // a car resting far off (PlaySession.RestCars) or switched off stops its Update: its engine must not hold the last volume
             engine?.Silence();
+            horn?.Silence();
             Tyres?.Silence();
             EngineGain = 0f;
             active.Remove(this);
@@ -592,6 +595,8 @@ namespace OpenCity.Vehicles
         /// <summary>The engine's loop sources (none until the engine first runs) and the starter/shutdown source.</summary>
         public IReadOnlyList<AudioSource> EngineSources => engine != null ? engine.Sources : System.Array.Empty<AudioSource>();
         public CarEngineAudio EngineAudio => engine;
+        /// <summary>The horn (H / left stick press while driving); made with the car, its source on the first press.</summary>
+        public CarHorn Horn => horn ??= new CarHorn(Model.gameObject, Data.Id);
 
         void UpdateAudio()
         {
@@ -601,6 +606,10 @@ namespace OpenCity.Vehicles
             bool on = Running && c.Rpm > 0;
             float load = Mathf.Clamp01((float)(System.Math.Abs(c.DriveN) / 10000.0));
             EngineGain = on ? (0.23f + load * 0.27f) * (Time.time < shiftUntil ? 0.44f : 1f) * (float)Data.EngineGain : 0f;
+            // the horn needs a fresh press once the player is in: L3 still held from sprinting on foot does not honk on getting in
+            if (!AcceptInput) hornArmed = false;
+            else if (!Intent.Horn) hornArmed = true;
+            Horn.Update(AcceptInput && hornArmed && Intent.Horn, Time.deltaTime);
             if (engine == null) { EnginePitch = 0f; return; }
             // a parked car (engine off) plays nothing at all, not a silent loop
             engine.Update(EngineGain, (float)c.Rpm, (float)System.Math.Abs(Controls.Throttle), Running && Data.EngineGain > 0, Time.deltaTime, Time.time);

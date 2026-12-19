@@ -50,6 +50,18 @@ namespace OpenCity.Vehicles
         /// ticks (<see cref="VehicleClock.Owner"/>) and the cars stand braked in them.
         /// </summary>
         static readonly List<PlayerCar> active = new List<PlayerCar>();
+        /// <summary>
+        /// The cars a step goes over, copied from <see cref="active"/>: a crash can add a car while they step (a rammed driver's
+        /// car turned into a real one, DriverReactions.Rammed from <see cref="Impact"/>), which threw out of the loop over the list.
+        /// </summary>
+        static readonly List<PlayerCar> stepping = new List<PlayerCar>();
+
+        static List<PlayerCar> Stepping()
+        {
+            stepping.Clear();
+            stepping.AddRange(active);
+            return stepping;
+        }
         /// <summary>The enabled cars (read only).</summary>
         public static IReadOnlyList<PlayerCar> Active => active;
         static double accumulator;
@@ -89,6 +101,13 @@ namespace OpenCity.Vehicles
         public bool Parked;
         public bool Running = true;
         public bool Lights;
+        /// <summary>Lane parked-cars (BACKLOG 18): a parked car whose doors are locked. CarEntry passes it by; F at its driver's door
+        /// breaks the side window (<see cref="CarBreakIn"/>), which unlocks it.</summary>
+        public bool Locked;
+        /// <summary>The car has an alarm, which a break-in sets off.</summary>
+        public bool Alarmed;
+        /// <summary>The alarm's flash: head, tail and indicator lamps lit while true, whatever the lights say.</summary>
+        public bool Flash;
         public DrivingIntent Intent { get; private set; }
         public VehicleControls Controls { get; private set; }
 
@@ -307,11 +326,11 @@ namespace OpenCity.Vehicles
             steppedFrame = Time.frameCount;
             bool held = VehicleClock.Owner != null; // a ridden bike runs this frame's ticks
             bool measure = false;
-            foreach (var car in active)
+            foreach (var car in Stepping())
             {
                 car.frameMs = 0;
                 car.ticks = 0;
-                if (car.Rig == null) continue;
+                if (car == null || car.Rig == null) continue;
                 car.Intent = car.AcceptInput && !held ? car.input.Read(Time.unscaledDeltaTime) : default;
                 if (car.Intent.ToggleLights) car.Lights = !car.Lights;
                 measure |= car.Measure;
@@ -321,9 +340,9 @@ namespace OpenCity.Vehicles
             while (accumulator >= Step)
             {
                 long t0 = Stopwatch.GetTimestamp();
-                foreach (var car in active)
+                foreach (var car in Stepping())
                 {
-                    if (car.Rig == null) continue;
+                    if (car == null || car.Rig == null) continue;
                     car.Controls = car.Parked ? Held : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
                     car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
                     car.Rig.RecordContacts = car.Measure;
@@ -337,12 +356,12 @@ namespace OpenCity.Vehicles
                 long t2 = Stopwatch.GetTimestamp();
                 ulong thread1 = measure ? CpuClock.Thread() : 0, process1 = measure ? CpuClock.Process() : 0;
                 int gc = System.GC.CollectionCount(0) - gc0;
-                foreach (var car in active) if (car.Rig != null) car.Rig.AfterSimulate(Step);
+                foreach (var car in Stepping()) if (car != null && car.Rig != null) car.Rig.AfterSimulate(Step);
                 long t3 = Stopwatch.GetTimestamp();
                 float tick = Ms(t3 - t0), simulate = Ms(t2 - t1);
-                foreach (var car in active)
+                foreach (var car in Stepping())
                 {
-                    if (car.Rig == null) continue;
+                    if (car == null || car.Rig == null) continue;
                     car.frameMs += tick;
                     car.ticks++;
                     if (car.Measure) car.MeasureTick(tick, simulate, gc, CpuClock.Ms(thread1 - thread0), CpuClock.Ms(process1 - process0));
@@ -484,7 +503,13 @@ namespace OpenCity.Vehicles
             Model.SetPositionAndRotation(position, rotation);
             Visual.PoseWheels(Rig.WheelAngle, Rig.Chassis.SteerRad, Rig.Chassis.Wheels, Rig.StaticSagM);
             Tyres?.Frame(Time.deltaTime);
-            if (!Charred) Visual.SetLamps(LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0));
+            if (!Charred)
+            {
+                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0);
+                if (!Running) lamps.Brake = lamps.Reverse = false; // the engine off: the held brake lights nothing (a parked car)
+                if (Flash) { lamps.Head = lamps.Tail = lamps.Left = lamps.Right = true; }
+                Visual.SetLamps(lamps);
+            }
             UpdateAudio();
         }
 

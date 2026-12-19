@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "825c6ce950787bbcc751fc9e8c26520757f0555a",
+  "commit": "86e46b31f47b509f2980f67cbd26fbbc4c4740dc",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -458,6 +458,30 @@
         "Runtime/Core/SaveStore.cs.meta": "11a641998ad7329dbef7129fad3a3abd1acb89e68add44ee81c1c46ccec45a09",
         "package.json": "71f39e9f385b574f70c03cbe44faa92353ae99f51fd30281af7ba9aaadfa912c",
         "package.json.meta": "8ca4e8fab374cc70af32bdd03f80c93f910136de99da47cab100fc840c8f1d0f"
+      }
+    },
+    "com.gamesystems.parking": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.parking/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "adcd288650543b775d64bad403756154555791d284f9920de045beb9d104d8a6",
+        "LICENSE-NOTES.md.meta": "2fd21838594e460f6f49f6c4318f0a985eede582f750391d4d4588c8cf79c67d",
+        "Runtime.meta": "406792f8482fc2bd705cfa4b3d080276957523dbba2710e787833aeaa17a74a7",
+        "Runtime/Core.meta": "3a36fa8b65e28548c8aa2661567d7b15e80f1c0b3c9f5c34b608afa58c1d2646",
+        "Runtime/Core/CarAlarm.cs": "c3f06fabca172f63dc89ef87b21a59bf6d50a65b4b073ce7046a29993df37574",
+        "Runtime/Core/CarAlarm.cs.meta": "456c94dfe8931b0f9eff6bcb1619070e1b192fb27a5b2fad5511caa893660c67",
+        "Runtime/Core/GameSystems.Parking.asmdef": "33c49b62f690d93473093a26995589fa95994afb395cf56217c25baef3eaacb3",
+        "Runtime/Core/GameSystems.Parking.asmdef.meta": "ff4d627b09bf96c3035355afd331b6c6d30987e7035f6bd5e2345c417e8502e1",
+        "Runtime/Core/ParkedStream.cs": "7a2df2036f046e877c46c5cd494e8e6e561bad2567ce1d2108c4f2ed09680db1",
+        "Runtime/Core/ParkedStream.cs.meta": "20ee703d1b45a3031450c9052b22620694044304d5ffc1574c9eef7219860b88",
+        "Runtime/Core/ParkingFill.cs": "06f6fad0cd5493b42a9a6ba3b84c361a9ecd8575ba16ed3c90492ebcb726c06a",
+        "Runtime/Core/ParkingFill.cs.meta": "1a7651e93ae4cde7e88f0d8fe7a41c5f600d40c573ae658e12b8ddf9c09d4071",
+        "Runtime/Core/SlotGeometry.cs": "de9ad90d1ab642115d36369a8da919855d992cdc1a5048ee3e39da01b70399e6",
+        "Runtime/Core/SlotGeometry.cs.meta": "005471634819219dfe24d8aeb1f0886d9ea0f396243dda4183f909186da950ff",
+        "Runtime/Core/SlotGrid.cs": "91d743b71c0f81625ef2fc2a517b8809e67364bad068ea8ae4b8b928bd20c660",
+        "Runtime/Core/SlotGrid.cs.meta": "2a238f66daa95d4a3965c5b6a1d29cf7ec91cc86cbb08def7058deacecc7d485",
+        "package.json": "ac53e1aacc83454c4624dc64971d8cc74bfbbea02abc414259b1e4071415ae28",
+        "package.json.meta": "e4dffbe1e4bffe2993724889ed5f382939b2f3305cf9133651fa76bfefed0a68"
       }
     }
   }

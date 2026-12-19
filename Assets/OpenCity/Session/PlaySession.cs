@@ -96,6 +96,11 @@ namespace OpenCity.Session
         public CarUpright CarPush { get; private set; }
         /// <summary>F at a slow traffic car steals it (<see cref="Vehicles.CarJack"/>); a stolen car joins <see cref="Cars"/>.</summary>
         public CarJack Jack { get; private set; }
+        /// <summary>F at a locked parked car breaks its window (<see cref="Vehicles.CarBreakIn"/>, lane parked-cars, BACKLOG 18).</summary>
+        public CarBreakIn BreakIn { get; private set; }
+        /// <summary>The cars parked along the kerbs, on the drives and in the lots round the player (lane parked-cars, BACKLOG 30); one he
+        /// takes joins <see cref="Cars"/>.</summary>
+        public ParkedCars Parked { get; private set; }
         public BikeEntry BikeEntry { get; private set; }
         /// <summary>The player's guns and the aim (lane aim-weapons); null when the build lacks the weapon catalog.</summary>
         public PlayerWeapons Weapons { get; private set; }
@@ -295,6 +300,9 @@ namespace OpenCity.Session
             Jack.Street = new StreetJack(this);
             Jack.CarStolen += car => Cars.Add(car);
             Jack.readKeys = !held;
+            BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
+            BreakIn.readKeys = !held;
+            StartParked();
             Drivers = Runner.gameObject.AddComponent<DriverReactions>();
             Drivers.Street = new StreetDrivers(this);
             Drivers.Player = Motor.transform;
@@ -313,7 +321,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
@@ -336,7 +344,7 @@ namespace OpenCity.Session
                 Weapons.Fired += OnFired;
                 // the browser's three boxes (combat/index.js): beside the spawn, 15 m behind it and across the plaza
                 var spawn = Starts[0];
-                Pickups = AmmoPickups.Create(Weapons, new[] { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) }
+                Pickups = AmmoPickups.Create(Weapons, AmmoBoxes
                     .Select(o => City.Ground(spawn.X + o.Item1, spawn.Z + o.Item2)));
             }
             var wanted = new GameObject("Wanted");
@@ -355,6 +363,9 @@ namespace OpenCity.Session
             CallMarkers.Crime = Crime;
             Missions.Wanted = Crime.Level;
             Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? StreetJack.VictimId(Jack.StolenId) : null, Describe(car));
+            // a window broken is seen as a break-in; an alarm going off is its own (smaller) crime, heard round the car
+            BreakIn.BrokeIn += (car, at, alarm) => Crime.Report(Crimes.BreakIn, at, null, Describe(car));
+            BreakIn.AlarmTripped += car => Crime.Report(Crimes.CarAlarm, car.Model.position, null, Describe(car));
             Police = wanted.AddComponent<PoliceHost>();
             Police.Runner = Runner;
             Police.Crime = Crime;
@@ -609,6 +620,7 @@ namespace OpenCity.Session
             if (on) Motor.Intent = default;
             if (CarEntry != null) CarEntry.readKeys = !on;
             if (Jack != null) Jack.readKeys = !on;
+            if (BreakIn != null) BreakIn.readKeys = !on;
             if (CarPush != null) CarPush.readKeys = !on;
             if (BikeEntry != null) BikeEntry.readKeys = !on;
             if (Missions != null) Missions.ReadKeys = !on;
@@ -648,9 +660,36 @@ namespace OpenCity.Session
             if (Drivers != null) Drivers.MaxActive = DriversFor(tier);
             if (Perception != null) Perception.Tier = tier;
             if (Helicopter != null) Helicopter.SetTier(tier);
+            if (Parked != null) Parked.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }
+
+        /// <summary>The parked cars (<see cref="ParkedCars"/>): none on the session's own cars, bikes, start and ammo boxes, nor on the
+        /// stretch of downtown.v2.0 the play-session route parks and jacks on; a parked car the player gets into joins <see cref="Cars"/>.</summary>
+        void StartParked()
+        {
+            Parked = new GameObject("Parked cars").AddComponent<ParkedCars>();
+            Parked.transform.SetParent(transform, false);
+            Parked.Origin = City.Origin;
+            Parked.Player = Motor.transform;
+            Parked.Entry = CarEntry;
+            Parked.OnFoot = () => CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot);
+            Parked.Hour = () => City.Look != null ? City.Look.ClockHour : 12.0;
+            foreach (var spot in CarSpots) Parked.Reserved.Add(new Vector3((float)spot.X, (float)spot.Z, 7f));
+            foreach (var start in Starts) Parked.Reserved.Add(new Vector3((float)start.X, (float)start.Z, 6f));
+            foreach (var bike in BikeCity.Spots) Parked.Reserved.Add(new Vector3((float)bike.X, (float)bike.Z, 5f));
+            foreach (var (dx, dz) in AmmoBoxes) Parked.Reserved.Add(new Vector3((float)(Starts[0].X + dx), (float)(Starts[0].Z + dz), 4f));
+            for (float z = ReservedFromZ; z <= ReservedToZ; z += 8f) Parked.Reserved.Add(new Vector3(ReservedX, z, 7f));
+            Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
+            Parked.Begin(QualityTiers.Current);
+        }
+
+        /// <summary>Both kerbs of downtown.v2.0 (x 298.6 and 307.7) from z 255 to 340 stay free of parked cars: the route's car legs use them.</summary>
+        /// <summary>The ammo boxes, from the spawn (JS metres): the browser's three (combat/index.js).</summary>
+        static readonly (double, double)[] AmmoBoxes = { (0.0, 3.0), (0.0, -15.0), (33.0, 19.0) };
+
+        public const float ReservedX = 303.2f, ReservedFromZ = 255f, ReservedToZ = 340f;
 
         /// <summary>Drops a car out of the physics while it stands unused far off, and back in when the player comes near and its street is there.</summary>
         void RestCars()

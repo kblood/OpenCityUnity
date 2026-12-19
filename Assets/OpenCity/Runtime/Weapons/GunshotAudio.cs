@@ -72,7 +72,7 @@ namespace OpenCity.Weapons
             {
                 var go = new GameObject($"{name} {list.Count}");
                 go.transform.SetParent(transform, false);
-                var src = go.AddComponent<AudioSource>();
+                var src = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Sfx);
                 src.playOnAwake = false;
                 src.dopplerLevel = 0f;
                 src.rolloffMode = AudioRolloffMode.Linear; // the mix sets the level; the source only pans

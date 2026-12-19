@@ -46,7 +46,8 @@ namespace OpenCity.Session
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
-            var s = go.AddComponent<AudioSource>();
+            // the explosion and the fire are effects: the SFX bus of the mix (lane audio-mix)
+            var s = OpenCity.Audio.AudioMix.Route(go.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Sfx);
             s.clip = clip;
             s.loop = loop;
             s.playOnAwake = false;

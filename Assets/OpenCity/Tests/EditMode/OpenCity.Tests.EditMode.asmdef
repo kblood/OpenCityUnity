@@ -2,6 +2,7 @@
     "name": "OpenCity.Tests.EditMode",
     "rootNamespace": "OpenCity.Tests",
     "references": [
+        "GameSystems.Soundscape",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
@@ -27,6 +28,7 @@
         "GameSystems.Wanted",
         "GameSystems.Crowd",
         "GameSystems.HitReact",
+        "GameSystems.Saves",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

@@ -586,6 +586,192 @@
       "author": "OpenCityUnity contributors",
       "source": "generated at runtime by these two files (lane car-damage): seeded synthesis of the explosion (low thump, noise crack, rumbling tail) and the fire loop (filtered roar, random crackles), and procedural smoke-puff and flame textures; no recording, no sample, no third-party image",
       "notes": "No asset file is committed: the clips and textures are made in memory at start-up. Listed so the provenance of the car fire and explosion sound and particles is on record."
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/rain_loop.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/birds_day.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/insects_night.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/traffic_hum.ogg"
+      ],
+      "licence": "CC0-1.0",
+      "author": "Joseph Sardin (1020, 1080, 1289, 3575), BigSoundBank / LaSonotheque",
+      "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-18: 1020 Field cricket <https://bigsoundbank.com/field-cricket-s1020.html>, 1080 Ring road #1 (title names a real city; not shipped) <https://bigsoundbank.com/parisian-ring-road-s1080.html>, 1289 Rain on concrete <https://bigsoundbank.com/rain-on-concrete-s1289.html>, 3575 Birds in the City #1 <https://bigsoundbank.com/birds-in-the-city-1-s3575.html>",
+      "fetched": "2026-12-18",
+      "originals": [
+        {
+          "id": "1020",
+          "title": "Field cricket",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/field-cricket-s1020.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/1020.wav",
+          "sha256": "1a5d7f026c9fbc3bd56d2e4d4e4accfafdc6846db8e4698d896afc02744850f6",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "1080",
+          "title": "Ring road #1 (title names a real city; not shipped)",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/parisian-ring-road-s1080.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/1080.wav",
+          "sha256": "3077a3b7c45725572bc735d302a3c5ed9968a64752d621571967ad5a08c69211",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "1289",
+          "title": "Rain on concrete",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/rain-on-concrete-s1289.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/1289.wav",
+          "sha256": "e4876e37514c40728637c6caaed6068209c00f77b80557752f237bb02c7bdbef",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "3575",
+          "title": "Birds in the City #1",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/birds-in-the-city-1-s3575.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/3575.wav",
+          "sha256": "3e0a866b1d85a3d715221e26305a5e0eff185a9c1e67f558c62584ac4368c3cb",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        }
+      ],
+      "notes": "City ambience loops for CityAmbience.cs (lane audio-mix, BACKLOG 34): a distant traffic hum (by district and hour), daytime birds, night insects and a rain loop, mixed by GameSystems Soundscape Ambience.",
+      "processing": "tools/audio/ambience-recordings.py (re-runnable; fetches the originals by sha256 into a cache): loops: a steady stretch with its seam crossfaded (equal power), 30 Hz high-pass, the traffic low-passed at 5 kHz, mono (the birds stereo), 48 kHz, RMS-levelled, Ogg Vorbis. Cuts: rain_loop: 1289 steady rain on concrete, 20-60 s; birds_day: 3575 songbirds in a city park with faint distant traffic, 8-52 s, stereo; insects_night: 1020 a field cricket chirping, 0-21.5 s (before its long pause); traffic_hum: 1080 a busy urban ring road heard from beside it, 33.5-72.5 s (after a close pass-by), low-passed at 5 kHz. Files named by role (no place or brand names).",
+      "sha256": {
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/rain_loop.ogg": "a46feae00837d53795b7e0578d320bdac508749936512ecdfea54286d60af0df",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/birds_day.ogg": "ba2fe2eb32ae8922f8744795cd4c46f2730fbc15e89fe3af99eafe8d00f40c71",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/insects_night.ogg": "f5f7c7c96165de8a7367eee3c732413271923847370b4a2bd68c3d3ae295d118",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/ambience/traffic_hum.ogg": "993ffba404b35d893c92fc76e439b83a96c87f6fd4376a996e04fcba8d0fa2a2"
+      }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_1.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_2.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_3.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_4.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_5.ogg"
+      ],
+      "licence": "CC0-1.0",
+      "author": "Joseph Sardin (2718) and Joseph Sardin & Axeline T. (3114, 3115, 3116, 3179), BigSoundBank / LaSonotheque",
+      "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-18: 2718 Thunder #1 <https://bigsoundbank.com/thunder-s2718.html>, 3114 Thunder #3 <https://bigsoundbank.com/thunder-3-s3114.html>, 3115 Thunder #4 <https://bigsoundbank.com/thunder-4-s3115.html>, 3116 Thunder #5 <https://bigsoundbank.com/thunder-5-s3116.html>, 3179 Thunder #6 <https://bigsoundbank.com/thunder-6-s3179.html>",
+      "fetched": "2026-12-18",
+      "originals": [
+        {
+          "id": "2718",
+          "title": "Thunder #1",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/thunder-s2718.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/2718.wav",
+          "sha256": "09269be64e0a13da0361e20c1ad14612b995d4211b8cd346b698e6d277bc8168",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "3114",
+          "title": "Thunder #3",
+          "author": "Joseph Sardin & Axeline T. (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/thunder-3-s3114.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/3114.wav",
+          "sha256": "448d45edf4022a0ac979a076e997321abcef3807cc8f41dcae2be2e317360255",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "3115",
+          "title": "Thunder #4",
+          "author": "Joseph Sardin & Axeline T. (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/thunder-4-s3115.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/3115.wav",
+          "sha256": "97c045a16f104b89b3c50e012f349e3ab5c92e31b02b40f9bdd6aef510bf9895",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "3116",
+          "title": "Thunder #5",
+          "author": "Joseph Sardin & Axeline T. (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/thunder-5-s3116.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/3116.wav",
+          "sha256": "3e4c46af957b7dc625617e7701a5ff98986f2b5c0b6fadcb7b4701f0a97c16a6",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "3179",
+          "title": "Thunder #6",
+          "author": "Joseph Sardin & Axeline T. (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/thunder-6-s3179.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/3179.wav",
+          "sha256": "1fdd78bec376bd36c13ad2463f05356ce83fdcf4d1fecbc18d421fcfa5aa51f2",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        }
+      ],
+      "notes": "Thunder one-shots for CityAmbience.cs (lane audio-mix, BACKLOG 34), one picked per lightning strike, delayed by the distance and low-passed (GameSystems Soundscape Thunder).",
+      "processing": "tools/audio/ambience-recordings.py (re-runnable; fetches the originals by sha256 into a cache): one-shots: from the onset to the end of the tail, 25 Hz high-pass, 10 ms fade in, 1.5 s fade out, peak -1 dBFS, mono 48 kHz, Ogg Vorbis. Cuts: thunder_1: 2718 thunder roll; thunder_2: 3114 thunder roll; thunder_3: 3115 thunder clap and roll; thunder_4: 3116 long thunder roll; thunder_5: 3179 thunder clap. Files named by role (no place or brand names).",
+      "sha256": {
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_1.ogg": "1138c4794ce13c95e724352640a32e7b8e9122c5994944ab85bb1ee7e67bacaa",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_2.ogg": "8f9e60f063d0d63d4d6305f6a8017004339d1d6cea2f6b61409b1ed5dcee7f79",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_3.ogg": "c585ee1f688f90fd9065a77c89e3363c474e20986658a792e3469a21b05dca10",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_4.ogg": "f9cfd057c10a12a5983271e5cc87911d5d77e74532a6503ecb9afd12b5b93ef7",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/thunder/thunder_5.ogg": "26da372c6a379cc84dd1243961976e9c688b1e7db6e96a5f969ce50a3bd7e2c4"
+      }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_dual.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_high.ogg",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_deep.ogg"
+      ],
+      "licence": "CC0-1.0",
+      "author": "DenisChardonnet (0258) and Joseph Sardin (0850, 0969), BigSoundBank / LaSonotheque",
+      "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-18: 0258 Recent Car Horn #2 <https://bigsoundbank.com/recent-car-horn-2-s0258.html>, 0850 Recent car horn #5 <https://bigsoundbank.com/recent-car-horn-5-s0850.html>, 0969 Recent Car Horn #7 <https://bigsoundbank.com/recent-car-horn-7-s0969.html>",
+      "fetched": "2026-12-18",
+      "originals": [
+        {
+          "id": "0258",
+          "title": "Recent Car Horn #2",
+          "author": "DenisChardonnet (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/recent-car-horn-2-s0258.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0258.wav",
+          "sha256": "a5875adfc2f935df5f93da49f7c86aa0d2c9980f6e05d76089cd74f6be0dbdd7",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "0850",
+          "title": "Recent car horn #5",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/recent-car-horn-5-s0850.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0850.wav",
+          "sha256": "223c07120e067c2bc38141d5d76d40efb9c1158c38b3cbe76752024647fc3ec1",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        },
+        {
+          "id": "0969",
+          "title": "Recent Car Horn #7",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/recent-car-horn-7-s0969.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/0969.wav",
+          "sha256": "4da16e5d856050e3081541ce1260af54fd6a56c3e8f18406d9d58d2170c6a432",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-18"
+        }
+      ],
+      "notes": "Car horn loops for CarHorn.cs (lane audio-mix, BACKLOG 33): one per car class (high: hatch, dual: coupe/sedan, deep: SUV/van/truck), held while H or L3 is held, with a runtime attack and release.",
+      "processing": "tools/audio/ambience-recordings.py (re-runnable; fetches the originals by sha256 into a cache): loops: the steady middle of one blast, the loop length chosen for the best-correlating seam, 30 ms crossfade, 60 Hz high-pass, -12 dBFS RMS, mono 48 kHz, Ogg Vorbis. Cuts: horn_dual: 0258 dual-tone car horn, steady part 0.3-1.25 s; horn_high: 0969 bright small-car horn, steady part of the second blast 1.5-1.85 s; horn_deep: 0850 car horn, steady part of the long blast 4.5-6.4 s (played lower for the SUV). Files named by role (no place or brand names).",
+      "sha256": {
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_dual.ogg": "cf6ea17ca47fa39292e238370de17d1161a23cb6440693279a76dea7f3d68fb6",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_high.ogg": "7e3210e461dfc6c1fd4feefb3a87766e51d0d54654356b2d6c2dbd8a977b7beb",
+        "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_deep.ogg": "47ef3628a0fc594b0915b93b0ce09eeecd61265d41bd25ef43430416254c9cb2"
+      }
     }
   ]
 }

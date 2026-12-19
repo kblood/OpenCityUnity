@@ -2,6 +2,7 @@
     "name": "OpenCity.Tests.PlayMode",
     "rootNamespace": "OpenCity.Tests",
     "references": [
+        "GameSystems.Soundscape",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",

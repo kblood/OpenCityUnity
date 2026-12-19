@@ -32,7 +32,7 @@ namespace OpenCity.Session
     /// calls it in). Before it, a witness's call stopped: a threat near a walker in sight, the walker reacts and takes the phone out (the
     /// marker over them, the HUD's call bar), the player runs up and E stops the call.
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
-    /// Options: --skip=walk,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -78,6 +78,41 @@ namespace OpenCity.Session
             yield return rig.Shot(shot);
             yield return rig.Tap(Key.Escape);
             if (session.Menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
+        }
+
+        /// <summary>
+        /// Lane audio-mix: Esc, down to Settings and Enter opens the settings page (a level per bus of the mix, mute, look
+        /// sensitivity, invert Y, field of view); Left takes the master a step down and Right back up, the listener staying at 0
+        /// in this automated run; Esc goes back to the first page and Esc closes the menu.
+        /// </summary>
+        public static IEnumerator Settings(PlaySession session, BikeRouteRig rig, SmokeRouteContext ctx, string shot)
+        {
+            var menu = session.Menu;
+            yield return rig.Tap(Key.Escape);
+            if (!menu.Open) { ctx.Fail(FailCode, "Esc did not open the pause menu"); yield break; }
+            for (int i = 0; i < 6 && menu.Selected != PauseMenu.SettingsItem; i++) yield return rig.Tap(Key.DownArrow);
+            yield return rig.Tap(Key.Enter);
+            if (!menu.OnSettings) { ctx.Fail(FailCode, $"Enter on '{menu.Selected}' did not open the settings page"); yield break; }
+            string bus = PauseMenu.BusItem(GameSystems.Soundscape.MixBus.Master);
+            if (menu.Selected != bus) { ctx.Fail(FailCode, $"the settings page opened on '{menu.Selected}', not the master volume"); yield break; }
+            float was = (float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master);
+            yield return rig.Tap(Key.LeftArrow);
+            float now = (float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master);
+            string shown = menu.Value(bus);
+            if (Mathf.Abs(now - (was - 0.1f)) > 0.01f || shown == null || !shown.Contains(Mathf.RoundToInt(now * 100f) + " %"))
+                ctx.Fail(FailCode, FormattableString.Invariant($"Left on the master volume: {was:0.00} to {now:0.00}, the row shows '{shown}'"));
+            if (AudioListener.volume != 0f) ctx.Fail(FailCode, FormattableString.Invariant($"an automated run is audible: the listener at {AudioListener.volume:0.00} after a volume change"));
+            // down to the field of view, the last row with a value: the whole page is drawn in the shot
+            for (int i = 0; i < 16 && menu.Selected != PauseMenu.FovItem; i++) yield return rig.Tap(Key.DownArrow);
+            yield return rig.Shot(shot);
+            for (int i = 0; i < 16 && menu.Selected != bus; i++) yield return rig.Tap(Key.UpArrow);
+            yield return rig.Tap(Key.RightArrow);
+            if (Mathf.Abs((float)OpenCity.Audio.AudioMix.Levels.Level(GameSystems.Soundscape.MixBus.Master) - was) > 0.01f) ctx.Fail(FailCode, "Right did not put the master volume back");
+            yield return rig.Tap(Key.Escape);
+            if (!menu.Open || menu.OnSettings) ctx.Fail(FailCode, "Esc on the settings page did not go back to the first page");
+            yield return rig.Tap(Key.Escape);
+            if (menu.Open || Time.timeScale != 1f) ctx.Fail(FailCode, "Esc did not close the pause menu");
+            if (AudioListener.volume != 0f) ctx.Fail(FailCode, "an automated run is audible after the settings page");
         }
 
         sealed partial class Play
@@ -126,7 +161,12 @@ namespace OpenCity.Session
             public IEnumerator Run()
             {
                 rig.LiveInput();
-                s = PlaySession.Begin(new PlaySession.Options { Unattended = true, Night = rig.Float("night", 0f), Hour = rig.Float("hour", -1f), LoadRadius = rig.Float("load-radius", PlaySession.LoadRadius) });
+                // the saves go beside the run's results, an empty folder each run (never the player's own)
+                string saves = System.IO.Path.Combine(ctx.OutDir, "saves");
+                if (System.IO.Directory.Exists(saves))
+                    foreach (string slot in GameSystems.Saves.SaveStore.Slots)
+                        System.IO.File.Delete(System.IO.Path.Combine(saves, slot + GameSystems.Saves.SaveStore.Extension));
+                s = PlaySession.Begin(new PlaySession.Options { Unattended = true, Night = rig.Float("night", 0f), Hour = rig.Float("hour", -1f), LoadRadius = rig.Float("load-radius", PlaySession.LoadRadius), SaveFolder = saves });
                 for (float until = Time.realtimeSinceStartup + 180f; !s.Ready && s.Problem == null && Time.realtimeSinceStartup < until;) yield return null;
                 if (!s.Ready) { ctx.Fail(s.Code != 0 ? s.Code : FailCode, s.Problem ?? "the session was not ready in 180 s"); yield break; }
                 rig.Motor = s.Motor;
@@ -144,6 +184,7 @@ namespace OpenCity.Session
                 if (!Failed) yield return Vitals();
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
+                if (!Failed && !skip.Contains("save")) yield return QuickSaveLoad();
                 if (!Failed && !skip.Contains("weapons")) yield return Arms();
                 // the police wait for their own leg from here on (it switches them on): the kill in the harm step, and walkers the
                 // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
@@ -153,6 +194,7 @@ namespace OpenCity.Session
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
                 if (!Failed && !skip.Contains("car")) yield return Drive();
+                if (!Failed && !skip.Contains("car") && !skip.Contains("upright")) yield return Upright();
                 if (!Failed && !skip.Contains("bike")) yield return Ride();
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
                 if (s.Harm != null) Say(FormattableString.Invariant($"people hurt so far: {s.Harm.Hits} hits, {s.Harm.CarHits} by cars (the player's and traffic), {s.Harm.Downs} down, {s.Harm.GotUp} got up, {s.Harm.Kills} killed, {s.Harm.Ragdolls} ragdolls, {s.Harm.Bodies} bodies lying, {s.Harm.BodiesGone} gone"));
@@ -217,6 +259,21 @@ namespace OpenCity.Session
                 if (walked < 11f) Fail(FormattableString.Invariant($"walked {walked:0.0} m of 13"));
                 yield return Pause(s, rig, ctx, "play-03-paused");
                 meter.Skip();
+                if (skip.Contains("settings")) yield break;
+                yield return Settings(s, rig, ctx, "play-03b-settings");
+                meter.Skip();
+                Ambience();
+            }
+
+            /// <summary>Lane audio-mix: the city's background plays (into the Ambience bus) while the listener stays at 0 in this automated run.</summary>
+            void Ambience()
+            {
+                var a = s.Ambience;
+                if (a == null || a.Loop(CityAmbience.Traffic) == null || !a.Loop(CityAmbience.Traffic).isPlaying) { Fail("the city ambience is not playing"); return; }
+                var bus = a.Loop(CityAmbience.Traffic).outputAudioMixerGroup;
+                Say(FormattableString.Invariant($"ambience in {a.Input.District} at {a.Input.Hour:0.0} h, rain {a.Input.Rain:0.00}: {a.Target} (bus {bus?.name ?? "none"}, listener {AudioListener.volume:0.00})"));
+                if (bus == null || bus.name != GameSystems.Soundscape.MixBus.Ambience) Fail($"the ambience plays into {bus?.name ?? "no bus"}, not the Ambience bus");
+                if (AudioListener.volume != 0f) Fail("an automated run is audible");
             }
 
             /// <summary>The right mouse button and the wheel, as <see cref="BikeRouteRig"/> sends the keys.</summary>
@@ -580,24 +637,24 @@ namespace OpenCity.Session
 
             static StreetPilot PilotFor(PlaySession s, PlayerCar car) => new StreetPilot(s, car.Data.DimensionsM.z / 2, car.Data.DimensionsM.x / 2);
 
-            /// <summary>The HUD shows the start's $350, health 100 and armour 40; F9 (the debug hit of 15) takes 9.75 armour and 5.25 health, as the browser's split does.</summary>
+            /// <summary>The HUD shows the start's $350, health 100 and armour 40; F8 (the debug hit of 15) takes 9.75 armour and 5.25 health, as the browser's split does.</summary>
             IEnumerator Vitals()
             {
                 var m = s.Missions.Model;
                 if (m.Cash != "$350" || m.Health != 100 || m.Armour != 40) { Fail($"the HUD starts with {m.Cash}, health {m.Health} and armour {m.Armour} (want $350, 100 and 40)"); yield break; }
-                yield return rig.Tap(Key.F9);
+                yield return rig.Tap(Key.F8);
                 yield return null;
                 if (!DownedPlayer.DevelopmentBuild)
                 {
-                    // a release build has no debug key: F9 must do nothing, the hit comes from here
-                    if (s.Vitals.Health != 100 || s.Vitals.Armour != 40) { Fail($"F9 hurt the player in a release build (health {s.Vitals.Health}, armour {s.Vitals.Armour})"); yield break; }
+                    // a release build has no debug key: F8 must do nothing, the hit comes from here
+                    if (s.Vitals.Health != 100 || s.Vitals.Armour != 40) { Fail($"F8 hurt the player in a release build (health {s.Vitals.Health}, armour {s.Vitals.Armour})"); yield break; }
                     s.Vitals.Damage(PlaySession.DebugHit, "smoke");
                     yield return null;
                 }
-                if (Math.Abs(s.Vitals.Health - 94.75) > 1e-6 || Math.Abs(s.Vitals.Armour - 30.25) > 1e-6) { Fail($"F9 left health {s.Vitals.Health} and armour {s.Vitals.Armour} (want 94.75 and 30.25)"); yield break; }
+                if (Math.Abs(s.Vitals.Health - 94.75) > 1e-6 || Math.Abs(s.Vitals.Armour - 30.25) > 1e-6) { Fail($"F8 left health {s.Vitals.Health} and armour {s.Vitals.Armour} (want 94.75 and 30.25)"); yield break; }
                 if (m.Health != s.Vitals.Health || m.Hurt <= 0f) { Fail($"the HUD did not follow the hit (health {m.Health}, hurt {m.Hurt:0.00})"); yield break; }
                 yield return Shot("01b-hurt");
-                Say(FormattableString.Invariant($"{(DownedPlayer.DevelopmentBuild ? "F9" : "hit (release: F9 off)")}: health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}"));
+                Say(FormattableString.Invariant($"{(DownedPlayer.DevelopmentBuild ? "F8" : "hit (release: F8 off)")}: health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}"));
             }
 
             IEnumerator Drive()
@@ -659,11 +716,84 @@ namespace OpenCity.Session
                 }
                 if (!passed) Say("no traffic car came within 7 m while driving");
                 yield return Shot("06-parked");
+                yield return Horn(car);
+                if (Failed) yield break;
                 meter.Begin("leave-car");
                 yield return GetOut();
                 if (!Failed) yield return Shot("07-out");
                 yield return rig.Seconds(1f);
                 if (s.Radio.InCar || s.Radio.LiveSource != null && s.Radio.LiveSource.isPlaying) Fail("the radio played on after the player got out");
+            }
+
+            /// <summary>Lane audio-mix: H held at the wheel sounds the car class's horn (the hatch's bright one) into the Vehicles bus, and it stops when H is let go.</summary>
+            IEnumerator Horn(PlayerCar car)
+            {
+                int blasts = car.Horn.Blasts;
+                rig.Set(Key.H, true);
+                yield return rig.Seconds(0.4f);
+                var src = car.Horn.Source;
+                bool sounding = car.Horn.Sounding && src != null && src.isPlaying;
+                string clip = src != null && src.clip != null ? src.clip.name : "none", bus = src != null && src.outputAudioMixerGroup != null ? src.outputAudioMixerGroup.name : "none";
+                rig.Set(Key.H, false);
+                yield return rig.Seconds(0.4f);
+                Say(FormattableString.Invariant($"horn: H held 0.4 s on the {car.Data.Id}: {clip} into {bus}, {car.Horn.Blasts - blasts} blast, listener {AudioListener.volume:0.00}"));
+                if (!sounding) Fail($"H did not sound the horn of the {car.Data.Id} (sounding {car.Horn.Sounding}, clip {clip})");
+                else if (car.Horn.Sounding) Fail("the horn sounded on after H was let go");
+                else if (bus != GameSystems.Soundscape.MixBus.Vehicles) Fail($"the horn plays into {bus}, not the Vehicles bus");
+                if (AudioListener.volume != 0f) Fail("an automated run is audible");
+            }
+
+            /// <summary>
+            /// Lane audio-mix (BACKLOG 43): the hatch just parked is tipped onto its roof where it stood, the
+            /// HUD offers "G  Push upright" beside it, G rolls it back onto its wheels and it stays there.
+            /// </summary>
+            IEnumerator Upright()
+            {
+                meter.Begin("upright");
+                var car = s.Cars.First(c => c.Data.Id == "mote_hatch");
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail("not on foot for the push"); yield break; }
+                Vector3 size = car.Data.DimensionsM;
+                Vector3 me = s.Motor.transform.position, centre = car.Model.TransformPoint(0f, size.y * 0.5f, 0f);
+                Vector3 away = Vector3.ProjectOnPlane(centre - me, Vector3.up);
+                Vector3 side = -car.Model.right * Mathf.Sign(Vector3.Dot(away, car.Model.right) + 1e-4f); // the car's flank towards the player
+                // on its roof (a car with its weight low rolls off its flank back onto its wheels; on the roof it stays)
+                var roll = Quaternion.AngleAxis(180f, car.Model.forward) * car.Model.rotation;
+                float ground = car.Model.position.y;
+                // dropped from a hand's breadth over the street (over the kerb's lip) where it stood
+                Vector3 lieCentre = new Vector3(centre.x, ground + size.y * 0.5f + 0.1f, centre.z);
+                car.Place(lieCentre - roll * Vector3.up * (size.y * 0.5f), roll);
+                for (float until = Time.time + 6f; Time.time < until; )
+                {
+                    yield return null;
+                    var body = car.Rig.Body;
+                    if (CarUpright.Tipped(car) && body != null && body.linearVelocity.magnitude < 0.2f && body.angularVelocity.magnitude < 0.2f && Time.time > until - 4.5f) break;
+                }
+                if (!CarUpright.Tipped(car)) { Fail(FormattableString.Invariant($"the {car.Data.Id} would not stay on its roof (up.y {car.Model.up.y:0.00})")); yield break; }
+                // beside its flank, the side the player is on, clear of where it will stand
+                Vector3 Beside()
+                {
+                    Vector3 c = car.Model.TransformPoint(0f, size.y * 0.5f, 0f);
+                    return new Vector3(c.x, s.Motor.transform.position.y, c.z) + Vector3.ProjectOnPlane(side, Vector3.up).normalized * (size.x * 0.5f + 0.9f);
+                }
+                yield return rig.WalkTo(Beside, 0.5f, 15f);
+                yield return rig.Seconds(0.3f);
+                string hud = s.Leg.Hud().Prompt;
+                if (s.CarPush.Prompt != CarUpright.PushPrompt || hud != CarUpright.PushPrompt)
+                {
+                    yield return Shot("07a-tipped-no-prompt");
+                    Fail(FormattableString.Invariant($"no push prompt at the tipped {car.Data.Id} (upright '{s.CarPush.Prompt}', hud '{hud}', gap {CarUpright.Gap(car, s.Motor.transform.position):0.00} m)"));
+                    yield break;
+                }
+                yield return Shot("07a-tipped-prompt");
+                int righted = s.CarPush.Righted;
+                yield return rig.Tap(Key.G);
+                for (float until = Time.time + 5f; s.CarPush.Righted == righted && Time.time < until;) yield return null;
+                if (s.CarPush.Righted == righted) { Fail($"G did not push the {car.Data.Id} upright (pushing {s.CarPush.Pushing?.Data.Id ?? "nothing"})"); yield break; }
+                yield return rig.Seconds(2f);
+                Say(FormattableString.Invariant($"pushed the {car.Data.Id} upright with G: up.y {car.Model.up.y:0.000}, at {car.Model.position.y - ground:+0.00;-0.00} m"));
+                yield return Shot("07b-pushed-upright");
+                if (car.Model.up.y < 0.95f) Fail(FormattableString.Invariant($"the {car.Data.Id} did not stay on its wheels (up.y {car.Model.up.y:0.00})"));
+                if (s.CarPush.Prompt != null) Fail("the push prompt stays after the car stands");
             }
 
             /// <summary>The pause map (BACKLOG 60, 61), seated: M opens it and time stands still (the traffic too), the listener paused; a
@@ -879,6 +1009,16 @@ namespace OpenCity.Session
                 yield return Shot("13-mission-ring");
                 yield return rig.Tap(Key.J);
                 if (director.Mission?.Id != mission.Id) { Fail("J at the start ring did not start Corner Courier"); yield break; }
+                if (!skip.Contains("save"))
+                {
+                    // no quick-save on a mission (a star left from the ride, a walker clipped on the bike, would refuse it for being
+                    // wanted first: this checks the mission's own refusal)
+                    if (s.Crime.Stars > 0) { Say($"to-mission: {s.Crime.Stars} star(s) left from the ride ({s.Crime.State}), cleared for the save check"); s.Crime.Level.Clear(); yield return null; }
+                    int refused = s.Saves.Refusals;
+                    yield return rig.Tap(Key.F5);
+                    if (s.Saves.Refusals != refused + 1 || s.Saves.LastRefusal != GameSystems.Saves.SaveRules.MissionRefusal) { Fail($"F5 on a mission was not refused (\"{s.Saves.LastRefusal}\")"); yield break; }
+                    Say("F5 on the mission: " + s.Saves.LastRefusal);
+                }
                 float started = Time.time;
                 meter.Begin("mission");
                 // the car nearest the ring that stands beside the northbound lane
@@ -918,6 +1058,111 @@ namespace OpenCity.Session
                 if (s.Missions.Model.Cash != "$465") { Fail($"the HUD shows {s.Missions.Model.Cash} after the payout, not $465"); yield break; }
                 yield return GetOut();
                 if (!Failed) yield return Shot("17-end");
+                if (!Failed && !skip.Contains("save")) yield return MissionAutosave(mission.Id);
+            }
+
+            /// <summary>BACKLOG 29: the mission passed wrote the autosave slot: the pass, the payout and the car the player drove.</summary>
+            IEnumerator MissionAutosave(string id)
+            {
+                var saves = s.Saves;
+                for (float until = Time.time + 3f; saves.LastSave?.Made != GameSystems.Saves.SaveGame.ByMission && Time.time < until;) yield return null;
+                var read = saves.Store.Read(GameSystems.Saves.SaveStore.Auto);
+                if (!read.Ok || read.Save.Made != GameSystems.Saves.SaveGame.ByMission) { Fail($"no mission autosave after Corner Courier ({read.Status}, made {read.Save?.Made}, {read.Problem})"); yield break; }
+                var save = read.Save;
+                Say(FormattableString.Invariant($"autosave: \"{save.Note}\", {save.Passes(id)} pass, ${save.Cash}, {save.Cars.Count} car(s) {string.Join(", ", save.Cars.Select(c => c.Model))}, {save.Weapons.Count} gun(s)"));
+                if (save.Passes(id) != 1 || save.Cash != GameSystems.PlayerState.Wallet.StartingCash + 115 || save.Cars.Count != 1) Fail($"the autosave holds {save.Passes(id)} passes, ${save.Cash} and {save.Cars.Count} cars (want 1, $465 and the car driven)");
+            }
+
+            /// <summary>
+            /// BACKLOG 28, 70: F5 writes the quick-save (a line at the top says so); the player walks away, gets $40 and a hit; F9 fades to
+            /// black and back and he stands where he saved with what he had. While wanted F5 is refused.
+            /// </summary>
+            IEnumerator QuickSaveLoad()
+            {
+                meter.Begin("save");
+                var saves = s.Saves;
+                Vector2 at = Me;
+                double health = s.Vitals.Health, armour = s.Vitals.Armour;
+                int cash = s.Wallet.Cash, written = saves.Saves, loads = saves.Loads;
+                yield return rig.Tap(Key.F5);
+                yield return null;
+                var read = saves.Store.Read(GameSystems.Saves.SaveStore.Auto);
+                if (saves.Saves != written + 1 || !read.Ok) { Fail($"F5 wrote no quick-save ({read.Status} {read.Problem}; refused: {saves.LastRefusal})"); yield break; }
+                double off = new Vector2((float)read.Save.Player.X - at.x, (float)read.Save.Player.Z - at.y).magnitude;
+                Say(FormattableString.Invariant($"F5: {read.Save.Made} save at JS ({read.Save.Player.X:0.00}, {read.Save.Player.Z:0.00}), {off:0.00} m from the player; toast \"{saves.Toast}\""));
+                if (read.Save.Made != GameSystems.Saves.SaveGame.ByQuickSave || off > 0.05 || read.Save.Cash != cash) { Fail(FormattableString.Invariant($"the quick-save is a {read.Save.Made} save {off:0.00} m off with ${read.Save.Cash}")); yield break; }
+                yield return Shot("03a-quick-saved");
+
+                // away, richer and hurt
+                yield return rig.WalkTo(Js(295.6, 281), 0.8f, 20f);
+                s.Wallet.Credit(40);
+                s.Vitals.Damage(10, "smoke");
+                float away = (Me - at).magnitude;
+                if (away < 6f) { Fail(FormattableString.Invariant($"walked only {away:0.0} m away from the save")); yield break; }
+
+                yield return rig.Tap(Key.F9);
+                for (float until = Time.realtimeSinceStartup + 30f; saves.Loads == loads && Time.realtimeSinceStartup < until;) yield return null;
+                for (float until = Time.realtimeSinceStartup + 5f; saves.Loading && Time.realtimeSinceStartup < until;) yield return null;
+                if (saves.Loads != loads + 1 || saves.Loading) { Fail("F9 did not load the quick-save in 30 s"); yield break; }
+                yield return rig.Seconds(0.8f);
+                float error = (Me - at).magnitude;
+                Say(FormattableString.Invariant($"F9 from {away:0.0} m away: back at JS ({Me.x:0.00}, {Me.y:0.00}), {error:0.00} m from the save ({saves.LastLoadError:0.00} m as placed), ${s.Wallet.Cash}, health {s.Vitals.Health:0.##}, armour {s.Vitals.Armour:0.##}, controls {(s.Motor.readDevices ? "on" : "off")}"));
+                if (error > 0.5f) Fail(FormattableString.Invariant($"the quick-load put the player {error:0.00} m from where he saved"));
+                if (s.Wallet.Cash != cash || Math.Abs(s.Vitals.Health - health) > 1e-6 || Math.Abs(s.Vitals.Armour - armour) > 1e-6)
+                    Fail(FormattableString.Invariant($"the quick-load left ${s.Wallet.Cash}, health {s.Vitals.Health:0.##} and armour {s.Vitals.Armour:0.##} (want ${cash}, {health:0.##} and {armour:0.##})"));
+                if (!s.Motor.enabled || !s.Motor.readDevices || !s.Motor.Grounded) Fail("the player has no controls or no ground after the quick-load");
+                yield return Shot("03b-quick-loaded");
+                if (Failed) yield break;
+
+                // wanted: no quick-save (the police stay off for it)
+                bool police = s.Police != null && s.Police.enabled;
+                if (s.Police != null) s.Police.enabled = false;
+                s.Crime.Level.Crime(GameSystems.Wanted.Crimes.Carjack, OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position),
+                    new[] { new GameSystems.Wanted.Witness("smoke-officer", 0.1, official: true) }, Time.time);
+                for (float until = Time.time + 3f; s.Crime.Stars < 1 && Time.time < until;) yield return null;
+                int refused = saves.Refusals;
+                yield return rig.Tap(Key.F5);
+                yield return null;
+                bool ok = saves.Refusals == refused + 1 && saves.LastRefusal == GameSystems.Saves.SaveRules.WantedRefusal && saves.Saves == written + 1;
+                Say($"F5 with {s.Crime.Stars} star(s): \"{saves.LastRefusal}\"");
+                yield return Shot("03c-save-refused");
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = police; }
+                s.Crime.Level.Clear();
+                if (!ok) Fail($"F5 while wanted was not refused ({s.Crime.Stars} stars, \"{saves.LastRefusal}\", {saves.Saves - written} saves)");
+                if (!Failed) yield return SlotPages();
+                meter.Skip();
+            }
+
+            /// <summary>BACKLOG 28, 72: the pause menu's Save game page writes slot 1 and its Load game page lists it; the title screen
+            /// (which an automated run never gets by itself) offers Continue from the newest save.</summary>
+            IEnumerator SlotPages()
+            {
+                s.Menu.Show(true);
+                yield return null;
+                var slots = s.Menu.Slots;
+                slots.Show(true);
+                yield return null;
+                slots.Choose("slot1");
+                var read = s.Saves.Store.Read("slot1");
+                yield return Shot("03d-save-page");
+                string saved = slots.Why;
+                slots.Show(false);
+                yield return null;
+                yield return Shot("03e-load-page");
+                bool listed = slots.Selected == GameSystems.Saves.SaveStore.Auto;
+                s.Menu.Show(false);
+                yield return null;
+                if (!read.Ok || read.Save.Made != GameSystems.Saves.SaveGame.ByMenu) { Fail($"the pause menu's Save game wrote no slot 1 ({read.Status} {read.Problem}; \"{saved}\")"); yield break; }
+                if (!listed) { Fail($"the Load game page selected {slots.Selected}, not the autosave"); yield break; }
+                var title = TitleScreen.Create(s.Saves.Store.Folder);
+                yield return null;
+                yield return null;
+                string first = title.Selected;
+                yield return Shot("03f-title");
+                UnityEngine.Object.Destroy(title.gameObject);
+                yield return null;
+                Say($"pause menu: \"{saved}\"; load page lists {string.Join(", ", GameSystems.Saves.SaveStore.Slots)}; title screen selects {first}");
+                if (first != TitleScreen.ContinueItem) Fail($"the title screen selected {first}, not Continue, with saves on disk");
             }
 
             string Wanted(string when) => FormattableString.Invariant($"wanted after the {when}: {s.Crime.Stars} star(s), heat {s.Crime.Level.Heat:0}, {s.Crime.State}, {s.Crime.Witnessed} crime(s) reported, {s.Crime.Unwitnessed} unseen, {s.Crime.Level.PendingCount} call(s) pending; witnesses posed {s.Witnesses.Shown} ({s.Witnesses.Phoned} on the phone), {s.Witnesses.DrawnThisFrame} drawn now, crowd held {s.Crowd.Calls}");
@@ -1847,7 +2092,11 @@ namespace OpenCity.Session
                 {
                     // brake for people in the way (backing, it ran over a crossing full of walkers: an assault the police heard of)
                     Vector3 way = back ? -b.Model.forward : b.Model.forward;
-                    if (s.Crowd != null && (braked = s.Crowd.Near(b.Model.position + way * 5f, 3.5f, out _, out _)) > 0) break;
+                    // look as far as the SUV needs to stop from its speed (a walker hit is an assault: a new report that names the SUV)
+                    float reach = 5f + b.Rig.Body.linearVelocity.magnitude * 1.2f;
+                    if (s.Crowd != null)
+                        for (float d = 4f; d <= reach && braked == 0; d += 3f) braked = s.Crowd.Near(b.Model.position + way * d, 3.5f, out _, out _);
+                    if (braked > 0) break;
                     yield return null;
                 }
                 rig.Keys(Key.Space);

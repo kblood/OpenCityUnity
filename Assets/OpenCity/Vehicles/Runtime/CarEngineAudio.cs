@@ -141,7 +141,7 @@ namespace OpenCity.Vehicles
 
         AudioSource Source(AudioClip clip, bool loop)
         {
-            var s = host.AddComponent<AudioSource>();
+            var s = OpenCity.Audio.AudioMix.Route(host.AddComponent<AudioSource>(), GameSystems.Soundscape.MixBus.Vehicles);
             s.clip = clip;
             s.loop = loop;
             s.spatialBlend = 0f;

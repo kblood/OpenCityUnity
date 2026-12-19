@@ -5,7 +5,7 @@ using OpenCity.Session;
 namespace OpenCity.Tests
 {
     /// <summary>
-    /// F9 is development-build only (<see cref="DownedPlayer"/>). Zero health in any build (BACKLOG 14): the DOWN screen for the
+    /// F8 is development-build only (<see cref="DownedPlayer"/>). Zero health in any build (BACKLOG 14): the DOWN screen for the
     /// browser's 1.8 s, a fade to black, the respawn (the hospital), full health, a fade back in; no instant heal.
     /// </summary>
     public class DownedPlayerTests
@@ -13,7 +13,7 @@ namespace OpenCity.Tests
         [TearDown] public void Clean() => DownedPlayer.DevelopmentOverride = null;
 
         [Test]
-        public void F9DoesNothingInAReleaseBuild()
+        public void F8DoesNothingInAReleaseBuild()
         {
             DownedPlayer.DevelopmentOverride = false;
             var vitals = new Vitals();
@@ -25,7 +25,7 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void F9HitsInADevelopmentBuild()
+        public void F8HitsInADevelopmentBuild()
         {
             DownedPlayer.DevelopmentOverride = true;
             var vitals = new Vitals();

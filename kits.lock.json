@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "741f6fb074245dfdadd271ecda26b49a2716978f",
+  "commit": "122524b5e02157bc933ede653bf175865519b4a7",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -275,8 +275,8 @@
       }
     },
     "com.gamesystems.traffic": {
-      "version": "0.11.1",
-      "tag": "com.gamesystems.traffic/v0.11.1",
+      "version": "0.12.0",
+      "tag": "com.gamesystems.traffic/v0.12.0",
       "files": {
         "LICENSE-NOTES.md": "77b3e81bef48eaeb3d81339644038c1908d8aacc777d25eaa69ee3ce776ca6e5",
         "LICENSE-NOTES.md.meta": "255ae7707a9b627e2a1b66a8887da1deb58de780a20659d92c39d0f7e0c9592c",
@@ -306,21 +306,23 @@
         "Runtime/Core/TrafficGraph.cs.meta": "ad0aee5b19fc891d163173b6f3cf381c681d77f1a0410eb9e8fabe1950293180",
         "Runtime/Core/TrafficModel.cs": "bdefcfc0fc0aa4c5ac2c36467c0e35571457398354564ad43b03d70857277f89",
         "Runtime/Core/TrafficModel.cs.meta": "1273e163aabc5c8ab690140013d15c983e945e787382b9b1256b1038ad07785b",
-        "Runtime/Core/TrafficRun.cs": "87984305c75592d43ea631054b938304a43b9864150ac46de44d4362e11df09b",
+        "Runtime/Core/TrafficRun.cs": "0652cba3c17301368026740b3353c6b6885f6fb731d22ac4b1dbcaf67ed2f9f9",
         "Runtime/Core/TrafficRun.cs.meta": "434b4be4f02f2385d6d707a8d0238576f1e67a64788756ecd0d94591cbb8d43c",
         "Runtime/Core/TrafficSystem.Bicycle.cs": "601ffbc75889e392d1406af3ceced6c9d02f03a2a531f657486998cf56fdbe99",
         "Runtime/Core/TrafficSystem.Bicycle.cs.meta": "657892c2dfcc1a2c2d0ffda6352e807dd6b66ca434d0d93f4986f1d584bd308f",
         "Runtime/Core/TrafficSystem.Pass.cs": "b5a1afc61e32680ac5cd8903d82d9ac0e8b5de6f997dbeb36bc2c9bbef6aef88",
         "Runtime/Core/TrafficSystem.Pass.cs.meta": "521dab18b8455373d9bb1e9d940c8eccfc597ef6ba0962b70d42a5aeafc49278",
+        "Runtime/Core/TrafficSystem.PermittedLeft.cs": "a7ff66ba59067ded20aac6ce7576f41be0a09eebeab844bc58865fd2af2d209e",
+        "Runtime/Core/TrafficSystem.PermittedLeft.cs.meta": "493e6bbcad5b363fd6d13cd95250827df6eae09e871287e9a40835e8f523b98a",
         "Runtime/Core/TrafficSystem.PlayerVehicle.cs": "6e6b151d1756e89950ba3ef9bb42f90162049f90f01697042bbd5dc804d088d5",
         "Runtime/Core/TrafficSystem.PlayerVehicle.cs.meta": "f7587a32221ae3441ec4ebf9d67b45cea20034d42185ee2f7769c327aec27eca",
         "Runtime/Core/TrafficSystem.Steered.cs": "fe652f16fb50027566145bca9e98b6753ccdda49201cbe3f27560ac72d95130e",
         "Runtime/Core/TrafficSystem.Steered.cs.meta": "89164864959feb9740bfe904ac7435cc6a85dcdc9c50eb07130c82e89efcd6ea",
-        "Runtime/Core/TrafficSystem.cs": "06791d6357e0c720e450440ed3467935602c1d25337a6fb799005c491e1d4743",
+        "Runtime/Core/TrafficSystem.cs": "4cc4cd85fbf755daba525d926f9d4288b2550591c3545b10beaf5e8cb309257c",
         "Runtime/Core/TrafficSystem.cs.meta": "14ddb89fe24c0f154955557408d74f8e704d5755d6ab506e8ba9c90add26af1f",
         "Runtime/Core/TurnSignals.cs": "f2c1f9207481aad02fa27a9856f5b4b85d7b6ffc78f14bd37c4d3fe357d6f298",
         "Runtime/Core/TurnSignals.cs.meta": "94ed51f56920ac1d756000ce21e11a73ead72775a01395a82bc81b343088b139",
-        "package.json": "e7d4c631c68c06671158803ad336361d75b1e440dd90c53e5e09a2fc48301971",
+        "package.json": "e7caeb17e7859817c3ea0b056e2675391c304300b6ecf1a347e4d0e2865a574a",
         "package.json.meta": "9bb4b8809167db06d1567b0bdabf29b74b18a87e9f74948727b06ca798cc49ce"
       }
     },

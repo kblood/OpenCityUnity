@@ -143,11 +143,11 @@ namespace OpenCity.CrowdData
 
         /// <summary>
         /// Whether a car may take <paramref name="way"/> on signal group <paramref name="green"/>: its own group's green, or, with the
-        /// traffic's permitted lefts (TrafficSystemOptions.PermittedLefts), a left on its axis's through green. Such a turner yields to
-        /// the walkers on its crossing as one on its own green does.
+        /// traffic's permitted lefts (TrafficSystemOptions.PermittedLefts), a left its approach permits (TrafficSystem.PermitsLeft) on its
+        /// axis's through green. Such a turner yields to the walkers on its crossing as one on its own green does.
         /// </summary>
         private static bool MayGo(TrafficSystem traffic, TrafficEdge way, string green) =>
-            green != null && (green == way.Group || traffic.PermittedLefts && way.Turn == "left" && SignalFaces.IsLeftOf(way.Group, green, out _));
+            green != null && (green == way.Group || traffic.PermitsLeft(way) && SignalFaces.IsLeftOf(way.Group, green, out _));
 
         /// <summary>May a car take <paramref name="way"/> through junction <paramref name="junction"/> now (the traffic's TrafficAdapter.Crossing)?</summary>
         public bool Holds(string junction, TrafficEdge way) => CrossedJunction.Contains(junction) || way != null && Crossed.Contains(way.Id);

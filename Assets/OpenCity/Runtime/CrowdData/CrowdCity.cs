@@ -195,6 +195,9 @@ namespace OpenCity.CrowdData
         /// <summary>Walkers backed out of a wedge at a kerb so far (<see cref="KerbWedged"/>).</summary>
         public int KerbWedgesFreed { get; private set; }
 
+        /// <summary>Raised with each walker backed out of a wedge at a kerb (<see cref="KerbWedgesFreed"/>), on the crowd's thread.</summary>
+        public event System.Action<CrowdActor> KerbWedgeFreed;
+
         /// <summary>
         /// Two streams that meet head on fill a crossing's strip and would stand there for good, and the traffic with them (the kit's
         /// walkers turn back on a pavement, never on a crossing; on the arterials a dozen come from each side). A walker who gets no
@@ -276,7 +279,7 @@ namespace OpenCity.CrowdData
             a.Route.Clear();
             a.IdleUntil = 0;
             a.BodyBlocked = 0;
-            if (wedged) KerbWedgesFreed++;
+            if (wedged) { KerbWedgesFreed++; KerbWedgeFreed?.Invoke(a); }
             else LateStartsHeld++;
             return true;
         }

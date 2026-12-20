@@ -180,6 +180,13 @@ namespace OpenCity.Traffic
         public bool Bicycle = true;
 
         /// <summary>
+        /// A left-turner may turn on its axis's through green when nothing comes the other way (GameSystems.Traffic
+        /// TrafficSystemOptions.PermittedLefts, set before <see cref="Begin"/>; only with <see cref="Bicycle"/> bodies, and only where the
+        /// opposite approach has one lane at a limit of at most 13.5 m/s, else the left stays on its arrow).
+        /// </summary>
+        public bool PermittedLefts = true;
+
+        /// <summary>
         /// The drawn cars' worst sideways slip this session: the rear axle's velocity across the heading (m/s), over the cars drawn with the
         /// near mesh, frame to frame. A car body's rear axle only rolls along its heading, so this stays ~0; sliding cars show up here.
         /// </summary>
@@ -201,7 +208,7 @@ namespace OpenCity.Traffic
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
                 SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter, Bicycle = Bicycle,
                 // a left turner may go on the through green when nothing is coming the other way (a gap of 4.5 s or more)
-                PermittedLefts = true,
+                PermittedLefts = PermittedLefts,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;

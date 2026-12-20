@@ -128,6 +128,18 @@ namespace OpenCity.Crowd.Tests
             var blocked = new Dictionary<string, int>();
             double longest = 0, moved = 0, nextJunctions = 0, kerb = 0;
             int samples = 0, turned = 0;
+            // per walker: since when it has been at a kerb to cross (from its first arrival, across turn-backs and wedge back-outs) until it
+            // steps onto the carriageway, when it was last at a crossing, and how often it backed out of a wedge
+            var atKerbSince = new Dictionary<GameSystems.Crowd.CrowdActor, double>();
+            var lastAtCrossing = new Dictionary<GameSystems.Crowd.CrowdActor, double>();
+            var wedges = new Dictionary<GameSystems.Crowd.CrowdActor, int>();
+            string kerbWhy = "", wedgeWhy = "";
+            int mostWedges = 0;
+            city.KerbWedgeFreed += a =>
+            {
+                int n = wedges[a] = wedges.GetValueOrDefault(a) + 1;
+                if (n > mostWedges) { mostWedges = n; wedgeWhy = $"{a.Index} at ({a.X:0.0}, {a.Z:0.0}) on {a.Edge}"; }
+            };
             for (int frame = 0; frame < 60 * 600; frame++)
             {
                 double now = frame / 60.0;
@@ -136,9 +148,26 @@ namespace OpenCity.Crowd.Tests
                 turned += city.TurnBackJams(crowd);
                 walkers.Clear();
                 var seen = new HashSet<int>();
+                var visibleNow = new HashSet<GameSystems.Crowd.CrowdActor>();
                 foreach (var a in crowd.Visible)
                 {
-                    if (a.HasEntry && a.OnCrossing) kerb = Math.Max(kerb, a.BodyBlocked);
+                    visibleNow.Add(a);
+                    bool onStrip = !a.Dead && a.Edge != null && a.Edge.IsCrossing && a.OnCrossing;
+                    // at a kerb: near the observer, as for the walkers still on a crossing below (a far band's walker moves in long steps; far
+                    // ones stood 300 s and more blocked at a kerb, open), and on the near half of its link (one at the far end has crossed:
+                    // one stood 330 s wedged there, off the road, open)
+                    bool crossingLink = onStrip && Math.Abs(a.X - X) + Math.Abs(a.Z - Z) < 120 &&
+                        GameSystems.Crowd.WalkGraph.Flat(a.X, a.Z, a.Edge.To.X, a.Edge.To.Z) >= a.Edge.Length / 2;
+                    // on the carriageway, or busy there (an activity, a fight: not waiting to cross)
+                    if (onStrip && city.CrossingOf(a) != null || a.ActivityUntil > now || a.FightUntil > now) { atKerbSince.Remove(a); lastAtCrossing.Remove(a); }
+                    else if (crossingLink)
+                    {
+                        if (!atKerbSince.TryGetValue(a, out double since)) atKerbSince[a] = since = now;
+                        lastAtCrossing[a] = now;
+                        if (now - since > kerb) { kerb = now - since; kerbWhy = $"{a.Index} {a.Mode} at ({a.X:0.0}, {a.Z:0.0}) on {a.Edge}, blocked {a.BodyBlocked:0.0}{(a.HasEntry ? " entry" : "")}{(a.HasSpot ? " spot" : "")}"; }
+                    }
+                    // a walker away from every kerb for 90 s (longer than a cycle's wait at the corner after a turn-back) has gone another way
+                    else if (lastAtCrossing.TryGetValue(a, out double last) && now - last > 90) { atKerbSince.Remove(a); lastAtCrossing.Remove(a); }
                     bool road = city.OnRoad(a.X, a.Z);
                     if (a.Dead || !(road || a.Edge != null && a.Edge.IsCrossing)) continue;
                     seen.Add(a.Index);
@@ -151,6 +180,8 @@ namespace OpenCity.Crowd.Tests
                         walkers.Add(new StreetJunctions.Walker { Crossing = on, X = a.X, Z = a.Z, Moving = a.GroundSpeed > 0.3, Axis = SignalFaces.WalkAxis(a.Edge.To.X - a.Edge.From.X, a.Edge.To.Z - a.Edge.From.Z) });
                 }
                 foreach (int gone in agents.Keys.Where(k => !seen.Contains(k)).ToList()) { scheduler.Spatial.Remove(agents[gone].Id); agents.Remove(gone); }
+                if (frame % 60 == 0)
+                    foreach (var gone in atKerbSince.Keys.Where(k => !visibleNow.Contains(k) || k.Dead).ToList()) { atKerbSince.Remove(gone); lastAtCrossing.Remove(gone); }
                 if (now >= nextJunctions)
                 {
                     nextJunctions = now + 0.1;
@@ -230,13 +261,15 @@ namespace OpenCity.Crowd.Tests
                 }
             }
             TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s (at a signal {result.LongestSignalHold:0} s), {junctions.Gaps} gaps, " +
-                $"{junctions.TurnHolds} turn holds, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s; scrambles {result.Scrambles}, longest all-red {result.LongestAllRed:0.0} s, " +
+                $"{junctions.TurnHolds} turn holds, {turned} turned back, {city.Signals.Calls} calls, longest from a kerb onto the carriageway {kerb:0} s ({kerbWhy}), most wedge back-outs of one walker {mostWedges} ({wedgeWhy}); scrambles {result.Scrambles}, longest all-red {result.LongestAllRed:0.0} s, " +
                 $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}, on the road {result.OnRoad} ({result.LateOnRoad} on DON'T WALK, {city.LateStartsHeld} sent back to the kerb, {city.KerbWedgesFreed} backed out of a wedge); longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
-            // a walker queued at a corner waits at most about two cycles to step onto its crossing (the late starters went back to wait for the next walk)
-            Assert.That(kerb, Is.LessThan(140), "longest a walker was held stepping onto a crossing (s)");
+            // a walker at a kerb steps onto the carriageway within about two cycles, counted from its first arrival there across its
+            // turn-backs (the late starters went back to wait for the next walk) and its back-outs of a wedge
+            Assert.That(kerb, Is.LessThan(140), "longest from a walker's first arrival at a kerb until it stepped onto the carriageway (s): " + kerbWhy);
+            Assert.That(mostWedges, Is.LessThanOrEqualTo(2), "back-outs of a wedge by one walker: " + wedgeWhy);
             return result;
         }
 

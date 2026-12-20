@@ -46,6 +46,9 @@ namespace OpenCity.Hud
         public readonly DetectionEye Eye = new DetectionEye();
         readonly VisualElement toastBox;
         readonly Label toast;
+        /// <summary>BACKLOG 65: the first-run tip under the car line: heading, text and the hide hint.</summary>
+        readonly VisualElement tipBox;
+        readonly Label tipTitle, tip, tipHint;
         readonly Label callCaption, callValue;
         static readonly Color CallRed = (Color)new Color32(0xff, 0x5a, 0x4f, 255);
         readonly List<(string name, VisualElement element)> rects = new List<(string, VisualElement)>();
@@ -147,6 +150,15 @@ namespace OpenCity.Hud
             car.Add(vehicleBox);
             root.Add(car);
 
+            // Under the car line, 4% up: a first-run tip (BACKLOG 65), the prompts above it stay where they are.
+            var tipRow = new VisualElement { name = "tip-row", pickingMode = PickingMode.Ignore };
+            tipRow.style.position = Position.Absolute;
+            tipRow.style.left = 0; tipRow.style.right = 0; tipRow.style.bottom = Length.Percent(4);
+            tipRow.style.alignItems = Align.Center;
+            tipBox = TipBox(out tipTitle, out tip, out tipHint);
+            tipRow.Add(tipBox);
+            root.Add(tipRow);
+
             // Top, 16% down: the result banner.
             var upper = new VisualElement { name = "mission-report-row", pickingMode = PickingMode.Ignore };
             upper.style.position = Position.Absolute;
@@ -185,6 +197,7 @@ namespace OpenCity.Hud
             rects.Add(("mission-hud", missionBox));
             rects.Add(("mission-report", reportBox));
             rects.Add(("vehicle-prompt", vehicleBox));
+            rects.Add(("tip", tipBox));
             rects.Add(("district-label", district));
             rects.Add(("minimap", Minimap));
             foreach (var e in telemetry.Children()) texts.Add((e.name + " caption", (TextElement)e[0]));
@@ -200,6 +213,9 @@ namespace OpenCity.Hud
             texts.Add(("mission-hud", mission));
             texts.Add(("mission-report", report));
             texts.Add(("vehicle-prompt", vehicle));
+            texts.Add(("tip title", tipTitle));
+            texts.Add(("tip", tip));
+            texts.Add(("tip hint", tipHint));
             texts.Add(("district-label", district));
             Apply(new HudModel());
             root.RegisterCallback<GeometryChangedEvent>(TakeFont);
@@ -309,6 +325,7 @@ namespace OpenCity.Hud
             SetText(vehicle, prompt);
             FitLine(vehicle);
             Show(vehicleBox, prompt.Length > 0);
+            ApplyTip(m);
             SetText(report, m.Report ?? "");
             FitLine(report);
             Show(reportBox, !string.IsNullOrEmpty(m.Report));
@@ -551,6 +568,48 @@ namespace OpenCity.Hud
             cell.Add(dt); cell.Add(car);
             strip.Add(cell);
             return cell;
+        }
+
+        void ApplyTip(HudModel m)
+        {
+            bool on = !string.IsNullOrEmpty(m.Tip) && m.TipAlpha > 0.01f;
+            Show(tipBox, on);
+            if (!on) return;
+            SetText(tipTitle, m.TipTitle ?? "");
+            SetText(tip, m.Tip);
+            SetText(tipHint, m.TipHint ?? "");
+            Show(tipHint, !string.IsNullOrEmpty(m.TipHint));
+            tipBox.style.opacity = Mathf.Clamp01(m.TipAlpha);
+        }
+
+        /// <summary>The tip: a narrow panel with the accent rule on its left, a letter-spaced heading over the wrapped text and a small hint.</summary>
+        static VisualElement TipBox(out Label title, out Label text, out Label hint)
+        {
+            // Wide and low (a heading row with the hint on its right, then two lines of text): it fits under the car line's
+            // banner at 14% even on an ultrawide panel (about 920 logical px high).
+            var box = new VisualElement { name = "tip", pickingMode = PickingMode.Ignore };
+            box.style.width = 780; box.style.maxWidth = 780; box.style.flexShrink = 0;
+            box.style.paddingTop = 7; box.style.paddingBottom = 8; box.style.paddingLeft = 14; box.style.paddingRight = 14;
+            box.style.backgroundColor = (Color)new Color32(0x10, 0x19, 0x1d, 0xe6);
+            box.style.borderLeftWidth = 3; box.style.borderLeftColor = (Color)new Color32(0x8f, 0xc7, 0xdf, 255);
+            var head = new VisualElement { name = "tip-head", pickingMode = PickingMode.Ignore };
+            head.style.flexDirection = FlexDirection.Row; head.style.justifyContent = Justify.SpaceBetween; head.style.alignItems = Align.FlexEnd;
+            head.style.marginBottom = 3;
+            title = new Label { name = "tip-title", pickingMode = PickingMode.Ignore };
+            title.style.fontSize = 12; title.style.color = (Color)new Color32(0x9f, 0xc6, 0xd8, 255); title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.letterSpacing = 1.5f; title.style.whiteSpace = WhiteSpace.NoWrap; title.style.flexShrink = 0;
+            Zero(title); title.style.paddingTop = title.style.paddingBottom = title.style.paddingLeft = title.style.paddingRight = 0;
+            hint = new Label { name = "tip-hint", pickingMode = PickingMode.Ignore };
+            hint.style.fontSize = 11; hint.style.color = Caption; hint.style.whiteSpace = WhiteSpace.NoWrap; hint.style.flexShrink = 0;
+            Zero(hint); hint.style.paddingTop = hint.style.paddingBottom = hint.style.paddingLeft = hint.style.paddingRight = 0;
+            hint.style.marginLeft = 16;
+            head.Add(title); head.Add(hint);
+            text = new Label { name = "tip-text", pickingMode = PickingMode.Ignore };
+            text.style.fontSize = 15; text.style.color = Ink; text.style.whiteSpace = WhiteSpace.Normal;
+            Zero(text); text.style.paddingTop = text.style.paddingBottom = text.style.paddingLeft = text.style.paddingRight = 0;
+            box.Add(head); box.Add(text);
+            box.style.display = DisplayStyle.None;
+            return box;
         }
 
         static VisualElement Banner(string name, float padV, float padH, out Label label)

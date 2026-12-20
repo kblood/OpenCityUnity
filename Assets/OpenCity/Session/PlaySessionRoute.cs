@@ -52,14 +52,14 @@ namespace OpenCity.Session
 
         /// <summary>
         /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 4, shops 2,
-        /// each with 1-3 min of start). core: the start, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
+        /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation and the helicopter's rotor; vehicles: driver reactions, the
         /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
-            ("core", new[] { "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "weather" }),
+            ("core", new[] { "controls", "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "weather" }),
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
@@ -233,6 +233,7 @@ namespace OpenCity.Session
                 yield return Shot("01-start");
                 if (!Failed && s.Pickups != null && s.Pickups.Count > 0) yield return AmmoBox();
                 if (!Failed) yield return Vitals();
+                if (!Failed && !skip.Contains("controls")) yield return ControlsLeg(); // lane controls-sheet (PlaySessionRoute.Controls.cs)
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("save")) yield return QuickSaveLoad();

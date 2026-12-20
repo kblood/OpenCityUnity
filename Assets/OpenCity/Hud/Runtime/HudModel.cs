@@ -47,6 +47,10 @@ namespace OpenCity.Hud
         public bool PageOpen;
         /// <summary>The world prompt as the HUD shows it: <see cref="VehiclePrompt"/>, nothing while a page is open.</summary>
         public string ShownPrompt => PageOpen ? "" : VehiclePrompt ?? "";
+        /// <summary>BACKLOG 65: a first-run tip under the car line (its heading, "CARS", and its text; empty hides it), its opacity (0..1),
+        /// and the line under it (how to hide it).</summary>
+        public string TipTitle = "", Tip = "", TipHint = "";
+        public float TipAlpha;
 
         /// <summary>The mission box: the prompt, or the objective text with " · Ns" appended, empty hides the box.</summary>
         public string MissionText = "";

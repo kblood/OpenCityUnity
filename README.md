@@ -9,10 +9,9 @@ MIT licence. Engine-free C# kits live in [GameSystems](https://github.com/kblood
 
 ## Playing
 
-Starting `OpenCity.exe` with no arguments starts the game: the downtown slice of the city streams in, the player stands on
-the sidewalk on foot, with pedestrians, traffic with signals, the three cars (Mote, Vireo, Halden) parked at the kerb beside
-him, a bicycle and a motorcycle on the sidewalk just north of them (another pair stands in the midrise district), and
-Corner Courier's ring across the street.
+Starting `OpenCity.exe` with no arguments starts the game: the downtown slice of the city streams in and the player stands
+on the sidewalk, with pedestrians, traffic with signals, the three cars (Mote, Vireo, Halden) at the kerb, a bicycle and a
+motorcycle just north of them, and Corner Courier's ring across the street.
 
 1. Take the newest `Builds/win64-<sha10>.zip` of this checkout (made by the Windows build below), or build one:
    `node tools/unity-run.mjs -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64`.
@@ -23,96 +22,128 @@ Corner Courier's ring across the street.
 4. The title screen comes first: Continue (the newest save), New game, Load game (the autosave and three slots), Quit to
    desktop; arrows or W/S, the d-pad or the left stick, Enter or A, Esc or B back (the mouse works too). Automated runs
    (batch mode, -runTests, --smoke, OPENCITY_DESKTOP) skip it and start straight into play.
-5. Esc or P (Start on a gamepad) pauses: Resume, Save game (slots 1-3), Load game (autosave and slots 1-3), Quality (MINIMAL, LOW, MEDIUM, HIGH; left and right, or click either
-   side; the choice is kept for the next start), Master volume and Music (radio) volume (10 % steps, kept) and Quit to
-   desktop.
+5. Esc or P (Start on a gamepad) pauses: Resume, Save game, Load game, Quality (MINIMAL, LOW, MEDIUM, HIGH; kept for the
+   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls, Quit to desktop.
 
-| Keyboard and mouse | Gamepad | What |
+### Controls
+
+F1 in play shows every key and pad button on one sheet (on a gamepad: Start, then Controls). The table below is made from
+the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts the player by 15.
+
+<!-- controls:begin (made by node tools/controls-sheet.mjs from Assets/OpenCity/Session/Resources/OpenCityControls.json; F1 in the game shows the same) -->
+
+| Keyboard and mouse | Gamepad | What it does |
 |---|---|---|
-| W A S D, mouse | left stick, right stick | walk, look; steer, throttle and brake in a vehicle |
-| Shift / Space | L3 / A | on foot: run / jump |
-| F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
-| E | B | stop a witness calling the police (within 4 m) |
-| E | B | at a wardrobe (the outfitter's door, the home desk, the fixture yard by the start): change clothes, $40 |
-| E | B | at Wren Corner Market's door (on foot, not wanted): the counter, first aid $25 (+50 health), vest $60 (full armour) |
-| drive in and stop, or E | B | in Slant Motor Works' bay (Ledger Heights, teal on the pavement): repair $90, respray $120 (a new colour; loses the police when no officer sees you) |
-| arrows / W S, Enter, Esc, mouse | d-pad, A, B | in a shop dialog: choose, buy (then confirm), leave |
-| Space | A | in a vehicle: handbrake |
-| R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
-| J | d-pad right | start a mission at its ring; after a failed one, try again |
-| , / . | d-pad left / right | in a car: the radio, previous / next station (off is on the dial too) |
-| 1 / 2 / 3, mouse wheel | d-pad left / right | on foot: pistol / shotgun / rifle (the same key again holsters) |
-| right mouse / left mouse | LT / RT | aim over the shoulder / fire (from the hip the gun comes up first; the rifle fires while held) |
-| R / Q | X while aiming / R3 | reload / swap the aim shoulder |
-| M | Back (View) | the city map, paused: drag / W A S D / left stick pan, wheel / Q E / triggers zoom, click or A sets the waypoint (again on it clears it); the GPS line runs to it (else to the mission objective) on the minimap |
-| Esc or P | Start | pause |
-| F5 / F9 | - | quick-save into the autosave slot (not while wanted or on a mission) / quick-load it |
-| F8 | - | debug (development builds): hurt the player by 15 (armour takes 65 % of it first) |
+| **On foot** | | |
+| W A S D | left stick | walk (the stick: tilt further to jog) |
+| mouse | right stick | look round |
+| Shift (hold) | L3 (hold) | sprint |
+| Caps Lock | - | jog on / off |
+| Space | A | jump |
+| G | Y | push a car on its side or roof upright |
+| **Weapons (on foot)** | | |
+| 1 / 2 / 3 | - | pistol / shotgun / rifle (again: holster) |
+| mouse wheel | d-pad left / right | previous / next gun |
+| right mouse (hold) | LT (hold) | aim over the shoulder (draws the last gun) |
+| left mouse | RT | fire (from the hip the gun comes up first; hold: the rifle keeps firing) |
+| R | X while aiming | reload |
+| Q | R3 | swap the aiming shoulder |
+| **Cars: in, out, doors** | | |
+| F | X | get in at a door; get out (stopped); climb out of a tipped car |
+| Shift+F | - | ride as a passenger (front or back seat) |
+| F at a locked car | X | break the window, then get in (a crime; may sound the alarm) |
+| F at slow traffic | X | pull the driver out and take the car (a crime) |
+| E | B | open or shut a door, the hood, the trunk or the fuel flap |
+| **Driving** | | |
+| W / Up | RT | throttle |
+| S / Down | LT | brake, then reverse |
+| A D / Left Right | left stick | steer |
+| R (hold) | Y (hold) | reverse |
+| Space | A | handbrake |
+| H | L3 | horn |
+| C (hold) | R3 (hold) | look back |
+| mouse | right stick | look round |
+| , / . | d-pad left / right | radio: previous / next station (off is on the dial) |
+| **Bicycle and motorcycle** | | |
+| F | X | get on (a fallen bike: pick it up); get off |
+| W / Up, S / Down | RT / LT | pedal or throttle / brake (stopped: walk it back) |
+| A D / Left Right | left stick | lean and steer |
+| Space | A | rear brake |
+| Shift (hold) | L3 (hold) | pedal harder (bicycle) |
+| Q / E | LB / RB | gear down / up (motorcycle) |
+| R | Y | stand the bike up |
+| C (hold) | R3 (hold) | look back |
+| **Police and crime** | | |
+| E (within 4 m) | B | stop a witness calling the police |
+| aim at the caller | LT | that stops the call too (a smaller crime) |
+| F (mash) | A (mash) | struggle out of the cuffs |
+| | | *Out of sight and out of the circle on the minimap the stars cool; new clothes or a respray break the description.* |
+| **Shops and services** | | |
+| E at Wren Corner Market | B | the counter: first aid $25, vest $60 (not while wanted) |
+| E at a wardrobe | B | change clothes, $40 |
+| drive into Slant's bay | - | Slant Motor Works: repair $90, respray $120 (E / B: again) |
+| arrows or W S, Enter or Space, Esc or Backspace | d-pad, A, B | in a shop: choose, buy, leave |
+| **Map and GPS** | | |
+| M | Back (View) | the city map (the game pauses); M, Esc, B or Start shut it |
+| drag, W A S D, arrows | left stick | pan |
+| wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
+| click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
+| **Missions, weather, lamps** | | |
+| J | d-pad right | start a mission at its ring; after a fail, try again (pad: not in a car; on foot it also steps the gun) |
+| Y | - | bring the next weather in (clear, overcast, rain) |
+| L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
+| **Game** | | |
+| Esc or P | Start | pause: save, load, quality, settings, controls, quit |
+| F1 | Start, Controls | this sheet |
+| F5 / F9 | - | quick-save / quick-load (no save while wanted or on a mission) |
+| Backspace | d-pad down | hide a tip |
 
-HUD: top right the FPS, tier and position, under them the cash ($350 at the start; a mission's pay pops up beside it and the
-counter rolls up) and the health (100) and armour (40) bars. In a car the speedometer also shows the car's health, the engine
-(OK, SMOKING, FAILING, ON FIRE, DEAD, OFF) and the four tyres seen from above. Only car crashes (from about 25 km/h of
-delta-v, at most 40 points) and F8 hurt the player so far; at zero health the player is put back on full health after 3 s
-(death and the hospital come later). On foot with a gun out, the ammunition (magazine / reserve) shows under the bars.
+<!-- controls:end -->
 
-Saves: JSON files (version 1) in `%USERPROFILE%\AppData\LocalLow\<company>\<product>\saves` (Unity's
-persistentDataPath): `auto.json` (F5 and every mission passed write it) and `slot1-3.json` (the pause menu's Save game). A save
-keeps where the player stands (in a vehicle: on the street beside it), cash, health and armour, the guns and their ammunition,
-the missions passed and the car he drove last with where it stands; not the traffic, the people or a running mission. A
-save is refused while wanted or on a mission; loading one fades to black, ends a running mission and clears the wanted
-level. Automated runs never touch these files.
+### What is in the game
 
-Guns: three ammunition boxes lie near the start (beside it, behind it and across the plaza): walk over one for a magazine
-for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people
-do not hurt them yet. No shooting from a car or a bike.
+- **On foot and guns.** Walk, run, jog, jump. A pistol, a shotgun and a rifle, aimed over the shoulder; three ammunition
+  boxes near the start. Rounds stop in the first person they hit: people flinch, fall, or die and lie a while. A gunshot
+  sends walkers running and drivers speeding off. No shooting from a car or a bike.
+- **Cars and bikes.** Get in at a door, pull a driver out of slow traffic, break into a locked parked car, ride as a
+  passenger. Cars take damage (smoke, engine fire, an explosion, a burnt-out wreck; tyres burst). Five live radio stations
+  in a car. A bicycle and a motorcycle with gears.
+- **Wanted level and police.** Witnesses phone in what they see (E near them or an aimed gun stops a call). The police know
+  only what they see and hear: units go to the report, search the wanted area (the circle on the minimap) and look for
+  the description (your car and clothes; change them unseen to break it). Out of the area and unseen, the stars cool.
+  Officers fight back; roadblocks with spike strips from three stars, a helicopter with a spotlight at five. An arrest needs
+  an officer to cuff you on foot (mash F to break free); busted costs $150 bail at the police station.
+- **Health.** Health and armour bars; car crashes, rounds and blasts hurt. At zero you wake at the nearest hospital ($75,
+  the wanted level cleared, guns kept).
+- **Shops.** Wren Corner Market (first aid $25, a vest $60), wardrobes (new clothes $40), Slant Motor Works in Ledger
+  Heights (repair $90, respray $120, which loses the police when no officer sees it).
+- **Map, GPS and missions.** M opens the city map; a waypoint draws a GPS line on the minimap (else to the mission
+  objective). Missions start at their rings with J.
+- **Weather.** A seeded cycle of clear, overcast and rain, each change blended in over about a minute (Y brings the next).
+  Rain falls on every tier, the street runs wet with less grip, and lamps come on in the gloom.
+- **First-run tips.** Short tips under the prompts for cars, guns, the wanted level, the map and the shops, each once per
+  save; Backspace or the d-pad's down hides one. Never in automated runs.
+- **Not yet:** interiors. The city is a 23-tile slice of the export; at its edge stands a wall ("The city ends here").
 
-Wanted: people who see a crime (within 30 m with a clear view) or hear a shot react (step back, or duck from a gun), take
-the phone out and call: 6-12 s by the crime and the distance, the pulled-out driver 5-8 s, a guard at once. A phone marker
-shows over a caller, a red dot pulses on the minimap and a "WITNESS CALLING" bar under the stars runs down. Stop a call: get
-within 4 m and press E (gamepad B), or aim a gun at the caller (that is a smaller crime the others may report); hitting
-them stops it too, but the hit is a crime of its own. Out of their sight before the phone is out, they make no call; once
-it is out the call goes through. When the first call goes through the heat rises and stars light under the bars (carjack
-1 star, more crimes more; a second caller adds little). While a call is being made the stars to come blink; out of sight and 123 m away from
-where the player was last reported, after 12 s the stars turn grey and cool off. Carjacks and gunfire count so far.
+HUD: top right the FPS, tier and position, the cash, the health and armour bars and the wanted stars; on foot with a gun
+out, its ammunition. In a car the speedometer also shows the car's health, the engine and the four tyres. Bottom left the
+minimap; prompts (F Enter, E Shop, ...) above the centre of the bottom edge.
 
-Police: they know only what they see and hear. A report sends units to where it happened, not to the player; the wanted
-area is a circle on the minimap round the last lead (red while an officer has the player, flashing grey and blue while they
-search; it grows slowly and drifts the way he was heading), and the stars are hollow while they search. An officer or a unit
-recognises the player by seeing him: an eye over it fills in 0.5-1.5 s (at once if he shoots or does the crime in its view;
-60 m by day, 35 m at night, 8 m all round) and turns red once he is identified; the eye under the stars shows the closest call.
-Only a player who matches the description inside the area is identified; the description is the car (model and colour, "Suspect
-vehicle: blue hatchback") and the clothes. Into another car or other clothes where nobody sees him: "Description broken", and
-from then on only a long close look gives him away (seen swapping, the new car is the wanted one). Shots, crashes and sprinting
-close by are heard (shots and crashes move the area). Out of the area unseen for 12 s the stars cool, inside it they do not
-(with the description broken they do after 18 s). Unseen, the units drive the area's roads slowly, sirens off, and now and then
-an officer gets out and looks round; only an officer who identified the player himself arrests him.
+Saves: JSON files in `%USERPROFILE%\AppData\LocalLow\<company>\<product>\saves`: `auto.json` (F5 and every mission passed
+write it) and `slot1-3.json` (the pause menu's Save game). A save keeps where the player stands, cash, health, armour, guns
+and ammunition, the missions passed, the car he drove last and where it stands, and the tips already shown; not the traffic, the
+people or a running mission. A save is refused while wanted or on a mission. Automated runs never touch these files.
 
-Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
-says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
-station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: interiors.
-
-Weather: it changes as you play, on a seeded cycle of clear (5-10 min), overcast (2.5-5 min) and rain (3-6 min), never
-straight from clear to rain; each change blends the cloud, sun, sky, fog and rain in over 40-80 s (Y brings the next one in
-20 s). Rain falls on every tier (a few streaks on MINIMAL), the street turns wet and puddles stand. In the gloom of overcast
-and rain the street lamps, the traffic's lamps and the lamps of the car you drive switch on (L still toggles yours), and
-off again once the sky clears. On a wet road cars and bikes have less grip: a soaked, puddled street brakes about a third
-longer and slides sooner. Automated runs start clear with the cycle off.
-
-People can be hurt: rounds stop in the first person on their line (the tracer ends there), a hit flinches them, enough
-knocks them down or kills them (rifle: three chest hits); the dead lie where they fell (a small dark stain, none on MINIMAL)
-until out of sight a while, the downed get up and run. Cars knock walkers down above walking pace and kill from about
-73 km/h; traffic stops a moment after hitting someone. Cowering walkers crouch with their hands over their heads.
-
-A smoke that plays the same start with real input: `--smoke play-session` (walk, car, past traffic, motorcycle for 2 km,
-Corner Courier; its JSON has the frame cost per system), and `--smoke plain-start`, which only watches what a plain start
-makes (it is the one smoke that does not set its own scene up). Run both through gpu-run like any smoke.
+A smoke that plays the same start with real input: `--smoke play-session` (F1's sheet, walk, car, past traffic, motorcycle
+for 2 km, Corner Courier, police, shops, weather; its JSON has the frame cost per system), and `--smoke plain-start`, which
+only watches what a plain start makes (it is the one smoke that does not set its own scene up). Run both through gpu-run
+like any smoke.
 
 The whole play-session route runs past the 1800 s job limit on HIGH, so it runs in groups with `--groups=`:
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death, the weather | 8 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death, the weather | 8 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

@@ -346,6 +346,7 @@ namespace OpenCity.CrowdData
         {
             Radius = BodyRadius,
             CrossKeepRight = 0.6, Portal = 0.6, // two files that pass without touching, through an opening as wide at the kerb
+            PassShort = 1.5, // the joints at a corner (0.2 to 1 m lines) are gates a body wide: walked past, not onto (a corner jam held walkers 3 minutes)
             Standable = (x, y, z) => !OnRoad(x, z, -0.3),
             Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
             GroundAt = GroundAt,

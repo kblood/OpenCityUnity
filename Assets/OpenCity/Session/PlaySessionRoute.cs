@@ -34,7 +34,7 @@ namespace OpenCity.Session
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
     /// Before the last (BACKLOG 18, 30): a kerb lined with parked cars, F at a locked one breaks its window (the alarm when it has one,
     /// the break-in reported), the player gets in and drives it off its slot.
-    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --skip=walk,save,weapons,harm,mug,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -192,6 +192,7 @@ namespace OpenCity.Session
                 // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
+                if (!Failed && !skip.Contains("weapons") && !skip.Contains("mug")) yield return Mug(); // lane mugging (PlaySessionRoute.Mugging.cs)
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }

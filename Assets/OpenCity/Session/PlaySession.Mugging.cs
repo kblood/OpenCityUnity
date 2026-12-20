@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GameSystems.PlayerState;
 using GameSystems.Wanted;
+using OpenCity.Tiers;
 using OpenCity.Wanted;
 using UnityEngine;
 

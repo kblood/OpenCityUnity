@@ -66,6 +66,15 @@ Guns: three ammunition boxes lie near the start (beside it, behind it and across
 for each gun. A gunshot sends the people within earshot running (some cower) and nearby drivers speed away; hits on people
 do not hurt them yet. No shooting from a car or a bike.
 
+Mugging (lane mugging): aim a gun (right mouse / LT) at a pedestrian within 10 m and keep it on them: after a moment they
+put their hands up ("Hands up!" on the HUD), and after about 1.5 s more most drop their cash at their feet and run (a small
+amount by the kind of person and the district: downtown pays best, the docks least). A student runs without paying, a
+regular squares up and swings at you (the punches land only within 2 m), a shopper pays and then calls the police herself
+once she has run off; anyone who sees it can call it in like any crime, and E stops the call. Lower the gun before the hold
+is over and they just go. Nobody is mugged twice, and there is an 8 s pause between demands. Dropped cash (also the wallet a
+dead pedestrian leaves) lies on the ground with a faint green glow: walk over it on foot to pick it up (the "+$" shows beside
+the cash); it blinks in its last 3 s and is gone after 35 s (at most 20 lie about on HIGH, 5 on MINIMAL).
+
 Wanted: people who see a crime (within 30 m with a clear view) or hear a shot react (step back, or duck from a gun), take
 the phone out and call: 6-12 s by the crime and the distance, the pulled-out driver 5-8 s, a guard at once. A phone marker
 shows over a caller, a red dot pulses on the minimap and a "WITNESS CALLING" bar under the stars runs down. Stop a call: get

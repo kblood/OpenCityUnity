@@ -237,12 +237,32 @@ namespace OpenCity.Session
         /// positive to the left) before its footprint comes within <see cref="Beside"/> of a traffic car, up to <paramref name="reach"/>.</summary>
         string noseCar = "";
 
+        /// <summary>Stop short of the parked cars drawn at the kerb too (the rider: a wobble to the right took him into one).</summary>
+        public bool MindParked { get; set; }
+
+        readonly List<(double x, double z, double yaw, double width)> parkedNear = new List<(double, double, double, double)>();
+
         float Nose(Vector2 position, float yaw, float curve, float reach)
         {
             noseCar = "";
             double x = position.x, z = position.y, h = yaw;
+            // and the parked cars drawn at the kerb: a rider who ran wide to the right of his lane hit one (lane polish-3)
+            // (one it is already alongside, as off the kerb between two, it gets away from)
+            parkedNear.Clear();
+            if (MindParked && session.Parked != null)
+            {
+                session.Parked.Footprints(parkedNear);
+                parkedNear.RemoveAll(c => (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) > (reach + 6) * (reach + 6) ||
+                    SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, TrafficRunner.CarLengthM, c.width) < Beside);
+            }
             for (float d = 0f; d < reach; d += 0.5f)
             {
+                foreach (var c in parkedNear)
+                    if (SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, TrafficRunner.CarLengthM, c.width) < Beside)
+                    {
+                        noseCar = "nose against a parked car";
+                        return d;
+                    }
                 foreach (var car in session.Runner.Traffic.Cars)
                     if ((car.Pose.X - x) * (car.Pose.X - x) + (car.Pose.Z - z) * (car.Pose.Z - z) < 100 &&
                         (car.Pose.X - position.x) * Math.Sin(yaw) + (car.Pose.Z - position.y) * Math.Cos(yaw) > 0 && // not one behind it

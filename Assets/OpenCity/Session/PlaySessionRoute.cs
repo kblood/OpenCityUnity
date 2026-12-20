@@ -984,7 +984,7 @@ namespace OpenCity.Session
                 string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
-                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
+                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f, MindParked = true }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
                 string leg = South;
                 double s0 = pull + 16;
                 foreach (string next in by.Append(North))
@@ -1025,6 +1025,7 @@ namespace OpenCity.Session
                     fastest = Mathf.Max(fastest, speed);
                     if (bike.Crashed)
                     {
+                        foreach (string line in trail) Say("  " + line);
                         yield return Shot("bike-crash");
                         Fail(FormattableString.Invariant($"the motorcycle crashed at {bike.CrashSpeedMps:0.0} m/s ({bike.CrashCause}), the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
                         break;

@@ -630,6 +630,9 @@ namespace OpenCity.Traffic
         /// <summary>The indicators car <paramref name="id"/> shows now (None when it is not drawn).</summary>
         public TurnSignal Showing(string id) => views.TryGetValue(id, out var v) && v.Visible && v.Stamp == frame ? v.Signal : TurnSignal.None;
 
+        /// <summary>Where <paramref name="car"/>'s indicators are in their blink this frame (lit below 0.5; CarCatalog.BlinkPhase).</summary>
+        public static double BlinkPhase(TrafficCar car) => CarCatalog.BlinkPhase(Time.time, CarCatalog.IsPolice(car.Role) ? 0 : CarCatalog.ShadeOf(car.Id));
+
         /// <summary>
         /// BACKLOG 82: a parked car near the player pulls out into traffic: the host takes it off its slot and <see cref="Join"/>s it.
         /// True: one did; false: none could (asked again in 8 s); null: the host has no parked cars.

@@ -2470,7 +2470,7 @@ namespace OpenCity.Session
             }
 
             /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>
-            IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name)
+            IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name, Func<bool> ready = null)
             {
                 bool follow = s.Follow != null && s.Follow.enabled;
                 if (s.Follow != null) s.Follow.enabled = false;
@@ -2487,6 +2487,8 @@ namespace OpenCity.Session
                     cam.SetPositionAndRotation(eye, Quaternion.LookRotation(at + fwd * 1.5f + Vector3.up * 0.9f - eye));
                 }
                 for (int f = 0; f < 4; f++) { Frame(); yield return null; }
+                // the moment the caller waits for (a blink lit), at most 1.5 s
+                for (float until = Time.time + 1.5f; ready != null && !ready() && Time.time < until;) { Frame(); yield return null; }
                 Frame();
                 yield return Shot(name);
                 if (s.Follow != null) s.Follow.enabled = follow;

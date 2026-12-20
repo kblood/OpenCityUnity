@@ -17,8 +17,8 @@ namespace OpenCity.Session
         {
             /// <summary>
             /// Lane pad-indicators (BACKLOG 82; --skip=indicators leaves it out), on foot: a traffic car blinking before its junction turn
-            /// (two chase shots a blink apart, one lit); a traffic car stopped for good (halted past TurnSignals.HazardHold) with its
-            /// hazards on (two shots); a parked car pulling out from the kerb, blinking towards the road (a shot); the player's own car
+            /// (a chase shot lit, one dark); a traffic car stopped for good (halted past TurnSignals.HazardHold) with its
+            /// hazards on (two shots, lit); a parked car pulling out from the kerb, blinking towards the road (a shot); the player's own car
             /// on a kerb spot: Z / X its indicators and B its hazards through the keys (two shots), each off again. Only a car that
             /// cannot be found is left out (said); the blink rules are GameSystems' and tested in its suites.
             /// </summary>
@@ -30,6 +30,10 @@ namespace OpenCity.Session
                 var traffic = runner != null ? runner.Traffic : null;
                 if (traffic == null) { Say("indicators: no traffic; leg left out"); yield break; }
                 Vector3 me = s.Motor.transform.position;
+                // a traffic car's blink early in its lit half, or early in its dark half (the shot lands a frame or two later)
+                bool Lit(TrafficCar c) { double p = OpenCity.Traffic.TrafficRunner.BlinkPhase(c); return p > 0.04 && p < 0.25; }
+                bool Dark(TrafficCar c) { double p = OpenCity.Traffic.TrafficRunner.BlinkPhase(c); return p > 0.54 && p < 0.75; }
+                IEnumerator Until(Func<bool> ready) { for (float until = Time.time + 1.5f; !ready() && Time.time < until;) yield return null; }
                 float Gap(TrafficCar c) { runner.EnginePose(c, out Vector3 p, out _); return Flat(p, me); }
 
                 // a car blinking before the junction it turns at (not one pulling out, nor one passing)
@@ -52,9 +56,8 @@ namespace OpenCity.Session
                     var turn = runner.Showing(turning.Id);
                     TurnSignals.NextTurn(traffic, turning, TurnSignals.Reach(turning.Speed), out double ahead);
                     Say(FormattableString.Invariant($"indicators: {turning.Id} blinks {turn} {ahead:0} m before its turn at {turning.Speed:0.0} m/s"));
-                    yield return ChaseShot(turning, "62-ai-indicator-junction");
-                    yield return rig.Seconds(0.33f);
-                    if (traffic.Get(turning.Id) != null) yield return ChaseShot(turning, "62b-ai-indicator-junction");
+                    yield return ChaseShot(turning, "62-ai-indicator-junction", () => Lit(turning));
+                    if (traffic.Get(turning.Id) != null) yield return ChaseShot(turning, "62b-ai-indicator-junction-dark", () => Dark(turning));
                 }
 
                 // a car broken down in its lane: halted past the hazard hold, its hazards blink
@@ -71,8 +74,9 @@ namespace OpenCity.Session
                     if (shown != TurnSignal.Hazard) Fail($"a traffic car stopped for good shows {shown}, not its hazards");
                     runner.EnginePose(stopped, out Vector3 at, out Quaternion rot);
                     Vector3 side = rot * Vector3.right, fwd = rot * Vector3.forward;
+                    yield return Until(() => Lit(stopped));
                     yield return WorldShot("63-ai-hazards", at - fwd * 7f + side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
-                    yield return rig.Seconds(0.33f);
+                    yield return Until(() => Lit(stopped));
                     yield return WorldShot("63b-ai-hazards", at + fwd * 7f - side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
                     traffic.Halt(stopped.Id, 0);
                 }
@@ -92,7 +96,7 @@ namespace OpenCity.Session
                         var shown = runner.Showing(car.Id);
                         Say(FormattableString.Invariant($"indicators: parked car {car.Id} joins the traffic, {TurnSignals.LaneOffset(traffic, car):0.0} m off its lane, shows {shown} ({runner.PullOuts - before} pull-out)"));
                         if (shown != TurnSignal.Left && shown != TurnSignal.Right) Fail($"a car pulling out from the kerb shows {shown}");
-                        yield return ChaseShot(car, "64-kerb-pull-out");
+                        yield return ChaseShot(car, "64-kerb-pull-out", () => Lit(car));
                     }
                 }
 
@@ -124,8 +128,8 @@ namespace OpenCity.Session
                 if (ind.Side != IndicatorSide.Left) Fail($"Z did not set the left indicator ({ind.Side})");
                 Vector3 back = -own.Model.forward, right = own.Model.right;
                 // a shot at the start of a lit half of the blink (the phase is the car's own, 0.67 s a blink)
-                IEnumerator Lit() { for (float until = Time.time + 1.5f; !(ind.On && ind.Phase < 0.06f) && Time.time < until;) yield return null; }
-                yield return Lit();
+                IEnumerator Blink() { for (float until = Time.time + 1.5f; !(ind.On && ind.Phase < 0.06f) && Time.time < until;) yield return null; }
+                yield return Blink();
                 // the car's left is Unity -x: from behind and to its left, both left lamps in view
                 yield return WorldShot("65-player-indicator-left", c0 + back * 6.5f - right * 2.6f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
                 yield return rig.Tap(Key.X);
@@ -136,8 +140,8 @@ namespace OpenCity.Session
                 if (!ind.Hazards) Fail("B did not switch the hazards on");
                 own.AcceptInput = false;
                 own.Running = false; // parked with the engine off, the hazards still blink
-                yield return Lit();
-                yield return WorldShot("65b-player-hazards", c0 + back * 6.5f + right * 2.6f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
+                yield return Blink();
+                yield return WorldShot("65b-player-hazards", c0 + back * 7f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
                 Say($"indicators: the player's car: Z left, X right, X off, B hazards (left {ind.LeftLit}, right {ind.RightLit}, engine off)");
                 CarEntry.Unregister(own);
                 s.Cars.Remove(own);

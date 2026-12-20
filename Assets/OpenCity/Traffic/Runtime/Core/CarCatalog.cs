@@ -62,6 +62,16 @@ namespace OpenCity.Traffic
         /// </summary>
         public const uint IndicatorLeft = 1024u, IndicatorRight = 2048u;
 
+        /// <summary>
+        /// Where in its blink a car's indicators are, 0..1, lit below 0.5: OpenCityCar.hlsl's frac(_Time.y * 1.5 + shade / 16), where
+        /// _Time.y is Unity's Time.time under URP and <paramref name="shade"/> the car's shade bits (0 for the police).
+        /// </summary>
+        public static double BlinkPhase(double time, int shade)
+        {
+            double t = time * 1.5 + shade * 0.0625;
+            return t - Math.Floor(t);
+        }
+
         public static uint PackSignal(GameSystems.Traffic.TurnSignal signal) => signal switch
         {
             GameSystems.Traffic.TurnSignal.Left => IndicatorLeft,

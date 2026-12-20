@@ -130,8 +130,13 @@ namespace OpenCity.Session
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
-                Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"at {bar.localPosition.y:0.00} m up") : "none")}");
+                // its foot over the roof (the car data's height): 0 when it stands on it; the first fit floated 0.8 m over it
+                float over = bar != null && bar.TryGetComponent<Renderer>(out var barLook)
+                    ? s.Jack.Stolen.Model.InverseTransformPoint(new Vector3(barLook.bounds.center.x, barLook.bounds.min.y, barLook.bounds.center.z)).y - s.Jack.Stolen.Data.DimensionsM.y
+                    : float.NaN;
+                Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"{over:0.00} m over the roof") : "none")}");
                 if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); p.enabled = true; yield break; }
+                if (!(Mathf.Abs(over) < 0.15f)) { Fail(FormattableString.Invariant($"crew: the stolen police car's light bar stands {over:0.00} m over its roof")); p.StandDown(); p.enabled = true; yield break; }
                 yield return rig.Seconds(0.4f);
                 yield return Shot("62-crew-stolen");
                 yield return GetOut();

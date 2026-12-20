@@ -30,34 +30,21 @@ namespace OpenCity.Session
 
         /// <summary>
         /// A police car's light bar on a stolen car: the traffic's own bar mesh for the police model, set on the roof of the player car's
-        /// model (fitted to its renderers, whatever frame the two meshes have), lights off as on a parked unit. Null without the mesh.
+        /// model, lights off as on a parked unit. The roof is the traffic's near mesh of the car's own model: the traffic meshes are
+        /// exported in the GLB's frame (x mirrored as the importer mirrors it), so it is the model's frame. Not the model's renderers:
+        /// DentBinding's per-car mesh copies carry bounds 0.8 m past the rest shape (BoundsSlackM), and a bar fitted to them stood
+        /// 0.8 m over the roof (play-62 on ps-high12, lane playtest-fix). Null without the meshes.
         /// </summary>
         public static GameObject FitLightBar(PlayerCar car)
         {
-            if (car == null || car.Model == null) return null;
+            if (car == null || car.Model == null || car.Data == null) return null;
             var mesh = OpenCity.Traffic.TrafficMeshes.LightBar(TrafficCatalog.PoliceModel);
-            if (mesh == null) return null;
-            bool any = false;
-            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
-            Matrix4x4 toModel = car.Model.worldToLocalMatrix;
-            foreach (var mf in car.Model.GetComponentsInChildren<MeshFilter>())
-            {
-                if (mf.sharedMesh == null) continue;
-                Bounds b = mf.sharedMesh.bounds;
-                Matrix4x4 m = toModel * mf.transform.localToWorldMatrix;
-                for (int k = 0; k < 8; k++)
-                {
-                    Vector3 c = m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? 1 : -1, (k & 2) == 0 ? 1 : -1, (k & 4) == 0 ? 1 : -1)));
-                    lo = Vector3.Min(lo, c); hi = Vector3.Max(hi, c); any = true;
-                }
-            }
-            if (!any) return null;
+            int own = System.Array.IndexOf(TrafficCatalog.Models, car.Data.Id);
+            var body = own >= 0 ? OpenCity.Traffic.TrafficMeshes.Car(own, 0) : null;
+            if (mesh == null || body == null) return null;
             var go = new GameObject("LightBar");
             go.transform.SetParent(car.Model, false);
-            // the bar mesh stands on its car's roof at a twentieth of the half length behind the middle: the same spot on this roof
-            Bounds bar = mesh.bounds;
-            float midZ = (lo.z + hi.z) * 0.5f, halfZ = (hi.z - lo.z) * 0.5f;
-            go.transform.localPosition = new Vector3((lo.x + hi.x) * 0.5f - bar.center.x, hi.y - bar.min.y, midZ - halfZ * 0.05f - bar.center.z);
+            go.transform.localPosition = BarOffset(body.bounds, mesh.bounds);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = OpenCity.Traffic.TrafficMeshes.CarMaterial;
@@ -65,6 +52,13 @@ namespace OpenCity.Session
             r.SetShaderUserValue(0u);
             return go;
         }
+
+        /// <summary>
+        /// Where a bar mesh (<paramref name="bar"/>, built on some car's roof) goes on a body of bounds <paramref name="body"/>: centred
+        /// across, standing on its top, a twentieth of the half length behind the middle (where TrafficMeshes.LightBar puts it).
+        /// </summary>
+        public static Vector3 BarOffset(Bounds body, Bounds bar) =>
+            new Vector3(body.center.x - bar.center.x, body.max.y - bar.min.y, body.center.z - body.extents.z * 0.05f - bar.center.z);
 
         sealed class Who
         {

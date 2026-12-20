@@ -180,6 +180,30 @@ namespace OpenCity.Tests
             yield return Seconds(0.4f);
         }
 
+        /// <summary>
+        /// A stolen police car keeps its light bar, on its roof: the player car's dent copies carry bounds 0.8 m past the rest shape,
+        /// and a bar fitted to them floated 0.8 m over the roof (ps-high12 play-62, lane playtest-fix).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AStolenPoliceCarsLightBarStandsOnItsRoof()
+        {
+            string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.PoliceModel];
+            var car = PlayerCar.Spawn(model, new Vector3(30f, 0.1f, 30f), Quaternion.Euler(0f, 40f, 0f));
+            try
+            {
+                yield return null;
+                var bar = OpenCity.Session.StreetJack.FitLightBar(car);
+                Assert.IsNotNull(bar, "no light bar");
+                Bounds b = bar.GetComponent<Renderer>().bounds;
+                Vector3 local = car.Model.InverseTransformPoint(b.center);
+                float bottom = car.Model.InverseTransformPoint(new Vector3(b.center.x, b.min.y, b.center.z)).y;
+                Assert.That(bottom, Is.EqualTo(car.Data.DimensionsM.y).Within(0.05f), $"the bar's foot {bottom:0.00} m up, the roof {car.Data.DimensionsM.y:0.00} m");
+                Assert.That(Mathf.Abs(local.x), Is.LessThan(0.05f), $"the bar {local.x:0.00} m off the middle");
+                Assert.That(Mathf.Abs(local.z), Is.LessThan(0.3f), $"the bar {local.z:0.00} m along from the middle");
+            }
+            finally { Object.Destroy(car.gameObject); }
+        }
+
         [UnityTest]
         public IEnumerator StealsAStoppedTrafficCarDrivesItAndLeavesItParked()
         {

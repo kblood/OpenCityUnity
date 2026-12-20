@@ -186,7 +186,7 @@ namespace OpenCity.Session
             var force = Police.Force;
             foreach (var u in force.Units)
             {
-                if (u.Officers > 0) continue;
+                if (u.Officers > 0 || u.Abandoned) continue; // an emptied car sees nothing (lane playtest-fix)
                 var c = force.Car(u);
                 if (c == null) continue;
                 var p = CrimeReporter.Engine(new WantedPoint(c.Pose.X, c.Pose.HasY ? c.Pose.Y : 0, c.Pose.Z));

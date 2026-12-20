@@ -35,6 +35,8 @@ namespace OpenCity.Vehicles
         public const float ResetEvery = 0.5f;
         /// <summary>A car slower than this arms nothing (it cannot hurt a prop, and a parked car never has a collider put into it).</summary>
         public const float ArmSpeed = 0.7f;
+        /// <summary>Below this (m/s) a car arms nothing as it goes (it only keeps what is armed round it).</summary>
+        public const float CreepMps = 0.05f;
 
         public static StreetSmash Active { get; private set; }
 
@@ -355,7 +357,11 @@ namespace OpenCity.Vehicles
                 if (car == null || car.Rig == null || car.Rig.Body == null || car.Model == null || car.Wrecked) continue;
                 Vector3 v = car.Rig.Body.linearVelocity;
                 v.y = 0f;
-                if (v.magnitude < SmashRules.MinPayingMps) continue;
+                // pressed against a light prop with the throttle on (stopped by its collider, or creeping): it goes over
+                if (car.Controls.Throttle > 0.3 && v.magnitude < PushMps) Push(car);
+                // a car still creeping arms what it closes on (the arming round arms only from ArmSpeed); breaking takes MinPayingMps
+                if (v.magnitude < CreepMps) continue;
+                bool paying = v.magnitude >= SmashRules.MinPayingMps;
                 var box = BoxOf(car);
                 var ahead = box.Swept(v.x, v.z, dt + 1.0 / 60 + SmashRules.Look, SmashRules.Pad);
                 var reach = box.Swept(v.x, v.z, dt, 0.03);
@@ -373,16 +379,15 @@ namespace OpenCity.Vehicles
                         float dx = p.World.x - at.x, dz = p.World.z - at.z;
                         if (dx * dx + dz * dz > near * near) continue;
                         if (!SweptFootprint.Touches(ahead, p.Kind, p.World.x, p.World.z, p.Axis.x, p.Axis.z)) continue;
-                        if (spec.Solid)
+                        double approach = paying && !spec.Solid ? SmashRules.Approach(p.World.x - box.X, p.World.z - box.Z, v.x, v.z) : 0;
+                        if (spec.Solid || !paying || (p.State == PropState.Intact && !SmashRules.Breaks(p.Kind, approach)))
                         {
-                            // the collider stops the car: a fast car can outrun the arming round, so arm it now
+                            // it stops the car: a fast car can outrun the arming round, and a creeping one arms none, so arm it now
                             if (p.Armed == null && p.State == PropState.Intact && !Inside(box, p, spec)) ArmOne(p, spec);
                             continue;
                         }
-                        double approach = SmashRules.Approach(p.World.x - box.X, p.World.z - box.Z, v.x, v.z);
                         if (p.State == PropState.Intact)
                         {
-                            if (!SmashRules.Breaks(p.Kind, approach)) continue;
                             // it breaks as the car arrives: no collider in the way of this frame's physics
                             p.State = PropState.Pending;
                             p.PendingUntil = now + (float)SmashRules.PendingSeconds;
@@ -443,6 +448,40 @@ namespace OpenCity.Vehicles
             return new CarBox(at.x, at.z, f.x, f.z, size.x * 0.5, size.z * 0.5);
         }
 
+        /// <summary>Below this (m/s) a car with the throttle on pushes over the light props at its nose (tail, in reverse).</summary>
+        public const float PushMps = 1.6f;
+        /// <summary>The heaviest prop a car pushes over from a standstill (kg): bins, benches, signs; not hydrants or lamps.</summary>
+        public const double PushKg = 70;
+
+        /// <summary>
+        /// A car pushing at a light prop it touches (a bin's or a bench's collider holds a stopped car, which then never gets up to
+        /// its knock speed): the prop goes over at its knock speed, the way the car is going.
+        /// </summary>
+        void Push(PlayerCar car)
+        {
+            var box = BoxOf(car);
+            var at = car.Model.position;
+            Vector3 heading = Level(car.Model.forward, Vector3.forward) * (car.Controls.Gear < 0 ? -1f : 1f);
+            float near = (float)Math.Max(box.HalfLength, box.HalfWidth) + 2f;
+            foreach (var g in groups)
+            {
+                if (g.Frame == null) continue;
+                Place(g);
+                if (at.x < g.MinX - near || at.x > g.MaxX + near || at.z < g.MinZ - near || at.z > g.MaxZ + near) continue;
+                foreach (var p in g.Props)
+                {
+                    if (p.State != PropState.Intact) continue;
+                    var spec = SmashKinds.Of(p.Kind);
+                    if (spec.Solid || spec.MassKg > PushKg) continue;
+                    Vector3 rel = p.World - at;
+                    rel.y = 0f;
+                    if (rel.sqrMagnitude > near * near || Vector3.Dot(rel, heading) < box.HalfLength - 0.4) continue;
+                    if (SweptFootprint.Clearance(box, p.World.x, p.World.z, p.Axis.x, p.Axis.z, spec.HalfLength, spec.Radius) > 0.1 + CornerOf(p, spec)) continue;
+                    Break(p, car, spec.KnockMps, heading * (float)spec.KnockMps);
+                }
+            }
+        }
+
         // ---- breaking ----
 
         /// <summary>Breaks <paramref name="p"/> under <paramref name="car"/> coming in at <paramref name="speed"/> (m/s).</summary>
@@ -477,10 +516,22 @@ namespace OpenCity.Vehicles
                 if (cost.Crumples) car.PropImpact(LocalPoint(car, p.World + Vector3.up * 0.5f), LocalNormal(car, dir), cost.DentDeltaV, cost.Damage);
             }
 
-            Launch(p, spec, dir, speed);
+            Launch(p, spec, spec.Behaviour == SmashBehaviour.Snap ? FallOf(p, car, dir) : dir, speed);
             if (p.Kind == SmashKind.Hydrant) StartJet(p);
             if (p.Kind == SmashKind.Bin) Spill(p, dir, (float)speed);
             Broke?.Invoke(p, car, speed);
+        }
+
+        /// <summary>
+        /// Where a snapped post falls: ahead and out to the side of the car it met (the side of the car's line it stood on; dead
+        /// ahead, the prop's own scatter side), so the car driving on passes its base and not along the whole fallen pole.
+        /// </summary>
+        static Vector3 FallOf(Prop p, PlayerCar car, Vector3 dir)
+        {
+            var right = Vector3.Cross(Vector3.up, dir);
+            float lat = car != null && car.Model != null ? Vector3.Dot(p.World - car.Model.position, right) : 0f;
+            float sign = Mathf.Abs(lat) > 0.15f ? Mathf.Sign(lat) : SmashRules.Side(p.Id) < 0 ? -1f : 1f;
+            return (dir + right * sign).normalized;
         }
 
         /// <summary>The model-frame (JS) point where the prop met the car: on the body where the line to the prop meets it (vehicles index.js propImpact).</summary>
@@ -571,8 +622,14 @@ namespace OpenCity.Vehicles
             ArmedNow = armed.Count;
         }
 
+        /// <summary>Would <paramref name="p"/>'s collider overlap the car? The footprint is round-ended; a box collider's square
+        /// corners (bins, benches) reach radius x (sqrt 2 - 1) further.</summary>
         static bool Inside(CarBox box, Prop p, KindSpec spec) =>
-            SweptFootprint.Clearance(box, p.World.x, p.World.z, p.Axis.x, p.Axis.z, spec.HalfLength, spec.Radius) < 0.02;
+            SweptFootprint.Clearance(box, p.World.x, p.World.z, p.Axis.x, p.Axis.z, spec.HalfLength, spec.Radius)
+                < 0.02 + CornerOf(p, spec);
+
+        /// <summary>How far a box collider's square corners reach past the round-ended footprint (bins, benches).</summary>
+        static double CornerOf(Prop p, KindSpec spec) => spec.HalfLength > 0 || p.Kind == SmashKind.Bin ? spec.Radius * 0.4143 : 0;
 
         /// <summary>Is <paramref name="p"/> within a car's arm reach (plus <paramref name="slack"/>; at least <paramref name="floor"/> m of any car)?</summary>
         bool NearAny(Prop p, float slack, float floor)

@@ -91,7 +91,7 @@ namespace OpenCity.Vehicles
                 if (jet == null || jet.Owner == null) continue;
                 if (now >= jet.Until || jet.Owner.State != PropState.Broken) { StopJet(i); continue; }
                 // the stub stays where the tile is (an origin shift moved it with the session)
-                var at = jet.Owner.World + Vector3.up * 0.08f;
+                var at = WorldOf(jet.Owner) + Vector3.up * 0.08f;
                 if ((jet.System.transform.position - at).sqrMagnitude > 0.01f) jet.System.transform.position = at;
                 // the spray weakens over its last seconds
                 float left = jet.Until - now;

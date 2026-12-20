@@ -76,7 +76,7 @@ namespace OpenCity.Session
                         }
                         // nobody walks into the run: wait a little for it to clear, else the next prop
                         bool clear = false;
-                        for (float until = Time.time + 4f; !(clear = !WalkerIn(smash, r)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
+                        for (float until = Time.time + 6f; !(clear = !WalkerIn(smash, r, true)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
                         if (!clear)
                         {
                             Say(FormattableString.Invariant($"smash: walkers in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0}; trying the next"));
@@ -117,14 +117,15 @@ namespace OpenCity.Session
                     Vector3 across = Vector3.Cross(Vector3.up, dir);
                     if (Vector3.Dot(across, run.Road) < 0f) across = -across;
                     float height = kind == SmashKind.Lamp ? 2.6f : 1.4f;
-                    Vector3 foot = smash.WorldOf(prop);
-                    Vector3 eye = foot + across * (kind == SmashKind.Lamp ? 11f : 7f) + dir * 3.5f + Vector3.up * (kind == SmashKind.Lamp ? 2.4f : 1.9f);
-                    Vector3 at = foot + dir * (kind == SmashKind.Lamp ? 2.2f : 1.2f) + Vector3.up * height;
                     for (float until = hitAt + delay; Time.time < until;)
                     {
                         if (Time.time > hitAt + 0.25f) rig.Keys(Key.Space, Key.S);
                         yield return null;
                     }
+                    // where the prop stood now (after any origin shift in the wait)
+                    Vector3 foot = smash.WorldOf(prop);
+                    Vector3 eye = foot + across * (kind == SmashKind.Lamp ? 11f : 7f) + dir * 3.5f + Vector3.up * (kind == SmashKind.Lamp ? 2.4f : 1.9f);
+                    Vector3 at = foot + dir * (kind == SmashKind.Lamp ? 2.2f : 1.2f) + Vector3.up * height;
                     yield return WorldShot(shot, eye, at, kind == SmashKind.Lamp ? 58f : 52f);
                     yield return Stop(car);
                     var piece = smash.PieceOf(prop);
@@ -214,7 +215,7 @@ namespace OpenCity.Session
                         Vector3 mid = (from + end) * 0.5f;
                         float span = Flat(from, end);
                         var turn = Quaternion.LookRotation(d, Vector3.up);
-                        if (Physics.CheckBox(new Vector3(mid.x, hit.point.y + 1.1f, mid.z), new Vector3(1.3f, 0.65f, span * 0.5f + 2.4f), turn, mask, QueryTriggerInteraction.Ignore)) { solid++; continue; }
+                        if (Blocked(new Vector3(mid.x, hit.point.y + 1.1f, mid.z), new Vector3(1.3f, 0.65f, span * 0.5f + 2.4f), turn, mask, own)) { solid++; continue; }
                         bool In(Vector3 at, float before, float after, float width)
                         {
                             Vector3 rel = at - from;
@@ -233,6 +234,23 @@ namespace OpenCity.Session
                 }
                 why = $"{tried} tried; no lamp near {noLamp}, no ground {ground}, not on the road {kerb}, solid in the way {solid}, a prop in the way {props}, a parked car {cars}, traffic {traffic}";
                 return found;
+            }
+
+            readonly Collider[] overlap = new Collider[32];
+
+            /// <summary>Something solid in the box but the player's own car (it is moved to the run's start anyway).</summary>
+            bool Blocked(Vector3 centre, Vector3 half, Quaternion turn, int mask, PlayerCar own)
+            {
+                int n = Physics.OverlapBoxNonAlloc(centre, half, overlap, turn, mask, QueryTriggerInteraction.Ignore);
+                Transform mine = own != null && own.Model != null ? own.Model : null;
+                for (int i = 0; i < n; i++)
+                {
+                    var c = overlap[i];
+                    if (c == null) continue;
+                    if (mine != null && (c.transform.IsChildOf(mine) || (own.Rig != null && c.attachedRigidbody == own.Rig.Body))) continue;
+                    return true;
+                }
+                return false;
             }
 
             /// <summary>Traffic near <paramref name="r"/> taken off the street (as the shops leg does), so none drives into the
@@ -254,21 +272,28 @@ namespace OpenCity.Session
 
             readonly List<CrowdDirector.Walker> walkers = new List<CrowdDirector.Walker>();
 
-            /// <summary>A walker in <paramref name="r"/>'s run, from its start to 6 m past the prop (where a car that broke it rolls on), 2.5 m either side.</summary>
-            bool WalkerIn(StreetSmash smash, SmashRun r)
+            /// <summary>A walker in <paramref name="r"/>'s run, from its start to 6 m past the prop (where a car that broke it rolls on), 2.5 m either side;
+            /// with <paramref name="shoo"/> each one found steps off the run sideways, as walkers do from a car coming at them (<see cref="CrowdDirector.Dodge"/>).</summary>
+            bool WalkerIn(StreetSmash smash, SmashRun r, bool shoo = false)
             {
                 if (s.Crowd == null) return false;
                 walkers.Clear();
                 Vector3 from = r.StartFrom(smash), d = r.Dir;
+                bool found = false;
                 s.Crowd.WalkersNear(from + d * (r.Length * 0.5f + 3f), r.Length * 0.5f + 10f, walkers);
                 foreach (var w in walkers)
                 {
                     Vector3 rel = s.Crowd.EngineOf(w) - from;
                     float t = Vector3.Dot(rel, d);
                     rel.y = 0f;
-                    if (t > -3f && t < r.Length + 6f && Vector3.Cross(d, rel).magnitude < 2.5f) return true;
+                    if (t > -3f && t < r.Length + 6f && Vector3.Cross(d, rel).magnitude < 2.5f)
+                    {
+                        if (!shoo) return true;
+                        found = true;
+                        s.Crowd.Dodge(w.Slot, w.Generation, from + d * t); // from the point on the run beside it: off to the side
+                    }
                 }
-                return false;
+                return found;
             }
         }
     }

@@ -81,7 +81,9 @@ namespace OpenCity.Vehicles
             piece.Body.interpolation = RigidbodyInterpolation.None;
             piece.Body.linearDamping = 0.05f;
             piece.Body.angularDamping = 0.2f;
-            var surface = new PhysicsMaterial("prop piece") { dynamicFriction = 0.55f, staticFriction = 0.65f, bounciness = 0.12f };
+            // one surface for every piece (made once, destroyed with the visuals)
+            if (pieceSurface == null) pieceSurface = new PhysicsMaterial("prop piece") { dynamicFriction = 0.55f, staticFriction = 0.65f, bounciness = 0.12f };
+            var surface = pieceSurface;
             piece.Box.sharedMaterial = surface;
             piece.Capsule.sharedMaterial = surface;
             piece.Renderer.shadowCastingMode = tier.Shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -286,11 +288,15 @@ namespace OpenCity.Vehicles
             return mesh;
         }
 
+        PhysicsMaterial pieceSurface;
+
         void DestroyVisuals()
         {
             foreach (var m in pieceMeshes.Values) if (m != null) Destroy(m);
             pieceMeshes.Clear();
             if (fallbackMaterial != null) Destroy(fallbackMaterial);
+            if (pieceSurface != null) Destroy(pieceSurface);
+            pieceSurface = null;
             DestroyJetAssets();
         }
     }

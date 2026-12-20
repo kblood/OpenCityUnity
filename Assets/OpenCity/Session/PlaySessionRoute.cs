@@ -34,7 +34,11 @@ namespace OpenCity.Session
     /// Then (BACKLOG 12, 14) a gun aimed at a traffic driver: hands up, out and running at the door, the car left running and taken without a pull; and the player down with a star: the DOWN screen, the nearest hospital, the $75 bill, no stars.
     /// Before the last (BACKLOG 18, 30): a kerb lined with parked cars, F at a locked one breaks its window (the alarm when it has one,
     /// the break-in reported), the player gets in and drives it off its slot.
-    /// Options: --skip=walk,save,weapons,harm,car,map,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,death,costs (parts left out), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Groups (lane polish-3): the whole route ran past the 1800 s job limit on HIGH, so it runs in named groups, --groups=core (the
+    /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
+    /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
+    /// on the far sidewalk so the crossing runs).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -45,6 +49,48 @@ namespace OpenCity.Session
         const double FarKerbX = 307.75;
         /// <summary>How far ahead (s) the test rider reads the motorcycle's heading from its turn rate at cruise speed.</summary>
         const float RideLeadS = 0.35f;
+
+        /// <summary>
+        /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 4, shops 2,
+        /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
+        /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
+        /// checks; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
+        /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// </summary>
+        public static readonly (string Name, string[] Keys)[] Groups =
+        {
+            ("core", new[] { "controls", "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "weather" }),
+            ("bike", new[] { "bike" }),
+            ("mission", new[] { "car", "mission", "mission-save" }),
+            ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors" }),
+            ("shops", new[] { "shops" }),
+        };
+
+        /// <summary>The leg keys to leave out for <paramref name="groups"/> (comma list, or all; null: core) and the user's own --skip; null when a group is unknown.</summary>
+        public static HashSet<string> SkipFor(string groups, string skip, out string[] chosen)
+        {
+            var names = (string.IsNullOrWhiteSpace(groups) ? "core" : groups).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.Trim().ToLowerInvariant()).ToArray();
+            if (names.Contains("all")) names = Groups.Select(g => g.Name).ToArray();
+            chosen = names;
+            var keep = new HashSet<string>();
+            foreach (string name in names)
+            {
+                int i = Array.FindIndex(Groups, g => g.Name == name);
+                if (i < 0) return null;
+                keep.UnionWith(Groups[i].Keys);
+            }
+            var left = new HashSet<string>(Groups.SelectMany(g => g.Keys).Where(k => !keep.Contains(k)));
+            foreach (string key in (skip ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(k => k.Trim()))
+            {
+                left.Add(key);
+                // the older keys the user gives still leave out what they did: save the mission's save checks, polish the rotor's close
+                // shot (a group left out does not: the mission group checks its saves without the quick-save leg of core)
+                if (key == "save") left.Add("mission-save");
+                if (key == "polish") left.Add("rotor");
+            }
+            return left;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Register() => SmokeRoutes.Register(Name, ctx => PlaySession.Flat(new Play(ctx).Run()));
@@ -124,6 +170,7 @@ namespace OpenCity.Session
             readonly List<string> log = new List<string>();
             readonly CultureInfo inv = CultureInfo.InvariantCulture;
             readonly HashSet<string> skip;
+            readonly string[] groups;
             PlaySession s;
             SessionMeter meter;
             string costs = "null";
@@ -134,7 +181,7 @@ namespace OpenCity.Session
             {
                 this.ctx = ctx;
                 rig = new BikeRouteRig(ctx) { Tag = "session" };
-                skip = new HashSet<string>((ctx.Option("skip") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                skip = SkipFor(ctx.Option("groups"), ctx.Option("skip"), out groups);
             }
 
             bool Failed => ctx.Problem != null;
@@ -162,6 +209,7 @@ namespace OpenCity.Session
 
             public IEnumerator Run()
             {
+                if (skip == null) { ctx.Fail(FailCode, $"--groups={ctx.Option("groups")}: not a group of {string.Join(", ", Groups.Select(g => g.Name))} or all"); yield break; }
                 rig.LiveInput();
                 // the saves go beside the run's results, an empty folder each run (never the player's own)
                 string saves = System.IO.Path.Combine(ctx.OutDir, "saves");
@@ -178,6 +226,7 @@ namespace OpenCity.Session
                 rig.Probe = s.Motor.gameObject.AddComponent<BikeProbe>();
                 rig.Probe.entry = s.BikeEntry;
                 meter = SessionMeter.Create(s);
+                Say($"groups: {string.Join(",", groups)} (left out: {string.Join(",", skip.OrderBy(k => k))})");
                 meter.Begin("stand");
                 yield return rig.Seconds(1.5f);
                 foreach (string missing in Missing(s)) Fail(missing);
@@ -196,9 +245,19 @@ namespace OpenCity.Session
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
+                // a driver the shots made bail out leaves his car in the lane, beside the hatch's way out (the drive stood 150 s behind
+                // one): towed, as the ride, the courier, the carjack and the parked cars do before they start
+                Tow("harm");
+                if (!Failed && !skip.Contains("polish")) yield return Polish(); // lane polish-3 (PlaySessionRoute.Polish.cs)
                 if (!Failed && !skip.Contains("car")) yield return Drive();
                 if (!Failed && !skip.Contains("car") && !skip.Contains("upright")) yield return Upright();
-                if (!Failed && !skip.Contains("bike")) yield return Ride();
+                if (!Failed && !skip.Contains("bike"))
+                {
+                    // without the drive the player is still on the start side: over to the far sidewalk, where the drive leaves him,
+                    // so the crossing between the cars runs too
+                    if (skip.Contains("car")) yield return FarSidewalk();
+                    yield return Ride();
+                }
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
                 if (s.Harm != null) Say(FormattableString.Invariant($"people hurt so far: {s.Harm.Hits} hits, {s.Harm.CarHits} by cars (the player's and traffic), {s.Harm.Downs} down, {s.Harm.GotUp} got up, {s.Harm.Kills} killed, {s.Harm.Ragdolls} ragdolls, {s.Harm.Bodies} bodies lying, {s.Harm.BodiesGone} gone"));
                 if (!Failed && !skip.Contains("witness")) yield return WitnessStop();
@@ -210,7 +269,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("crew")) yield return CrewDown();
                 if (!Failed && !skip.Contains("jack") && !skip.Contains("jackmove")) yield return JackMoving();
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
-                if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
+                if (!Failed && !skip.Contains("wreck")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
@@ -234,6 +293,23 @@ namespace OpenCity.Session
                 ctx.Json = string.Format(inv, "{{\"tier\":\"{0}\",\"droveM\":{1:0},\"rodeM\":{2:0},\"impacts\":{3},\"redsWaited\":{4},\"steps\":[{5}],\"costs\":{6},\"meter\":{7}}}",
                     QualityTiers.Current, drove, rode, impacts, reds, string.Join(",", log.Select(BikeRouteRig.Quote)), costs, meter.Json());
                 Debug.Log("[session] result " + ctx.Json);
+            }
+
+            /// <summary>Cars the drivers left in the road (bailed out at a gun or shots) towed away before a leg that wants the street.</summary>
+            void Tow(string leg)
+            {
+                int towed = s.Drivers != null ? s.Drivers.TowAll() : 0;
+                if (towed > 0) Say($"{leg}: towed {towed} car(s) the drivers left in the road");
+            }
+
+            /// <summary>The bike group alone: the player set down on the far sidewalk, where the drive would have left him.</summary>
+            IEnumerator FarSidewalk()
+            {
+                meter.Begin("to-far-sidewalk");
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                s.Motor.Teleport(s.City.Ground(309.6, 296) + Vector3.up * 0.05f, CitySetup.UnityYaw(Math.PI).eulerAngles.y);
+                yield return rig.Seconds(1f);
+                Say(FormattableString.Invariant($"bike: set down on the far sidewalk at JS ({Me.x:0.0}, {Me.y:0.0})"));
             }
 
             // ---- on foot ----
@@ -557,6 +633,7 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"harm: the body lies with its hips {hips.y - body.position.y:0.00} m over its feet's start, {harm.Ragdolls} ragdolls made, {OpenCity.Combat.Ragdoll.Live} simulating, {OpenCity.Combat.Ragdoll.CapFrozen} frozen by the cap, {harm.RagdollFailures} rigs that could not go limp"));
                     if (harm.Kills > kills0 && harm.Ragdolls == 0) Say("harm: WARNING the dead walker did not go limp: " + OpenCity.Combat.Ragdoll.LastProblem);
                     yield return WorldShot("05e-body-close", hips + from * 2.6f + across * 1.2f + Vector3.up * 1.6f, hips, 50f);
+                    if (!skip.Contains("polish")) yield return PolishRagdoll(body, harm.Kills > kills0);
                 }
                 yield return rig.Tap(Key.Digit3); // back on the sling
                 yield return rig.Seconds(0.8f);
@@ -589,6 +666,8 @@ namespace OpenCity.Session
                     yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(-side * wide, 0f, end)), 0.6f, 12f);
                     yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(side * wide, 0f, end)), 0.6f, 12f);
                 }
+                bool Ours() => s.CarEntry.Candidate(out var c, out _, out _) && c == car;
+                string Other() => s.CarEntry.Candidate(out var c, out _, out _) && c != null && c.Data != null ? c.Data.Id : "-";
                 Vector3 me0 = s.Motor.transform.position;
                 string first = (DoorOf(CarEntry.Driver) - me0).sqrMagnitude <= (DoorOf(CarEntry.Passenger) - me0).sqrMagnitude ? CarEntry.Driver : CarEntry.Passenger;
                 for (int attempt = 0; attempt < 2; attempt++)
@@ -597,8 +676,17 @@ namespace OpenCity.Session
                     yield return Round(id);
                     yield return rig.WalkTo(() => DoorOf(id), 0.7f, 25f);
                     yield return rig.Seconds(0.3f);
+                    // lane polish-3: a door in the gap beside another car (a parked one at the kerb) shares its reach with that car's
+                    // door and F takes the nearest: right up to its own door first
+                    if (!Ours())
+                    {
+                        yield return rig.WalkTo(() => DoorOf(id), 0.25f, 8f);
+                        yield return rig.Seconds(0.3f);
+                    }
                     string why;
-                    if (string.IsNullOrEmpty(s.CarEntry.Prompt))
+                    if (!Ours())
+                        why = $"F at the {id} door would take the {Other()} beside it";
+                    else if (string.IsNullOrEmpty(s.CarEntry.Prompt))
                         why = $"no prompt at the {id} door (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged}; {InTheWayAt(car, DoorOf(id))})";
                     else
                     {
@@ -638,13 +726,16 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f);
             }
 
-            /// <summary>Waits at the kerb until nothing comes on the lane to pull into, as a driver looks over the shoulder.</summary>
+            /// <summary>
+            /// A glance over the shoulder at the kerb: a short fixed pause, then it pulls out whatever comes along the lane (it no longer
+            /// waits for a gap). Traffic gives way to a car pulling out (GameSystems traffic 0.9.0), and the route fails if a car or the
+            /// player's then stands too long, so these legs prove it.
+            /// </summary>
             IEnumerator LookBack(string lane, double atS)
             {
-                bool Clear() => !s.Runner.Traffic.Cars.Any(c => c.Edge == lane && c.S > atS - 9 - c.Speed * 2.5 && c.S < atS + (c.Speed > 3 ? 5 : 11));
-                float since = Time.time;
-                while (!Clear() && Time.time - since < 60f) yield return null;
-                if (Time.time - since > 1f) Say(FormattableString.Invariant($"waited {Time.time - since:0.0} s for a gap on {lane}"));
+                int near = s.Runner.Traffic.Cars.Count(c => c.Edge == lane && c.S > atS - 30 && c.S < atS + 11);
+                if (near > 0) Say(FormattableString.Invariant($"pulling out with {near} car(s) on {lane} within 30 m"));
+                yield return rig.Seconds(0.5f);
             }
 
             double ArcS(string lane, double x, double z) => TrafficGraph.ProjectArc(s.Roads.ById.Get(lane), x, z).S;
@@ -734,7 +825,7 @@ namespace OpenCity.Session
                 Vector2 pos = s.City.Js(car.Model.position);
                 double pull = ArcS(South, pos.x, pos.y), home = ArcS(North, 304.9, 316);
                 // the pause map first: a waypoint where the drive turns west, the GPS line along it on the minimap while driving (before
-                // the look back, so the car pulls out into the gap it waited for)
+                // the look back, so the car pulls out straight after it, whatever comes along the lane)
                 var bend = TrafficGraph.SampleArc(s.Roads.ById.Get(West), 100);
                 if (!skip.Contains("map")) yield return MapLeg(new Vector2((float)bend.X, (float)bend.Z));
                 if (Failed) yield break;
@@ -936,8 +1027,7 @@ namespace OpenCity.Session
                 if (Me.x > 300) yield return Cross();
                 if (Failed) yield break;
                 // a car a driver left in the road earlier (a shot near the traffic) blocks its lane: the ride leg wants the street
-                int towed = s.Drivers != null ? s.Drivers.TowAll() : 0;
-                if (towed > 0) Say($"ride: towed {towed} car(s) the drivers left in the road");
+                Tow("ride");
                 meter.Begin("mount");
                 var bike = PlayerBike.All.Where(b => b.Data.Id == BikeCatalog.Motorcycle).OrderBy(b => (b.transform.position - s.Motor.transform.position).sqrMagnitude).First();
                 yield return rig.WalkTo(() => bike.transform.position, 1.3f, 20f);
@@ -958,7 +1048,7 @@ namespace OpenCity.Session
                 string[] by = (ctx.Option("ride-lanes") ?? FarLanes).Split(',');
                 yield return LookBack(South, pull + 4);
                 // off the sidewalk over the kerb into the lane
-                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
+                var pilot = new StreetPilot(s, 1.05f, 0.45f) { CruiseMps = rig.Float("ride-mps", 15f), CornerMps = 4.5f, MindParked = true }.Point(pos.x, pos.y).Point(pos.x + 0.6, pos.y + 1.2).Point(pos.x + 3.2, pos.y + 4.5).Point(pos.x + 4.2, pos.y + 10);
                 string leg = South;
                 double s0 = pull + 16;
                 foreach (string next in by.Append(North))
@@ -999,6 +1089,7 @@ namespace OpenCity.Session
                     fastest = Mathf.Max(fastest, speed);
                     if (bike.Crashed)
                     {
+                        foreach (string line in trail) Say("  " + line);
                         yield return Shot("bike-crash");
                         Fail(FormattableString.Invariant($"the motorcycle crashed at {bike.CrashSpeedMps:0.0} m/s ({bike.CrashCause}), the nearest traffic car {s.Runner.NearestToPlayerM:0.0} m off"));
                         break;
@@ -1052,6 +1143,7 @@ namespace OpenCity.Session
             IEnumerator Courier()
             {
                 meter.Begin("to-mission");
+                Tow("mission");
                 var director = s.Missions.Director;
                 var mission = s.Missions.Content.Catalog.Find("corner-courier");
                 var ring = s.Missions.Content.Place(mission.Start);
@@ -1065,7 +1157,7 @@ namespace OpenCity.Session
                 yield return Shot("13-mission-ring");
                 yield return rig.Tap(Key.J);
                 if (director.Mission?.Id != mission.Id) { Fail("J at the start ring did not start Corner Courier"); yield break; }
-                if (!skip.Contains("save"))
+                if (!skip.Contains("mission-save"))
                 {
                     // no quick-save on a mission (a star left from the ride, a walker clipped on the bike, would refuse it for being
                     // wanted first: this checks the mission's own refusal)
@@ -1114,7 +1206,7 @@ namespace OpenCity.Session
                 if (s.Missions.Model.Cash != "$465") { Fail($"the HUD shows {s.Missions.Model.Cash} after the payout, not $465"); yield break; }
                 yield return GetOut();
                 if (!Failed) yield return Shot("17-end");
-                if (!Failed && !skip.Contains("save")) yield return MissionAutosave(mission.Id);
+                if (!Failed && !skip.Contains("mission-save")) yield return MissionAutosave(mission.Id);
             }
 
             /// <summary>BACKLOG 29: the mission passed wrote the autosave slot: the pass, the payout and the car the player drove.</summary>
@@ -1360,6 +1452,7 @@ namespace OpenCity.Session
                 meter.Begin("to-jack");
                 // the police wait for their own leg: a unit is there in seconds and would arrest the player mid-carjack
                 if (s.Police != null) s.Police.enabled = false;
+                Tow("jack");
                 Vector3 me = s.Motor.transform.position;
                 double Gap(GameSystems.Traffic.TrafficCar c)
                 {
@@ -1886,6 +1979,36 @@ namespace OpenCity.Session
 
             // ---- the drivers and the hospital ----
 
+            /// <summary>
+            /// Lane polish-3: where to stand the camera for a shot of the helicopter at <paramref name="heli"/> (its beam on the
+            /// ground at <paramref name="beam"/>): 24 m out and 14 m below it, on the first of eight bearings (beside the beam first,
+            /// so its cone does not stand in front) with a clear line to it, looking a little under it so the beam leaves the frame below.
+            /// </summary>
+            static (Vector3 eye, Vector3 at) HeliShot(Vector3 heli, Vector3 beam, Vector3 fallback)
+            {
+                Vector3 away = beam - heli;
+                away.y = 0f;
+                away = away.sqrMagnitude > 1f ? away.normalized : (fallback.sqrMagnitude > 1e-4f ? new Vector3(fallback.x, 0f, fallback.z).normalized : Vector3.forward);
+                Vector3 look = heli - Vector3.up * 4f;
+                Vector3 first = default;
+                for (int i = 0; i < 8; i++)
+                {
+                    // beside the beam (90 and 270 degrees), then the diagonals, then along it and behind
+                    float deg = new[] { 90f, 270f, 45f, 315f, 135f, 225f, 180f, 0f }[i];
+                    Vector3 eye = heli + Quaternion.Euler(0f, deg, 0f) * away * 24f - Vector3.up * 14f;
+                    if (i == 0) first = eye;
+                    Vector3 to = heli - eye;
+                    int mask = Physics.DefaultRaycastLayers & ~(1 << 2);
+                    // both ways: a ray that starts inside a tower does not hit the tower's own walls; and the eye clear of the ground
+                    if (!Physics.Raycast(eye, to.normalized, to.magnitude - 3f, mask, QueryTriggerInteraction.Ignore)
+                        && !Physics.Raycast(heli - to.normalized * 3f, -to.normalized, to.magnitude - 3f, mask, QueryTriggerInteraction.Ignore)
+                        && !Physics.CheckSphere(eye, 0.5f, mask, QueryTriggerInteraction.Ignore)
+                        && !Physics.Raycast(eye, Vector3.down, 2f, mask, QueryTriggerInteraction.Ignore))
+                        return (eye, look);
+                }
+                return (first, look);
+            }
+
             /// <summary>A shot of <paramref name="at"/> from <paramref name="eye"/> (world points; the camera rig works relative to the player).</summary>
             IEnumerator WorldShot(string name, Vector3 eye, Vector3 at, float fov)
             {
@@ -2020,6 +2143,7 @@ namespace OpenCity.Session
             {
                 meter.Begin("parked");
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                Tow("parked");
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
                 var p = s.Parked;
                 if (p == null || !p.Ready) { Fail("no parked cars in the session"); yield break; }
@@ -2535,11 +2659,13 @@ namespace OpenCity.Session
                 else if (lit < 0f) Fail("escalate: the helicopter's beam never found him in 30 s");
                 if (heli.Flying)
                 {
-                    Vector3 beam = heli.BeamPoint, up = heli.At;
-                    Vector3 away = beam - up;
-                    away.y = 0f;
-                    away = away.sqrMagnitude > 1f ? away.normalized : -fwd;
-                    yield return WorldShot("53-escalate-helicopter", beam + away * 34f + Vector3.up * 5f, Vector3.Lerp(beam, up, 0.42f), 62f);
+                    // lane polish-3: on the helicopter itself (the shot from the street, 34 m off and 5 m up, had it a speck over a
+                    // tree): from 24 m out at a third of its height down, the beam running down out of the frame below it
+                    Vector3 up = heli.Model != null ? heli.Model.position : heli.At;
+                    var (eye, look) = HeliShot(up, heli.BeamPoint, fwd);
+                    Say(FormattableString.Invariant($"escalate: the helicopter's shot from {Vector3.Distance(eye, up):0} m, {up.y - eye.y:0} m below it"));
+                    yield return WorldShot("53-escalate-helicopter", eye, look, 58f);
+                    if (!skip.Contains("rotor")) yield return PolishHelicopter(heli);
                 }
                 p.ClearRoadblock("smoke");
                 heli.Dismiss();

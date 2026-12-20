@@ -152,6 +152,10 @@ namespace OpenCity.Session
             || Map != null && Map.ClosedFrame == Time.frameCount;
         /// <summary>First-run tips under the context prompt (BACKLOG 65), once per save; off in automated runs.</summary>
         public SessionTips Tips { get; private set; }
+        // lane polish-3: no world prompt under a page
+        /// <summary>A full-screen page is up: the pause menu (its settings and save/load slot pages open inside it), the map, the title
+        /// screen. The HUD hides its world prompts under one (<see cref="OpenCity.Hud.HudModel.PageOpen"/>, the police's struggle prompt).</summary>
+        public bool PageOpen => Paused || TitleScreen.Active != null;
         /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
@@ -835,8 +839,8 @@ namespace OpenCity.Session
             return root;
         }
 
-        /// <summary>The player went down: no controls, the gun away, the police silent, limp (<see cref="Collapse"/>); out of a car or
-        /// off a bike happens at the hospital.</summary>
+        /// <summary>The player went down: no controls, the gun away, the police silent, limp (<see cref="Collapse"/>); out of a car
+        /// happens at the hospital (off a bike he is thrown at once).</summary>
         void OnDown()
         {
             Hold(true);
@@ -862,7 +866,8 @@ namespace OpenCity.Session
 
         /// <summary>
         /// Zero health (lane ragdoll-death): on foot he goes limp, a ragdoll of his rig on every tier that collapses onto the street or
-        /// against the car or the wall beside him; in a car or on a bike he slumps in the seat (the car rolls on, as no one drives it).
+        /// against the car or the wall beside him; in a car he slumps in the seat (the car rolls on, as no one drives it); on a bike he
+        /// is thrown off it limp and the bike falls or rolls on by itself (lane polish-3, <see cref="BikeEntry.ThrowDead"/>).
         /// </summary>
         void Collapse()
         {
@@ -871,6 +876,23 @@ namespace OpenCity.Session
             if (DeathPose.Down) return;
             // walking to a door under the entry's control: he stops there and falls where he is
             if (CarEntry != null && CarEntry.State == CarEntry.Phase.Approach) CarEntry.Cancel();
+            // lane polish-3: on a bike he is thrown off it limp and the bike goes on without him; walking to one he stops and falls on
+            // foot. Off the bike he is on foot after the hospital: the controls he had on foot come back then.
+            if (BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot)
+            {
+                var bike = BikeEntry.Bike;
+                bool thrown = BikeEntry.ThrowDead(DeathPose);
+                if (BikeEntry.State == BikeEntry.Phase.OnFoot)
+                {
+                    motorRead = Motor.readDevices;
+                    Motor.readDevices = false;
+                }
+                if (thrown)
+                {
+                    Debug.Log($"[session] down on the {(bike != null ? bike.Data.Id : "bike")}: thrown off it, a ragdoll");
+                    return;
+                }
+            }
             bool seated = CarEntry != null && CarEntry.State != CarEntry.Phase.OnFoot || BikeEntry != null && BikeEntry.State != BikeEntry.Phase.OnFoot;
             if (seated)
             {
@@ -894,6 +916,7 @@ namespace OpenCity.Session
         void DownHud(OpenCity.Hud.HudModel m)
         {
             if (Downed != null && Downed.Down) m.VehiclePrompt = ""; // no "F Enter" over the DOWN screen
+            m.PageOpen = PageOpen; // lane polish-3: nor under the pause menu, its pages or the map
             if (downBanner.Length == 0 || Downed == null) return;
             if (!Downed.Down && Time.time > downBannerUntil) { downBanner = ""; return; }
             if (Downed.State == DownedPlayer.Phase.FadeIn || !Downed.Down) { m.Report = downBanner; m.ReportFailed = true; }

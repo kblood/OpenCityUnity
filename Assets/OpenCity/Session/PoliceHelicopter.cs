@@ -15,8 +15,8 @@ namespace OpenCity.Session
     /// <see cref="PolicePerception.KnownPosition"/>, never his true place) at 46 m, holds its spotlight on that place while one of them
     /// has him and sweeps round it while not, and leaves 8 s after the stars fall under four. Whoever stands in the beam is lit: the
     /// helicopter (an all-round air eye of the perception, 140 m) and any officer or unit that sees him there identifies him at once
-    /// (<see cref="Suspicion.Lit"/>). Drawn here: an original small helicopter of boxes (navy, a white band, no real markings), a main and
-    /// a tail rotor that turn, a spot light and a soft cone of light; the spot casts a shadow on HIGH only (MINIMAL: none, and no cone
+    /// (<see cref="Suspicion.Lit"/>). Drawn here: an original small helicopter of boxes (navy, a white band, no real markings), a four-bladed
+    /// main rotor (<see cref="HeliRotor"/>) and a tail rotor that turn, a spot light and a soft cone of light; the spot casts a shadow on HIGH only (MINIMAL: none, and no cone
     /// sides beyond 16). The rotor's beat is synthesised (CC0, made here); automated runs are muted as a whole.
     /// </summary>
     public sealed class PoliceHelicopter : MonoBehaviour
@@ -215,11 +215,16 @@ namespace OpenCity.Session
             rotor = new GameObject("Main rotor").transform;
             rotor.SetParent(model.transform, false);
             rotor.localPosition = new Vector3(0f, 1.48f, 0.2f);
-            for (int i = 0; i < 4; i++)
+            // four blades out from the hub at right angles (four bars through the hub at 45 degrees read as eight), 9.6 m across
+            for (int i = 0; i < HeliRotor.Blades; i++)
             {
-                var blade = Part(PrimitiveType.Cube, Vector3.zero, new Vector3(0.28f, 0.05f, 9.6f), dark, 0.2f, false, rotor);
-                blade.transform.localRotation = Quaternion.Euler(0f, i * 45f, 0f);
+                HeliRotor.Blade(i, out Vector3 at, out Quaternion turn, out Vector3 size);
+                var blade = Part(PrimitiveType.Cube, at, size, dark, 0.2f, false, rotor);
+                blade.name = "Blade " + i;
+                blade.transform.localRotation = turn;
             }
+            // the hub over the blade roots: round, so it stays on the mast and needs no turning
+            Part(PrimitiveType.Cylinder, rotor.localPosition, new Vector3(HeliRotor.HubRadius * 2f, 0.07f, HeliRotor.HubRadius * 2f), dark, 0.3f, false).name = "Rotor hub";
             tail = new GameObject("Tail rotor").transform;
             tail.SetParent(model.transform, false);
             tail.localPosition = new Vector3(0.2f, 1.0f, -5.85f);
@@ -366,6 +371,27 @@ namespace OpenCity.Session
             var clip = AudioClip.Create("police-helicopter-rotor", n, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
+        }
+    }
+
+    /// <summary>
+    /// The police helicopter's main rotor: four blades from a small hub out to 4.8 m (9.6 m across), at right angles, each turned a
+    /// little about its length so it shows an edge and a face as a blade does. Four bars through the hub read as eight blades.
+    /// </summary>
+    public static class HeliRotor
+    {
+        public const int Blades = 4;
+        /// <summary>The tip and the blade root's distance from the mast (m), the blade's chord and thickness (m), its pitch (degrees).</summary>
+        public const float TipRadius = 4.8f, HubRadius = 0.28f, Chord = 0.28f, Thickness = 0.05f, PitchDegrees = 6f;
+
+        /// <summary>Blade <paramref name="i"/> in the rotor's frame: its middle, its turn (its length along z) and its size.</summary>
+        public static void Blade(int i, out Vector3 at, out Quaternion turn, out Vector3 size)
+        {
+            float length = TipRadius - HubRadius;
+            var yaw = Quaternion.Euler(0f, i * 360f / Blades, 0f);
+            at = yaw * new Vector3(0f, 0f, HubRadius + length / 2f);
+            turn = yaw * Quaternion.Euler(0f, 0f, PitchDegrees);
+            size = new Vector3(Chord, Thickness, length);
         }
     }
 }

@@ -12,7 +12,8 @@ namespace OpenCity.Session
     /// <summary>
     /// The black screen after the player went down (BACKLOG 14, <see cref="DownedPlayer.Respawn"/>): he stands again at the nearest
     /// hospital (<see cref="Hospitals"/>, the browser's four from the export) facing along the pavement; a car he sat in stays where it
-    /// is (parked, engine off), a bike comes with him. The bill (<see cref="HospitalRules.Fee"/> $75, as far as the cash goes), the
+    /// is (parked, engine off), and so does a bike he died on, where it fell (lane polish-3: he is thrown off it, so he arrives on
+    /// foot; one still ridden, <see cref="Bike"/>, comes with him). The bill (<see cref="HospitalRules.Fee"/> $75, as far as the cash goes), the
     /// wanted level cleared and the police sent home, as the browser does on 'combat:player-respawned'; he keeps his guns
     /// (<see cref="HospitalRules.LoseWeapons"/>).
     /// </summary>
@@ -20,7 +21,7 @@ namespace OpenCity.Session
     {
         public PlayerMotor Motor;
         public CarEntry Entry;
-        /// <summary>The bike he rides (null: none).</summary>
+        /// <summary>The bike he still rides (null: none, or the one he died on, left lying where it fell).</summary>
         public Func<PlayerBike> Bike;
         public Wallet Wallet;
         public PoliceHost Police;

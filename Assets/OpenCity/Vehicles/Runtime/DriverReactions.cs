@@ -658,16 +658,20 @@ namespace OpenCity.Vehicles
         /// <summary>Past <see cref="MaxLeft"/> left cars the oldest one nobody uses, out of the way, goes.</summary>
         void Tidy()
         {
-            Left.RemoveAll(c => c == null || c.Model == null);
+            for (int i = Left.Count - 1; i >= 0; i--)
+                if (Left[i] == null || Left[i].Model == null) { Forget(Left[i]); Left.RemoveAt(i); }
             FollowOrigin();
             var mine = Driving?.Invoke();
             // one he drove is his now, like any car he leaves: no longer ours to tow; one he only sat in stays ours, its clock running
             // from when he gets out again
             if (mine != null && Left.Contains(mine))
             {
+                // measured from where he sat down, so a car a blast or a ram moved before he got in is not counted as driven
+                if (mine != seatedIn) leftWhere[mine] = mine.Model.position;
                 if (leftWhere.TryGetValue(mine, out var was) && Flat(mine.Model.position, was) >= HisAfterMetres) { Left.Remove(mine); Forget(mine); }
                 else leftAt[mine] = Time.time;
             }
+            seatedIn = mine;
             for (int i = 0; i < Left.Count; i++)
             {
                 var c = Left[i];
@@ -697,9 +701,12 @@ namespace OpenCity.Vehicles
 
         readonly List<PlayerCar> leftKeys = new List<PlayerCar>();
         OpenCity.City.FloatingOrigin shiftSource;
+        /// <summary>The car he sat in last frame (null on foot): a left car's spot is taken again the frame he sits down in it.</summary>
+        PlayerCar seatedIn;
 
         void Forget(PlayerCar c)
         {
+            if (ReferenceEquals(c, null)) return;
             leftAt.Remove(c);
             leftWhere.Remove(c);
         }

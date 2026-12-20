@@ -728,6 +728,17 @@ namespace OpenCity.Session
             IEnumerator GetOut()
             {
                 yield return rig.Tap(Key.F);
+                // traffic queued tight on both sides (a car left in the road at a red light) blocks both exits for a while: the player
+                // waits and presses F again, up to 25 s (vehicles on MINIMAL, lane tree-colliders)
+                for (float wait = Time.time + 25f, tries = 1; Time.time < wait;)
+                {
+                    yield return rig.Seconds(0.5f);
+                    if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Message != CarEntry.BlockedMessage) break;
+                    yield return rig.Seconds(2f);
+                    tries++;
+                    Say(FormattableString.Invariant($"get out: both exits blocked, F again ({tries:0})"));
+                    yield return rig.Tap(Key.F);
+                }
                 for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
                 yield return rig.Seconds(0.8f);

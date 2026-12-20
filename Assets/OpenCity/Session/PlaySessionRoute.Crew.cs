@@ -82,11 +82,11 @@ namespace OpenCity.Session
                 if (responded.Count > cap) Fail($"crew: {responded.Count} police cars came, more than {cap}");
                 if (empty == null) { Fail("crew: no police car was left empty"); yield break; }
 
-                // the wanted level gone: the other cars drive off; the empty one stays where its crew fell. The police stand down and
-                // sit out the steal (as for the wreck): a car whose officer got out just before the count ended still has him alive, and
-                // seeing the steal he rightly arrested the player before he reached the wheel (ps-high9)
+                // the wanted level gone: the other cars drive off; the empty one stays where its crew fell. The police sit out the steal
+                // (switched off, as for the wreck; not StandDown, which takes every police car out of the traffic, the empty one too): a
+                // car whose officer got out just before the count ended still has him alive, and seeing the steal he rightly arrested
+                // the player before he reached the wheel (ps-high9)
                 s.Crime.Level.Clear();
-                p.StandDown();
                 p.enabled = false;
                 yield return rig.Seconds(1f);
                 var car = p.Force.Car(empty);

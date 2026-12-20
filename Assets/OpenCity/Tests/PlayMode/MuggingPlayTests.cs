@@ -135,6 +135,7 @@ namespace OpenCity.Tests
             Assert.AreEqual(id, reports[0].id);
             Assert.IsFalse(reports[0].calls, "a commuter does not call it in himself");
             CollectionAssert.Contains(people.Held, id);
+            Assert.IsTrue(mugger.Involved(id), "with the gun on them they are no ordinary witness (CrowdWitnesses.Busy)");
             yield return new WaitForSeconds(0.5f);
             yield return null;
             Assert.Greater(mugger.PosedThisFrame, 0, "the hands-up pose is laid over the rig");
@@ -145,6 +146,7 @@ namespace OpenCity.Tests
             yield return Until(() => Had(MugEvent.Paid), 2f);
             Assert.IsTrue(Had(MugEvent.Paid), "they pay once the hold is over");
             CollectionAssert.Contains(people.Ran, id);
+            Assert.IsTrue(mugger.Involved(id), "running off they are no ordinary witness either (no ducking with the gun out)");
             Assert.AreEqual(1, cash.Drops.Count, "their cash lies on the ground");
             int amount = cash.Drops.Drops[0].Amount;
             Assert.AreEqual(mugger.LastDropped, amount);

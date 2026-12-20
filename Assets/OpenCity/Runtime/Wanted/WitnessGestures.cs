@@ -268,8 +268,17 @@ namespace OpenCity.Wanted
             if (c == null || !c.Running) return;
             walkers.Clear();
             c.WalkersNear(at, radius, walkers);
-            foreach (var w in walkers) into.Add(Candidate(c, w));
+            foreach (var w in walkers)
+            {
+                var one = Candidate(c, w);
+                if (Busy != null && Busy(one.Id)) continue;
+                into.Add(one);
+            }
         }
+
+        /// <summary>Lane mugging: walkers (by id, "walker:12#3") who are no witnesses now: the mugging's victim, hands up or running
+        /// off (ducking as a witness with the gun out would keep them down); their own call, if any, comes by <see cref="Victim"/>.</summary>
+        public System.Func<string, bool> Busy;
 
         static CrimeReporter.Candidate Candidate(CrowdDirector c, in CrowdDirector.Walker w) =>
             new CrimeReporter.Candidate { Id = $"walker:{w.Slot}#{w.Generation}", Feet = c.EngineOf(w), Tag = new Who { Slot = w.Slot, Generation = w.Generation } };

@@ -35,7 +35,7 @@ namespace OpenCity.Session
             Mugger.Cash = Cash;
             Mugger.Reported += (at, victim, calls) => Crime.Mugging(at, victim, calls);
             Mugger.Punched += damage => Vitals.Damage(damage, "mugging");
-            if (Crime.Witnesses is CrowdWitnesses crowdWitnesses) crowdWitnesses.WalkerVictims = Mugger.Released;
+            if (Crime.Witnesses is CrowdWitnesses crowdWitnesses) { crowdWitnesses.WalkerVictims = Mugger.Released; crowdWitnesses.Busy = Mugger.Involved; }
         }
 
         /// <summary>"E  Stop call" and the shops' and wardrobe's prompts first, then the mugging's note.</summary>

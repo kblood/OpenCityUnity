@@ -93,6 +93,7 @@ namespace OpenCity.Session
         readonly Dictionary<Animator, (LimbIK left, LimbIK right)> arms = new Dictionary<Animator, (LimbIK, LimbIK)>();
         /// <summary>Victims who call it in themselves, by when they ran off (released to the call after <see cref="CallAfter"/> s).</summary>
         readonly Dictionary<string, float> ranOff = new Dictionary<string, float>();
+        readonly Dictionary<string, float> left = new Dictionary<string, float>();
 
         void Awake() => rng = new System.Random(Seed);
 
@@ -101,6 +102,14 @@ namespace OpenCity.Session
         /// <summary>Whether the victim <paramref name="id"/> is free to make their call (CrowdWitnesses.WalkerVictims): not while their
         /// hands are up, only once they have run off.</summary>
         public bool Released(string id) => id != null && id != Encounter.Target && ranOff.TryGetValue(id, out float at) && Time.time - at >= CallAfter;
+
+        /// <summary>How long a victim who ran off is no ordinary witness (the crowd's flee lasts 5.2 s).</summary>
+        public const float RunSeconds = 6f;
+
+        /// <summary>Whether <paramref name="id"/> is the mugging's victim now: the gun on them, or running off (CrowdWitnesses.Busy),
+        /// so the crime's witness search does not make them duck where they stand.</summary>
+        public bool Involved(string id) =>
+            id != null && (id == Encounter.Target || (left.TryGetValue(id, out float at) && Time.time - at < RunSeconds));
 
         void Update()
         {
@@ -192,6 +201,8 @@ namespace OpenCity.Session
             Victims.RunFrom(id, from);
             if (MuggingRules.VictimCalls(Encounter.LastOutcome) && Encounter.LastTarget == id) ranOff[id] = Time.time;
             if (ranOff.Count > 32) ranOff.Clear();
+            if (left.Count > 32) left.Clear();
+            left[id] = Time.time;
         }
 
         /// <summary>The victim's cash at their feet, a step toward the player (so it lies clear of where they stood).</summary>

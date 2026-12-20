@@ -16,7 +16,7 @@
 //  - A left car the player has not driven is towed after TowSeconds once he is TowNear m off and it is out of his view (or TowFar m
 //    off): the traffic cannot drive round it, and the cars behind it would queue for ever (the MINIMAL smoke's ride, 2026-12-17).
 //    Only sitting in it does not make it his (lane smoke-flakes: one sat in and left again 12 m before a stop line was never towed,
-//    and the car behind it stood for the rest of the session): it is his once he has driven it DroveOff m from where it was left.
+//    and the car behind it stood for the rest of the session): it is his once he has driven it HisAfterMetres m from where it was left.
 
 using System;
 using System.Collections.Generic;
@@ -60,7 +60,7 @@ namespace OpenCity.Vehicles
         /// his view, or <see cref="TowFar"/> m off.</summary>
         public const float TowSeconds = 15f, TowNear = 30f, TowFar = 90f;
         /// <summary>Driven this far (m) from where its driver left it, a left car is the player's like any other (no longer towed).</summary>
-        public const float DroveOff = 8f;
+        public const float HisAfterMetres = 8f;
 
         /// <summary>What the reactions need from the street besides the carjack's (traffic cars, the driver's body, the crowd).</summary>
         public interface IStreet : CarJack.IStreet
@@ -665,7 +665,7 @@ namespace OpenCity.Vehicles
             // from when he gets out again
             if (mine != null && Left.Contains(mine))
             {
-                if (leftWhere.TryGetValue(mine, out var was) && Flat(mine.Model.position, was) >= DroveOff) { Left.Remove(mine); Forget(mine); }
+                if (leftWhere.TryGetValue(mine, out var was) && Flat(mine.Model.position, was) >= HisAfterMetres) { Left.Remove(mine); Forget(mine); }
                 else leftAt[mine] = Time.time;
             }
             for (int i = 0; i < Left.Count; i++)

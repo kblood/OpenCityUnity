@@ -117,7 +117,7 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, PermittedLefts = true,
             });
             var quality = (Quality)Enum.Parse(typeof(Quality), name, true);
             traffic.SetQuality(quality);
@@ -231,10 +231,12 @@ namespace OpenCity.Crowd.Tests
             }
             TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s (at a signal {result.LongestSignalHold:0} s), {junctions.Gaps} gaps, " +
                 $"{junctions.TurnHolds} turn holds, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s; scrambles {result.Scrambles}, longest all-red {result.LongestAllRed:0.0} s, " +
-                $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}, on the road {result.OnRoad} ({result.LateOnRoad} on DON'T WALK, {city.LateStartsHeld} sent back to the kerb); longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
+                $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}, on the road {result.OnRoad} ({result.LateOnRoad} on DON'T WALK, {city.LateStartsHeld} sent back to the kerb, {city.KerbWedgesFreed} backed out of a wedge); longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");
+            // a walker queued at a corner waits at most about two cycles to step onto its crossing (the late starters went back to wait for the next walk)
+            Assert.That(kerb, Is.LessThan(140), "longest a walker was held stepping onto a crossing (s)");
             return result;
         }
 
@@ -272,7 +274,7 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb),
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), PermittedLefts = true,
             });
             scheduler.Tick(0.05, new SchedulerContext { Active = true, Ambient = true, ObserverX = 452, ObserverZ = 20, Density = 1 });
             var states = new StreetJunctions().Read(traffic, new List<StreetJunctions.Walker>(), 0.05, 452, 20);
@@ -295,7 +297,7 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, PermittedLefts = true,
             });
             traffic.SetQuality(Quality.High);
             var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };

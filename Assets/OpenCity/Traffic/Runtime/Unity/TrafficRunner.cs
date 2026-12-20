@@ -200,6 +200,8 @@ namespace OpenCity.Traffic
             {
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
                 SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter, Bicycle = Bicycle,
+                // a left turner may go on the through green when nothing is coming the other way (a gap of 4.5 s or more)
+                PermittedLefts = true,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;

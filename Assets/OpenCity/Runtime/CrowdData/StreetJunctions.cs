@@ -124,7 +124,7 @@ namespace OpenCity.CrowdData
                     if (LampOf(s, walker.Axis) == WalkLamp.DontWalk && !s.Pedestrian) continue;
                     foreach (var way in list)
                     {
-                        if (s.Green != way.Group || Crossed.Contains(way.Id) || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
+                        if (!MayGo(traffic, way, s.Green) || Crossed.Contains(way.Id) || !wanted.Contains(way.Id) || !InTheWay(way, walker)) continue;
                         Crossed.Add(way.Id);
                         HeldAt.Add(walker.Crossing);
                         TurnHolds++;
@@ -140,6 +140,14 @@ namespace OpenCity.CrowdData
                 }
             }
         }
+
+        /// <summary>
+        /// Whether a car may take <paramref name="way"/> on signal group <paramref name="green"/>: its own group's green, or, with the
+        /// traffic's permitted lefts (TrafficSystemOptions.PermittedLefts), a left on its axis's through green. Such a turner yields to
+        /// the walkers on its crossing as one on its own green does.
+        /// </summary>
+        private static bool MayGo(TrafficSystem traffic, TrafficEdge way, string green) =>
+            green != null && (green == way.Group || traffic.PermittedLefts && way.Turn == "left" && SignalFaces.IsLeftOf(way.Group, green, out _));
 
         /// <summary>May a car take <paramref name="way"/> through junction <paramref name="junction"/> now (the traffic's TrafficAdapter.Crossing)?</summary>
         public bool Holds(string junction, TrafficEdge way) => CrossedJunction.Contains(junction) || way != null && Crossed.Contains(way.Id);

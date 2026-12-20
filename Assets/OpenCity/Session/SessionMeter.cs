@@ -50,6 +50,10 @@ namespace OpenCity.Session
         public int GreenHoldCount { get; private set; }
         readonly Dictionary<string, double> greenSince = new Dictionary<string, double>();
         readonly HashSet<string> greenTold = new HashSet<string>(), greenGone = new HashSet<string>();
+        // when each car at its line on its green last had no hold reason
+        readonly Dictionary<string, double> greenFree = new Dictionary<string, double>();
+        /// <summary>A hold reason shorter than this (s) does not restart a car's green-hold clock (a one-frame flicker).</summary>
+        public const double GreenHoldGrace = 1;
 
         /// <summary>What a standing traffic car's junction shows: its signal's interval and green, walkers on its crossings.</summary>
         string Waiting(GameSystems.Traffic.TrafficCar car)
@@ -291,25 +295,37 @@ namespace OpenCity.Session
             return string.Format(Inv, "{{\"n\":{0},\"mean\":{1:0.00},\"p50\":{2:0.00},\"p95\":{3:0.00},\"p99\":{4:0.00},\"max\":{5:0.0},\"over33\":{6},\"over100\":{7}}}", s.Count, s.Mean, s.P50, s.P95, s.P99, s.Max, s.Over33Ms, s.Over100Ms);
         }
 
-        // A car at its line (within 6 m of its lane's end, under 0.3 m/s) whose movement has the green and that nothing in its road
-        // ahead holds: how long it has stood so; past GreenHoldSeconds it is a green hold (once per car and green).
+        // A car at its line (within 6 m of its lane's end, under 0.3 m/s) whose movement has a green it may take (its own group's, or
+        // a permitted left's through green) and that nothing in its road ahead holds: how long it has stood so; past GreenHoldSeconds it
+        // is a green hold, told once per car while it stays at its line on that green. A hold reason that shows for under
+        // GreenHoldGrace (one frame's flicker) does not restart the clock. The cars the stuck meter leaves out stay out here, with the
+        // ones that do not drive by the signals (police and chases, steered or sent to a goal, abandoned, pulled over).
         void MeterGreenHolds(GameSystems.Traffic.TrafficSystem traffic, double now)
         {
             var roads = traffic.Network;
             greenGone.Clear();
             foreach (string id in greenSince.Keys) greenGone.Add(id);
+            foreach (string id in greenTold) greenGone.Add(id);
             foreach (var car in traffic.Cars)
             {
                 greenGone.Remove(car.Id);
-                bool holding = false;
                 var edge = roads.Edge(car.Edge);
                 var turn = car.Route.Count > 1 ? roads.Edge(car.Route[1]) : null;
-                if (edge != null && edge.IsLane && turn != null && turn.IsConnector && !car.Stationary && car.Speed < 0.3 && edge.Length - car.S < 6 &&
-                    car.Role != "roadblock" && traffic.Phase(turn.Intersection) is GameSystems.Traffic.SignalState phase && phase.Green == turn.Group)
-                    holding = traffic.HoldReason(car) == null;
-                if (!holding)
+                bool atLine = edge != null && edge.IsLane && turn != null && turn.IsConnector && !car.Stationary && car.Speed < 0.3 && edge.Length - car.S < 6 &&
+                    !OffSignals(car) && traffic.HasGreen(car);
+                if (!atLine)
                 {
-                    if (greenSince.Remove(car.Id)) greenTold.Remove(car.Id);
+                    // off the line, or its green is over: a new stand starts afresh and may be told again
+                    greenSince.Remove(car.Id);
+                    greenFree.Remove(car.Id);
+                    greenTold.Remove(car.Id);
+                    continue;
+                }
+                if (traffic.HoldReason(car) == null) greenFree[car.Id] = now;
+                else if (!greenFree.TryGetValue(car.Id, out double free) || now - free > GreenHoldGrace)
+                {
+                    greenSince.Remove(car.Id);
+                    greenFree.Remove(car.Id);
                     continue;
                 }
                 if (!greenSince.TryGetValue(car.Id, out double since)) { greenSince[car.Id] = now; continue; }
@@ -318,8 +334,15 @@ namespace OpenCity.Session
                 if (GreenHolds.Count < 8)
                     GreenHolds.Add(string.Format(Inv, "{0:0} s: {1} stood {2:0} s on its green at JS ({3:0.0}, {4:0.0}): {5}", Time.time, car.Id, now - since, car.Pose.X, car.Pose.Z, Waiting(car)));
             }
-            foreach (string id in greenGone) { greenSince.Remove(id); greenTold.Remove(id); }
+            foreach (string id in greenGone) { greenSince.Remove(id); greenFree.Remove(id); greenTold.Remove(id); }
         }
+
+        // Cars that do not wait on the signals as ordinary traffic does, or stand for good: the green-hold meter leaves them out.
+        bool OffSignals(GameSystems.Traffic.TrafficCar car) =>
+            car.Role == "roadblock" || car.Role == GameSystems.Police.PoliceForce.PatrolRole || car.Role == GameSystems.Police.PoliceForce.UnitRole ||
+            (Session.Wrecks != null && Session.Wrecks.Dead(car.Id)) ||
+            car.Response != null || car.Pursuit != null || car.Criminal != null || car.Intercept != null || car.Steered || car.Goal != null ||
+            car.Abandoning || car.StopAt != null || car.Layby != null;
 
         static string List(IEnumerable<string> items) => "[" + string.Join(",", items.Select(OpenCity.TwoWheel.Ride.BikeRouteRig.Quote)) + "]";
         static string N(double v) => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.##", Inv);

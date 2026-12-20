@@ -645,27 +645,30 @@ namespace OpenCity.Session
                 Vector3 DoorOf(string id) => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry));
                 Vector3 me0 = s.Motor.transform.position;
                 var doors = new[] { CarEntry.Driver, CarEntry.Passenger }.OrderBy(id => (DoorOf(id) - me0).sqrMagnitude).ToArray();
-                // lane polish-3: a car stopped beside another (a parked one at the kerb) has its near door in the gap, where F takes the
-                // other car (the nearest door wins): it goes to a door with no other car pressed against it, round the front if need be
-                bool Clear(string id)
-                {
-                    foreach (var c in Physics.OverlapSphere(DoorOf(id) + Vector3.up * 0.8f, 0.7f, PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
-                        if (!c.transform.IsChildOf(car.Model)) return false;
-                    return true;
-                }
-                string door = Clear(doors[0]) || !Clear(doors[1]) ? doors[0] : doors[1];
-                if (door != doors[0])
-                {
-                    Vector3 centre = car.Model.position, fwd = Vector3.ProjectOnPlane(car.Model.forward, Vector3.up).normalized;
-                    Vector3 near = Vector3.ProjectOnPlane(DoorOf(doors[0]) - centre, Vector3.up).normalized, far = -near;
-                    float lateral = Mathf.Max(2f, Vector3.Dot(s.Motor.transform.position - centre, near));
-                    Say($"get in: the {car.Data.Id}'s near door is against another car; round its front to the other door");
-                    yield return rig.WalkTo(() => centre + fwd * 5.5f + near * lateral, 0.9f, 15f);
-                    yield return rig.WalkTo(() => centre + fwd * 5.5f + far * 2f, 0.9f, 15f);
-                }
-                yield return rig.WalkTo(() => DoorOf(door), 0.7f, 25f);
+                // lane polish-3: a car stopped beside another (a parked one at the kerb) has its near door in the gap between them, where
+                // the other car's door is in reach too and F takes the nearest: right up to its own door, else round its front (in its
+                // lane, clear of the kerb) to its other door
+                bool Ours() => s.CarEntry.Candidate(out var c, out _, out _) && c == car;
+                string Other() => s.CarEntry.Candidate(out var c, out _, out _) && c != null && c.Data != null ? c.Data.Id : "-";
+                yield return rig.WalkTo(() => DoorOf(doors[0]), 0.7f, 25f);
                 yield return rig.Seconds(0.3f);
-                if (s.CarEntry.Candidate(out var other, out _, out _) && other != car) { Fail($"F at the {car.Data.Id}'s door would take the {(other.Data != null ? other.Data.Id : "?")} beside it"); yield break; }
+                if (!Ours())
+                {
+                    string beside = Other();
+                    yield return rig.WalkTo(() => DoorOf(doors[0]), 0.25f, 8f);
+                    yield return rig.Seconds(0.3f);
+                    if (!Ours())
+                    {
+                        Vector3 centre = car.Model.position, fwd = Vector3.ProjectOnPlane(car.Model.forward, Vector3.up).normalized;
+                        Vector3 near = Vector3.ProjectOnPlane(DoorOf(doors[0]) - centre, Vector3.up).normalized;
+                        yield return rig.WalkTo(() => centre + fwd * 4.2f + near * 1.1f, 0.6f, 12f);
+                        yield return rig.WalkTo(() => centre + fwd * 4.2f - near * 1.7f, 0.6f, 12f);
+                        yield return rig.WalkTo(() => DoorOf(doors[1]), 0.5f, 15f);
+                        yield return rig.Seconds(0.3f);
+                    }
+                    Say($"get in: the {car.Data.Id}'s near door shares its reach with the {beside} beside it: {(Ours() ? "got to a door of its own" : "no door of its own in reach")}");
+                    if (!Ours()) { Fail($"F at either door of the {car.Data.Id} would take the {Other()} beside it"); yield break; }
+                }
                 if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id} (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged})"); yield break; }
                 yield return Shot(shot + "-door");
                 yield return rig.Tap(Key.F);

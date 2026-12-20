@@ -304,7 +304,7 @@ namespace OpenCity.Wanted
         {
             Begin(kind, at);
             Officers(at);
-            if (victimCalls && victim != null && Crimes.VictimReports(kind) && Player != null && Flat(at, Player.position) < WitnessRules.VictimRange)
+            if (victimCalls && victim != null && Crimes.VictimReports(kind) && Player != null && (Flat(at, Player.position) < WitnessRules.VictimRange || kind == Crimes.Mugging))
                 list.Add(new Witness(VictimPrefix + victim, WitnessRules.Victim(rng.NextDouble(), rng.NextDouble(), rng.NextDouble())));
             near.Clear();
             Witnesses?.Near(at, (float)WitnessRules.Radius, near);
@@ -357,7 +357,8 @@ namespace OpenCity.Wanted
         public bool Carjack(Vector3 at, string victim, VehicleDescription stolen) => Report(Crimes.Carjack, at, victim, stolen);
 
         /// <summary>The player held up <paramref name="victim"/> at gunpoint at <paramref name="at"/> (lane mugging): seen by those near,
-        /// and with <paramref name="victimCalls"/> the victim calls it in too once <see cref="IWitnesses.Victim"/> finds them.</summary>
+        /// and with <paramref name="victimCalls"/> the victim calls it in too once <see cref="IWitnesses.Victim"/> finds them (from
+        /// as far as a gun holds someone up, not only beside the player as a pulled-out driver).</summary>
         public bool Mugging(Vector3 at, string victim, bool victimCalls) => Report(Crimes.Mugging, at, victim, null, victimCalls);
 
         /// <summary>The player fired a gun at <paramref name="at"/> (the muzzle or chest), heard within <paramref name="loudness"/> m.</summary>

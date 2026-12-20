@@ -262,6 +262,9 @@ namespace OpenCity.Vehicles
         /// <summary>A freshly launched piece is not bumped for this long (s): the machine that broke it has paid already.</summary>
         public const float LaunchGrace = 1.0f;
 
+        /// <summary>How far a piece reaches from its pivot (m): a lamp pole's is its foot, and the pole is up to about 9 m long.</summary>
+        public const float PieceReach = 9f;
+
         /// <summary>Bumps machines gave the pieces in all.</summary>
         public int Bumps { get; private set; }
 
@@ -283,7 +286,8 @@ namespace OpenCity.Vehicles
                 if (v.magnitude < CreepMps) continue;
                 var box = BoxOf(m);
                 Vector3 at = m.Model.position;
-                float near = (float)System.Math.Max(box.HalfLength, box.HalfWidth) + 4f;
+                // the piece's pivot is its foot: a lying lamp pole reaches PieceReach from it
+                float near = (float)System.Math.Max(box.HalfLength, box.HalfWidth) + 4f + PieceReach;
                 for (int i = 0; i < pieces.Length; i++)
                 {
                     var state = ledger.State(i);

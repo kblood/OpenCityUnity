@@ -53,7 +53,10 @@ namespace OpenCity.Session
                     TreeClearTraffic(r.Start + r.Dir * 7f);
                     yield return StandBy(r.Start, r.Dir);
                     if (Failed) yield break;
-                    string taken = SpotTaken(r.Start, r.Dir, 1.25f, 2.9f, treeCar);
+                    // the whole run, from the car's tail to 0.7 m before the trunk
+                    Vector3 tail = r.Start - r.Dir * 2.9f, stopAt = r.Foot - r.Dir * 0.7f;
+                    stopAt.y = r.Start.y;
+                    string taken = SpotTaken((tail + stopAt) * 0.5f, r.Dir, 1.25f, Flat(tail, stopAt) * 0.5f, treeCar);
                     if (taken != null) { Say($"trees: {taken} on the run's start once the street was drawn round it; trying the next"); continue; }
                     int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
                     yield return SeatCar(r.Start, rot, "90-tree-car");
@@ -370,7 +373,9 @@ namespace OpenCity.Session
                     TreeClearTraffic(centre);
                     yield return StandBy(from, dir);
                     if (Failed) yield break;
-                    string nowTaken = SpotTaken(from, dir, 1.25f, 2.9f, treeCar);
+                    Vector3 runTail = from - dir * 2.9f, runEnd = centre + dir * 4f;
+                    runEnd.y = from.y;
+                    string nowTaken = SpotTaken((runTail + runEnd) * 0.5f, dir, 1.25f, Flat(runTail, runEnd) * 0.5f, treeCar);
                     if (nowTaken != null) { Say($"fallen-prop: {nowTaken} on the run's start once the street was drawn round it; trying the next"); continue; }
                     var rot = Quaternion.LookRotation(dir, Vector3.up);
                     int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
@@ -413,6 +418,7 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"fallen-prop: the {car.Data.Id} drove across the fallen lamp at up to {peak:0.0} m/s; Bumps {bumps} -> {smash.Bumps}; the piece moved {moved:0.00} m ({before.x:0.0},{before.z:0.0} -> {after.x:0.0},{after.z:0.0}); deepest overlap {deepest:0.00} m; health {health:0.000} -> {car.Rig.Damage.Health:0.000}"));
                     if (deepest > 0.3f && smash.Bumps == bumps && moved < 0.05f)
                         Fail(FormattableString.Invariant($"the car drove through a fallen lamp (overlap {deepest:0.00} m, no bump counted, the piece did not move; peak {peak:0.0} m/s)"));
+                    rig.Keys();
                     Vector3 nearC = car.Model.position, lies = new Vector3(after.x, groundY, after.z);
                     nearC.y = groundY;
                     yield return WorldShot("94-fallen-lamp-bump", lies - dir * 7f + Vector3.up * 4f, (lies * 2f + nearC) / 3f + Vector3.up * 0.4f, 55f);

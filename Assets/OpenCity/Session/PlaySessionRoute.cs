@@ -733,6 +733,19 @@ namespace OpenCity.Session
                 for (float wait = Time.time + 25f, tries = 1; Time.time < wait;)
                 {
                     yield return rig.Seconds(0.5f);
+                    if (s.CarEntry.State == CarEntry.Phase.Seated && s.CarEntry.Message == CarEntry.StopMessage && s.CarEntry.Car != null && s.CarEntry.Car.Rig != null)
+                    {
+                        // still rolling (or rocking): the handbrake until it is still, then F again
+                        var body = s.CarEntry.Car.Rig.Body;
+                        Say(FormattableString.Invariant($"get out: the car still moves ({body.linearVelocity.magnitude:0.00} m/s, spin {body.angularVelocity.magnitude:0.00} rad/s); handbrake, F again"));
+                        rig.Keys(Key.Space);
+                        for (float still = Time.time + 6f; Time.time < still && !CarEntry.Stopped(s.CarEntry.Car);) yield return null;
+                        yield return rig.Seconds(0.3f);
+                        rig.Keys();
+                        tries++;
+                        yield return rig.Tap(Key.F);
+                        continue;
+                    }
                     if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Message != CarEntry.BlockedMessage) break;
                     yield return rig.Seconds(2f);
                     tries++;
@@ -740,7 +753,13 @@ namespace OpenCity.Session
                     yield return rig.Tap(Key.F);
                 }
                 for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot)
+                {
+                    var held = s.CarEntry.Car != null && s.CarEntry.Car.Rig != null ? s.CarEntry.Car.Rig.Body : null;
+                    string moving = held != null ? FormattableString.Invariant($"; the car at {held.linearVelocity.magnitude:0.00} m/s, spin {held.angularVelocity.magnitude:0.00} rad/s") : "";
+                    Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message}{moving})");
+                    yield break;
+                }
                 yield return rig.Seconds(0.8f);
             }
 

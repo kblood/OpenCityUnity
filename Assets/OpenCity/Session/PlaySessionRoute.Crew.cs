@@ -17,7 +17,7 @@ namespace OpenCity.Session
             /// <summary>
             /// Lane playtest-fix: the owner shot every officer who got out of a police car, and one car put out eight, one after the other.
             /// Two stars where the player stands; every officer who gets out is shot dead 0.8 s later (a round through the police's own
-            /// hit path, as the gun's), for up to 75 s or until a car has stood empty for 15 s. No car puts out more officers than its crew
+            /// hit path, as the gun's), for up to 150 s (the cars come from where they patrol) or until a car has stood empty for 15 s. No car puts out more officers than its crew
             /// (1-2), none at all once its crew fell, and the cars that come stay within the stars' demand plus the reinforcements and the
             /// patrols. Then the wanted level is cleared and the player walks to the empty car (W and the mouse) and takes it with F.
             /// Shots: the empty car with its crew lying by it, the steal prompt at its door, the player at its wheel.
@@ -40,7 +40,7 @@ namespace OpenCity.Session
                 PoliceUnit empty = null;
                 float emptyAt = -1f;
                 s.Crime.Level.Witnessed(GameSystems.Wanted.Crimes.Menacing, CrimeReporter.Js(s.Motor.transform.position), Time.time, atLeastStars: 2, officer: "smoke-officer");
-                for (float until = Time.time + 75f; Time.time < until;)
+                for (float until = Time.time + 150f; Time.time < until;)
                 {
                     KeepAliveAll();
                     maxStars = Math.Max(maxStars, s.Crime.Stars);
@@ -75,7 +75,7 @@ namespace OpenCity.Session
                 }
                 int demand = GameSystems.Wanted.WantedQuality.PlayerDemand(maxStars, q.Units), cap = demand + PoliceRules.Reinforcements(maxStars, demand) + Math.Max(1, q.Units / 2);
                 Say($"crew: {kills} officers shot dead out of {outOf.Count} cars ({string.Join(", ", outOf.Select(kv => $"{kv.Key} {kv.Value} of {crews[kv.Key]}"))}); {p.Emptied} cars left empty; {responded.Count} cars responded (cap {cap}); at most {most} officers out; stars up to {maxStars}; {afterEmpty} out of an emptied car");
-                if (kills == 0) { Fail("crew: no officer got out to be shot in 75 s"); yield break; }
+                if (kills == 0) { Fail("crew: no officer got out to be shot in 150 s"); yield break; }
                 foreach (var kv in outOf)
                     if (kv.Value > crews[kv.Key]) Fail($"crew: {kv.Key} put out {kv.Value} officers, its crew is {crews[kv.Key]}");
                 if (afterEmpty > 0) Fail($"crew: {afterEmpty} officer(s) got out of a car whose crew had all fallen");

@@ -56,6 +56,51 @@ namespace OpenCity.Traffic
         /// <summary>Bit 9 of a car's user value: its lamps stay dark after nightfall (a parked car, lane parked-cars).</summary>
         public const uint LampsOff = 512u;
 
+        /// <summary>
+        /// BACKLOG 82: bits 10 and 11 of a car's user value: the indicators on its left / right blink (both: the hazard lights). OCCar
+        /// blinks them at 90 a minute, each car a little out of step with the next by its shade (OpenCityCar.hlsl).
+        /// </summary>
+        public const uint IndicatorLeft = 1024u, IndicatorRight = 2048u;
+
+        public static uint PackSignal(GameSystems.Traffic.TurnSignal signal) => signal switch
+        {
+            GameSystems.Traffic.TurnSignal.Left => IndicatorLeft,
+            GameSystems.Traffic.TurnSignal.Right => IndicatorRight,
+            GameSystems.Traffic.TurnSignal.Hazard => IndicatorLeft | IndicatorRight,
+            _ => 0u,
+        };
+
+        /// <summary>
+        /// Where each model's indicator lenses are, in the car file's frame (OpenCity's: +z forward, and x mirrored against Unity's, so
+        /// the car's left is +x here): the GameSystems model's Lamp_Indicator_FL / RL node bounds (export/vehicles/&lt;model&gt;.glb, the
+        /// commit tools/traffic/cars.lock.json names), mirrored for the other side. Per model: front then rear, each
+        /// { |x| from, |x| to, y from, y to, z from, z to } (m). The traffic meshes fold the indicators into the head and tail lamp lenses
+        /// (tools/traffic/car-parts.json), so <see cref="IsIndicator"/> finds them again by place.
+        /// </summary>
+        public static readonly float[][] IndicatorBoxes =
+        {
+            new[] { 0.599f, 0.773f, 0.658f, 0.688f, 1.964f, 2.021f, 0.642f, 0.843f, 0.995f, 1.036f, -1.799f, -1.683f }, // mote_hatch
+            new[] { 0.735f, 0.870f, 0.599f, 0.622f, 2.133f, 2.288f, 0.735f, 0.884f, 0.797f, 0.810f, -2.146f, -1.928f }, // vireo_coupe
+            new[] { 0.470f, 0.863f, 0.885f, 0.895f, 2.184f, 2.306f, 0.818f, 0.924f, 0.933f, 0.941f, -2.299f, -2.183f }, // halden_suv
+        };
+
+        /// <summary>How far round an indicator's box a lens vertex still counts as the indicator (m): the near and the far mesh.</summary>
+        public const float IndicatorMarginNear = 0.03f, IndicatorMarginFar = 0.08f;
+
+        /// <summary>
+        /// Is a vertex of <paramref name="part"/> (3 head lamp, 4 tail lamp) at (x, y, z), in the car file's frame, on one of
+        /// <paramref name="model"/>'s indicator lenses?
+        /// </summary>
+        public static bool IsIndicator(int model, int part, float x, float y, float z, float margin)
+        {
+            if ((part != 3 && part != 4) || model < 0 || model >= IndicatorBoxes.Length) return false;
+            var b = IndicatorBoxes[model];
+            int o = part == 3 ? 0 : 6;
+            float ax = Math.Abs(x);
+            return ax >= b[o] - margin && ax <= b[o + 1] + margin && y >= b[o + 2] - margin && y <= b[o + 3] + margin
+                && z >= b[o + 4] - margin && z <= b[o + 5] + margin;
+        }
+
         /// <summary>A shade that varies per car but is the same every run: the serial's hash.</summary>
         public static int ShadeOf(string carId)
         {

@@ -78,12 +78,14 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>As pressing F.</summary>
         public void Press() => press = true;
 
-        bool Pressed()
+        /// <summary>F or pad X this frame. <paramref name="onFoot"/>: X with LT held is the reload, not the bike (PadRules); on the bike
+        /// LT is the brake and X still gets off.</summary>
+        bool Pressed(bool onFoot)
         {
             if (!readKeys) return false;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return (kb != null && kb.fKey.wasPressedThisFrame) || (onFoot ? PadRules.FootX(pad) : pad != null && pad.buttonWest.wasPressedThisFrame);
         }
 
         bool noSteps; // standing over the fallen bike: its bars and wheels are no stairs
@@ -112,7 +114,7 @@ namespace OpenCity.TwoWheel.Ride
                 if (beside) { stepOwn = Motor.Controller.stepOffset; Motor.Controller.stepOffset = 0.02f; }
                 else Motor.Controller.stepOffset = stepOwn;
             }
-            bool f = press || Pressed();
+            bool f = press || Pressed(State == Phase.OnFoot);
             press = false;
             switch (State)
             {

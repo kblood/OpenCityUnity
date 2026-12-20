@@ -14,6 +14,8 @@
 //  - Taken: a real car he gets into, breaks into, or that is pushed off its slot leaves the slot for good (empty until it is out
 //    of range) and is an ordinary car from then on; one he gets into joins the session's cars (Taken), so the ownership and the
 //    last car work as for a stolen traffic car.
+//  - Pulling out (BACKLOG 82): now and then (the traffic's GameSystems hook, HIGH and MEDIUM, at most every 80 s) the nearest kerb car
+//    25 to 90 m off leaves its slot and joins the traffic beside it, its indicator on, waiting a moment before it pulls out.
 //  - Kept clear: Reserved circles (the session's own cars, bikes and start) and any slot a car, bike or the player stands on when it comes in range.
 
 using System;
@@ -234,6 +236,40 @@ namespace OpenCity.Session
         {
             foreach (var r in reals.Values) if (r.Car == car) return true;
             return false;
+        }
+
+        /// <summary>BACKLOG 82: how far from the player (m) a kerb car may pull out into the traffic.</summary>
+        public const float PullOutFrom = 25f, PullOutTo = 90f;
+        /// <summary>The parked cars that pulled out into the traffic.</summary>
+        public int PulledOut { get; private set; }
+
+        /// <summary>
+        /// BACKLOG 82: the nearest car parked at a kerb <see cref="PullOutFrom"/> to <see cref="PullOutTo"/> m from the player drives off:
+        /// it joins <paramref name="runner"/>'s traffic where it stands (<see cref="TrafficRunner.Join"/>: blinking at the kerb a moment,
+        /// then pulling out), and its slot stays empty until it is out of range. False when none could.
+        /// </summary>
+        public bool PullOut(TrafficRunner runner)
+        {
+            if (Stream == null || Player == null || runner == null) return false;
+            Vector3 me = Player.position;
+            int pick = -1;
+            float best = float.MaxValue;
+            foreach (var kv in views)
+            {
+                if (reals.ContainsKey(kv.Key) || Stream.Grid.Slots[kv.Key].Kind != SlotKind.Kerb) continue;
+                var at = kv.Value.Tf.position;
+                float d = Vector2.Distance(new Vector2(at.x, at.z), new Vector2(me.x, me.z));
+                if (d < PullOutFrom || d > PullOutTo || d >= best) continue;
+                best = d;
+                pick = kv.Key;
+            }
+            if (pick < 0 || !(Stream.OccupantAt(pick) is Occupant occ)) return false;
+            var view = views[pick];
+            if (runner.Join(view.Tf.position, view.Tf.rotation, view.Model, occ.Paint) == null) return false;
+            HideView(pick);
+            Stream.Take(pick);
+            PulledOut++;
+            return true;
         }
 
         // ---- the views ----------------------------------------------------------------------------------------------------------

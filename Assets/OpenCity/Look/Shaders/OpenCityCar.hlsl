@@ -14,10 +14,15 @@
 //   bit 7     brake lamps lit                                                                    (cars)
 //   bit 8     light bar flashing: parts 5 red / 6 blue with the vertex colour's blue at 255        (police light bar)
 //   bit 9     lamps off: head and tail lamps stay dark after nightfall (a parked car)               (cars)
+//   bits 10-11 indicators blinking: 10 the car's left, 11 its right, both the hazard lights        (cars, BACKLOG 82)
 //   bits 0-3  red, amber, green lamp, left arrow lit                                             (signal faces)
 //   bits 4-6  red figure lit, green figure lit, green figure flashing (1 Hz, in here)            (pedestrian heads)
 // A pedestrian head's figures are parts 5 (red) and 7 (green) with the vertex colour's green at 255 (every other mesh writes 0 there):
 // part ids stop at 10, since red carries part x 25 in a byte.
+// Indicators (BACKLOG 82): the traffic meshes fold the indicator lenses into the head and tail lamps; TrafficMeshes marks them with the
+// vertex alpha at 0 and puts the car's side in the green of every head and tail lamp vertex (255: its left). A marked lens whose side's
+// bit is set blinks amber at 90 a minute, each car out of step with the next by its shade; between blinks, and unset, it is the lamp it
+// sits in. Emission only, the same on every tier (no light).
 // Lamps: head and tail lamps glow after dark (_OC_Light.x) and in gloomy weather (_OC_Lamps.z), tail lamps harder when braking; a lit signal lamp glows day and night.
 // The emissions are solved backwards through the player's tone mapping (URP ACES, +0.8 EV by day and +0.5 at night, the same on every
 // tier): ACES turns a bright saturated light pale, so 4 x red showed as #ffc39d and 4 x green as #e9fbee. A little light in the channel
@@ -27,6 +32,7 @@
 // screen on every tier, by day and at night (CarLookRoute).
 static const float3 OC_LAMP[4] = { float3(1.0, 0.005, 0.005), float3(0.92, 0.22, 0.0), float3(0.0, 0.45, 0.09), float3(0.36, 0.65, 0.0) }; // red, amber, green, left
 static const float3 OC_LAMP_TAIL = float3(0.367, 0.018, 0.008), OC_LAMP_BRAKE = float3(0.95, 0.0, 0.01);
+static const float OC_INDICATOR = 1.5; // x OC_LAMP[1]: a little over a signal's amber, so it reads by day beside a lit brake lamp
 static const float3 OC_CAR_PAINT[8] = { float3(57.0, 108.0, 107.0), float3(161.0, 73.0, 61.0), float3(45.0, 70.0, 100.0), float3(176.0, 139.0, 69.0),
     float3(210.0, 206.0, 192.0), float3(64.0, 86.0, 67.0), float3(81.0, 72.0, 88.0), float3(53.0, 58.0, 64.0) };
 
@@ -94,6 +100,18 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
         BaseColor = hue * (lit ? 0.05 : 0.035);
         Smoothness = 0.9;
         Emission = lit ? hue : float3(0.0, 0.0, 0.0);
+    }
+    if ((part == 3 || part == 4) && Part.a < 0.5)
+    {
+        uint side = Part.g > 0.5 ? 10u : 11u;
+        float phase = frac(_Time.y * 1.5 + (float)((data >> 3) & 15u) * 0.0625);
+        if (((data >> side) & 1u) != 0u && phase < 0.5)
+        {
+            BaseColor = OC_LAMP[1] * 0.05;
+            Metallic = 0.0;
+            Smoothness = 0.9;
+            Emission = OC_LAMP[1] * OC_INDICATOR;
+        }
     }
 }
 

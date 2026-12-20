@@ -26,7 +26,7 @@ namespace OpenCity.Session
         public static readonly IReadOnlyDictionary<string, (string title, string text)> Texts = new Dictionary<string, (string, string)>
         {
             [ControlsTip] = ("CONTROLS", "F1 shows every key and pad button (on a pad: Start, then Controls)."),
-            [CarsTip] = ("CARS", "F at a door gets in; at a locked car F breaks the window, at slow traffic F pulls the driver out (both are crimes). Shift+F rides as a passenger. Pad: X."),
+            [CarsTip] = ("CARS", "F at a door gets in; at a locked car F breaks the window, at slow traffic F pulls the driver out (both crimes). Shift+F rides as a passenger. Pad: X (hold: passenger)."),
             [WeaponsTip] = ("GUNS", "1, 2, 3 draw the pistol, shotgun and rifle (again: holster). Hold right mouse to aim, left mouse fires, R reloads. Pad: LT, RT, X while aiming."),
             [WantedTip] = ("WANTED", "A witness on the phone calls the police: E near them (pad B) or a gun aimed stops it. Out of sight and out of the minimap's circle, the stars cool."),
             [MapTip] = ("MAP", "M opens the city map (pad: Back). Click a spot for a waypoint; the GPS line on the minimap leads there."),

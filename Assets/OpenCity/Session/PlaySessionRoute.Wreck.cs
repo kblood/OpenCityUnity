@@ -74,7 +74,7 @@ namespace OpenCity.Session
                 Vector3 Tank() => car != null ? CarWrecks.TankAim(car, Side()) : Vector3.zero;
                 Vector3 Side() => Vector3.ProjectOnPlane(s.Motor.transform.position - car.Model.position, Vector3.up).normalized;
                 float started = Time.time;
-                int fired = 0, hits0 = wrecks.Hits;
+                int fired = 0, hits0 = wrecks.Hits, blasts0 = wrecks.Explosions;
 
                 IEnumerator Fire(Func<Vector3> at)
                 {
@@ -128,7 +128,6 @@ namespace OpenCity.Session
                 // the fuse, the blast
                 FaceAt(c0);
                 s.Motor.cameraPitch = 0.15f;
-                int blasts0 = wrecks.Explosions;
                 for (float until = Time.time + (float)CarBurn.FireFuseSeconds + 4f; !car.Wrecked && Time.time < until;) yield return null;
                 if (!car.Wrecked) { Fail($"the burning car never blew up ({car.Burn.FuseLeft:0.0} s of fuse left)"); yield break; }
                 float blew = Time.time - started;

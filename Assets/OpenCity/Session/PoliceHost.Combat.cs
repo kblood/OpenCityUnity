@@ -48,6 +48,9 @@ namespace OpenCity.Session
             public bool Dead;
             public float DiedAt, Unseen;
             public Ragdoll Ragdoll;
+            /// <summary>How fast and which way he walked at his last step (m/s, flat; zero standing): shot dead, he goes on into his
+            /// fall at that pace (lane limp-green).</summary>
+            public Vector3 Pace;
             public Vector3 FallDir;
             public float FallStart = -1f;
             public Quaternion Upright;
@@ -629,6 +632,7 @@ namespace OpenCity.Session
                 if (o.Ragdoll != null)
                 {
                     OfficerRagdolls++;
+                    o.Ragdoll.Move(o.Pace); // the pace he was walking at goes on into the fall, as a walker's does
                     o.Ragdoll.Push(dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at);
                     return;
                 }

@@ -63,6 +63,9 @@ namespace OpenCity.TwoWheel.Ride
         public const float StandSeconds = 0.4f, LiftSeconds = 0.9f;
         /// <summary>Wheel rays and the ground under a parked bike: every default layer but the vehicles'.</summary>
         public static int GroundMask => Physics.DefaultRaycastLayers & ~(1 << Layer) & ~PhysicsLayers.StreetSolidMask;
+        /// <summary>What stands in the way of a rider getting on or off (walls, street tree trunks), unlike <see cref="GroundMask"/>
+        /// (the wheels' and the ground rays, which leave the trunks out).</summary>
+        public static int SolidMask => Physics.DefaultRaycastLayers & ~(1 << Layer);
 
         static PhysxVehiclePhysics physics;
         static readonly List<PlayerBike> all = new List<PlayerBike>();
@@ -559,12 +562,12 @@ namespace OpenCity.TwoWheel.Ride
                     float aside = (i % 2 == 0 ? -away : away) * 0.15f * ((i + 1) / 2);
                     Vector3 p = at + yaw * Vector3.right * aside, entry = p + yaw * Data.Entry, to = Quaternion.Inverse(yaw) * (player - p);
                     if (pass == 0 && Mathf.Abs(to.x) < beside && Mathf.Abs(to.z) < along) continue;
-                    if (Physics.CheckCapsule(entry + Vector3.up * 0.5f, entry + Vector3.up * 1.4f, 0.28f, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.CheckCapsule(entry + Vector3.up * 0.5f, entry + Vector3.up * 1.4f, 0.28f, SolidMask, QueryTriggerInteraction.Ignore)) continue;
                     if (i > 0)
                     {
                         Vector3 from = at + Vector3.up * 0.6f, d = p - at;
-                        if (Physics.CheckBox(p + Vector3.up * 0.6f, half, yaw, GroundMask, QueryTriggerInteraction.Ignore)
-                            || Physics.Raycast(from, d.normalized, d.magnitude, GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                        if (Physics.CheckBox(p + Vector3.up * 0.6f, half, yaw, SolidMask, QueryTriggerInteraction.Ignore)
+                            || Physics.Raycast(from, d.normalized, d.magnitude, SolidMask, QueryTriggerInteraction.Ignore)) continue;
                         if (Ground(p + Vector3.up * 1.5f, out RaycastHit hit)) { if (Mathf.Abs(hit.point.y - at.y) > 0.3f) continue; p.y = hit.point.y; }
                     }
                     return p;

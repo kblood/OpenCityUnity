@@ -107,7 +107,8 @@ namespace OpenCity.Vehicles
             piece.Owner = p;
             piece.Still = 0;
             piece.Born = Time.time;
-            piece.BumpAfter = 0f;
+            // the machine that broke it paid already: no bump on its own fresh piece (KeepOffCars keeps the piece out of its body)
+            piece.BumpAfter = Time.time + LaunchGrace;
             p.Piece = plan.Slot;
 
             var go = piece.Go;
@@ -166,14 +167,7 @@ namespace OpenCity.Vehicles
                 car.GetComponentsInChildren(true, carColliders);
                 IgnoreAll(mine);
             }
-            for (int r = 0; r < Riders.Count; r++)
-            {
-                var rider = Riders[r];
-                if (!Alive(rider) || !(rider is Object o) || !piece.Ignored.Add(o.GetInstanceID())) continue;
-                carColliders.Clear();
-                rider.CollidersInto(carColliders);
-                IgnoreAll(mine);
-            }
+            for (int r = 0; r < Riders.Count; r++) IgnoreRider(piece, Riders[r]);
         }
 
         void IgnoreAll(Collider[] mine)
@@ -181,6 +175,25 @@ namespace OpenCity.Vehicles
             foreach (var cc in carColliders)
                 foreach (var pc in mine)
                     if (cc != null && pc != null) Physics.IgnoreCollision(cc, pc, true);
+        }
+
+        /// <summary>
+        /// A ridden bike ignores the piece (it meets it through <see cref="BumpPieces"/>); a parked, fallen or crashed one is solid
+        /// to it, as before. Not cached: a bike's rider box goes off and on as it is parked and ridden, which makes PhysX forget
+        /// the pair, so this is applied again each time (a few pairs, and only for bikes near a piece).
+        /// </summary>
+        void IgnoreRider(Piece piece, ISmashRider rider)
+        {
+            if (!Alive(rider)) return;
+            bool ridden = rider.SmashActive;
+            carColliders.Clear();
+            rider.CollidersInto(carColliders);
+            var mine = pieceColliders;
+            mine[0] = piece.Box;
+            mine[1] = piece.Capsule;
+            foreach (var cc in carColliders)
+                foreach (var pc in mine)
+                    if (cc != null && pc != null && cc.enabled && pc.enabled) Physics.IgnoreCollision(cc, pc, ridden);
         }
 
         readonly Collider[] pieceColliders = new Collider[2];
@@ -239,6 +252,8 @@ namespace OpenCity.Vehicles
         /// <summary>A piece whose lowest point is higher than this above the machine's footprint (on a bonnet, in the air, a pole
         /// leaning on a wall) is passed under; a lying pole (0.22 m) or bin is met.</summary>
         public const float BumpHeight = 0.45f;
+        /// <summary>A freshly launched piece is not bumped for this long (s): the machine that broke it has paid already.</summary>
+        public const float LaunchGrace = 1.0f;
 
         /// <summary>Bumps machines gave the pieces in all.</summary>
         public int Bumps { get; private set; }
@@ -258,7 +273,7 @@ namespace OpenCity.Vehicles
                 var m = movers[k];
                 Vector3 v = m.Body.linearVelocity;
                 v.y = 0f;
-                if (v.magnitude < SmashRules.MinBumpMps) continue;
+                if (v.magnitude < CreepMps) continue;
                 var box = BoxOf(m);
                 Vector3 at = m.Model.position;
                 float near = (float)System.Math.Max(box.HalfLength, box.HalfWidth) + 4f;
@@ -271,6 +286,7 @@ namespace OpenCity.Vehicles
                     Vector3 pos = piece.Go.transform.position;
                     float fx = pos.x - at.x, fz = pos.z - at.z;
                     if (fx * fx + fz * fz > near * near) continue;
+                    if (m.Rider != null) IgnoreRider(piece, m.Rider); // before the physics meets them
                     if (!Footprint(piece, out Vector3 a, out Vector3 b, out float radius, out float low)) continue;
                     if (low > at.y + BumpHeight) continue;
                     Vector3 mid = (a + b) * 0.5f, axis = b - a;
@@ -283,12 +299,15 @@ namespace OpenCity.Vehicles
                     Vector3 n = q - at;
                     n.y = 0f;
                     n = n.sqrMagnitude > 1e-6f ? n.normalized : v.normalized;
-                    Vector3 pv = piece.Body.isKinematic ? Vector3.zero : piece.Body.linearVelocity;
-                    pv.y = 0f;
+                    Vector3 full = piece.Body.isKinematic ? Vector3.zero : piece.Body.linearVelocity, pv = new Vector3(full.x, 0f, full.z);
                     float closing = Vector3.Dot(v - pv, n);
-                    if (closing < SmashRules.MinBumpMps) continue;
                     var bump = SmashRules.BumpOf(piece.Body.mass, closing, m.MassKg);
-                    if (!bump.Any) continue;
+                    if (!bump.Any)
+                    {
+                        // a creep (or a graze along it): no cost, but the piece wakes, so KeepOffCars moves it out of the body
+                        if (piece.Body.isKinematic && WakePiece(i, piece)) piece.BumpAfter = now + (float)SmashRules.BumpCooldown;
+                        continue;
+                    }
                     piece.BumpAfter = now + (float)SmashRules.BumpCooldown;
                     Bumps++;
                     // the machine: a little speed, a small dent and damage (a car), a jolt (a bike), and the wheels ride up a little
@@ -305,7 +324,7 @@ namespace OpenCity.Vehicles
                     if (!WakePiece(i, piece)) continue;
                     Vector3 shove = n * (float)bump.PieceMps;
                     shove.y = Mathf.Min(1.2f, 0.08f * closing);
-                    piece.Body.linearVelocity = pv + shove;
+                    piece.Body.linearVelocity = new Vector3(pv.x + shove.x, Mathf.Max(full.y, shove.y), pv.z + shove.z);
                     piece.Body.angularVelocity += Vector3.up * (Vector3.Dot(Vector3.Cross(n, q - pos), Vector3.up) * 0.8f);
                 }
             }

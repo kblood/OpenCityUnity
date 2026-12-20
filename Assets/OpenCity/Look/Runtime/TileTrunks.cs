@@ -64,7 +64,8 @@ namespace OpenCity.Look
         /// <summary>
         /// Builds the trunks of one tile. <paramref name="rows"/> are tree rows in <paramref name="fields"/> layout (browser frame,
         /// from <see cref="LookStub.ClipTrees"/>); <paramref name="holder"/> is the look's frame (browser x mirrored) at the tile
-        /// root's origin. Returns null when the tile has no trees.
+        /// root's origin (null: the rows are in <paramref name="tileRoot"/>'s own frame, x mirrored, as in the tests; a city tile always
+        /// passes its holder, which sits at the tile's world offset). Returns null when the tile has no trees.
         /// </summary>
         public static TileTrunks Build(Transform tileRoot, Transform holder, float[] rows, string[] fields, float curb)
         {

@@ -74,6 +74,7 @@ namespace OpenCity.Session
                         peak = Mathf.Max(peak, speed);
                         if (speed > 5f) fast = true;
                         if (fast && speed < 0.5f) break;
+                        TreeClearTraffic(car.Model.position + dir * 7f);
                         yield return null;
                     }
                     rig.Keys();
@@ -207,16 +208,16 @@ namespace OpenCity.Session
                 if (run == null) { Say("bike-smash: no bin run that is clear of walkers and cars"); yield break; }
                 var prop = run.Prop;
                 var rot = Quaternion.LookRotation(run.Dir, Vector3.up);
-                Vector3 start = run.StartFrom(smash);
-                var bike = PlayerBike.Spawn(BikeCatalog.Bicycle, start, rot);
+                // the run's start is taken from the bin each time: an origin shift moves the bin, not a cached point
+                var bike = PlayerBike.Spawn(BikeCatalog.Bicycle, run.StartFrom(smash), rot);
                 yield return rig.Seconds(0.5f);
-                s.Motor.Teleport(start - bike.transform.right * 1.2f - bike.transform.forward * 0.5f + Vector3.up * 0.05f, rot.eulerAngles.y);
+                s.Motor.Teleport(run.StartFrom(smash) - bike.transform.right * 1.2f - bike.transform.forward * 0.5f + Vector3.up * 0.05f, rot.eulerAngles.y);
                 yield return rig.Seconds(0.5f);
                 yield return rig.GetOn();
                 if (Failed) yield break;
                 bike = s.BikeEntry.Bike ?? bike;
                 bike.Measure = false;
-                if (Flat(bike.transform.position, start) > 0.5f) bike.Place(start, rot, 0);
+                if (Flat(bike.transform.position, run.StartFrom(smash)) > 0.5f) bike.Place(run.StartFrom(smash), rot, 0);
                 yield return rig.Seconds(0.5f);
                 int riderSmashed = smash.RiderSmashed;
                 float peak = 0f, hitAt = -1f;
@@ -247,8 +248,19 @@ namespace OpenCity.Session
                 }
                 rig.Keys();
                 yield return rig.Seconds(0.3f);
-                if (s.BikeEntry.State == BikeEntry.Phase.Riding && !bike.Crashed) yield return rig.Tap(Key.F);
-                for (float until = Time.time + 14f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;) yield return null;
+                for (float until = Time.time + 14f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;)
+                {
+                    // still riding: stand the bike still and press F again (a crashed rider gets up by himself)
+                    if (s.BikeEntry.State == BikeEntry.Phase.Riding && !bike.Crashed)
+                    {
+                        for (float stop = Time.time + 3f; Mathf.Abs((float)bike.Output.SignedSpeedMps) > 0.2f && Time.time < stop;) { rig.Keys(Key.S); yield return null; }
+                        rig.Keys();
+                        yield return rig.Tap(Key.F);
+                        yield return rig.Seconds(1.5f);
+                        continue;
+                    }
+                    yield return null;
+                }
                 if (s.BikeEntry.State != BikeEntry.Phase.OnFoot) { Say($"bike-smash: the player is still {s.BikeEntry.State} 14 s after the ride; the bike is left where it is"); yield break; }
                 yield return rig.Seconds(0.6f);
                 // the bike out of the road: on the kerb side of the bin
@@ -270,6 +282,7 @@ namespace OpenCity.Session
                 meter.Begin("fallen-prop");
                 var smash = s.Smash;
                 if (smash == null) { Say("fallen-prop: no street smash in the session"); yield break; }
+                if (s.BikeEntry.State != BikeEntry.Phase.OnFoot) { Say($"fallen-prop: the player is {s.BikeEntry.State} on a bike; left out"); yield break; }
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 var found = FindRuns(smash, SmashKind.Lamp, treeCar, out string why);
@@ -281,8 +294,10 @@ namespace OpenCity.Session
                     if (r.Prop.State != StreetSmash.PropState.Intact) continue;
                     tried++;
                     var prop = r.Prop;
+                    TreeClearTraffic(smash.WorldOf(prop));
                     smash.Knock(prop, r.Road, 7);
                     yield return rig.Seconds(2.5f);
+                    TreeClearTraffic(smash.WorldOf(prop));
                     var piece = smash.PieceOf(prop);
                     if (piece == null) { Say("fallen-prop: the knocked lamp left no piece; trying the next"); continue; }
                     Vector3 centre = PieceCentre(piece);
@@ -334,6 +349,7 @@ namespace OpenCity.Session
                                     deepest = Mathf.Max(deepest, depth);
                             }
                         if (Vector3.Dot(car.Model.position - PieceCentre(piece), dir) > 5f) break;
+                        TreeClearTraffic(PieceCentre(piece));
                         yield return null;
                     }
                     Vector3 after = PieceCentre(piece);

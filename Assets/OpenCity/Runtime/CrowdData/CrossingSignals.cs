@@ -122,6 +122,18 @@ namespace OpenCity.CrowdData
             return false;
         }
 
+        /// <summary>
+        /// What the head of signalled <paramref name="crossing"/> shows a walker going (dirX, dirZ) now, read without pressing the
+        /// button or counting a step-out; null at a crossing with no signal (or a signalled one out of the traffic's range).
+        /// </summary>
+        public WalkLamp? LampOf(string crossing, double dirX, double dirZ)
+        {
+            string axis = SignalFaces.WalkAxis(dirX, dirZ);
+            var traffic = Shared;
+            if (traffic != null) return traffic.Walk.TryGetValue(crossing, out var lamps) ? Lamp(lamps, axis) : (WalkLamp?)null;
+            return Phase(crossing) is SignalState phase ? Lamp((phase.WalkX, phase.WalkZ), axis) : (WalkLamp?)null;
+        }
+
         bool CanCross(string crossing, string axis, bool jaywalk)
         {
             var traffic = Shared;

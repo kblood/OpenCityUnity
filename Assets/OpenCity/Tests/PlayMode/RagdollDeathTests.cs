@@ -385,16 +385,36 @@ namespace OpenCity.Tests
             int nearSlot = crowd.DrawnAt(near).Slot, nearGen = crowd.DrawnAt(near).Generation;
             int farSlot = crowd.DrawnAt(far).Slot, farGen = crowd.DrawnAt(far).Generation;
 
+            var probes = new List<(string who, PoseProbe probe)>();
+            void Probe(string who)
+            {
+                foreach (var j in Object.FindObjectsByType<CharacterJoint>(FindObjectsSortMode.None))
+                {
+                    var a = j.GetComponentInParent<Animator>();
+                    if (a == null || a.transform.IsChildOf(motor.transform)) continue;
+                    bool known = false;
+                    foreach (var (_, pr) in probes) known |= pr.For == a;
+                    if (!known) { probes.Add((who, new PoseProbe(a, a.transform.position.y))); return; }
+                }
+            }
             Kill(harm, crowd, nearSlot, nearGen);
+            Probe("near");
             Assert.AreEqual(BodyState.Dead, harm.StateOf(nearSlot, nearGen));
             Assert.AreEqual(1, harm.Ragdolls, "the walker drawn near went limp on MINIMAL: " + Ragdoll.LastProblem);
             yield return null;
             Kill(harm, crowd, farSlot, farGen);
+            Probe("far");
             Assert.AreEqual(BodyState.Dead, harm.StateOf(farSlot, farGen));
             Assert.AreEqual(2, harm.Ragdolls, "the walker drawn far went limp too: " + Ragdoll.LastProblem);
             Assert.AreEqual(0, harm.RagdollFailures);
             Assert.AreEqual(2, harm.RagdollsActive);
             for (int i = 0; i < 60 * 3; i++) yield return null;
+            foreach (var (who, pr) in probes)
+            {
+                var p = pr.Read();
+                string bad = Unnatural(p);
+                Debug.Log($"[ragdoll-pose] MINIMAL crowd walker {who}: {p}" + (bad.Length > 0 ? " -- UNNATURAL: " + bad : ""));
+            }
             Debug.Log($"[ragdoll-death] MINIMAL: {harm.Kills} kills, {harm.Ragdolls} ragdolls, {harm.Bodies} bodies, live {Ragdoll.Live}");
         }
 
@@ -407,5 +427,362 @@ namespace OpenCity.Tests
             var hit = new PersonHit { Distance = 5f, Point = feet + Vector3.up * 1.2f, Normal = Vector3.back, Region = Region.Chest, Owner = harm, Id = slot, Generation = generation, Feet = feet };
             harm.Hurt(hit, 1000, Vector3.forward, 8f, HitCause.Shot, true);
         }
+
+        // ---- natural poses (lane limp-green) ----------------------------------------------------------------------------------
+
+        /// <summary>
+        /// One way to die in the pose checks: the gait he was in (m/s, 0 standing), the push the game gives a dead walker (N s, in
+        /// his own frame: x right, z forward) at the chest, or a car's front coming from his left at <see cref="CarKmh"/>; or the
+        /// player's own fall (<see cref="PlayerDeathPose.Fall"/>, forward).
+        /// </summary>
+        struct Death
+        {
+            public string Name;
+            public float Gait, CarKmh;
+            public Vector3 Push;
+            public bool Player;
+        }
+
+        // CrowdDamage's push for a dead walker: the shot's way times the weapon's impulse times 4, and half a newton second up; a car
+        // hit's impulse is CarImpact.Impulse (at least 12 N s, 1.6 per m/s) times 4, at hip height
+        static readonly Death[] Deaths =
+        {
+            new Death { Name = "shot from the front, standing", Push = new Vector3(0f, 0f, -2.4f * 4f) },
+            new Death { Name = "shot in the back, walking", Gait = 1.4f, Push = new Vector3(0f, 0f, 3.8f * 4f) },
+            new Death { Name = "shot from the side, standing", Push = new Vector3(5f * 4f, 0f, 0f) },
+            new Death { Name = "shot from the front, running", Gait = 3.6f, Push = new Vector3(0f, 0f, -2.4f * 4f) },
+            new Death { Name = "a car at 10 km/h", CarKmh = 10f },
+            new Death { Name = "a car at 40 km/h, walking", Gait = 1.4f, CarKmh = 40f },
+            new Death { Name = "the player, shot", Player = true },
+        };
+
+        /// <summary>Moves a kinematic body at a steady velocity each physics step for a while (a car driving through), then stops.</summary>
+        sealed class Drive : MonoBehaviour
+        {
+            public Vector3 Velocity;
+            public float Until;
+            Rigidbody body;
+
+            void FixedUpdate()
+            {
+                if (body == null) body = GetComponent<Rigidbody>();
+                if (Time.time < Until) body.MovePosition(body.position + Velocity * Time.fixedDeltaTime);
+            }
+        }
+
+        /// <summary>
+        /// A dead body's pose read off its bones in the frame it died in (the pelvis's own up, right and forward kept from that
+        /// moment): how high the hips and the top of the chest lie, how far each knee is folded (0 straight), how far each thigh is
+        /// swung forward from the pelvis (negative: back, extended), how far the trunk and the head are bent forward since death
+        /// (negative: arched back), how far the trunk is bent forward from the line of the thighs (0: the body straight from knee to
+        /// neck; negative: arched back over the legs), how near each foot is to the hips, which way the chest faces (up, down or
+        /// aside), and the joint furthest past its own limits (degrees, read the way the joint reads itself: the twist about its axis
+        /// first, then the swing's turn about the bone and its bend sideways, each against its own limit).
+        /// </summary>
+        sealed class PoseProbe
+        {
+            /// <summary>How far each part of a body turns about its own bone either way (degrees): a forearm (about 80 from the middle
+            /// in a living arm), an upper arm, a thigh, a shin (more with the knee bent), the trunk, the head. The ragdoll keeps its own
+            /// turns narrower; a body's weight pressing a limb round a little past them is no break.</summary>
+            public static readonly Dictionary<HumanBodyBones, float> Turns = new Dictionary<HumanBodyBones, float>
+            {
+                { HumanBodyBones.LeftLowerArm, 60f }, { HumanBodyBones.RightLowerArm, 60f },
+                { HumanBodyBones.LeftUpperArm, 70f }, { HumanBodyBones.RightUpperArm, 70f },
+                { HumanBodyBones.LeftUpperLeg, 40f }, { HumanBodyBones.RightUpperLeg, 40f },
+                { HumanBodyBones.LeftLowerLeg, 20f }, { HumanBodyBones.RightLowerLeg, 20f },
+                { HumanBodyBones.Spine, 35f }, { HumanBodyBones.Head, 70f },
+            };
+
+            /// <summary>How far a straight elbow or knee gives sideways (degrees): an elbow carries its forearm out 10 to 15 degrees
+            /// (the carrying angle), a straight knee gives a few under a body's weight. The ragdoll holds both near 5; a limb pinned
+            /// under the body pressed out a few degrees more is no break.</summary>
+            public static readonly Dictionary<HumanBodyBones, float> Sides = new Dictionary<HumanBodyBones, float>
+            {
+                { HumanBodyBones.LeftLowerArm, 15f }, { HumanBodyBones.RightLowerArm, 15f },
+                { HumanBodyBones.LeftLowerLeg, 10f }, { HumanBodyBones.RightLowerLeg, 10f },
+            };
+
+            public struct Pose
+            {
+                public float Hips, Chest, KneeL, KneeR, HipL, HipR, Trunk, Head, Arch, HeelL, HeelR, Past, Face;
+                public string Worst;
+
+                public override string ToString() => System.FormattableString.Invariant(
+                    $"face {(Face > 0.5f ? "up" : Face < -0.5f ? "down" : "aside")}, hips {Hips:0.00} m, chest {Chest:0.00} m, knees {KneeL:0}/{KneeR:0}, thighs {HipL:0}/{HipR:0}, trunk {Trunk:0}, head {Head:0}, arch {Arch:0}, feet to hips {HeelL:0.00}/{HeelR:0.00} m, past a limit {Past:0} ({Worst})");
+            }
+
+            struct Limit
+            {
+                public string Name;
+                public Transform Child, Parent;
+                public Quaternion Rest;
+                public Vector3 Axis, Roll, Side;
+                public float Low, High, Turn, SideMax;
+                // a knee's or an elbow's far end (the foot, the hand), for how far it is folded
+                public Transform End;
+            }
+
+            readonly Transform hips, spine, neck, head, thighL, kneeL, footL, thighR, kneeR, footR;
+            readonly Vector3 pelvisUp, pelvisRight, spineRight, spineFront, headTop;
+            readonly float ground, trunk0, head0;
+            readonly List<Limit> limits = new List<Limit>();
+
+            /// <summary>Taken the moment he went limp (before a physics step), the joints' frames with it.</summary>
+            public PoseProbe(Animator anim, float ground)
+            {
+                Transform bone(HumanBodyBones b) => anim.GetBoneTransform(b);
+                For = anim;
+                this.ground = ground;
+                hips = bone(HumanBodyBones.Hips);
+                spine = bone(HumanBodyBones.Spine);
+                head = bone(HumanBodyBones.Head);
+                neck = bone(HumanBodyBones.Neck) != null ? bone(HumanBodyBones.Neck) : head;
+                thighL = bone(HumanBodyBones.LeftUpperLeg);
+                kneeL = bone(HumanBodyBones.LeftLowerLeg);
+                footL = bone(HumanBodyBones.LeftFoot);
+                thighR = bone(HumanBodyBones.RightUpperLeg);
+                kneeR = bone(HumanBodyBones.RightLowerLeg);
+                footR = bone(HumanBodyBones.RightFoot);
+                Vector3 up = (head.position - hips.position).normalized;
+                Vector3 right = Vector3.ProjectOnPlane(thighR.position - thighL.position, up).normalized;
+                pelvisUp = Quaternion.Inverse(hips.rotation) * up;
+                pelvisRight = Quaternion.Inverse(hips.rotation) * right;
+                spineRight = Quaternion.Inverse(spine.rotation) * right;
+                spineFront = Quaternion.Inverse(spine.rotation) * Vector3.Cross(right, up);
+                Vector3 headUp = head.position - neck.position;
+                headUp = headUp.sqrMagnitude > 1e-6f ? headUp.normalized : up;
+                headTop = head.InverseTransformPoint(head.position + headUp * 0.15f);
+                var p = Read();
+                trunk0 = p.Trunk;
+                head0 = p.Head;
+                foreach (var j in anim.GetComponentsInChildren<CharacterJoint>(true))
+                {
+                    if (j.connectedBody == null) continue;
+                    Vector3 axis = j.axis.normalized, roll = Vector3.ProjectOnPlane(j.swingAxis, axis).normalized;
+                    // a part turns about its own bone, and a straight elbow or knee gives sideways, as far as that part of a body does
+                    float turn = j.swing1Limit.limit, side = j.swing2Limit.limit;
+                    foreach (var part in Turns) if (j.transform == bone(part.Key)) turn = Mathf.Max(turn, part.Value);
+                    foreach (var part in Sides) if (j.transform == bone(part.Key)) side = Mathf.Max(side, part.Value);
+                    Transform end = j.transform == bone(HumanBodyBones.LeftLowerArm) ? bone(HumanBodyBones.LeftHand)
+                        : j.transform == bone(HumanBodyBones.RightLowerArm) ? bone(HumanBodyBones.RightHand)
+                        : j.transform == bone(HumanBodyBones.LeftLowerLeg) ? bone(HumanBodyBones.LeftFoot)
+                        : j.transform == bone(HumanBodyBones.RightLowerLeg) ? bone(HumanBodyBones.RightFoot) : null;
+                    limits.Add(new Limit
+                    {
+                        Name = j.name, Child = j.transform, Parent = j.connectedBody.transform,
+                        Rest = Quaternion.Inverse(j.connectedBody.transform.rotation) * j.transform.rotation,
+                        Axis = axis, Roll = roll, Side = Vector3.Cross(axis, roll).normalized,
+                        Low = j.lowTwistLimit.limit, High = j.highTwistLimit.limit,
+                        Turn = turn, SideMax = side,
+                        End = end,
+                    });
+                }
+            }
+
+            public int Joints => limits.Count;
+            public Animator For { get; }
+
+            static float Angle(Vector3 v, Vector3 axis, float w) => 2f * Mathf.Atan2(Vector3.Dot(v, axis), w) * Mathf.Rad2Deg;
+
+            public Pose Read()
+            {
+                Vector3 up = hips.rotation * pelvisUp, right = hips.rotation * pelvisRight;
+                float Thigh(Transform t, Transform k) => Vector3.SignedAngle(-up, Vector3.ProjectOnPlane(k.position - t.position, right), -right);
+                Vector3 trunk = neck.position - spine.position;
+                Vector3 sRight = spine.rotation * spineRight;
+                var p = new Pose
+                {
+                    Hips = hips.position.y - ground,
+                    Chest = neck.position.y - ground,
+                    KneeL = Vector3.Angle(kneeL.position - thighL.position, footL.position - kneeL.position),
+                    KneeR = Vector3.Angle(kneeR.position - thighR.position, footR.position - kneeR.position),
+                    HipL = Thigh(thighL, kneeL),
+                    HipR = Thigh(thighR, kneeR),
+                    Trunk = Vector3.SignedAngle(up, Vector3.ProjectOnPlane(trunk, right), right) - trunk0,
+                    Head = Vector3.SignedAngle(trunk, Vector3.ProjectOnPlane(head.TransformPoint(headTop) - head.position, sRight), sRight) - head0,
+                    Arch = Mathf.Min(Vector3.SignedAngle(thighL.position - kneeL.position, Vector3.ProjectOnPlane(neck.position - hips.position, right), right),
+                        Vector3.SignedAngle(thighR.position - kneeR.position, Vector3.ProjectOnPlane(neck.position - hips.position, right), right)),
+                    HeelL = Vector3.Distance(hips.position, footL.position),
+                    HeelR = Vector3.Distance(hips.position, footR.position),
+                    Worst = "none",
+                    Face = (spine.rotation * spineFront).y,
+                };
+                foreach (var l in limits)
+                {
+                    if (l.Child == null || l.Parent == null) continue;
+                    // the parent's turn in the child's frame since death (what the joint reads), twist first, then the swing
+                    Quaternion q = Quaternion.Inverse(Quaternion.Inverse(l.Rest) * (Quaternion.Inverse(l.Parent.rotation) * l.Child.rotation));
+                    if (q.w < 0f) q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
+                    Vector3 v = new Vector3(q.x, q.y, q.z);
+                    float along = Vector3.Dot(v, l.Axis);
+                    float bend = Angle(v, l.Axis, q.w);
+                    float n = Mathf.Sqrt(along * along + q.w * q.w);
+                    var twist = n > 1e-6f ? new Quaternion(l.Axis.x * along / n, l.Axis.y * along / n, l.Axis.z * along / n, q.w / n) : Quaternion.identity;
+                    Quaternion s = q * Quaternion.Inverse(twist);
+                    if (s.w < 0f) s = new Quaternion(-s.x, -s.y, -s.z, -s.w);
+                    Vector3 sv = new Vector3(s.x, s.y, s.z);
+                    float roll = Angle(sv, l.Roll, s.w), side = Angle(sv, l.Side, s.w);
+                    // a knee or an elbow folded to a right angle swings "sideways" about the bone above it: that is the thigh's or the
+                    // upper arm's own turn, no break; only the part that bends the limb out of line counts (all of it when straight)
+                    float fold = l.End != null ? Vector3.Angle(l.Child.position - l.Parent.position, l.End.position - l.Child.position) : 0f;
+                    float sideways = Mathf.Abs(side) * Mathf.Abs(Mathf.Cos(fold * Mathf.Deg2Rad));
+                    // each axis on its own: the bend, the turn about the bone, the bend sideways
+                    float past = Mathf.Max(Mathf.Max(l.Low - bend, bend - l.High), Mathf.Max(Mathf.Abs(roll) - l.Turn, sideways - l.SideMax));
+                    if (past > p.Past)
+                    {
+                        p.Past = past;
+                        p.Worst = System.FormattableString.Invariant($"{l.Name} bent {bend:0} in {l.Low:0}..{l.High:0}, turned {roll:0} of {l.Turn:0}, sideways {sideways:0} of {l.SideMax:0}");
+                    }
+                }
+                return p;
+            }
+        }
+
+        /// <summary>
+        /// What a natural dead body's pose is not (empty when it is natural): kneeling or sitting up, a knee folded right under with
+        /// the hips on that heel, a thigh swung back past the hip's own reach (about 25 degrees with the knee straight) or swung back
+        /// at all over a folded knee (the front thigh muscle runs over both joints: nobody lies back over his folded shins), the trunk
+        /// arched back more than 15 degrees from the pose it died in (lying flat on its back it reads up to about 10: this rig's
+        /// pelvis rests on its thick trunk), the head thrown back 30 (the neck's own reach is 20 from the pose at death), a joint past
+        /// its own range by more than a few degrees on any of its axes: its bend, its bend sideways (a knee's or an elbow's only as
+        /// far as it bends the limb out of line, judged by how far a straight one gives, <see cref="PoseProbe.Sides"/>), its turn
+        /// about the bone (judged by how far that part of a body turns, <see cref="PoseProbe.Turns"/>). The trunk's line against the thighs' (the arch) is logged, not judged: lying flat on its
+        /// back this rig already reads 25 to 40 degrees there, its trunk thicker than its thighs; the trunk and the thighs are judged
+        /// each on its own.
+        /// </summary>
+        static string Unnatural(PoseProbe.Pose p)
+        {
+            var wrong = new List<string>();
+            if (p.Hips > 0.32f) wrong.Add("hips up");
+            if (p.Chest > 0.42f) wrong.Add("chest up");
+            if (p.KneeL > 115f && p.HeelL < 0.33f || p.KneeR > 115f && p.HeelR < 0.33f) wrong.Add("knee folded under the hips");
+            if (p.HipL < -25f || p.HipR < -25f) wrong.Add("thigh swung back past the hip's reach");
+            if (p.KneeL > 90f && p.HipL < -8f || p.KneeR > 90f && p.HipR < -8f) wrong.Add("lying back over a folded knee");
+            if (p.Trunk < -15f) wrong.Add("trunk arched back");
+            if (p.Head < -30f) wrong.Add("head thrown back");
+            if (p.Past > 6f) wrong.Add("a joint past its limit");
+            return string.Join(", ", wrong);
+        }
+
+        /// <summary>
+        /// One body dies <paramref name="d"/> at <paramref name="at"/> (facing +z) on the tier now applied and settles the way the
+        /// game lets it (a walker frozen once still after 0.8 s, as <see cref="CrowdDamage"/> does; the player simulates on). Its pose
+        /// is logged every half second and when it has settled; what is unnatural about it is added to <paramref name="wrong"/>.
+        /// </summary>
+        IEnumerator Die(string tier, Death d, Vector3 at, List<string> wrong)
+        {
+            var m = Player(at, 0f);
+            if (d.Gait > 0f) m.Intent = new PlayerIntent { Move = Vector2.up, Speed = d.Gait, Jog = d.Gait > 2f };
+            for (int i = 0; i < 50; i++) yield return null; // the Animator poses him (mid-stride when walking)
+            var anim = m.Animator;
+            Assert.IsNotNull(anim, "the player prefab has its Animator");
+            Vector3 forward = Vector3.ProjectOnPlane(anim.transform.forward, Vector3.up).normalized, right = Vector3.Cross(Vector3.up, forward);
+            Vector3 feet = m.transform.position, pace = Vector3.ProjectOnPlane(m.Velocity, Vector3.up);
+            Ragdoll r;
+            GameObject car = null;
+            if (d.Player)
+            {
+                var pose = PlayerDeathPose.For(m);
+                Assert.IsTrue(pose.Fall(forward * 16f), "he goes limp: " + pose.Problem);
+                r = pose.Ragdoll;
+            }
+            else
+            {
+                var feetIK = anim.GetComponent<FootIK>();
+                if (feetIK != null) feetIK.enabled = false; // as CrowdDamage turns a walker's feet off
+                var own = new List<Collider>(m.GetComponentsInChildren<Collider>(true));
+                m.Intent = default;
+                m.enabled = false;
+                r = Ragdoll.Build(anim, own, InjuryQuality.Of(tier).Ragdolls);
+                Assert.IsNotNull(r, Ragdoll.LastProblem);
+                r.Move(pace); // as CrowdDamage carries a walker's pace into the fall
+                if (d.CarKmh > 0f)
+                {
+                    float v = d.CarKmh / 3.6f;
+                    // a car from his left, its front a hand off his hip, driving to his right for a moment, then braking to a stop
+                    car = Car(feet - right * (2.1f + 0.35f));
+                    car.transform.rotation = Quaternion.LookRotation(right, Vector3.up);
+                    var body = car.GetComponent<Rigidbody>();
+                    body.isKinematic = true;
+                    body.interpolation = RigidbodyInterpolation.None;
+                    var drive = car.AddComponent<Drive>();
+                    drive.Velocity = right * v;
+                    drive.Until = Time.time + 0.5f;
+                    r.Push(right * (Mathf.Max(12f, v * 1.6f) * 4f) + Vector3.up * 0.5f, feet + Vector3.up * 0.9f);
+                }
+                else
+                {
+                    var chest = anim.GetBoneTransform(HumanBodyBones.Chest) != null ? anim.GetBoneTransform(HumanBodyBones.Chest) : anim.GetBoneTransform(HumanBodyBones.Spine);
+                    r.Push(right * d.Push.x + forward * d.Push.z + Vector3.up * 0.5f, chest.position);
+                }
+            }
+            var probe = new PoseProbe(anim, at.y - 0.02f);
+            Assert.Greater(probe.Joints, 8, "the joints are read");
+            float born = Time.time, worstPast = 0f, nextLog = 0.5f, settledAt = -1f;
+            for (int i = 0; i < 60 * 7; i++)
+            {
+                yield return null;
+                float age = Time.time - born;
+                var p = probe.Read();
+                worstPast = Mathf.Max(worstPast, p.Past);
+                if (age >= nextLog)
+                {
+                    Debug.Log(System.FormattableString.Invariant($"[ragdoll-pose] {tier} {d.Name} t={age:0.0}: {p}"));
+                    nextLog += 0.5f;
+                }
+                if (!d.Player && !r.Frozen && (age > Ragdoll.MaxSeconds || age > 0.8f && r.Still())) r.Freeze();
+                if (settledAt < 0f && (r.Frozen || d.Player && age > 1f && r.Still())) settledAt = age;
+                if (settledAt >= 0f && age > settledAt + 0.25f || d.Player && age > 5f) break;
+            }
+            var end = probe.Read();
+            string bad = Unnatural(end);
+            string line = System.FormattableString.Invariant($"{tier} {d.Name}: settled at {settledAt:0.00} s, {end}; worst past a limit while falling {worstPast:0}");
+            Debug.Log("[ragdoll-pose] " + line + (bad.Length > 0 ? " -- UNNATURAL: " + bad : ""));
+            if (bad.Length > 0) wrong.Add(line + " -- " + bad);
+            if (car != null) Object.Destroy(car);
+            if (m != null)
+            {
+                if (d.Player) PlayerDeathPose.For(m).Restore();
+                Object.Destroy(m.gameObject);
+            }
+            yield return null;
+        }
+
+        IEnumerator LieNaturally(string tier)
+        {
+            int before = QualitySettings.GetQualityLevel();
+            Assert.IsTrue(QualityTiers.Apply(tier), tier);
+            // every frame a sixtieth of a second, however fast the editor runs: the same physics steps and tone every run
+            Time.captureDeltaTime = 1f / 60f;
+            try
+            {
+                var wrong = new List<string>();
+                for (int i = 0; i < Deaths.Length; i++)
+                    yield return Die(tier, Deaths[i], new Vector3(-330f + 8f * i, 0.02f, 330f), wrong);
+                Assert.IsEmpty(wrong, "dead bodies settle in natural poses on " + tier + ":\n" + string.Join("\n", wrong));
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0f;
+                QualitySettings.SetQualityLevel(before, true);
+            }
+        }
+
+        /// <summary>
+        /// Lane limp-green: a body killed standing, walking or running, shot from the front, the back or the side, hit by a car at 10
+        /// and at 40 km/h, and the player shot dead, each settles lying down in a pose a dead body takes: not kneeling on folded shins
+        /// with the trunk arched back to the ground (MINIMAL's walkers did), no joint past its limit. On every tier.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator DeadBodiesLieNaturallyOnHigh() => LieNaturally("HIGH");
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator DeadBodiesLieNaturallyOnMedium() => LieNaturally("MEDIUM");
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator DeadBodiesLieNaturallyOnLow() => LieNaturally("LOW");
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator DeadBodiesLieNaturallyOnMinimal() => LieNaturally("MINIMAL");
     }
 }

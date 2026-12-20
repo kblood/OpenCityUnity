@@ -74,7 +74,7 @@ namespace OpenCity.Session
                     yield return null;
                 }
                 int demand = GameSystems.Wanted.WantedQuality.PlayerDemand(maxStars, q.Units), cap = demand + PoliceRules.Reinforcements(maxStars, demand) + Math.Max(1, q.Units / 2);
-                Say($"crew: {kills} officers shot dead out of {outOf.Count} cars ({string.Join(", ", outOf.Select(kv => $"{kv.Key} {kv.Value} of {crews[kv.Key]}"))}); {p.Emptied} cars left empty; {responded.Count} cars responded (cap {cap}); at most {most} officers out; stars up to {maxStars}; {afterEmpty} out of an emptied car");
+                Say($"crew: {kills} officers shot dead; officers out of {outOf.Count} cars ({string.Join(", ", outOf.Select(kv => $"{kv.Key} {kv.Value} out of a crew of {crews[kv.Key]}"))}); {p.Emptied} cars left empty; {responded.Count} cars responded (cap {cap}); at most {most} officers out; stars up to {maxStars}; {afterEmpty} out of an emptied car");
                 if (kills == 0) { Fail("crew: no officer got out to be shot in 150 s"); yield break; }
                 foreach (var kv in outOf)
                     if (kv.Value > crews[kv.Key]) Fail($"crew: {kv.Key} put out {kv.Value} officers, its crew is {crews[kv.Key]}");
@@ -82,11 +82,15 @@ namespace OpenCity.Session
                 if (responded.Count > cap) Fail($"crew: {responded.Count} police cars came, more than {cap}");
                 if (empty == null) { Fail("crew: no police car was left empty"); yield break; }
 
-                // the wanted level gone: the other cars drive off; the empty one stays where its crew fell
+                // the wanted level gone: the other cars drive off; the empty one stays where its crew fell. The police stand down and
+                // sit out the steal (as for the wreck): a car whose officer got out just before the count ended still has him alive, and
+                // seeing the steal he rightly arrested the player before he reached the wheel (ps-high9)
                 s.Crime.Level.Clear();
+                p.StandDown();
+                p.enabled = false;
                 yield return rig.Seconds(1f);
                 var car = p.Force.Car(empty);
-                if (car == null) { Say($"crew: {empty.Id} was taken away before the shot, the steal skipped"); p.StandDown(); yield break; }
+                if (car == null) { Say($"crew: {empty.Id} was taken away before the shot, the steal skipped"); p.StandDown(); p.enabled = true; yield break; }
                 if (car.Speed > 0.3) Fail(FormattableString.Invariant($"crew: the empty {empty.Id} drives off at {car.Speed:0.0} m/s"));
                 s.Runner.EnginePose(car, out Vector3 at, out Quaternion rot);
                 Vector3 side = rot * Vector3.right, fwd = rot * Vector3.forward;
@@ -119,19 +123,20 @@ namespace OpenCity.Session
                 bool Offered() => s.Leg.Hud().Prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) && s.Jack.CandidateId == empty.Id;
                 yield return rig.WalkTo(() => door, 0.7f, 25f, Offered);
                 if (!Offered()) yield return rig.Seconds(0.3f);
-                if (!Offered()) { Fail($"crew: no steal prompt at the empty police car's door (prompt '{s.Leg.Hud().Prompt}', {Vector3.Distance(door, s.Motor.transform.position):0.0} m off)"); p.StandDown(); yield break; }
+                if (!Offered()) { Fail($"crew: no steal prompt at the empty police car's door (prompt '{s.Leg.Hud().Prompt}', {Vector3.Distance(door, s.Motor.transform.position):0.0} m off)"); p.StandDown(); p.enabled = true; yield break; }
                 yield return Shot("61-crew-steal-prompt");
                 yield return rig.Tap(Key.F);
-                if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != empty.Id) { Fail($"crew: F at the empty police car took {s.Jack.StolenId} ({s.Jack.Steals - steals} steal(s))"); p.StandDown(); yield break; }
+                if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != empty.Id) { Fail($"crew: F at the empty police car took {s.Jack.StolenId} ({s.Jack.Steals - steals} steal(s))"); p.StandDown(); p.enabled = true; yield break; }
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
-                if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); yield break; }
+                if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
                 Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"at {bar.localPosition.y:0.00} m up") : "none")}");
-                if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); yield break; }
+                if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); p.enabled = true; yield break; }
                 yield return rig.Seconds(0.4f);
                 yield return Shot("62-crew-stolen");
                 yield return GetOut();
                 p.StandDown();
+                p.enabled = true;
                 Say("crew: on foot again: " + Arming());
             }
         }

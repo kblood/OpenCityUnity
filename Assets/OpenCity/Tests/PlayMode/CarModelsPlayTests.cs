@@ -79,8 +79,9 @@ namespace OpenCity.Tests
         {
             Time.captureDeltaTime = 1f / 60f;
             floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floor.transform.position = new Vector3(0f, -0.5f, 30f);
-            floor.transform.localScale = new Vector3(60f, 1f, 160f);
+            // room for the quickest (the Skarv runs 70 m on 3 s of W and the stop): 200 x 300 m
+            floor.transform.position = new Vector3(0f, -0.5f, 100f);
+            floor.transform.localScale = new Vector3(200f, 1f, 300f);
             car = PlayerCar.Spawn(id, Vector3.up * 0.1f, Quaternion.identity);
             Assert.IsNotNull(car, $"{id} spawns");
             Assert.IsNotNull(car.Model, $"{id} has its model (run node tools/fetch-vehicles.mjs)");
@@ -115,15 +116,23 @@ namespace OpenCity.Tests
 
             // W: off along the floor
             Vector3 from = car.Model.position;
+            float top = 0f, lowestUp = 1f;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return Wait(3f);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
-            yield return Until(() => car.Rig.Body.linearVelocity.magnitude < 0.3f, 6f);
+            for (float until = Time.time + 3f; Time.time < until; yield return null)
+            {
+                top = Mathf.Max(top, car.Rig.Body.linearVelocity.magnitude);
+                lowestUp = Mathf.Min(lowestUp, car.Model.up.y);
+            }
+            // brake and handbrake together, as the drive routes stop (CarDriveRoute, CarEntryRoute)
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S, Key.Space));
+            for (float until = Time.time + 8f; car.Rig.Body.linearVelocity.magnitude >= 0.3f && Time.time < until; yield return null)
+                lowestUp = Mathf.Min(lowestUp, car.Model.up.y);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             float moved = Vector3.ProjectOnPlane(car.Model.position - from, Vector3.up).magnitude;
             float ahead = Vector3.Dot(car.Model.position - from, car.Model.forward);
-            TestContext.WriteLine($"[models] {id}: drove {moved:0.0} m ({ahead:0.0} m ahead), seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm");
+            TestContext.WriteLine($"[models] {id}: drove {moved:0.0} m ({ahead:0.0} m ahead), top {top * 3.6f:0} km/h, lowest up.y {lowestUp:0.00}, seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm");
             Assert.Greater(ahead, 5f, $"W drove the {id} forward");
+            Assert.Greater(lowestUp, 0.8f, $"the {id} stayed on its wheels through the stop (top {top * 3.6f:0} km/h)");
             Assert.Greater(car.Model.up.y, 0.95f, "on its wheels");
             yield return Wait(0.5f);
 

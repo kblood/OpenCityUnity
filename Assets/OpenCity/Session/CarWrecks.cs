@@ -392,6 +392,12 @@ namespace OpenCity.Session
 
         // ---- explosions -------------------------------------------------------------------------------------------------------------
 
+        /// <summary>A garage repaired <paramref name="car"/> (lane respray-shop): its smoke, flames and vapour go with the burn's state.</summary>
+        public void Repaired(PlayerCar car)
+        {
+            if (car != null) fx.Remove(car);
+        }
+
         /// <summary>Blows up session car <paramref name="car"/> now (tests; the fuse does it otherwise).</summary>
         public void Detonate(PlayerCar car)
         {

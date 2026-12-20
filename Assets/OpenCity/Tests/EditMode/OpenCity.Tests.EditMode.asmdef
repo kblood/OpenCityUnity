@@ -30,6 +30,7 @@
         "GameSystems.Crowd",
         "GameSystems.HitReact",
         "GameSystems.Saves",
+        "GameSystems.Shops",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

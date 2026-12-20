@@ -195,6 +195,7 @@ namespace OpenCity.Session
             ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
             (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
             ("M", "Back", "the city map: waypoint, GPS route"),
+            ("E", "B", "on foot at a shop door: shop; drive into a garage bay and stop: repair, respray"),
             ("F5 / F9", "", "quick-save / quick-load"),
             ("Esc or P", "Start", "pause"),
         };
@@ -370,6 +371,8 @@ namespace OpenCity.Session
         }
 
         bool MapBusy => session != null && session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount);
+        /// <summary>A shop dialog is up or shut this frame: its Esc / B go back and close it, not open the menu (lane respray-shop).</summary>
+        bool ShopBusy => session != null && session.Shops != null && session.Shops.Busy;
 
         /// <summary>The frame the menu last shut (-1: never): the key that shut it does nothing else that frame (B, a witness's E).</summary>
         public int ClosedFrame { get; private set; } = -1;
@@ -415,6 +418,7 @@ namespace OpenCity.Session
             var pad = Gamepad.current;
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
             if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
+            if (!Open && ShopBusy) return;
             if (Open && Slots.Open)
             {
                 // a slot page: P or Start shut the menu; Esc or B go back to it (the page's own keys)

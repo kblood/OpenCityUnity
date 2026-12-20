@@ -35,7 +35,8 @@
         "GameSystems.Police",
         "Unity.AI.Navigation",
         "GameSystems.HitReact",
-        "GameSystems.Shops"
+        "GameSystems.Shops",
+        "GameSystems.Smashables"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

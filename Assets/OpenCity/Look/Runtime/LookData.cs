@@ -139,6 +139,25 @@ namespace OpenCity.Look
             return clip;
         }
 
+        /// <summary>
+        /// Only the street furniture of the rectangle (its lamps, signal poles and props, clipped as <see cref="Clip"/> clips them, so
+        /// a lamp's row here is its row in the dressed tile): cheap enough to take for every tile that streams in (lane smash-props).
+        /// </summary>
+        public LookStub ClipFurniture(float x0, float z0, float x1, float z1)
+        {
+            var f = fields;
+            bool In(float x, float z) => x >= x0 && x < x1 && z >= z0 && z < z1;
+            var clip = (LookStub)MemberwiseClone();
+            clip.area = new[] { x0, z0, x1, z1 };
+            clip.sites = Array.Empty<Site>();
+            clip.anchors = Array.Empty<Anchor>();
+            clip.roads = clip.slabs = clip.flats = clip.trees = clip.structures = clip.panes = Array.Empty<float>();
+            clip.props = Keep(props, f.props, Point(x => In(x.x, x.z), "x", "z"));
+            clip.lamps = Keep(lamps, f.lamps, Point(x => In(x.x, x.z), "x", "z"));
+            clip.poles = Keep(poles, f.poles, Point(x => In(x.x, x.z), "x", "z"));
+            return clip;
+        }
+
         delegate bool RowFilter(Rows rows, int index, float[] row);
 
         static RowFilter Point(Func<(float x, float z), bool> inside, string xField, string zField) =>

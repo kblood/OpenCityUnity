@@ -454,6 +454,7 @@ namespace OpenCity.Session
             Missions.ModelHook += DownHud;
             City.Origin.Shifted += OnShifted;
             StartWrecks(); // lane car-damage: cars that burn and blow up (PlaySession.Wrecks.cs)
+            StartSmash(); // lane smash-props: street furniture a car knocks down (PlaySession.Smash.cs)
 
             // ---- until the street is peopled and the cars have settled ----
             for (float until = Time.realtimeSinceStartup + 20f, least = Time.realtimeSinceStartup + 1.5f; ;)
@@ -952,8 +953,8 @@ namespace OpenCity.Session
 
         void OnImpact(int crash, double deltaV)
         {
-            // the traffic car he hit: its driver honks, gets out angry or drives off
-            if (Drivers != null && injuring != null) Drivers.Rammed(injuring, deltaV);
+            // the traffic car he hit: its driver honks, gets out angry or drives off (not a street prop's crash: those count down from -1)
+            if (Drivers != null && injuring != null && crash >= 0) Drivers.Rammed(injuring, deltaV);
             double hurt = Injury.Report(crash, deltaV);
             if (hurt > 0) Vitals.Damage(hurt, "crash");
             // a crash is heard by the police near (lane police-perception)
@@ -1027,6 +1028,7 @@ namespace OpenCity.Session
             Saves?.Dispose();
             struggle?.Dispose();
             if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
+            if (Smash != null) Destroy(Smash.gameObject); // a root of the city scene, not our child
             if (Active == this) Active = null;
         }
     }

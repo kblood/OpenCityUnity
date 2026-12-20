@@ -48,6 +48,30 @@ namespace OpenCity.Tests
         }
 
         [Test]
+        public void TheHaldenIndicatorsAreTallEnoughToRead()
+        {
+            // lane smash-props: the SUV's amber patch was a 1 cm sliver; each lens now has a patch at least 6 cm tall and 10 cm wide
+            var mesh = Built(2, 0);
+            var v = mesh.vertices;
+            var c = mesh.colors32;
+            for (int part = 3; part <= 4; part++)
+            {
+                float yMin = float.MaxValue, yMax = float.MinValue, xMin = float.MaxValue, xMax = float.MinValue;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if ((int)System.Math.Round(c[i].r / 25.0) != part || c[i].a != 0 || v[i].x > 0f) continue;
+                    yMin = System.Math.Min(yMin, v[i].y); yMax = System.Math.Max(yMax, v[i].y);
+                    xMin = System.Math.Min(xMin, -v[i].x); xMax = System.Math.Max(xMax, -v[i].x);
+                }
+                string lens = part == 3 ? "front" : "rear";
+                TestContext.WriteLine($"halden {lens} indicator: {xMax - xMin:F3} m wide, {yMax - yMin:F3} m tall");
+                Assert.That(yMax - yMin, Is.GreaterThanOrEqualTo(0.06f), lens + " indicator height");
+                Assert.That(xMax - xMin, Is.GreaterThanOrEqualTo(0.10f), lens + " indicator width");
+                Assert.That(yMin, Is.GreaterThan(0.8f), lens + ": the fog lamps stay white");
+            }
+        }
+
+        [Test]
         public void WithoutAModelNothingIsMarked()
         {
             var asset = Resources.Load<TextAsset>(TrafficMeshes.CarFolder + TrafficMeshes.FileName(0, 0));

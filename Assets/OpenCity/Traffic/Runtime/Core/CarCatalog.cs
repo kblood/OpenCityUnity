@@ -91,7 +91,10 @@ namespace OpenCity.Traffic
         {
             new[] { 0.599f, 0.773f, 0.658f, 0.688f, 1.964f, 2.021f, 0.642f, 0.843f, 0.995f, 1.036f, -1.799f, -1.683f }, // mote_hatch
             new[] { 0.735f, 0.870f, 0.599f, 0.622f, 2.133f, 2.288f, 0.735f, 0.884f, 0.797f, 0.810f, -2.146f, -1.928f }, // vireo_coupe
-            new[] { 0.470f, 0.863f, 0.885f, 0.895f, 2.184f, 2.306f, 0.818f, 0.924f, 0.933f, 0.941f, -2.299f, -2.183f }, // halden_suv
+            // halden_suv (lane smash-props): the GameSystems nodes are a 1 cm sliver along the bottom of each lens, too thin to read
+            // at play distance, so the indicator is the outer end of the head lamp strip at its full height (about 14 x 10 cm) and
+            // the lower half of the wrap-round tail lamp (about 20 x 8 cm); the fog lamps below (y 0.52-0.58) stay out.
+            new[] { 0.800f, 0.940f, 0.870f, 0.975f, 2.050f, 2.300f, 0.720f, 0.940f, 0.900f, 0.975f, -2.350f, -2.150f },
         };
 
         /// <summary>How far round an indicator's box a lens vertex still counts as the indicator (m): the near and the far mesh.</summary>

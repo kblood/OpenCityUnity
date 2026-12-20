@@ -3,6 +3,7 @@ using GameSystems.Traffic;
 using NUnit.Framework;
 using OpenCity.Traffic;
 using OpenCity.Vehicles;
+using CarCatalog = OpenCity.Traffic.CarCatalog;
 using UnityEngine;
 
 namespace OpenCity.Tests

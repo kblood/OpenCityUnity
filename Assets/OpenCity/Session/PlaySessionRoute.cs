@@ -211,6 +211,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("wreck") && !skip.Contains("weapons")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
+                if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();

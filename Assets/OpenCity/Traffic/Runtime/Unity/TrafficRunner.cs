@@ -627,6 +627,9 @@ namespace OpenCity.Traffic
             return v.Signal;
         }
 
+        /// <summary>The indicators car <paramref name="id"/> shows now (None when it is not drawn).</summary>
+        public TurnSignal Showing(string id) => views.TryGetValue(id, out var v) && v.Visible && v.Stamp == frame ? v.Signal : TurnSignal.None;
+
         /// <summary>
         /// BACKLOG 82: a parked car near the player pulls out into traffic: the host takes it off its slot and <see cref="Join"/>s it.
         /// True: one did; false: none could (asked again in 8 s); null: the host has no parked cars.

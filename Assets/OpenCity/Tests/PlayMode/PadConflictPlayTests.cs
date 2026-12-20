@@ -3,6 +3,7 @@ using System.Collections;
 using GameSystems.Missions;
 using NUnit.Framework;
 using OpenCity.Missions;
+using MissionHost = OpenCity.Missions.MissionHost;
 using OpenCity.Player;
 using OpenCity.Vehicles;
 using OpenCity.Weapons;

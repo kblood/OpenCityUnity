@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -55,7 +55,7 @@ namespace OpenCity.Session
         /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation and the helicopter's rotor; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, indicators, street props knocked down; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -63,7 +63,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -271,6 +271,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
+                if (!Failed && !skip.Contains("smash")) yield return SmashLeg(); // lane smash-props (PlaySessionRoute.Smash.cs)
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();

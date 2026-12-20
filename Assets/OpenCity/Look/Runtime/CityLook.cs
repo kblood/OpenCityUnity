@@ -111,6 +111,7 @@ namespace OpenCity.Look
             public TileRoot Root;
             public StreetKit.Markings Markings;
             public TreeKit.Forest Trees;
+            public AdoptedTile Adopted;
         }
 
         readonly List<Tile> tiles = new List<Tile>();
@@ -307,16 +308,44 @@ namespace OpenCity.Look
             tag.context = root.context;
             if (root.context && !dressContext) yield break;
 
-            // The tile's rectangle in the browser frame: the manifest's bounds, else the root (x mirrored) and the tile size.
-            var entry = manifest != null ? manifest.Find(root.key) : null;
-            double half = (manifest != null ? manifest.tileSize : 192) / 2;
-            float x0 = (float)(entry?.minX ?? -root.worldX - half), z0 = (float)(entry?.minZ ?? root.worldZ - half);
-            float x1 = (float)(entry?.maxX ?? -root.worldX + half), z1 = (float)(entry?.maxZ ?? root.worldZ + half);
+            Rect(root, out float x0, out float z0, out float x1, out float z1);
             var dress = new TileDress();
             foreach (var step in TileDress.Steps(kit, root, x0, z0, x1, z1, Report, dress)) yield return step;
             if (root == null || !dress.Complete) yield break;
             tag.dressed = true;
             Adopt(root, dress);
+        }
+
+        /// <summary>The tile's rectangle in the browser frame: the manifest's bounds, else the root (x mirrored) and the tile size.</summary>
+        void Rect(TileRoot root, out float x0, out float z0, out float x1, out float z1)
+        {
+            var entry = manifest != null ? manifest.Find(root.key) : null;
+            double half = (manifest != null ? manifest.tileSize : 192) / 2;
+            x0 = (float)(entry?.minX ?? -root.worldX - half); z0 = (float)(entry?.minZ ?? root.worldZ - half);
+            x1 = (float)(entry?.maxX ?? -root.worldX + half); z1 = (float)(entry?.maxZ ?? root.worldZ + half);
+        }
+
+        /// <summary>A tile whose look is in (dressed here or baked by the importer): what the street props need (lane smash-props).</summary>
+        public sealed class AdoptedTile
+        {
+            public TileRoot Root;
+            /// <summary>The look's holder: the kit's frame (browser x mirrored) at the root's world origin.</summary>
+            public Transform Holder;
+            /// <summary>The tile's lamp lights, by lamp row of <see cref="Furniture"/>.</summary>
+            public IReadOnlyList<Light> Lamps;
+            /// <summary>The tile's rectangle in the browser frame.</summary>
+            public float X0, Z0, X1, Z1;
+            /// <summary>The stub's lamps, signal poles and props of the tile (<see cref="LookStub.ClipFurniture"/>), as dressed.</summary>
+            public LookStub Furniture;
+        }
+
+        /// <summary>Raised once a tile's look is in; <see cref="Adopted"/> lists the tiles in now (lane smash-props).</summary>
+        public event Action<AdoptedTile> TileAdopted;
+
+        /// <summary>The tiles whose look is in, still loaded.</summary>
+        public IEnumerable<AdoptedTile> Adopted
+        {
+            get { foreach (var t in tiles) if (t.Root != null && t.Adopted != null) yield return t.Adopted; }
         }
 
         /// <summary>
@@ -347,13 +376,22 @@ namespace OpenCity.Look
             PlacementWorstMm = Mathf.Max(PlacementWorstMm, dress.PlacementWorstMm);
             PlacementWorstDeg = Mathf.Max(PlacementWorstDeg, dress.PlacementWorstDeg);
             Lights?.Register(dress.Lamps);
-            var tile = new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees };
+            Rect(root, out float x0, out float z0, out float x1, out float z1);
+            var adopted = new AdoptedTile
+            {
+                Root = root, Holder = dress.Holder, Lamps = dress.Lamps, X0 = x0, Z0 = z0, X1 = x1, Z1 = z1,
+                Furniture = Stub != null ? Stub.ClipFurniture(x0, z0, x1, z1) : null,
+            };
+            var tile = new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees, Adopted = adopted };
             tiles.Add(tile);
             TilesDressed++;
             // The new tile's trees and markings take the tier in force. Only the tile: re-applying the whole tier here (as
             // before the perf lane) re-rendered the sky probe and the ambient (RefreshSky) for every tile that streamed in,
             // the stall in the frame after each tile activation on the 3080 Ti walk.
             if (appliedLevel >= 0) UseTier(tile, Camera.main);
+            if (TileAdopted != null)
+                try { TileAdopted(adopted); }
+                catch (Exception e) { Debug.LogException(e); }
         }
 
         void UseTier(Tile t, Camera cam)

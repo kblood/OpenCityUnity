@@ -34,6 +34,9 @@ namespace OpenCity.Session
         public CarPanelUse Panels;
         /// <summary>No key prompts while it holds (the player in an officer's grip: F is the struggle, not a door).</summary>
         public Func<bool> Quiet;
+        /// <summary>A line that outranks the key prompts while it is not empty (lane mugging: "Hands up!" with the gun on someone,
+        /// not the trunk of the car beside them).</summary>
+        public Func<string> Over;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -62,6 +65,8 @@ namespace OpenCity.Session
         {
             var hud = Controls();
             if (Quiet != null && Quiet()) { hud.Prompt = ""; return hud; }
+            string over = Over?.Invoke();
+            if (!string.IsNullOrEmpty(over)) { hud.Prompt = over; return hud; }
             // lane playtest-fix: an E line goes beside whatever F line shows, as both keys work there (it used to be dropped next to
             // the carjack's, break-in's, bike's or push's line while E still acted, and the carjack's reach grew): the stop-call
             // first (the panels hold off while a call can be stopped), else a panel

@@ -100,7 +100,7 @@
       "id": "world",
       "title": "Missions, weather, lamps",
       "rows": [
-        ["J", "d-pad right", "start a mission at its ring; after a fail, try again (pad: not in a car, where d-pad right is the radio; on foot it also steps the gun)"],
+        ["J", "d-pad right", "start a mission at its ring; after a fail, try again (pad: not in a car; on foot it also steps the gun)"],
         ["Y", "", "bring the next weather in (clear, overcast, rain)"],
         ["L", "d-pad up", "the lamps of your car or bike (on by themselves in gloom)"]
       ]

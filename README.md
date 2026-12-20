@@ -89,7 +89,7 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
 | click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
 | **Missions, weather, lamps** | | |
-| J | d-pad right | start a mission at its ring; after a fail, try again (pad: not in a car, where d-pad right is the radio; on foot it also steps the gun) |
+| J | d-pad right | start a mission at its ring; after a fail, try again (pad: not in a car; on foot it also steps the gun) |
 | Y | - | bring the next weather in (clear, overcast, rain) |
 | L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
 | **Game** | | |

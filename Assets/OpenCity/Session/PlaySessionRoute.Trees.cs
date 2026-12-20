@@ -107,7 +107,7 @@ namespace OpenCity.Session
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
                 // a moving civilian car with a trunk near its path, and the pavement beside that trunk
                 bool found = false;
-                Vector3 along = Vector3.forward;
+                Vector3 along = Vector3.forward, roadSide = Vector3.zero;
                 for (float until = Time.time + 30f; !found && Time.time < until && !Failed;)
                 {
                     Vector3 me = s.Motor.transform.position;
@@ -123,6 +123,7 @@ namespace OpenCity.Session
                         Vector3 outDir = RoadSide(t.foot);
                         if (outDir == Vector3.zero) continue;
                         along = Vector3.Cross(Vector3.up, outDir);
+                        roadSide = outDir;
                         Vector3 stand = t.foot - outDir * 1f + along * 2.5f;
                         if (!Physics.Raycast(stand + Vector3.up * 6f, Vector3.down, out var hit, 12f, 1, QueryTriggerInteraction.Ignore)) continue;
                         s.Motor.Teleport(new Vector3(stand.x, hit.point.y + 0.05f, stand.z), Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg);
@@ -173,7 +174,8 @@ namespace OpenCity.Session
                     if (wantShot)
                     {
                         shot = true;
-                        yield return WorldShot("91-trees-traffic", me + Vector3.up * 1.7f - shotLook * 1f, me + shotLook * 14f + Vector3.up * 1.2f, 55f);
+                        // up and behind the player on the pavement, along the kerb: the trunk line on one side, the car passing it on the other
+                        yield return WorldShot("91-trees-traffic", me - shotLook * 5f - roadSide * 1.5f + Vector3.up * 3.6f, me + shotLook * 14f + roadSide * 3f + Vector3.up * 0.8f, 60f);
                         continue;
                     }
                     yield return null;
@@ -209,28 +211,38 @@ namespace OpenCity.Session
                 var prop = run.Prop;
                 var rot = Quaternion.LookRotation(run.Dir, Vector3.up);
                 // the run's start is taken from the bin each time: an origin shift moves the bin, not a cached point
-                var bike = PlayerBike.Spawn(BikeCatalog.Bicycle, run.StartFrom(smash), rot);
+                Vector3 start = run.StartFrom(smash);
+                if (Physics.Raycast(start + Vector3.up * 3f, Vector3.down, out var road, 8f, 1, QueryTriggerInteraction.Ignore)) start.y = road.point.y;
+                var spawned = PlayerBike.Spawn(BikeCatalog.Bicycle, start, rot);
+                var bike = spawned;
                 yield return rig.Seconds(0.5f);
                 s.Motor.Teleport(run.StartFrom(smash) - bike.transform.right * 1.2f - bike.transform.forward * 0.5f + Vector3.up * 0.05f, rot.eulerAngles.y);
                 yield return rig.Seconds(0.5f);
                 yield return rig.GetOn();
                 if (Failed) yield break;
                 bike = s.BikeEntry.Bike ?? bike;
+                if (bike != spawned) Say($"bike-smash: F took another bike ({bike.Data.Id} at {Flat(bike.transform.position, start):0.0} m), not the bicycle put down for the leg");
                 bike.Measure = false;
-                if (Flat(bike.transform.position, run.StartFrom(smash)) > 0.5f) bike.Place(run.StartFrom(smash), rot, 0);
+                float placed = Flat(bike.transform.position, start);
+                if (placed > 0.5f) bike.Place(start, rot, 0);
                 yield return rig.Seconds(0.5f);
+                Say(FormattableString.Invariant($"bike-smash: on the {bike.Data.Id}: {s.BikeEntry.State}, ridden {bike.Ridden}, input {bike.AcceptInput}, on the stand {bike.OnStand:0.00}, seam busy {bike.Seam != null && bike.Seam.Busy}, held {s.Held}; {placed:0.0} m from the start before it was placed, the bin {Vector3.Dot(smash.WorldOf(prop) - bike.transform.position, run.Dir):0.0} m ahead"));
                 int riderSmashed = smash.RiderSmashed;
-                float peak = 0f, hitAt = -1f;
+                float peak = 0f, hitAt = -1f, pedal = 0f;
+                Vector3 rodeFrom = bike.transform.position;
+                string ended = "8 s";
                 rig.Keys(Key.W);
                 for (float until = Time.time + 8f; Time.time < until && !Failed;)
                 {
                     peak = Mathf.Max(peak, (float)bike.Output.SpeedMps);
-                    if (prop.State == StreetSmash.PropState.Broken) { hitAt = Time.time; break; }
-                    if (bike.Crashed) break;
-                    if (Vector3.Dot(bike.transform.position - smash.WorldOf(prop), run.Dir) > 2f) break;
+                    pedal = Mathf.Max(pedal, bike.Intent.Throttle);
+                    if (prop.State == StreetSmash.PropState.Broken) { hitAt = Time.time; ended = "the bin broke"; break; }
+                    if (bike.Crashed) { ended = "crashed"; break; }
+                    if (Vector3.Dot(bike.transform.position - smash.WorldOf(prop), run.Dir) > 2f) { ended = "past the bin"; break; }
                     ClearTraffic(smash, run);
                     yield return null;
                 }
+                Say(FormattableString.Invariant($"bike-smash: the ride ended ({ended}): moved {Flat(bike.transform.position, rodeFrom):0.0} m, pedal effort up to {pedal:0.00}, {s.BikeEntry.State}, input {bike.AcceptInput}, held {s.Held}"));
                 float atHit = (float)bike.Output.SpeedMps;
                 rig.Keys();
                 yield return rig.Seconds(0.3f);
@@ -301,6 +313,13 @@ namespace OpenCity.Session
                     var piece = smash.PieceOf(prop);
                     if (piece == null) { Say("fallen-prop: the knocked lamp left no piece; trying the next"); continue; }
                     Vector3 centre = PieceCentre(piece);
+                    // it must lie on the road: not on a parked car's roof, not lost under the road
+                    float groundY = Physics.Raycast(centre + Vector3.up * 3f, Vector3.down, out var under, 8f, 1, QueryTriggerInteraction.Ignore) ? under.point.y : float.NaN;
+                    if (float.IsNaN(groundY) || centre.y < groundY - 0.05f || centre.y > groundY + 0.6f)
+                    {
+                        Say(FormattableString.Invariant($"fallen-prop: the knocked lamp does not lie on the road: its middle at y {centre.y:0.00}, the ground under it at {groundY:0.00}; trying the next"));
+                        continue;
+                    }
                     Vector3 kerb = Vector3.Cross(Vector3.up, r.Road);
                     // the way along the kerb that has a clear 12 m to the pole
                     Vector3 dir = Vector3.zero, from = Vector3.zero;
@@ -359,8 +378,9 @@ namespace OpenCity.Session
                         Fail(FormattableString.Invariant($"the car drove through a fallen lamp (overlap {deepest:0.00} m, no bump counted, the piece did not move; peak {peak:0.0} m/s)"));
                     Vector3 across = kerb;
                     if (Vector3.Dot(across, r.Road) < 0f) across = -across;
-                    Vector3 nearC = car.Model.position;
-                    yield return WorldShot("94-fallen-lamp-bump", after + r.Road * 7f - dir * 3f + Vector3.up * 2.2f, (after + nearC) * 0.5f + Vector3.up * 0.5f, 55f);
+                    Vector3 nearC = car.Model.position, lies = new Vector3(after.x, groundY, after.z);
+                    nearC.y = groundY;
+                    yield return WorldShot("94-fallen-lamp-bump", lies + r.Road * 7f - dir * 3f + Vector3.up * 2.2f, (lies + nearC) * 0.5f + Vector3.up * 0.5f, 55f);
                     rig.Keys();
                     break;
                 }

@@ -237,6 +237,13 @@ namespace OpenCity.Vehicles
                     if (cc == null || !cc.enabled || cc.isTrigger) continue;
                     var ct = cc.transform;
                     if (!Physics.ComputePenetration(mine, body.position, body.rotation, cc, ct.position, ct.rotation, out Vector3 dir, out float depth)) continue;
+                    // never down: the road is under the machine, and a pole teleported below the floor pan of a parked car fell through
+                    // it (play-session fallen-prop leg, lane tree-colliders); sideways when it can, else up over the body
+                    if (dir.y < 0f)
+                    {
+                        Vector3 level = new Vector3(dir.x, 0f, dir.z);
+                        dir = level.sqrMagnitude > 0.25f ? level.normalized : Vector3.up;
+                    }
                     body.position += dir * (depth + 0.005f);
                     piece.Go.transform.position = body.position;
                     // no speed into the car: at least the car's own along the way out
@@ -288,7 +295,7 @@ namespace OpenCity.Vehicles
                     if (fx * fx + fz * fz > near * near) continue;
                     if (m.Rider != null) IgnoreRider(piece, m.Rider); // before the physics meets them
                     if (!Footprint(piece, out Vector3 a, out Vector3 b, out float radius, out float low)) continue;
-                    if (low > at.y + BumpHeight) continue;
+                    if (low > at.y + BumpHeight || low < at.y - 1f) continue; // over the machine, or (lost) under the road
                     Vector3 mid = (a + b) * 0.5f, axis = b - a;
                     axis.y = 0f;
                     float half = axis.magnitude * 0.5f;

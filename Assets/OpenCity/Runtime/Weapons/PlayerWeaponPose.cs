@@ -276,9 +276,9 @@ namespace OpenCity.Weapons
                 Transform eye = follow.transform;
                 // from the player's place on the eye ray on, as PlayerFiring: a street trunk between the camera and the player is not aimed at
                 float skip = Mathf.Max(0f, Vector3.Dot(root.position + Vector3.up * 1.4f - eye.position, eye.forward));
-                Vector3 from = eye.position + eye.forward * skip;
-                AimPoint = Physics.Raycast(from, eye.forward, out var hit, AimReach, ~(1 << 2), QueryTriggerInteraction.Ignore)
-                    ? hit.point : from + eye.forward * AimReach;
+                Vector3 aimFrom = eye.position + eye.forward * skip;
+                AimPoint = Physics.Raycast(aimFrom, eye.forward, out var hit, AimReach, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                    ? hit.point : aimFrom + eye.forward * AimReach;
             }
             var a = Ammo(h.Info.Id);
             bool reloading = a != null && a.Reloading && lateOnFoot && h.Info == Current;

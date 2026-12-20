@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Linq;
 using GameSystems.Vehicles;
 using OpenCity.Look;
 using OpenCity.MissionCars;
@@ -42,9 +41,12 @@ namespace OpenCity.Session
                     Vector3 at = s.City.Ground(WreckKerbX, z);
                     Quaternion yaw = CitySetup.UnityYaw(0);
                     if (Physics.CheckBox(at + Vector3.up * 1.1f, new Vector3(1.3f, 0.8f, 3f), yaw, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
-                    // not within the blast of a car an earlier leg left standing (the drivers leg's car 9 m off went up with it, lane playtest-fix)
-                    var near = s.Cars.Append(cameIn).FirstOrDefault(c => c != null && c.Model != null && Vector3.Distance(c.Model.position, at) < (float)GameSystems.Vehicles.CarBurn.BlastRadius + 2f);
-                    if (near != null) { Say(FormattableString.Invariant($"wreck: the {near.Data.Id} an earlier leg left stands {Vector3.Distance(near.Model.position, at):0.0} m from the kerb spot at JS z {z}: the next")); continue; }
+                    // not within the blast of the car the player came in (the drivers leg's car, left 9 m off, went up with it; lane playtest-fix)
+                    if (cameIn != null && cameIn.Model != null && Vector3.Distance(cameIn.Model.position, at) < (float)CarBurn.BlastRadius + 2f)
+                    {
+                        Say(FormattableString.Invariant($"wreck: the {cameIn.Data.Id} the player came in stands {Vector3.Distance(cameIn.Model.position, at):0.0} m from the kerb spot at JS z {z}: the next"));
+                        continue;
+                    }
                     car = PlayerCar.Spawn("mote_hatch", at + Vector3.up * 0.1f, yaw);
                     CarVehicleLeg.Park(car);
                     CarEntry.Register(car);

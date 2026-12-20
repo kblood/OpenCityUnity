@@ -2210,6 +2210,11 @@ namespace OpenCity.Session
                 if (Failed) yield break;
                 if (s.Jack.Steals != steals || s.CarEntry.Pulling) Fail("getting into the abandoned car was a carjack");
                 yield return GetOut();
+                // lane smoke-flakes: sat in, not driven, so still a left car the street tows (it was dropped from the tow list the
+                // moment he sat in it, and a car queued behind it 12 m before the stop line stood for the rest of the session)
+                if (!s.Drivers.Left.Contains(taken)) { Fail("the abandoned car he only sat in is no longer towed"); yield break; }
+                s.Drivers.Tow(taken);
+                Say($"drivers: out of the abandoned {taken.Data.Id} again: still a left car, towed (towed {s.Drivers.Towed})");
                 d.Force = DriverReactions.Reaction.None;
             }
 

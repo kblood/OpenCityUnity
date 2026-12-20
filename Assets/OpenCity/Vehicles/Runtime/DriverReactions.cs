@@ -15,6 +15,8 @@
 //    call rules apply to him like to any caller once he is among the people).
 //  - A left car the player has not driven is towed after TowSeconds once he is TowNear m off and it is out of his view (or TowFar m
 //    off): the traffic cannot drive round it, and the cars behind it would queue for ever (the MINIMAL smoke's ride, 2026-12-17).
+//    Only sitting in it does not make it his (lane smoke-flakes: one sat in and left again 12 m before a stop line was never towed,
+//    and the car behind it stood for the rest of the session): it is his once he has driven it DroveOff m from where it was left.
 
 using System;
 using System.Collections.Generic;
@@ -57,6 +59,8 @@ namespace OpenCity.Vehicles
         /// <summary>A left car nobody drove goes after this long (s) once the player is <see cref="TowNear"/> m off and it is out of
         /// his view, or <see cref="TowFar"/> m off.</summary>
         public const float TowSeconds = 15f, TowNear = 30f, TowFar = 90f;
+        /// <summary>Driven this far (m) from where its driver left it, a left car is the player's like any other (no longer towed).</summary>
+        public const float DroveOff = 8f;
 
         /// <summary>What the reactions need from the street besides the carjack's (traffic cars, the driver's body, the crowd).</summary>
         public interface IStreet : CarJack.IStreet
@@ -456,7 +460,7 @@ namespace OpenCity.Vehicles
                     if (d.T >= AngrySeconds || toPlayer > 40f)
                     {
                         // back in: off the list of cars the player may take first
-                        if (CarEntry.Cars.Contains(d.Car)) { CarEntry.Unregister(d.Car); Left.Remove(d.Car); leftAt.Remove(d.Car); d.Registered = false; }
+                        if (CarEntry.Cars.Contains(d.Car)) { CarEntry.Unregister(d.Car); Left.Remove(d.Car); Forget(d.Car); d.Registered = false; }
                         d.Stage = Stage.GettingIn;
                         d.T = d.Out.duration;
                     }
@@ -497,13 +501,14 @@ namespace OpenCity.Vehicles
             d.Registered = true;
             if (!Left.Contains(d.Car)) Left.Add(d.Car);
             leftAt[d.Car] = Time.time;
+            leftWhere[d.Car] = d.Car.Model.position;
         }
 
         /// <summary>The player took the car while its driver stood outside: a carjack, and the driver runs.</summary>
         void Taken(Driver d)
         {
             Street.Report(CarjackKind, d.Car.Model.position, VictimId(d.Id), d.Car);
-            Left.Remove(d.Car); leftAt.Remove(d.Car);
+            Left.Remove(d.Car); Forget(d.Car);
             Leave(d, toCrowd: true);
         }
 
@@ -521,7 +526,7 @@ namespace OpenCity.Vehicles
             if (flee) Street.Flee(d.Id, FleeSeconds, true);
             Floor(d.Id, flee ? FleeSeconds : DriveOffSeconds);
             if (CarEntry.Cars.Contains(d.Car)) CarEntry.Unregister(d.Car);
-            Left.Remove(d.Car); leftAt.Remove(d.Car);
+            Left.Remove(d.Car); Forget(d.Car);
             if (d.Body != null) Destroy(d.Body);
             d.Body = null;
             DestroyCar(d.Car);
@@ -654,12 +659,19 @@ namespace OpenCity.Vehicles
         void Tidy()
         {
             Left.RemoveAll(c => c == null || c.Model == null);
+            FollowOrigin();
             var mine = Driving?.Invoke();
-            // one he drove is his now, like any car he leaves: no longer ours to tow
-            if (mine != null && Left.Remove(mine)) leftAt.Remove(mine);
+            // one he drove is his now, like any car he leaves: no longer ours to tow; one he only sat in stays ours, its clock running
+            // from when he gets out again
+            if (mine != null && Left.Contains(mine))
+            {
+                if (leftWhere.TryGetValue(mine, out var was) && Flat(mine.Model.position, was) >= DroveOff) { Left.Remove(mine); Forget(mine); }
+                else leftAt[mine] = Time.time;
+            }
             for (int i = 0; i < Left.Count; i++)
             {
                 var c = Left[i];
+                if (c == mine) continue;
                 if (!leftAt.TryGetValue(c, out float since) || Time.time - since < TowSeconds || Player == null) continue;
                 float off = Flat(c.Model.position, Player.position);
                 if (off < TowNear || off < TowFar && InView(c.Model.position)) continue;
@@ -672,7 +684,7 @@ namespace OpenCity.Vehicles
                 var c = Left[i];
                 if (c == mine || Player != null && Flat(c.Model.position, Player.position) < 60f) continue;
                 Left.RemoveAt(i);
-                leftAt.Remove(c);
+                Forget(c);
                 CarEntry.Unregister(c);
                 DestroyCar(c);
                 i--;
@@ -680,13 +692,41 @@ namespace OpenCity.Vehicles
         }
 
         readonly Dictionary<PlayerCar, float> leftAt = new Dictionary<PlayerCar, float>();
+        /// <summary>Where each left car stood when its driver left it (engine frame).</summary>
+        readonly Dictionary<PlayerCar, Vector3> leftWhere = new Dictionary<PlayerCar, Vector3>();
+
+        readonly List<PlayerCar> leftKeys = new List<PlayerCar>();
+        OpenCity.City.FloatingOrigin shiftSource;
+
+        void Forget(PlayerCar c)
+        {
+            leftAt.Remove(c);
+            leftWhere.Remove(c);
+        }
+
+        /// <summary>Keeps the left spots in step with the floating origin (a shift moves the cars, not the spots).</summary>
+        void FollowOrigin()
+        {
+            var o = OpenCity.City.FloatingOrigin.Active;
+            if (o == shiftSource) return;
+            if (shiftSource != null) shiftSource.Shifted -= Shift;
+            shiftSource = o;
+            if (o != null) o.Shifted += Shift;
+        }
+
+        void Shift(Vector3 offset)
+        {
+            leftKeys.Clear();
+            leftKeys.AddRange(leftWhere.Keys);
+            foreach (var c in leftKeys) leftWhere[c] += offset;
+        }
 
         /// <summary>A left car goes (towed off the street).</summary>
         public void Tow(PlayerCar c)
         {
             if (c == null) return;
             Left.Remove(c);
-            leftAt.Remove(c);
+            Forget(c);
             if (CarEntry.Cars.Contains(c)) CarEntry.Unregister(c);
             DestroyCar(c);
             Towed++;
@@ -769,6 +809,7 @@ namespace OpenCity.Vehicles
 
         void OnDestroy()
         {
+            if (shiftSource != null) shiftSource.Shifted -= Shift;
             foreach (var d in Drivers) if (d.Body != null) Destroy(d.Body);
         }
     }

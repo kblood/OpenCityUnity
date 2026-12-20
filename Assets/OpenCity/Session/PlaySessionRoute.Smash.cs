@@ -42,9 +42,15 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"smash: {found.Count} {SmashKinds.Name(kind)} run(s) in {looked.Elapsed.TotalMilliseconds:0} ms; left out: {why}"));
                     if (found.Count == 0) continue;
                     SmashRun run = null;
+                    StreetSmash.Prop prop = null;
+                    Vector3 dir = Vector3.forward;
+                    double health = 1;
+                    float hitAt = -1f, speed = 0f;
+                    int misses = 0;
                     foreach (var r in found)
                     {
                         if (r.Prop.State != StreetSmash.PropState.Intact) continue;
+                        if (misses >= 2) break;
                         var rot = Quaternion.LookRotation(r.Dir, Vector3.up);
                         ClearTraffic(smash, r);
                         if (car == null)
@@ -71,31 +77,40 @@ namespace OpenCity.Session
                         // nobody walks into the run: wait a little for it to clear, else the next prop
                         bool clear = false;
                         for (float until = Time.time + 4f; !(clear = !WalkerIn(smash, r)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
-                        if (clear) { run = r; break; }
-                        Say(FormattableString.Invariant($"smash: walkers in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0}; trying the next"));
-                    }
-                    if (run == null) { Say($"smash: walkers in every {SmashKinds.Name(kind)} run; left out"); continue; }
-                    var prop = run.Prop;
-                    Vector3 dir = run.Dir;
-                    double health = car.Rig.Damage.Health;
-                    rig.Keys(Key.W);
-                    float hitAt = -1f, speed = 0f, driven = 0f;
-                    for (float until = Time.time + 6f; Time.time < until && !Failed;)
-                    {
-                        speed = new Vector2(car.Rig.Body.linearVelocity.x, car.Rig.Body.linearVelocity.z).magnitude;
-                        driven += speed * Time.deltaTime;
-                        if (prop.State == StreetSmash.PropState.Broken) { hitAt = Time.time; break; }
-                        ClearTraffic(smash, run);
-                        // past it (it missed, or something turned the car): stop driving on into the street
-                        if (Vector3.Dot(car.Model.position - smash.WorldOf(prop), dir) > 1f || driven > run.Length + 4f) break;
-                        yield return null;
-                    }
-                    if (hitAt < 0f)
-                    {
+                        if (!clear)
+                        {
+                            Say(FormattableString.Invariant($"smash: walkers in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0}; trying the next"));
+                            continue;
+                        }
+                        prop = r.Prop;
+                        dir = r.Dir;
+                        health = car.Rig.Damage.Health;
+                        rig.Keys(Key.W);
+                        hitAt = -1f;
+                        float driven = 0f;
+                        for (float until = Time.time + 6f; Time.time < until && !Failed;)
+                        {
+                            speed = new Vector2(car.Rig.Body.linearVelocity.x, car.Rig.Body.linearVelocity.z).magnitude;
+                            driven += speed * Time.deltaTime;
+                            if (prop.State == StreetSmash.PropState.Broken) { hitAt = Time.time; break; }
+                            ClearTraffic(smash, r);
+                            // past it (it missed, or something turned the car): stop driving on into the street
+                            if (Vector3.Dot(car.Model.position - smash.WorldOf(prop), dir) > 1f || driven > r.Length + 4f) break;
+                            yield return null;
+                        }
+                        if (hitAt >= 0f) { run = r; break; }
+                        // a miss: what held the car, then the next prop
+                        misses++;
+                        rig.Keys();
+                        Vector3 nose = car.Model.position + car.Model.forward * (car.Data.DimensionsM.z * 0.5f - 0.3f) + Vector3.up * 0.5f;
+                        string ahead = Physics.Raycast(nose, car.Model.forward, out var block, 3f, ~0, QueryTriggerInteraction.Ignore)
+                            ? FormattableString.Invariant($"{block.collider.name} (layer {block.collider.gameObject.layer}) {block.distance:0.00} m ahead") : "nothing within 3 m ahead";
+                        Vector3 stood = smash.WorldOf(prop);
+                        Say(FormattableString.Invariant($"smash: the car ({speed:0.0} m/s, {driven:0.0} m driven, {Flat(car.Model.position, stood):0.0} m from it, running {car.Running}, input {car.AcceptInput}, parked {car.Parked}, {ahead}) did not break the {SmashKinds.Name(kind)} at {prop.World.x:0.0},{prop.World.z:0.0}; trying the next"));
+                        yield return WorldShot($"89-smash-miss-{SmashKinds.Name(kind)}", car.Model.position - car.Model.forward * 7f + car.Model.right * 3f + Vector3.up * 3f, car.Model.position + car.Model.forward * 2f, 55f);
                         yield return Stop(car);
-                        Say(FormattableString.Invariant($"smash: the car ({speed:0.0} m/s, {driven:0.0} m driven, {Flat(car.Model.position, smash.WorldOf(prop)):0.0} m from it) did not break the {SmashKinds.Name(kind)} at {prop.World.x:0.0},{prop.World.z:0.0}"));
-                        continue;
                     }
+                    if (run == null) { Say($"smash: no {SmashKinds.Name(kind)} broken ({misses} miss(es); the rest had walkers in the run)"); continue; }
                     broke++;
                     rig.Keys();
                     // the shot: from the road, across the car's path, at the prop as it goes

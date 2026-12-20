@@ -26,9 +26,8 @@ namespace OpenCity.Session
             IEnumerator JackMoving()
             {
                 meter.Begin("jack-moving");
-                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
-                s.Crime.Level.Clear();
+                yield return OwnStart("jack-moving", PlaySession.Starts[0]);
+                if (Failed) yield break;
                 var tried = new HashSet<string>();
                 int steals = s.Jack.Steals;
                 bool onTheMove = false;

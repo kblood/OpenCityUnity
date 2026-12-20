@@ -470,7 +470,9 @@ namespace OpenCity.Session
         public void Tick(bool keys)
         {
             if (Time.timeScale > 0f && !Loading) PlaySeconds += Time.unscaledDeltaTime;
-            if (s.Car != null && s.CarEntry.State == CarEntry.Phase.Seated) LastCar = s.Car;
+            // a held-up driver's car he only sits in is not his yet (DriverReactions tows it once he walks off): his last car stays
+            // the one he drove until he drives that one off (lane smoke-flakes)
+            if (s.Car != null && s.CarEntry.State == CarEntry.Phase.Seated && (s.Drivers == null || !s.Drivers.Left.Contains(s.Car))) LastCar = s.Car;
             if (autosaveNote != null && !Facts().Busy && (s.Missions?.Director?.Mission == null))
             {
                 string note = autosaveNote;

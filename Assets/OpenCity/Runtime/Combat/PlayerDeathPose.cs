@@ -168,8 +168,17 @@ namespace OpenCity.Combat
                 motor.Intent = default;
                 motor.enabled = false; // no more steps or turns under the body, and the gun is put away at once
             }
-            var chest = anim.GetBoneTransform(HumanBodyBones.Chest) ?? anim.GetBoneTransform(HumanBodyBones.Spine);
-            Vector3 at = chest != null ? chest.position : Hips;
+            // pushed a hand above the trunk's centre of mass (lane limp-green: half way from the spine to the neck, as its collider
+            // lies), so he goes over the way he was hit. At the chest bone, below that centre, the push turned the trunk the other
+            // way and pitched him back against it.
+            var spine = anim.GetBoneTransform(HumanBodyBones.Spine);
+            var neck = anim.GetBoneTransform(HumanBodyBones.Neck) ?? anim.GetBoneTransform(HumanBodyBones.Head);
+            Vector3 at = Hips;
+            if (spine != null && neck != null)
+            {
+                Vector3 trunk = neck.position - spine.position;
+                at = spine.position + trunk * 0.5f + (trunk.sqrMagnitude > 1e-6f ? trunk.normalized : Vector3.up) * 0.1f;
+            }
             // the walk he was in goes on a moment into the fall
             Vector3 v = motor != null ? motor.Velocity : Vector3.zero;
             foreach (var b in Ragdoll.Bodies) b.linearVelocity = new Vector3(v.x, Mathf.Min(0f, v.y), v.z);

@@ -319,6 +319,7 @@ namespace OpenCity.Session
                 // not yet seen or heard where he is: the officer looks round (PoliceHost.Search.cs), unless he is down or holding him
                 if (o != Cuffer && Time.time >= o.DownUntil && Time.time >= o.StaggerUntil && Searching(o, dt)) continue;
                 float moved = 0f;
+                o.Pace = Vector3.zero;
                 Vector3 heading = Vector3.zero;
                 bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;
                 var intent = default(OfficerIntent);
@@ -374,6 +375,7 @@ namespace OpenCity.Session
                     flat.y = 0f;
                     moved = flat.magnitude;
                     if (moved > 0f) o.At = Grounded(next);
+                    o.Pace = flat / dt;
                 }
                 if (o != Cuffer)
                 {

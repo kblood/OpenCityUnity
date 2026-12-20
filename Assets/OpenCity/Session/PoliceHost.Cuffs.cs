@@ -106,6 +106,7 @@ namespace OpenCity.Session
             fwd.y = 0f;
             fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
             o.At = Grounded(me.position - fwd * CuffBehind);
+            o.Pace = Vector3.zero;
             o.Yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
             if (o.Gun != null) o.Gun.SetActive(false);
             o.AimWeight = 0f;

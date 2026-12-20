@@ -144,6 +144,29 @@ namespace OpenCity.Combat
             return Crowd.Presented(w, now);
         }
 
+        /// <summary>How long a stretch of a walker's glide <see cref="PaceOf"/> reads (s).</summary>
+        const double PaceGlide = 0.05;
+
+        /// <summary>
+        /// How fast and which way walker <paramref name="w"/> is going (m/s, flat, engine frame; zero standing): its rig's own step
+        /// when it is drawn by one (<paramref name="rig"/>), else the way its glide between the simulation's last two samples goes
+        /// as it is shown now, at its ground speed, else its heading at its ground speed (no glide shown).
+        /// </summary>
+        Vector3 PaceOf(in CrowdDirector.Walker w, double now, CrowdBody rig)
+        {
+            if (w.GroundSpeed < 0.15f) return Vector3.zero;
+            Vector3 v = rig != null ? rig.WalkVelocity : Vector3.zero;
+            if (v.sqrMagnitude < 0.01f && w.HasSample)
+            {
+                Vector3 glide = Crowd.Presented(w, now) - Crowd.Presented(w, now - PaceGlide);
+                glide.y = 0f;
+                if (glide.sqrMagnitude > 1e-8f) v = glide.normalized * w.GroundSpeed;
+            }
+            if (v.sqrMagnitude < 0.01f) v = Quaternion.Euler(0f, CityPlacement.YawDegrees(w.Yaw), 0f) * Vector3.forward * w.GroundSpeed;
+            v.y = 0f;
+            return v;
+        }
+
         bool Taken(in CrowdDirector.Walker w) => people.TryGetValue(Key(w.Slot, w.Generation), out var p) && p.Body != null;
 
         public bool Raycast(Ray ray, float max, out PersonHit hit)
@@ -232,7 +255,7 @@ namespace OpenCity.Combat
                     b.GetUpStart = -1f;
                 }
                 // limp from where they lie (or rose to): a ragdoll as any death
-                if (!GoLimp(b, dir * 3f + Vector3.up * 0.3f, hit.Point) && b.Rig.Animator != null) b.Rig.Animator.speed = 0f;
+                if (!GoLimp(b, Vector3.zero, dir * 3f + Vector3.up * 0.3f, hit.Point) && b.Rig.Animator != null) b.Rig.Animator.speed = 0f;
             }
             Crowd.Panic(hit.Point, (float)(killed ? PanicRules.DeathRadius : PanicRules.HurtRadius), killed ? PanicRules.DeathFleeSeconds : 5.2);
             Harmed?.Invoke(new Report
@@ -312,6 +335,8 @@ namespace OpenCity.Combat
         {
             double now = Crowd.Now;
             Vector3 feet = FeetOf(w, now, out var rig);
+            // the pace the walker was going at goes on into the fall (lane limp-green): a runner shot goes over the way he ran
+            Vector3 pace = PaceOf(w, now, rig);
             Crowd.Take(w.Slot, w.Generation);
             bool extra = false;
             if (rig != null) rig = Crowd.Rigs.Detach(w.Slot);
@@ -350,16 +375,17 @@ namespace OpenCity.Combat
             bodies.Add(b);
             // a rig made for the fall has not been posed yet: its first pose (else the ragdoll starts from the bind pose)
             if (extra && rig.Animator != null && rig.Animator.enabled) rig.Animator.Update(0f);
-            if (dead && GoLimp(b, dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at)) return;
+            if (dead && GoLimp(b, pace, dir * Mathf.Max(impulse, 1f) * 4f + Vector3.up * 0.5f, at)) return;
             if (rig.Animator != null) rig.Animator.speed = 0f; // the pose it was in, falling
         }
 
         /// <summary>
         /// The dead go limp on every tier (lane ragdoll-death): a ragdoll under the tier's cap of live ones (past it the oldest freezes
-        /// where it lies, <see cref="Ragdoll.Build(Animator, IList{Collider}, int)"/>). False only for a rig without a humanoid's bones
-        /// (it falls about its feet).
+        /// where it lies, <see cref="Ragdoll.Build(Animator, IList{Collider}, int)"/>), moving at the walker's <paramref name="pace"/>
+        /// and pushed by <paramref name="impulse"/> at <paramref name="at"/>. False only for a rig without a humanoid's bones (it falls
+        /// about its feet).
         /// </summary>
-        bool GoLimp(Body b, Vector3 impulse, Vector3 at)
+        bool GoLimp(Body b, Vector3 pace, Vector3 impulse, Vector3 at)
         {
             if (b.Ragdoll != null || b.Rig == null) return b.Ragdoll != null;
             PlayerColliders();
@@ -371,6 +397,7 @@ namespace OpenCity.Combat
                 return false;
             }
             Ragdolls++;
+            b.Ragdoll.Move(pace);
             b.Ragdoll.Push(impulse, at);
             return true;
         }

@@ -176,8 +176,42 @@ namespace OpenCity.Vehicles
                 if (piece == null || piece.Go == null) { ledger.Free(i); continue; }
                 if (Time.frameCount % 15 == i % 15) IgnoreCars(piece); // a car that joined since
                 var body = piece.Body;
+                if (!body.isKinematic) KeepOffCars(piece);
                 piece.Still = SmashRules.StillFor(piece.Still, body.linearVelocity.magnitude, body.angularVelocity.magnitude, dt);
                 if (SmashRules.Settled(piece.Still, Time.time - piece.Born) || body.position.y < -50f) Freeze(i);
+            }
+        }
+
+        /// <summary>
+        /// A loose piece ignores the player cars' colliders (it would count as their crash and lift their wheels), so a car that
+        /// drives on into a falling pole would pass through it: the piece alone is moved out of the car's body and carried at the
+        /// car's speed along the way out, so it rests on the bonnet or slides off it, and the car feels nothing.
+        /// </summary>
+        void KeepOffCars(Piece piece)
+        {
+            Collider mine = piece.Capsule.enabled ? piece.Capsule : piece.Box;
+            var body = piece.Body;
+            var cars = PlayerCar.Active;
+            for (int c = 0; c < cars.Count; c++)
+            {
+                var car = cars[c];
+                if (car == null || car.Model == null || car.Rig == null || car.Rig.Body == null) continue;
+                if ((car.Model.position - body.position).sqrMagnitude > 12f * 12f) continue;
+                car.GetComponentsInChildren(false, carColliders);
+                Vector3 carV = car.Rig.Body.linearVelocity;
+                for (int k = 0; k < carColliders.Count; k++)
+                {
+                    var cc = carColliders[k];
+                    if (cc == null || !cc.enabled || cc.isTrigger) continue;
+                    var ct = cc.transform;
+                    if (!Physics.ComputePenetration(mine, body.position, body.rotation, cc, ct.position, ct.rotation, out Vector3 dir, out float depth)) continue;
+                    body.position += dir * (depth + 0.005f);
+                    piece.Go.transform.position = body.position;
+                    // no speed into the car: at least the car's own along the way out
+                    Vector3 v = body.linearVelocity;
+                    float along = Vector3.Dot(v, dir), floor = Mathf.Max(0f, Vector3.Dot(carV, dir));
+                    if (along < floor) body.linearVelocity = v + dir * (floor - along);
+                }
             }
         }
 

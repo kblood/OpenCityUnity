@@ -78,6 +78,14 @@ namespace OpenCity.Tests
             float tilt = Vector3.Angle(piece.up, Vector3.up);
             Assert.Greater(tilt, 25f, $"the lamp piece still stands ({tilt:0} deg)");
             Assert.Greater(car.Model.position.z, 8f, "the car did not drive on past the lamp");
+            // the fallen pole lies on or beside the car, never through its body
+            var pole = piece.GetComponentInChildren<CapsuleCollider>();
+            foreach (var cc in car.GetComponentsInChildren<Collider>())
+            {
+                if (cc.isTrigger || !cc.enabled || pole == null) continue;
+                bool inside = Physics.ComputePenetration(pole, pole.transform.position, pole.transform.rotation, cc, cc.transform.position, cc.transform.rotation, out _, out float depth);
+                Assert.IsFalse(inside && depth > 0.08f, $"the lamp pole is {depth:0.00} m inside the car ({cc.name})");
+            }
         }
 
         [UnityTest]

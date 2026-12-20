@@ -57,9 +57,9 @@ namespace OpenCity.Session
                 s.Crime?.Level.Clear();
                 Vector3 c = car.Model.position, f = car.Model.forward, r = car.Model.right;
                 float len = dims.z;
-                // the sidewalk is on the car's left (Unity -x), the lane on its right
-                yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) - r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
-                s.Motor.Teleport(c - f * (len * 0.5f + 1.2f) - r * 2.2f + Vector3.up * 0.05f, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
+                // the sidewalk is on the car's Unity +x (JS west, the driver's side: CitySetup.Js negates x), the lane on its -x
+                yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) + r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
+                s.Motor.Teleport(c - f * (len * 0.5f + 1.2f) + r * (dims.x * 0.5f + 1.0f) + Vector3.up * 0.05f, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
                 yield return rig.Seconds(0.4f);
 
                 // F: in, along the lane, out
@@ -90,8 +90,21 @@ namespace OpenCity.Session
                 if (Failed) yield break;
                 yield return Shot(tag + "-out");
 
-                // Shift+F at the passenger's door: that seat, then out
+                // Shift+F at the passenger's door: that seat, then out. Out of the driver's door he is on the far side: round the car's
+                // nearer end first (WalkTo goes straight, into the body)
                 var data = CarEntryData.Car(id);
+                {
+                    Vector3 me = car.Model.InverseTransformPoint(s.Motor.transform.position);
+                    float side = Mathf.Sign(CarFrame.Point(data.Seat(CarEntry.Passenger).entry).x), wide = dims.x * 0.5f + 0.9f;
+                    float front = dims.z * 0.5f + (float)(car.Data.Tuning != null ? car.Data.Tuning.ChassisOffsetM.Z : 0) + 1.0f;
+                    float back = front - dims.z - 2.0f;
+                    if (Mathf.Sign(me.x) != side && Mathf.Abs(me.x) >= 0.3f)
+                    {
+                        float end = Mathf.Abs(me.z - front) <= Mathf.Abs(me.z - back) ? front : back;
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(-side * wide, 0f, end)), 0.6f, 12f);
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(side * wide, 0f, end)), 0.6f, 12f);
+                    }
+                }
                 yield return rig.WalkTo(() => car.Model.TransformPoint(CarFrame.Point(data.Seat(CarEntry.Passenger).entry)), 0.35f, 20f);
                 yield return rig.Seconds(0.4f);
                 rig.Set(Key.LeftShift, true);
@@ -105,6 +118,7 @@ namespace OpenCity.Session
                     yield break;
                 }
                 string seat = s.CarEntry.ClaimSeat.id;
+                if (seat != CarEntry.Passenger) { Fail($"models: Shift+F at the {id}'s passenger door took '{seat}', not the front passenger's seat"); yield break; }
                 yield return rig.Seconds(0.8f);
                 {
                     Vector3 at = car.Model.TransformPoint(CarFrame.Point(s.CarEntry.ClaimSeat.anchors.seat)) + Vector3.up * 0.35f;

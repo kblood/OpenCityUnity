@@ -276,7 +276,8 @@ namespace OpenCity.Session
             {
                 TrafficRunner.Footprint(car, out double cx, out double cz, out double length, out double width);
                 double dx = me.x - cx, dz = me.y - cz;
-                if (dx * dx + dz * dz > Math.Max(16, length * length / 4 + 4)) continue;
+                double reachL = length / 2 + PlayerMotor.Radius, reachW = width / 2 + PlayerMotor.Radius; // the box's corner, the player's radius out
+                if (dx * dx + dz * dz > Math.Max(16, reachL * reachL + reachW * reachW)) continue;
                 if (car.Pose.HasY && Math.Abs(car.Pose.Y - feet.y) > 2) continue;
                 double sin = Math.Sin(car.Pose.Yaw), cos = Math.Cos(car.Pose.Yaw);
                 double along = dx * sin + dz * cos, side = dx * cos - dz * sin; // forward (sin, cos), local x (cos, -sin)

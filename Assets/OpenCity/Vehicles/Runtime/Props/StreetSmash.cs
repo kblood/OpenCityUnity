@@ -439,11 +439,12 @@ namespace OpenCity.Vehicles
             }
         }
 
-        /// <summary>The car's footprint: its model root (the footprint's centre) and heading, the catalogue's size.</summary>
+        /// <summary>The car's footprint: its chassis box's middle (the model root moved by vehicle.json dynamics.chassisOffsetM z: the
+        /// Tolvan's body is 0.31 m back of its root, lane car-models) and heading, the catalogue's size.</summary>
         static CarBox BoxOf(PlayerCar car)
         {
-            var at = car.Model.position;
             var f = Level(car.Model.forward, Vector3.forward);
+            var at = car.Model.position + f * (car.Data != null && car.Data.Tuning != null ? (float)car.Data.Tuning.ChassisOffsetM.Z : 0f);
             var size = car.Data != null ? car.Data.DimensionsM : new Vector3(1.9f, 1.5f, 4.5f);
             return new CarBox(at.x, at.z, f.x, f.z, size.x * 0.5, size.z * 0.5);
         }

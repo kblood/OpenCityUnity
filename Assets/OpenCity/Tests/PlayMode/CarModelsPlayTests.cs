@@ -106,8 +106,11 @@ namespace OpenCity.Tests
             Assert.AreEqual(CarEntry.Phase.Seated, entry.State, entry.Message);
             Assert.IsFalse(entry.Riding, "the driver");
             Assert.AreEqual(CarEntry.Driver, entry.ClaimSeat.id);
-            Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, "hips on the driver's seat");
             Assert.IsTrue(car.AcceptInput, "the driver drives");
+            // the seat error is measured a few frames after the take ends (CarEntry's seatMeasureAt)
+            yield return Until(() => entry.Log.Enter.SeatErrM >= 0f, 3f);
+            Assert.GreaterOrEqual(entry.Log.Enter.SeatErrM, 0f, "the driver's seat error measured");
+            Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, "hips on the driver's seat");
             yield return Wait(0.5f);
 
             // W: off along the floor
@@ -144,6 +147,8 @@ namespace OpenCity.Tests
             Assert.IsTrue(entry.Riding, "a passenger");
             Assert.AreEqual(CarEntry.Passenger, entry.ClaimSeat.id);
             Assert.IsFalse(car.AcceptInput, "a passenger does not drive");
+            yield return Until(() => entry.Log.Enter.SeatErrM >= 0f, 3f);
+            Assert.GreaterOrEqual(entry.Log.Enter.SeatErrM, 0f, "the passenger's seat error measured");
             Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, "hips on the passenger's seat");
             yield return Wait(0.6f);
             entry.Press();

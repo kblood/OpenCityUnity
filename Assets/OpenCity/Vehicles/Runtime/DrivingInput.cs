@@ -19,7 +19,7 @@ namespace OpenCity.Vehicles
     /// <summary>
     /// The browser build's drive keys (OpenCity src/game/input.js): W or Up drives, S or Down brakes (and reverses from a stop),
     /// A/D or Left/Right steer, R reverses, Space is the handbrake, C looks back, F gets in and out (here: the temporary spawn
-    /// key, U5e does the real entry), L toggles the lamps, H holds the horn. Gamepad (standard mapping): right trigger drives
+    /// key, U5e does the real entry), L (pad: d-pad up) toggles the lamps, H holds the horn. Gamepad (standard mapping): right trigger drives
     /// (over 0.13), left trigger brakes, left stick steers and its press is the horn, south button is the handbrake, west
     /// button is F, north button is R, right stick looks and its press looks back. The look input takes the player's
     /// sensitivity and Y inversion (<see cref="OpenCity.Player.ViewSettings"/>).
@@ -56,6 +56,7 @@ namespace OpenCity.Vehicles
                 i.LookBack |= pad.rightStickButton.isPressed;
                 i.Enter |= pad.buttonWest.wasPressedThisFrame;
                 i.Horn |= pad.leftStickButton.isPressed;
+                i.ToggleLights |= pad.dpad.up.wasPressedThisFrame; // as on a bike (BikeInput); the pause help always said so (BACKLOG 65)
                 float x = pad.leftStick.ReadValue().x;
                 if (Mathf.Abs(x) > StickDeadzone) steer -= x;
                 i.Look += pad.rightStick.ReadValue() * StickLookPixelsPerSecond * dt;

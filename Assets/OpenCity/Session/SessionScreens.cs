@@ -137,7 +137,7 @@ namespace OpenCity.Session
     /// <summary>
     /// The pause menu: Esc, P or the gamepad's Start opens and closes it, and it opens by itself when the game's window loses the focus. While
     /// it is up time stands still (physics, traffic, people, missions) and nothing but the menu reads the devices. Resume, the quality
-    /// tier, Settings, quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
+    /// tier, Settings, Controls (the controls sheet, BACKLOG 65), quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
     /// level bar per bus of the mix (<see cref="AudioMix"/>: master, music and radio, effects, vehicles, city ambience, voices), mute all,
     /// look sensitivity, invert Y and the field of view (<see cref="ViewSettings"/>), kept in PlayerPrefs in a person's session; Esc, B or
     /// Back return to the first page. It reads the Input System's devices itself, so it needs no event system in the scene. Save game
@@ -146,11 +146,11 @@ namespace OpenCity.Session
     public sealed class PauseMenu : MonoBehaviour
     {
         public const string ResumeItem = "resume", TierItem = "tier", SettingsItem = "settings", QuitItem = "quit";
-        public const string SaveItem = "save", LoadItem = "load";
+        public const string SaveItem = "save", LoadItem = "load", ControlsItem = "controls";
         public const string MuteItem = "mute", SensitivityItem = "sensitivity", InvertItem = "invertY", FovItem = "fov", BackItem = "back";
         /// <summary>The settings row of a bus of the mix ("bus-Music").</summary>
         public static string BusItem(string bus) => "bus-" + bus;
-        static readonly string[] MainItems = { ResumeItem, SaveItem, LoadItem, TierItem, SettingsItem, QuitItem };
+        static readonly string[] MainItems = { ResumeItem, SaveItem, LoadItem, TierItem, SettingsItem, ControlsItem, QuitItem };
         static readonly string[] SettingsItems = Settings();
 
         static string[] Settings()
@@ -170,6 +170,8 @@ namespace OpenCity.Session
         public Action Quit;
         /// <summary>The Save game and Load game pages.</summary>
         public SlotMenu Slots { get; private set; }
+        /// <summary>The controls sheet (BACKLOG 65): the Controls row and F1 in the menu open it over the menu; F1 in play opens it alone.</summary>
+        public ControlsSheet Controls { get; private set; }
 
         string[] Items => page == 0 ? MainItems : SettingsItems;
 
@@ -183,22 +185,6 @@ namespace OpenCity.Session
         readonly VisualElement[][] bars = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
         int selected, page;
         Vector2 pointer;
-
-        static readonly (string keys, string pad, string what)[] Help =
-        {
-            ("W A S D, mouse", "left stick, right stick", "walk, look; steer, throttle and brake in a vehicle"),
-            ("Shift / Space", "L3 / A", "on foot: run / jump"),
-            ("F", "X", "get in, get on, get out"),
-            ("Space / H", "A / L3", "in a car: handbrake / horn"),
-            ("G", "Y", "on foot, at a car on its side or roof: push it upright"),
-            ("R / C / L", "Y / R3 / d-pad up", "reverse (a fallen bike: upright) / look back / lights"),
-            ("J", "d-pad right", "start the mission at a ring (in a car: J)"),
-            (", / .", "d-pad left / right", "in a car: radio, previous / next station (and off)"),
-            ("M", "Back", "the city map: waypoint, GPS route"),
-            ("E", "B", "on foot at a shop door: shop; drive into a garage bay and stop: repair, respray"),
-            ("F5 / F9", "", "quick-save / quick-load"),
-            ("Esc or P", "Start", "pause"),
-        };
 
         public static PauseMenu Create(PlaySession session)
         {
@@ -225,16 +211,8 @@ namespace OpenCity.Session
             rule.style.marginBottom = 16;
             rule.style.backgroundColor = Page.Rule;
             boxes[0].Add(rule);
-            foreach (var (keys, pad, what) in Help)
-            {
-                var line = new VisualElement();
-                line.style.flexDirection = FlexDirection.Row;
-                line.style.marginBottom = 6;
-                boxes[0].Add(line);
-                Page.Text(line, "", keys, 14, Page.Accent, true).style.width = 130;
-                Page.Text(line, "", pad, 14, Page.Caption).style.width = 170;
-                Page.Text(line, "", what, 14, Page.Ink);
-            }
+            // the keys live on the controls sheet now (one table, BACKLOG 65), not in this box
+            Page.Text(boxes[0], "pause-hint", "Controls, or F1 at any time in play: every key and pad button.", 15, Page.Caption);
             boxes[1] = Box("settings", "SETTINGS", 1, 6f);
             var note = Page.Text(boxes[1], "settings-note", "Left and right change a setting; it is kept for the next game.", 14, Page.Caption);
             note.style.marginTop = 10;
@@ -244,6 +222,7 @@ namespace OpenCity.Session
             // settings of its own then fails an assertion in the player (UIDocument.set_panelSettings), which stopped the
             // session on start in the IL2CPP build (smoke jmxtqc1clca78).
             Slots = SlotMenu.Create(transform.parent, session);
+            Controls = ControlsSheet.Create(transform.parent, session);
             Mark();
         }
 
@@ -315,13 +294,13 @@ namespace OpenCity.Session
             if (item.StartsWith("bus-", StringComparison.Ordinal)) return MixBus.Label(item.Substring(4));
             return item switch
             {
-                ResumeItem => "Resume", SaveItem => "Save game", LoadItem => "Load game", TierItem => "Quality", SettingsItem => "Settings", QuitItem => "Quit to desktop",
+                ResumeItem => "Resume", SaveItem => "Save game", LoadItem => "Load game", TierItem => "Quality", SettingsItem => "Settings", ControlsItem => "Controls", QuitItem => "Quit to desktop",
                 MuteItem => "Mute all sound", SensitivityItem => "Look sensitivity", InvertItem => "Invert look Y", FovItem => "Field of view",
                 _ => "Back",
             };
         }
 
-        static bool Stepped(string item) => item != ResumeItem && item != SaveItem && item != LoadItem && item != SettingsItem && item != QuitItem && item != BackItem;
+        static bool Stepped(string item) => item != ResumeItem && item != SaveItem && item != LoadItem && item != SettingsItem && item != ControlsItem && item != QuitItem && item != BackItem;
 
         /// <summary>The value a stepped row shows ("&lt;   HIGH   &gt;", "&lt;   70 %   &gt;"), on either page.</summary>
         public string Value(string item)
@@ -373,6 +352,8 @@ namespace OpenCity.Session
         bool MapBusy => session != null && session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount);
         /// <summary>A shop dialog is up or shut this frame: its Esc / B go back and close it, not open the menu (lane respray-shop).</summary>
         bool ShopBusy => session != null && session.Shops != null && session.Shops.Busy;
+        /// <summary>The controls sheet is up over the game (F1) or shut this frame: its Esc / B / Start go back, not open the menu.</summary>
+        bool SheetBusy => Controls != null && (Controls.Open || Controls.ClosedFrame == Time.frameCount);
 
         /// <summary>The frame the menu last shut (-1: never): the key that shut it does nothing else that frame (B, a witness's E).</summary>
         public int ClosedFrame { get; private set; } = -1;
@@ -383,6 +364,7 @@ namespace OpenCity.Session
             if (on && session.Saves != null && session.Saves.Loading) return;
             Open = on;
             if (!on) Slots.Hide();
+            if (!on) Controls.Hide();
             if (!on) ClosedFrame = Time.frameCount;
             selected = 0;
             page = 0;
@@ -419,6 +401,7 @@ namespace OpenCity.Session
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
             if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
             if (!Open && ShopBusy) return;
+            if (!Open && SheetBusy) return;
             if (Open && Slots.Open)
             {
                 // a slot page: P or Start shut the menu; Esc or B go back to it (the page's own keys)
@@ -426,6 +409,14 @@ namespace OpenCity.Session
                 else if (Slots.Tick() is string load) { Show(false); session.Saves.LoadFrom(load); }
                 return;
             }
+            if (Open && Controls.Open)
+            {
+                // the controls sheet: P or Start shut the menu; F1, Esc, Backspace or B go back to it
+                if (Hit(kb?.pKey) || Hit(pad?.startButton)) Show(false);
+                else Controls.Tick();
+                return;
+            }
+            if (Open && !OnSettings && Hit(kb?.f1Key)) { Controls.Show(true); return; }
             bool back = Hit(kb?.escapeKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast));
             if (Open && OnSettings && (back || Hit(kb?.backspaceKey))) { ShowSettings(false); return; }
             if (back || Hit(kb?.pKey)) { Show(!Open); return; }
@@ -467,7 +458,7 @@ namespace OpenCity.Session
         // play-session 03d/03e); after the frame's input and the route's coroutines, so a page opened or shut this frame counts.
         void LateUpdate()
         {
-            if (boxes[0] != null) boxes[0].style.visibility = Open && Slots.Open ? Visibility.Hidden : Visibility.Visible;
+            if (boxes[0] != null) boxes[0].style.visibility = Open && (Slots.Open || Controls.Open) ? Visibility.Hidden : Visibility.Visible;
         }
 
         void Move(int by)
@@ -503,6 +494,7 @@ namespace OpenCity.Session
             {
                 case ResumeItem: Show(false); break;
                 case SaveItem: case LoadItem: Slots.Show(Selected == SaveItem); break;
+                case ControlsItem: Controls.Show(true); break;
                 case SettingsItem: ShowSettings(true); break;
                 case BackItem: ShowSettings(false); break;
                 case QuitItem:
@@ -514,7 +506,7 @@ namespace OpenCity.Session
 
         void OnApplicationFocus(bool focus)
         {
-            if (!focus && session != null && !session.Setup.Unattended && !MapBusy) Show(true);
+            if (!focus && session != null && !session.Setup.Unattended && !MapBusy && !SheetBusy) Show(true);
         }
 
         void OnDestroy()

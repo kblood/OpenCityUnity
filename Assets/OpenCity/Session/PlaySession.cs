@@ -144,8 +144,10 @@ namespace OpenCity.Session
         public SessionSaves Saves { get; private set; }
         /// <summary>The pause map and the GPS (BACKLOG 60, 61): M or the pad's Back.</summary>
         public MapScreen Map { get; private set; }
-        /// <summary>A game screen pauses the game (the menu or the map).</summary>
-        public bool Paused => Menu != null && Menu.Open || Map != null && Map.Open;
+        /// <summary>A game screen pauses the game (the menu, the map or the controls sheet).</summary>
+        public bool Paused => Menu != null && (Menu.Open || Menu.Controls != null && Menu.Controls.Open) || Map != null && Map.Open;
+        /// <summary>First-run tips under the context prompt (BACKLOG 65), once per save; off in automated runs.</summary>
+        public SessionTips Tips { get; private set; }
         /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).
         /// The police read it.</summary>
         public CrimeReporter Crime { get; private set; }
@@ -460,6 +462,8 @@ namespace OpenCity.Session
             Menu = PauseMenu.Create(this);
             Map = MapScreen.Create(this);
             StartShops(); // lane respray-shop: Slant Motor Works and Wren Corner Market (PlaySession.Shops.cs)
+            Tips = new SessionTips(this, Saves.Flags, enabled: !SessionTips.Automated(this));
+            Missions.ModelHook += Tips.Fill; // last, after the hooks that blank the prompt (down, shops)
         }
 
         bool SpawnPlayer()
@@ -910,6 +914,7 @@ namespace OpenCity.Session
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
+            && (Menu == null || Menu.Controls == null || !Menu.Controls.Open && Menu.Controls.ClosedFrame != Time.frameCount)
             && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)
             && (Shops == null || !Shops.Busy);
 

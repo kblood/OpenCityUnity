@@ -60,6 +60,8 @@ namespace OpenCity.Missions
         public readonly CashTicker Cash = new CashTicker();
         /// <summary>How long the health bar flashes after a hit (s).</summary>
         public const float HurtSeconds = 0.6f;
+        /// <summary>How high above its feet a mission target's overhead marker floats (m): a person, a car.</summary>
+        public const float TargetPersonHeight = 2.4f, TargetCarHeight = 2.9f;
         float hurtLeft;
         Vitals watched;
 
@@ -71,14 +73,14 @@ namespace OpenCity.Missions
         Texture2D minimap;
 
         public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false,
-            Wallet wallet = null, Vitals vitals = null)
+            Wallet wallet = null, Vitals vitals = null, IMissionCast cast = null)
         {
             var go = new GameObject("OpenCity Missions");
             var host = go.AddComponent<MissionHost>();
             host.Motor = motor;
             host.Origin = origin;
             host.Content = content ?? MissionContent.Load();
-            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles, wallet) { HideRefused = hideRefused };
+            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles, wallet, cast) { HideRefused = hideRefused };
             if (vitals != null) host.Vitals = vitals;
             host.Panel = HudPanel.Create(hudTarget);
             host.minimap = host.Content.MinimapTexture();
@@ -137,6 +139,9 @@ namespace OpenCity.Missions
             m.Blips.Clear();
             Director.Blips(m.Blips);
             Markers.Apply(Director.Mission == null, Director.Goal());
+            // the contact to follow (yellow), the guard or the rival car (red), marked overhead (lane mission-objectives)
+            var target = Director.Target(out bool enemy, out bool targetCar);
+            Markers.ApplyTarget(target, enemy, targetCar ? TargetCarHeight : TargetPersonHeight);
             ModelHook?.Invoke(m);
             Panel.View.Apply(m);
             Redraws++;

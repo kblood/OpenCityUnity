@@ -8,18 +8,37 @@ namespace OpenCity.Missions
     /// <summary>
     /// The mission markers in the world, after the browser's (src/game/missions/index.js): a gold ring (torus, radius 1.15) with a
     /// faint open corona cylinder at every mission start while none runs, and a teal ring (radius 2.8) on the current objective.
+    /// An objective that is a person or a car (follow the target, escape the rival) gets a small pointer over it instead: an
+    /// inverted pyramid, yellow for a target and red for an enemy, that bobs and turns slowly and keeps a readable size on screen
+    /// far off (<see cref="ApplyTarget"/>).
     /// Positions are set from JS-frame points each frame through the floating origin, so a rebase cannot strand them.
     /// </summary>
     public sealed class MissionMarkers : MonoBehaviour
     {
         public const string MaterialFolder = "OpenCityMissions/Materials/";
         static readonly Color Gold = new Color32(0xf0, 0xc8, 0x79, 255), Teal = new Color32(0x55, 0xdf, 0xcd, 255);
+        /// <summary>The pointer's colours: the map's target yellow and enemy red (OpenCity.Hud.MapStyle, MissionTarget and MissionEnemy).</summary>
+        public static readonly Color TargetYellow = new Color32(0xfa, 0xe0, 0x8a, 255), EnemyRed = new Color32(0xfc, 0x69, 0x72, 255);
+        /// <summary>The pointer's tip above the point given to <see cref="ApplyTarget"/> (m): over a person's feet, over a car's
+        /// ground point (it clears the roof).</summary>
+        public const float PersonHeight = 2.6f, CarHeight = 2.4f;
+        /// <summary>The pointer's size (m: its height, and the half-width of its top), its bob (m, cycles per second) and its turn (degrees per second).</summary>
+        public const float PointerHeight = 0.55f, PointerHalfWidth = 0.3f, BobMetres = 0.12f, BobHz = 0.6f, SpinDegrees = 70f;
 
         public FloatingOrigin origin;
         readonly List<Marker> starts = new List<Marker>();
         Marker goal;
-        Mesh ring, corona;
-        Material goldMat, tealMat, coronaMat;
+        Mesh ring, corona, pointer;
+        Material goldMat, tealMat, coronaMat, targetMat, enemyMat;
+        Transform pointerRoot;
+        MeshRenderer pointerRenderer;
+
+        /// <summary>The pointer is shown (a target or an enemy), its tip (engine frame) and its scale (1 near, more far off) this frame.</summary>
+        public bool TargetShown => pointerRoot != null && pointerRoot.gameObject.activeSelf;
+        public Vector3 TargetAt => pointerRoot != null ? pointerRoot.position : Vector3.zero;
+        public float TargetScale => pointerRoot != null ? pointerRoot.localScale.y : 0f;
+        /// <summary>The pointer shows an enemy (red), not a target (yellow).</summary>
+        public bool TargetEnemy { get; private set; }
 
         sealed class Marker
         {
@@ -34,9 +53,19 @@ namespace OpenCity.Missions
             goldMat = Mat("MarkerGold", Gold, 0.8f);
             tealMat = Mat("MarkerTeal", Teal, 0.8f);
             coronaMat = Mat("MarkerCorona", Gold, 0.14f);
+            pointer = Pointer(PointerHalfWidth, PointerHeight);
+            targetMat = Mat("MarkerTarget", TargetYellow, 0.85f);
+            enemyMat = Mat("MarkerEnemy", EnemyRed, 0.85f);
             foreach (var p in startPoints) starts.Add(Make("MissionStart", goldMat, 1.15f, true));
             goal = Make("MissionGoal", tealMat, 2.8f, false);
             goal.Root.gameObject.SetActive(false);
+            var t = new GameObject("MissionTargetPointer");
+            t.transform.SetParent(transform, false);
+            t.AddComponent<MeshFilter>().sharedMesh = pointer;
+            pointerRenderer = t.AddComponent<MeshRenderer>();
+            pointerRenderer.sharedMaterial = targetMat; pointerRenderer.shadowCastingMode = ShadowCastingMode.Off; pointerRenderer.receiveShadows = false;
+            pointerRoot = t.transform;
+            t.SetActive(false);
             Points = startPoints;
         }
 
@@ -78,6 +107,33 @@ namespace OpenCity.Missions
             bool g = !showStarts && goalPoint.HasValue;
             goal.Root.gameObject.SetActive(g);
             if (g) goal.Root.position = Engine(goalPoint.Value);
+        }
+
+        /// <summary>Shows the pointer over the objective's person or car at <paramref name="at"/> (JS frame; null hides it), its tip
+        /// <paramref name="height"/> m above that point (<see cref="PersonHeight"/>, <see cref="CarHeight"/>), red for an
+        /// <paramref name="enemy"/>, else yellow. Call it every frame while it shows: it bobs, turns, and grows with distance so it
+        /// keeps about the witness markers' size on screen (OpenCity.Wanted.CallMarkers.SizeAt), never smaller than its own.</summary>
+        public void ApplyTarget(JsPoint? at, bool enemy, float height)
+        {
+            if (pointerRoot == null) return;
+            bool on = at.HasValue;
+            if (pointerRoot.gameObject.activeSelf != on) pointerRoot.gameObject.SetActive(on);
+            if (!on) return;
+            float now = Time.time;
+            Vector3 tip = Engine(at.Value) + Vector3.up * (height + BobMetres * Mathf.Sin(now * BobHz * Mathf.PI * 2f));
+            float scale = 1f;
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                float k = 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / 1080f; // metres per reference pixel at 1 m
+                float size = OpenCity.Wanted.CallMarkers.SizeAt(Vector3.Distance(cam.transform.position, tip), k);
+                scale = Mathf.Max(1f, size / OpenCity.Wanted.CallMarkers.MinSize);
+            }
+            // the mesh's pivot is its tip, so a pointer drawn bigger far off grows upward, clear of the head or the roof
+            pointerRoot.SetPositionAndRotation(tip, Quaternion.Euler(0f, Mathf.Repeat(now * SpinDegrees, 360f), 0f));
+            pointerRoot.localScale = new Vector3(scale, scale, scale);
+            if (TargetEnemy != enemy) pointerRenderer.sharedMaterial = enemy ? enemyMat : targetMat;
+            TargetEnemy = enemy;
         }
 
         Vector3 Engine(JsPoint p) => origin != null ? origin.ToEngine(-p.X, p.Y, p.Z) : new Vector3((float)-p.X, (float)p.Y, (float)p.Z);
@@ -123,6 +179,21 @@ namespace OpenCity.Missions
                     t.Add(a); t.Add(c); t.Add(b); t.Add(b); t.Add(c); t.Add(d);
                 }
             var mesh = new Mesh { name = "MissionRing" };
+            mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>The pointer: an inverted square pyramid, its tip at the origin and its top (half-width <paramref name="half"/>) at
+        /// <paramref name="height"/>, with a lid; drawn from both sides by the marker materials.</summary>
+        static Mesh Pointer(float half, float height)
+        {
+            var v = new List<Vector3>
+            {
+                Vector3.zero,
+                new Vector3(-half, height, -half), new Vector3(half, height, -half), new Vector3(half, height, half), new Vector3(-half, height, half),
+            };
+            var t = new List<int> { 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4, 1, 2, 3, 1, 3, 4 };
+            var mesh = new Mesh { name = "MissionPointer" };
             mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
             return mesh;
         }

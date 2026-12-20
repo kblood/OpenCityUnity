@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -52,14 +52,14 @@ namespace OpenCity.Session
 
         /// <summary>
         /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 4, shops 2,
-        /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
+        /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation and the helicopter's rotor; vehicles: driver reactions, the
         /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
-            ("core", new[] { "controls", "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "weather" }),
+            ("core", new[] { "controls", "costs", "walk", "settings", "save", "weapons", "harm", "mug", "polish", "car", "map", "upright", "death", "weather" }),
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
@@ -242,6 +242,7 @@ namespace OpenCity.Session
                 // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
+                if (!Failed && !skip.Contains("weapons") && !skip.Contains("mug")) yield return Mug(); // lane mugging (PlaySessionRoute.Mugging.cs)
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }

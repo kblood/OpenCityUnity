@@ -47,6 +47,8 @@ namespace OpenCity.Session
         const string South = "lane:downtown.v2.0#2:f0", North = "lane:downtown.v2.0#2:b0", West = "lane:downtown.u3.0#1:b0", DropLane = "lane:downtown.v3.0#0:b0", FarLanes = "lane:arterial.ns#13:b0,lane:arterial.ew#9:f0,lane:downtown.v4.0#1:f0";
         /// <summary>The kerb strip across the street, beside the northbound lane.</summary>
         const double FarKerbX = 307.75;
+        /// <summary>The far pavement's inner walking line, clear of the kerb's lamps and trees (lane smoke-flakes).</summary>
+        const double InnerWalkX = 311.0;
         /// <summary>How far ahead (s) the test rider reads the motorcycle's heading from its turn rate at cruise speed.</summary>
         const float RideLeadS = 0.35f;
 
@@ -1158,7 +1160,11 @@ namespace OpenCity.Session
                 var drop = s.Missions.Content.Place(mission.Objectives[1].Anchor);
                 // onto the sidewalk first (the parked car is in the straight way), then along it
                 if (Me.x < 309) yield return rig.WalkTo(Js(310.4, Me.y + 1), 0.6f, 15f);
-                yield return rig.WalkTo(Js(ring.X, ring.Z), 0.5f, 60f);
+                // lane smoke-flakes: along the inner side of the pavement, off the kerb's lamp line (a lamp by a car stands solid
+                // since smash-props: the straight line from beside the parked car walked into one for the whole minute)
+                yield return rig.WalkTo(Js(InnerWalkX, Me.y), 0.4f, 10f);
+                yield return rig.WalkTo(Js(InnerWalkX, ring.Z + 1.5), 0.6f, 45f);
+                yield return rig.WalkTo(Js(ring.X, ring.Z), 0.5f, 15f);
                 for (float until = Time.time + 2f; director.NearStart() == null && Time.time < until;) yield return null;
                 if (director.NearStart()?.Id != mission.Id) { Fail("the player is not at the start ring of Corner Courier"); yield break; }
                 yield return rig.Seconds(0.4f);

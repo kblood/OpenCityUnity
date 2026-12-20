@@ -70,6 +70,9 @@ namespace OpenCity.Session
         {
             UIDocument document;
             (document, settings) = Page.Panel(gameObject, Order);
+            // Expand: the panel is never under 1920x1080 logical pixels, so the 1780-wide sheet fits whole at its own size on a wide
+            // screen (whose panel would be about 920 high under the HUD's match 0.5) and on a 4:3 or 5:4 one (narrower than 1780).
+            settings.screenMatchMode = PanelScreenMatchMode.Expand;
             root = document.rootVisualElement;
             root.style.backgroundColor = new Color(0.03f, 0.05f, 0.06f, 0.8f);
             root.style.alignItems = Align.Center;

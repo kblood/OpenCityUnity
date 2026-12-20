@@ -10,7 +10,7 @@ namespace OpenCity.Tests
 {
     /// <summary>
     /// BACKLOG 65: the controls sheet (F1) fits every screen: the whole sheet inside the panel (shrunk on a wide screen's shorter
-    /// panel, never below a readable size at 16:9), no text outside its row, no two rows on top of each other.
+    /// panel at its own size: its panel expands to at least 1920x1080 logical pixels), no text outside its row, no two rows on top of each other.
     /// </summary>
     public class ControlsSheetLayoutTests
     {
@@ -31,8 +31,9 @@ namespace OpenCity.Tests
                 var failures = new List<string>();
                 if (box.xMin < panel.xMin - 0.5f || box.yMin < panel.yMin - 0.5f || box.xMax > panel.xMax + 0.5f || box.yMax > panel.yMax + 0.5f)
                     failures.Add($"the sheet {box} leaves the {panel.width}x{panel.height} panel (fit x{sheet.Fit:0.00})");
-                if (size.x * 9 == size.y * 16) Assert.AreEqual(1f, sheet.Fit, 0.001f, "a 16:9 screen shows the sheet at full size");
-                Assert.Greater(sheet.Fit, 0.8f, "the sheet would be too small to read");
+                Assert.AreEqual(1f, sheet.Fit, 0.001f, "the sheet shows at its own size (its panel is at least 1920x1080 logical)");
+                Assert.GreaterOrEqual(panel.width, 1919f, "panel width");
+                Assert.GreaterOrEqual(panel.height, 1079f, "panel height");
                 var rows = new List<(string name, Rect at)>();
                 foreach (var label in sheet.Labels)
                 {

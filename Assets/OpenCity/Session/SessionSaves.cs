@@ -89,6 +89,9 @@ namespace OpenCity.Session
         public PlayerCar LastCar { get; private set; }
         /// <summary>Time played: the loaded save's and this session's since (s, the menu's pauses not counted).</summary>
         public double PlaySeconds { get; private set; }
+        /// <summary>The live save's flags (BACKLOG 65: "tip.cars" and the other first-run tips shown); a save keeps them, a load
+        /// replaces them, a new game starts with none.</summary>
+        public readonly SortedSet<string> Flags = new SortedSet<string>(StringComparer.Ordinal);
         /// <summary>A load is under way (the screen goes black, the city round the place comes in).</summary>
         public bool Loading { get; private set; }
         /// <summary>The fade of a load, 0 to 1 (the session draws it with the others).</summary>
@@ -183,6 +186,7 @@ namespace OpenCity.Session
             if (s.Missions != null && s.Missions.Director != null)
                 foreach (var m in s.Missions.Director.Completed.OrderBy(p => p.Key, StringComparer.Ordinal))
                     save.Missions.Add(new SavedMission { Id = m.Key, Passes = m.Value });
+            foreach (string f in Flags) save.Flags.Add(f);
             var last = LiveLastCar();
             if (last != null)
                 save.Cars.Add(new SavedCar { Model = last.Data.Id, Paint = last.Paint, Place = Place(last.Model.position, last.Model.forward), Role = SavedCar.LastDriven });
@@ -335,6 +339,9 @@ namespace OpenCity.Session
                 }
             }
             s.Missions?.Director?.RestorePasses(save.Missions.Select(m => new KeyValuePair<string, int>(m.Id, m.Passes)));
+            Flags.Clear();
+            Flags.UnionWith(save.Flags);
+            s.Tips?.Loaded(Flags);
             foreach (var c in save.Cars) PutCar(c);
 
             // and where he stands: on the street there, clear of what stands on it now

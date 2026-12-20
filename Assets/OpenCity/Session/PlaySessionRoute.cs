@@ -184,6 +184,7 @@ namespace OpenCity.Session
                 yield return Shot("01-start");
                 if (!Failed && s.Pickups != null && s.Pickups.Count > 0) yield return AmmoBox();
                 if (!Failed) yield return Vitals();
+                if (!Failed && !skip.Contains("controls")) yield return ControlsLeg(); // lane controls-sheet (PlaySessionRoute.Controls.cs)
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("save")) yield return QuickSaveLoad();

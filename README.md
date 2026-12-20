@@ -143,7 +143,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death, the weather | 8 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 8 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

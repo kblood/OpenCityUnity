@@ -7,7 +7,9 @@ namespace OpenCity.Traffic
     /// <summary>
     /// The car meshes (Resources/OpenCityTraffic/Cars, tools/traffic/export-cars.mjs) as Unity meshes, and the signal face board. The car
     /// files are in OpenCity's frame; Unity's x is the mirror of it, so x is negated and the winding flipped. The vertex colour's red is
-    /// the part id times 25 (OCCar in OpenCityCar.hlsl).
+    /// the part id times 25 (OCCar in OpenCityCar.hlsl). On the head and tail lamps (parts 3 and 4) the green says the car's side (255 its
+    /// left, Unity -x) and the alpha 0 marks an indicator lens (<see cref="CarCatalog.IsIndicator"/>, BACKLOG 82); every other vertex
+    /// has green 0 and alpha 255. The green is constant over each side's lamps, so only the alpha blends across a lens's edge.
     /// </summary>
     public static class TrafficMeshes
     {
@@ -25,7 +27,7 @@ namespace OpenCity.Traffic
             if (cache.TryGetValue(name, out var mesh) && mesh != null) return mesh;
             var asset = Resources.Load<TextAsset>(CarFolder + name);
             if (asset == null) return null;
-            mesh = Build(CarMeshData.Parse(asset.bytes), name);
+            mesh = Build(CarMeshData.Parse(asset.bytes), name, false, model, lod);
             cache[name] = mesh;
             return mesh;
         }
@@ -33,8 +35,11 @@ namespace OpenCity.Traffic
         public static string FileName(int model, int lod) => CarCatalog.Models[model] + (lod == 0 ? ".near" : ".far");
 
         /// <param name="keepReadable">Leave the arrays on the CPU side, for a test that reads the mesh back.</param>
-        public static Mesh Build(CarMeshData d, string name, bool keepReadable = false)
+        /// <param name="model">The catalogue model (<see cref="CarCatalog.Models"/>), for its indicator lenses; -1: none marked.</param>
+        /// <param name="lod">0 near, 1 far (the far mesh's coarse lenses are marked with a wider margin).</param>
+        public static Mesh Build(CarMeshData d, string name, bool keepReadable = false, int model = -1, int lod = 0)
         {
+            float margin = lod == 0 ? CarCatalog.IndicatorMarginNear : CarCatalog.IndicatorMarginFar;
             int n = d.Vertices;
             var pos = new Vector3[n];
             var nor = new Vector3[n];
@@ -43,7 +48,11 @@ namespace OpenCity.Traffic
             {
                 pos[i] = new Vector3(-d.Position[i * 3], d.Position[i * 3 + 1], d.Position[i * 3 + 2]);
                 nor[i] = new Vector3(-d.Normal[i * 3], d.Normal[i * 3 + 1], d.Normal[i * 3 + 2]);
-                col[i] = new Color32((byte)(d.Part[i] * 25), 0, 0, 255);
+                byte part = d.Part[i];
+                bool lamp = part == 3 || part == 4;
+                float fx = d.Position[i * 3], fy = d.Position[i * 3 + 1], fz = d.Position[i * 3 + 2];
+                bool indicator = lamp && CarCatalog.IsIndicator(model, part, fx, fy, fz, margin);
+                col[i] = new Color32((byte)(part * 25), (byte)(lamp && fx > 0f ? 255 : 0), 0, (byte)(indicator ? 0 : 255));
             }
             var tri = new int[d.Index.Length];
             for (int i = 0; i + 2 < tri.Length; i += 3) { tri[i] = d.Index[i]; tri[i + 1] = d.Index[i + 2]; tri[i + 2] = d.Index[i + 1]; }

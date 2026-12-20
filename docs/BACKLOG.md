@@ -93,7 +93,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 79 | Store holdup (aim at clerk, bag fills, alarm; clerk complies/calls/heroes) | crime | missing | M | 6, 17, 67 | Big money crime | todo |
 | 80 | Bodied traffic cars that crash, dent and get shoved | traffic | missing | L | lane traffic-motion | Crashes into traffic feel fake with kinematic proxies | todo |
 | 81 | Runtime paint scratches, wear, grime, glass crash marks | damage | partial | M | - | Kit exists; only used at import | partial 9f43fcf (bullet dents + glass cracks at runtime; no scratches/grime yet) |
-| 82 | Turn indicators / hazard lights | lights | missing | S | - | Small believability extra | todo |
+| 82 | Turn indicators / hazard lights | lights | missing | S | - | Small believability extra | done lane/pad-indicators (GameSystems traffic 0.11.0 TurnSignals: AI blinks before junction turns, when passing and pulling out from the kerb, hazards when stopped for good or abandoning; vehicles 0.9.0 IndicatorState: player Z/X or LB/RB, self-cancelling after the turn, B or LB+RB hazards; parked cars pull out blinking on HIGH/MEDIUM; emissive only on every tier; alarms flash all lamps as before) |
 | 83 | LOD: building LODs, octahedral impostors, dithered cross-fade | LOD | partial | L | - | Popping is visible; far detail per realism goal | todo |
 | 84 | Landmarks (Ledger Needle, Brindle Hoist, Cinder Twins) as silhouettes + map markers | far field | missing | M | - | Skyline orientation | todo |
 | 85 | Smashable props (lamps snap, hydrant spray, bins tumble, bollards stop cars) | street furniture | missing | L | - | Crashing into furniture is a GTA staple | todo |

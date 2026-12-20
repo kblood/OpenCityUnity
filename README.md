@@ -46,11 +46,11 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | mouse wheel | d-pad left / right | previous / next gun |
 | right mouse (hold) | LT (hold) | aim over the shoulder (draws the last gun) |
 | left mouse | RT | fire (from the hip the gun comes up first; hold: the rifle keeps firing) |
-| R | X while aiming | reload |
+| R | LT + X | reload (while aiming, the pad's X only reloads, never a car door) |
 | Q | R3 | swap the aiming shoulder |
 | **Cars: in, out, doors** | | |
 | F | X | get in at a door; get out (stopped); climb out of a tipped car |
-| Shift+F | - | ride as a passenger (front or back seat) |
+| Shift+F | X (hold) | ride as a passenger (front or back seat) |
 | F at a locked car | X | break the window, then get in (a crime; may sound the alarm) |
 | F at slow traffic | X | pull the driver out and take the car (a crime) |
 | E | B | open or shut a door, the hood, the trunk or the fuel flap |
@@ -64,6 +64,8 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | C (hold) | R3 (hold) | look back |
 | mouse | right stick | look round |
 | , / . | d-pad left / right | radio: previous / next station (off is on the dial) |
+| Z / X | LB / RB | indicator left / right (again: off; it cancels itself after the turn) |
+| B | LB + RB | hazard lights on / off |
 | **Bicycle and motorcycle** | | |
 | F | X | get on (a fallen bike: pick it up); get off |
 | W / Up, S / Down | RT / LT | pedal or throttle / brake (stopped: walk it back) |
@@ -89,13 +91,13 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
 | click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
 | **Missions, weather, lamps** | | |
-| J | d-pad right | start a mission at its ring; after a fail, try again (pad: not in a car; on foot it also steps the gun) |
-| Y | - | bring the next weather in (clear, overcast, rain) |
+| J | d-pad right | start a mission at its ring (there the d-pad does not step the gun); after a fail, try again (pad: not in a car) |
+| Y | - | bring the next weather in (clear, overcast, rain; keyboard only, a convenience) |
 | L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
 | **Game** | | |
 | Esc or P | Start | pause: save, load, quality, settings, controls, quit |
 | F1 | Start, Controls | this sheet |
-| F5 / F9 | - | quick-save / quick-load (no save while wanted or on a mission) |
+| F5 / F9 | - | quick-save / quick-load (keyboard only: the pad saves and loads from Start; no save while wanted or on a mission) |
 | Backspace | d-pad down | hide a tip |
 
 <!-- controls:end -->

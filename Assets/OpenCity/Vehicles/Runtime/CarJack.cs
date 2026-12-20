@@ -162,7 +162,7 @@ namespace OpenCity.Vehicles
         {
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
         }
 
         /// <summary>The nearest traffic car slow enough whose driver's door is in reach, and how far that door is from the feet (m).</summary>

@@ -31,7 +31,7 @@ namespace OpenCity.Tests
                 WantedStars = 3, WantedPending = 4, WantedReporting = true, WantedCall = "WITNESS CALLING", WantedCallProgress = 0.4f, WantedCallSeconds = 6.2f,
                 Detection = 0.6f, WantedToast = "Suspect vehicle: teal Vireo Coupé", WantedToastAlpha = 1f,
                 WantedSearching = true, WantedArea = true, WantedAreaX = 340, WantedAreaZ = 250, WantedAreaRadius = 90,
-                TipTitle = "TIP  ·  CARS", Tip = "F at a door gets in; at a locked car F breaks the window, at slow traffic F pulls the driver out (both are crimes). Shift+F rides as a passenger. Pad: X.",
+                TipTitle = "TIP  ·  CARS", Tip = "F at a door gets in; at a locked car F breaks the window, at slow traffic F pulls the driver out (both crimes). Shift+F rides as a passenger. Pad: X (hold: passenger).",
                 TipHint = "Backspace or d-pad down: hide  ·  F1: every control", TipAlpha = 1f,
             };
             for (int i = 0; i < 12; i++) m.Blips.Add(new MapBlip { X = 300 + i * 9 - 50, Z = 270 + (i % 3) * 20 - 20, Kind = (BlipKind)(i % 5) });

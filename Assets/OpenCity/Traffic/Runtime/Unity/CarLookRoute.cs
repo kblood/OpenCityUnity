@@ -82,7 +82,7 @@ namespace OpenCity.Traffic
                         string name = TrafficMeshes.FileName(m, lod);
                         byte[] bytes = string.IsNullOrEmpty(folder) ? Resources.Load<TextAsset>(TrafficMeshes.CarFolder + name).bytes : File.ReadAllBytes(Path.Combine(folder, name + ".bytes"));
                         set.Data[m, lod] = CarMeshData.Parse(bytes);
-                        set.Mesh[m, lod] = TrafficMeshes.Build(set.Data[m, lod], name);
+                        set.Mesh[m, lod] = TrafficMeshes.Build(set.Data[m, lod], name, false, m, lod);
                     }
                 return set;
             }

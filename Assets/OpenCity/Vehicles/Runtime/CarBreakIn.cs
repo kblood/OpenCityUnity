@@ -85,7 +85,7 @@ namespace OpenCity.Vehicles
         {
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
         }
 
         /// <summary>The nearest locked car whose driver's or front passenger's door is in reach, and how far that door is from the feet (m).</summary>

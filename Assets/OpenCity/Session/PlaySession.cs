@@ -317,8 +317,13 @@ namespace OpenCity.Session
             Runner.SignalTiming = StreetJunctions.CrowdSignals(graph, SignalHeadLayout.HalfKerb);
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
             Jack = Motor.gameObject.AddComponent<CarJack>();
-            Jack.Street = new StreetJack(this);
-            Jack.CarStolen += car => Cars.Add(car);
+            var street = new StreetJack(this);
+            Jack.Street = street;
+            Jack.CarStolen += car =>
+            {
+                Cars.Add(car);
+                if (street.TookPolice) StreetJack.FitLightBar(car); // a stolen police car keeps its light bar
+            };
             Jack.readKeys = !held;
             BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
             BreakIn.readKeys = !held;
@@ -602,6 +607,7 @@ namespace OpenCity.Session
             bool blink = Crime != null && Crime.Stars > 0 && (int)(Time.unscaledTime * 1000f / 325f) % 2 == 1;
             foreach (var unit in Police.Force.Units)
             {
+                if (unit.Abandoned) continue; // an emptied car is no police on the map (lane playtest-fix)
                 var car = Police.Force.Car(unit);
                 if (car == null) continue;
                 m.Blips.Add(new OpenCity.Hud.MapBlip { X = car.Pose.X, Z = car.Pose.Z, Kind = blink ? OpenCity.Hud.BlipKind.PoliceAlert : OpenCity.Hud.BlipKind.Police });
@@ -650,7 +656,9 @@ namespace OpenCity.Session
             if (on == held) return;
             held = on;
             if (on) { motorRead = Motor.readDevices; heldCar = null; heldBike = null; }
-            Motor.readDevices = !on && motorRead;
+            // on foot and free (no car, bike or break-in has the player) the keys come back even if the hold began while one had them
+            bool free = (CarEntry == null || CarEntry.State == CarEntry.Phase.OnFoot) && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot) && (BreakIn == null || !BreakIn.Busy);
+            Motor.readDevices = !on && (motorRead || free);
             if (on) Motor.Intent = default;
             if (CarEntry != null) CarEntry.readKeys = !on;
             if (Jack != null) Jack.readKeys = !on;
@@ -759,8 +767,23 @@ namespace OpenCity.Session
             RestCars();
             if (Saves == null || !Saves.Loading) BackOnTheStreet();
             Hurt();
+            WatchKeys();
             Saves?.Tick(!held && Menu != null && !Menu.Open && Menu.ClosedFrame != Time.frameCount
                 && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount));
+        }
+
+        bool keysWereOff;
+
+        /// <summary>Logs the frame the player's keys go off while he stands on foot with nothing holding him (lane playtest-fix: once
+        /// he got out of a car he took on the move with no controls); one line when it starts, one when it ends.</summary>
+        void WatchKeys()
+        {
+            if (Motor == null) return;
+            bool free = !held && (CarEntry == null || CarEntry.State == CarEntry.Phase.OnFoot) && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot) && (BreakIn == null || !BreakIn.Busy);
+            bool off = free && Motor.enabled && !Motor.readDevices;
+            if (off == keysWereOff) return;
+            keysWereOff = off;
+            Debug.LogWarning(off ? $"[session] the player is on foot and free but his keys are off (jack {Jack?.Driver}, claim {OpenCity.Player.EntryClaims.Engaged})" : "[session] the player's keys are back");
         }
 
         PlayerCar injuring;

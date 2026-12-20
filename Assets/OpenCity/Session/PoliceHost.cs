@@ -87,6 +87,8 @@ namespace OpenCity.Session
         public string Banner { get; private set; } = "";
         public int Dispatches { get; private set; }
         public int Deployed { get; private set; }
+        /// <summary>Police cars whose whole crew was killed (they stand empty and may be taken; lane playtest-fix).</summary>
+        public int Emptied { get; private set; }
         public int Chirps { get; private set; }
         /// <summary>The busted fade, 0 (none) to 1 (black): the session's overlay shows it.</summary>
         public float Fade { get; private set; }
@@ -124,6 +126,7 @@ namespace OpenCity.Session
             Force.Deploy += OnDeploy;
             Force.Released += u => Dismiss(u);
             Force.Lost += u => Dismiss(u);
+            Force.Abandon += u => { Emptied++; Debug.Log($"[police] {u.Id} left empty: its crew of {u.Crew} fell ({Force.Emptied} car(s) emptied, reinforcements at these stars: {PoliceRules.Reinforcements(Crime != null ? Crime.Stars : 0)} car(s) past the stars' own)"); };
             NavMesh = PoliceNavMesh.Create(Tier);
             NavMesh.Focus = () => Motor != null ? Motor.transform.position : Vector3.zero;
             NavMesh.Wanted = () => enabled && (Crime != null && Crime.Stars > 0 || Officers.Count > 0);
@@ -200,6 +203,7 @@ namespace OpenCity.Session
             Crime.Units.Clear();
             foreach (var u in Force.Units)
             {
+                if (u.Abandoned) continue; // nobody in it
                 var c = Force.Car(u);
                 if (c == null) continue;
                 Crime.Units.Add(new WantedUnit(u.Id, new WantedPoint(c.Pose.X, c.Pose.HasY ? c.Pose.Y : 0, c.Pose.Z), tag: u));

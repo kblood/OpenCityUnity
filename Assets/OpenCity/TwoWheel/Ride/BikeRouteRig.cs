@@ -206,11 +206,21 @@ namespace OpenCity.TwoWheel.Ride
         }
 
         /// <summary>Walks the player with real input: the mouse turns the view toward the point, W walks.</summary>
-        public IEnumerator WalkTo(Func<Vector3> point, float within, float seconds)
+        public IEnumerator WalkTo(Func<Vector3> point, float within, float seconds) => WalkTo(point, within, seconds, null);
+
+        /// <summary>As above, stopping where he is (still walking, the keys let go) the frame <paramref name="stop"/> holds (lane
+        /// playtest-fix: F the moment a prompt shows, as a player does).</summary>
+        public IEnumerator WalkTo(Func<Vector3> point, float within, float seconds, Func<bool> stop)
         {
             float end = Time.time + seconds;
             while (Time.time < end)
             {
+                if (stop != null && stop())
+                {
+                    InputSystem.QueueStateEvent(mouse, new MouseState());
+                    Keys();
+                    yield break;
+                }
                 Vector3 to = point() - Motor.transform.position;
                 to.y = 0f;
                 if (to.magnitude <= within) break;

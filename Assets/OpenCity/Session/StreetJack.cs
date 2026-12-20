@@ -25,6 +25,41 @@ namespace OpenCity.Session
 
         public StreetJack(PlaySession session) => this.session = session;
 
+        /// <summary>Whether the last car <see cref="Take"/> took out of the traffic was a police car (its light bar goes with it).</summary>
+        public bool TookPolice { get; private set; }
+
+        /// <summary>
+        /// A police car's light bar on a stolen car: the traffic's own bar mesh for the police model, set on the roof of the player car's
+        /// model, lights off as on a parked unit. The roof is the traffic's near mesh of the car's own model: the traffic meshes are
+        /// exported in the GLB's frame (x mirrored as the importer mirrors it), so it is the model's frame. Not the model's renderers:
+        /// DentBinding's per-car mesh copies carry bounds 0.8 m past the rest shape (BoundsSlackM), and a bar fitted to them stood
+        /// 0.8 m over the roof (play-62 on ps-high12, lane playtest-fix). Null without the meshes.
+        /// </summary>
+        public static GameObject FitLightBar(PlayerCar car)
+        {
+            if (car == null || car.Model == null || car.Data == null) return null;
+            var mesh = OpenCity.Traffic.TrafficMeshes.LightBar(TrafficCatalog.PoliceModel);
+            int own = System.Array.IndexOf(TrafficCatalog.Models, car.Data.Id);
+            var body = own >= 0 ? OpenCity.Traffic.TrafficMeshes.Car(own, 0) : null;
+            if (mesh == null || body == null) return null;
+            var go = new GameObject("LightBar");
+            go.transform.SetParent(car.Model, false);
+            go.transform.localPosition = BarOffset(body.bounds, mesh.bounds);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = OpenCity.Traffic.TrafficMeshes.CarMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.SetShaderUserValue(0u);
+            return go;
+        }
+
+        /// <summary>
+        /// Where a bar mesh (<paramref name="bar"/>, built on some car's roof) goes on a body of bounds <paramref name="body"/>: centred
+        /// across, standing on its top, a twentieth of the half length behind the middle (where TrafficMeshes.LightBar puts it).
+        /// </summary>
+        public static Vector3 BarOffset(Bounds body, Bounds bar) =>
+            new Vector3(body.center.x - bar.center.x, body.max.y - bar.min.y, body.center.z - body.extents.z * 0.05f - bar.center.z);
+
         sealed class Who
         {
             public int Cast;
@@ -45,9 +80,22 @@ namespace OpenCity.Session
             {
                 double dx = car.Pose.X - me.x, dz = car.Pose.Z - me.y;
                 if (dx * dx + dz * dz > radius * radius) continue;
+                // a police car only once its crew was killed (it stands empty); one with an officer in it, or out of it, is theirs
+                bool empty = false;
+                if (TrafficCatalog.IsPolice(car.Role) && !EmptyPolice(car.Id, out empty)) continue;
                 runner.EnginePose(car, out Vector3 p, out Quaternion r);
-                into.Add(Describe(car, p, r));
+                var c = Describe(car, p, r);
+                c.Empty = empty;
+                into.Add(c);
             }
+        }
+
+        /// <summary>Whether police car <paramref name="id"/> may be taken: only a unit whose whole crew fell (lane playtest-fix).</summary>
+        bool EmptyPolice(string id, out bool empty)
+        {
+            var unit = session.Police != null && session.Police.Force != null ? session.Police.Force.Unit(id) : null;
+            empty = unit != null && unit.Abandoned;
+            return empty;
         }
 
         static CarJack.TrafficCar Describe(GameSystems.Traffic.TrafficCar car, Vector3 p, Quaternion r) => new CarJack.TrafficCar
@@ -65,13 +113,18 @@ namespace OpenCity.Session
             taken = default;
             var runner = session.Runner;
             var car = runner?.Traffic?.Get(id);
+            TookPolice = false;
             if (car == null) return false;
             var described = Describe(car, default, default);
+            // whether an emptied police car (no driver to seat); which police cars may be stolen is Near's to say (a crewed one never
+            // is a candidate): CarWrecks takes a blown-up police car through here too, crew or not, to leave its burning wreck
+            if (TrafficCatalog.IsPolice(car.Role)) { EmptyPolice(id, out bool empty); described.Empty = empty; }
             if (!runner.Take(id, out Vector3 p, out Quaternion r, out double speed)) return false;
             described.Position = p;
             described.Rotation = r;
             described.Speed = (float)speed;
             taken = described;
+            TookPolice = TrafficCatalog.IsPolice(car.Role);
             return true;
         }
 

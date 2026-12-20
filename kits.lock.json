@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "016ce409fe6e62f5b711c4e71dfc080a6769bba7",
+  "commit": "0afc045b83b951247ac28f878e4d3b1b338f3e3d",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -163,8 +163,8 @@
       }
     },
     "com.gamesystems.police": {
-      "version": "0.7.1",
-      "tag": "com.gamesystems.police/v0.7.1",
+      "version": "0.7.2",
+      "tag": "com.gamesystems.police/v0.7.2",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -180,7 +180,7 @@
         "Runtime/Core/Perception.cs.meta": "befdc54a05ca9074e0effaa6f9e3c78bb11112165095a32808416c70bc3d9e6f",
         "Runtime/Core/PoliceDispatch.cs": "b0a9be505bbb0edfdda9c95c3118c803dd6f16e13c3ca6587dbafab246044c3c",
         "Runtime/Core/PoliceDispatch.cs.meta": "56dcf9b0d2556d667fe55b2ee28f7b7783e7e58b39e1e5e9dcc7c81abe1c6a11",
-        "Runtime/Core/PoliceForce.cs": "e6922724dfc6845c38ae6d5d410d2ed13c74662bc3980444f8d82ef6c376ed91",
+        "Runtime/Core/PoliceForce.cs": "22aac3a17b3f6676882a98c3bd365df6a6638c5cff7874ad80147d5d187a715f",
         "Runtime/Core/PoliceForce.cs.meta": "b3950a7e1ed66657ad6e52ddd3383c2d4b8b5f42d01373f8219e076d742cd822",
         "Runtime/Core/PoliceRules.cs": "500edfc013b7d74faec0450d8ebee1fd0356edf30c8a83a485873478c074323a",
         "Runtime/Core/PoliceRules.cs.meta": "90c5c04cd33f8afe606a66cf042f84bf4205b41a1fb8552b241b3d786ba9a78c",
@@ -188,7 +188,7 @@
         "Runtime/Core/RoadPaths.cs.meta": "10ef5c1d16b880676f2f8fa6787d27d2c643f79aa84f842871fa9e4fa765a8f7",
         "Runtime/Core/Roadblock.cs": "fe9d890375023ccd04f9816ec622544815b60f8b2e66ba38fa260403a7dd0b01",
         "Runtime/Core/Roadblock.cs.meta": "b474f8976c1c04a615573d8a5cd6e3e6fbf773d9a11ca4697db1eea655410afa",
-        "package.json": "cc88753835441b6595a3a6b10e21c09a89879ed2ead1fcb8d2f06f5911d8d023",
+        "package.json": "4630191bd702c4b7f282c33a7410072791a850f4bd5019e3b1b934fbc59a2e7f",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     },
@@ -518,6 +518,30 @@
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
         "package.json": "ede3b5902d014e81ead9af821277834898634ecc1d6e96201a2b65d938ae79f1",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
+      }
+    },
+    "com.gamesystems.smashables": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.smashables/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "3a92e39ee8cba1f3aa2724065de8c031eeee0106e3fa8768549a132d7e4451a9",
+        "LICENSE-NOTES.md.meta": "971f0a4608f500e7b7475205463516adbdfc3424bc8dda66ae8bb0008a16a969",
+        "Runtime.meta": "9f4e4d6795e7434b24617c23ba1db26b04f78e42b53dde12b35c527218de7131",
+        "Runtime/Core.meta": "6c587928ea1273e047d8f9d228e604353568ae963b29882540eb8f3b5d9335d3",
+        "Runtime/Core/DebrisLedger.cs": "645b46f677397fbaae11fd5533b1aa32631218aa40dc04a812a6addf16ce3d09",
+        "Runtime/Core/DebrisLedger.cs.meta": "2a57dd2feb121b87a29708ef6f4765dc9c31a86faca6bdad67903b01a16a8809",
+        "Runtime/Core/GameSystems.Smashables.asmdef": "f957b7f55231934205caa4a4e4fcdf03c3205593c7e7988469dc81260901b67e",
+        "Runtime/Core/GameSystems.Smashables.asmdef.meta": "94aa1984484e323cd911c245c32e0a9c580b7b7cf1644ca6ea6aa8219a04fa11",
+        "Runtime/Core/SmashKinds.cs": "1de839882ca0ce1def2c113f73b2ac98784a59518a7ad99c4b276fe277464071",
+        "Runtime/Core/SmashKinds.cs.meta": "655377d719ad9a91be1fda9ab88d536af5fcef0256903caeaf1b3192cd436c77",
+        "Runtime/Core/SmashRules.cs": "b9262001dfbc06de600a51b912c62c03b355befcf704b326291f6ac29a6d813a",
+        "Runtime/Core/SmashRules.cs.meta": "099b01e61ebae174f46e0cede8e38cf65755d80ad2dd6b020c6eaf224142b38e",
+        "Runtime/Core/SmashTier.cs": "3a268579a23eb9bb2d39bc419ff4b0058371cad028c061b75a7da36966f53bd4",
+        "Runtime/Core/SmashTier.cs.meta": "29f5f6c7e1660c8751096385036e565b4eef7db4a26b1985fdb78d035ce38efd",
+        "Runtime/Core/SweptFootprint.cs": "55dccbeedf79b1e837e9dc1eef4aa045b5df6e845d9f013e2c977af87c8666af",
+        "Runtime/Core/SweptFootprint.cs.meta": "fd647296907e191475cfaaa00c583907b2a5d60c0d5bbd8cb575e05adf869ca0",
+        "package.json": "117a87e0456724bda8ba618177b9089dd3a9dd05d112613c7effd5fd11602c62",
+        "package.json.meta": "e172f73b9c00fd57fb799b9c911ca84efa707b89bf41ef205dc06635cac1378c"
       }
     }
   }

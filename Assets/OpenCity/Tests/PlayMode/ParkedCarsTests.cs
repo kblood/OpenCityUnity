@@ -339,9 +339,12 @@ namespace OpenCity.Tests
         }
 
         /// <summary>Puts the player a step outside <paramref name="car"/>'s driver's door, facing it.</summary>
-        IEnumerator ToDoor(PlayerCar car)
+        IEnumerator ToDoor(PlayerCar car) => ToDoor(car, CarEntry.Driver);
+
+        /// <summary>Puts the player a step outside <paramref name="car"/>'s door of <paramref name="seat"/>, facing it.</summary>
+        IEnumerator ToDoor(PlayerCar car, string seat)
         {
-            Assert.IsTrue(CarBreakIn.DoorOf(car, out Vector3 door, out _));
+            Assert.IsTrue(CarBreakIn.DoorOf(car, seat, out Vector3 door, out _), "no door for " + seat);
             Vector3 outward = Vector3.Project(door - car.Model.position, car.Model.right);
             outward.y = 0f;
             outward.Normalize();
@@ -404,6 +407,27 @@ namespace OpenCity.Tests
             yield return Until(() => car.GetComponent<CarAlarmSiren>() == null, 12f, () => "the alarm runs out once he is in: " + Where);
             yield return Until(() => crime.Stars >= 1, 14f, () => "the call about the break-in gives a star: " + Where);
             Line($"break-in reported, {crime.Stars} star(s), heat {crime.Level.Heat:0.0}");
+        }
+
+        /// <summary>Lane playtest-fix: a car parked at the kerb shows the pavement its passenger side; F there breaks that window and
+        /// the player climbs over to the wheel.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator BreakingInFromThePavementSideTakesThePassengersWindow()
+        {
+            PlayerCar car = null;
+            yield return Street(c => car = c);
+            car.Locked = true;
+            car.Alarmed = false;
+            int panes = Panes(car);
+            yield return ToDoor(car, CarEntry.Passenger);
+            Assert.AreEqual(CarBreakIn.BreakPrompt, breakIn.Prompt, "F at the passenger's door of a locked car: " + Where);
+            breakIn.Press();
+            yield return Until(() => breakIn.BreakIns == 1, 1.2f, () => "the window goes: " + Where);
+            Assert.AreEqual(CarEntry.Passenger, breakIn.Seat);
+            Assert.AreEqual(panes - 1, Panes(car), "one door pane gone");
+            yield return Until(() => entry.State == CarEntry.Phase.Seated, 15f, () => "he gets in through the passenger's door: " + Where);
+            Assert.AreSame(car, entry.Car);
+            Assert.AreEqual(CarEntry.Driver, entry.ClaimSeat.id, "over to the wheel");
         }
 
         [UnityTest, Timeout(300000)]

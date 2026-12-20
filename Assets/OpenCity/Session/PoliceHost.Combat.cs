@@ -613,7 +613,9 @@ namespace OpenCity.Session
             Officers.Remove(o);
             bodies.Add(o);
             if (o.Gun != null) { Destroy(o.Gun); o.Gun = null; }
-            if (o.Unit != null && Force != null && Force.Unit(o.Unit.Id) == o.Unit) Force.Recall(o.Unit);
+            // lane playtest-fix: killed, not back in the car: the car puts out no one in his place (police 0.7.0; Recall here made
+            // the owner's playtest car put out eight officers one after another)
+            if (o.Unit != null && Force != null && Force.Unit(o.Unit.Id) == o.Unit) Force.Fallen(o.Unit);
             o.FallDir = dir;
             o.Upright = Quaternion.Euler(0f, o.Yaw, 0f);
             o.FallStart = Time.time;

@@ -318,11 +318,16 @@ namespace OpenCity.Vehicles
         /// there, then the enter take, which holds with the door open while <paramref name="pullOut"/> pulls the driver out.
         /// False when the player cannot start (not on foot, held by another vehicle, no takes for the car).
         /// </summary>
-        public bool EnterTaken(PlayerCar car, IPullOut pullOut)
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut) => EnterTaken(car, pullOut, Driver);
+
+        /// <summary>As <see cref="EnterTaken(PlayerCar, IPullOut)"/> through the door of <paramref name="seatId"/>: the front
+        /// passenger's (lane playtest-fix, the kerb side) climbs over into the driver's seat once the driver is out of his own door.</summary>
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut, string seatId)
         {
             if (State != Phase.OnFoot || car == null || car.Data == null || car.Model == null) return false;
             var data = CarEntryData.Car(car.Data.Id);
-            var seat = data?.Seat(Driver);
+            var seat = data?.Seat(seatId) ?? data?.Seat(Driver);
+            if (seat != null && seat.id != Driver && (seat.entry == null || !seat.HasAnchors)) seat = data.Seat(Driver);
             if (seat == null || seat.entry == null || !seat.HasAnchors) return false;
             pull = pullOut;
             BeginEntry(car, data, seat);
@@ -1051,7 +1056,9 @@ namespace OpenCity.Vehicles
             {
                 motor.enabled = true;
                 motor.Teleport(at, yaw);
-                motor.readDevices = savedReadDevices;
+                // the keys back whenever the game does not hold them: a hold that began or ended while he was in the car (a menu, a
+                // screen, a tip) left the saved flag off once, and the player stood by the car with no controls (lane playtest-fix)
+                motor.readDevices = savedReadDevices || readKeys;
                 motor.Intent = default;
             }
             if (feet != null)
@@ -1091,7 +1098,7 @@ namespace OpenCity.Vehicles
             if (State == Phase.Approach)
             {
                 motor.Intent = default;
-                motor.readDevices = savedReadDevices;
+                motor.readDevices = savedReadDevices || readKeys;
                 feet.FlushStances();
                 feet.Segment = savedSegment;
                 Car = null;

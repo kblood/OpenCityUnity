@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {

@@ -1660,6 +1660,11 @@ namespace OpenCity.Session
                         continue;
                     }
                     if (p.Cuffing != null && struggled) cuffedFor = p.Cuffing.Elapsed > cuffedFor ? (float)p.Cuffing.Elapsed : cuffedFor;
+                    // lane smoke-flakes: the reporting officer keeps the player identified until an officer is out and has him, as in the
+                    // shootout. On MINIMAL the unit identified him at 39 m, the 0.35 s hold ran out as it turned past him, the level went
+                    // to Search and the unit combed the roads to the north for the rest of the 75 s.
+                    if (p.Cuffing == null && !s.Crime.Level.Identified && (p.Officers.Count == 0 || p.Perception == null || !p.Perception.AnyIdentified))
+                        s.Crime.Level.Identify("smoke-officer", OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position), s.Crime.Vehicle?.Invoke(), s.Crime.Look?.Invoke(), null, Time.time);
                     unit = p.Force.Units.FirstOrDefault(u => u.Responding) ?? unit;
                     if (p.SirenPlaying) sirenSeen += Time.deltaTime;
                     if (unit != null && p.Force.Car(unit) is { } uc0)

@@ -82,6 +82,13 @@ namespace OpenCity.Session
                             Say(FormattableString.Invariant($"smash: walkers in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0}; trying the next"));
                             continue;
                         }
+                        // the parked cars round the prop stream in once the player is there: the run is checked again
+                        string held = RunBlocked(smash, r, car);
+                        if (held != null)
+                        {
+                            Say(FormattableString.Invariant($"smash: {held} in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0} now; trying the next"));
+                            continue;
+                        }
                         prop = r.Prop;
                         dir = r.Dir;
                         health = car.Rig.Damage.Health;
@@ -110,7 +117,7 @@ namespace OpenCity.Session
                         yield return WorldShot($"89-smash-miss-{SmashKinds.Name(kind)}", car.Model.position - car.Model.forward * 7f + car.Model.right * 3f + Vector3.up * 3f, car.Model.position + car.Model.forward * 2f, 55f);
                         yield return Stop(car);
                     }
-                    if (run == null) { Say($"smash: no {SmashKinds.Name(kind)} broken ({misses} miss(es); the rest had walkers in the run)"); continue; }
+                    if (run == null) { Say($"smash: no {SmashKinds.Name(kind)} broken ({misses} miss(es); the rest had walkers or cars in the run)"); continue; }
                     broke++;
                     rig.Keys();
                     // the shot: from the road, across the car's path, at the prop as it goes
@@ -234,6 +241,30 @@ namespace OpenCity.Session
                 }
                 why = $"{tried} tried; no lamp near {noLamp}, no ground {ground}, not on the road {kerb}, solid in the way {solid}, a prop in the way {props}, a parked car {cars}, traffic {traffic}";
                 return found;
+            }
+
+            /// <summary>What stands in <paramref name="r"/>'s corridor now (the checks of <see cref="FindRuns"/>), or null.</summary>
+            string RunBlocked(StreetSmash smash, SmashRun r, PlayerCar own)
+            {
+                Vector3 from = r.StartFrom(smash), d = r.Dir, end = smash.WorldOf(r.Prop) + d * 6f;
+                Vector3 mid = (from + end) * 0.5f;
+                float span = Flat(from, end);
+                if (Blocked(new Vector3(mid.x, from.y + 1.0f, mid.z), new Vector3(1.3f, 0.65f, span * 0.5f + 2.4f), Quaternion.LookRotation(d, Vector3.up),
+                        Physics.DefaultRaycastLayers & ~(1 << 2), own)) return "something solid";
+                bool In(Vector3 at)
+                {
+                    Vector3 rel = at - from;
+                    float t = Vector3.Dot(rel, d);
+                    rel.y = 0f;
+                    return t > -4f && t < r.Length + 4f && Vector3.Cross(d, rel).magnitude < 2.4f;
+                }
+                if (s.Parked != null)
+                {
+                    foreach (var v in s.Parked.Views) if (In(v.at)) return "a parked car";
+                    foreach (var c in s.Parked.RealCars) if (c != null && c != own && c.Model != null && In(c.Model.position)) return "a parked car";
+                }
+                foreach (var c in s.Cars) if (c != null && c != own && c.Model != null && In(c.Model.position)) return "a parked car";
+                return null;
             }
 
             readonly Collider[] overlap = new Collider[32];

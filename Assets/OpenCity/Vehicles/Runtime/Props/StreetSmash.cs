@@ -595,7 +595,7 @@ namespace OpenCity.Vehicles
             for (int i = armed.Count - 1; i >= 0; i--)
             {
                 var p = armed[i];
-                if (p.Group == null || p.Group.Frame == null || p.State != PropState.Intact || !NearAny(p, 2f, baseReach + 2f)) { Disarm(p); }
+                if (p.Group == null || p.Group.Frame == null || p.State != PropState.Intact || !NearAny(p, 2f, baseReach + 2f) || LeftByWalker(p)) { Disarm(p); }
             }
             if (!any) { ArmedNow = armed.Count; return; }
             foreach (var g in groups)
@@ -619,6 +619,7 @@ namespace OpenCity.Vehicles
                     foreach (var box in armCars) if (Inside(box, p, spec)) { inside = true; break; }
                     if (inside) continue;
                     ArmOne(p, spec);
+                    NoteArmed(p);
                 }
             }
             ArmedNow = armed.Count;
@@ -686,6 +687,7 @@ namespace OpenCity.Vehicles
             var col = p.Armed;
             p.Armed = null;
             armed.Remove(p);
+            byWalker.Remove(p);
             if (col == null) return;
             col.gameObject.SetActive(false);
             (col is BoxCollider ? freeBoxes : freeCapsules).Add(col);

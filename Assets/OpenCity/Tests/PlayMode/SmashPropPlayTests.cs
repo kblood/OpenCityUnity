@@ -189,6 +189,23 @@ namespace OpenCity.Tests
             Assert.AreEqual(0, smash.ArmedNow, "the lamp kept its collider after the player left his feet");
         }
 
+        /// <summary>The props armed for the player on foot alone lose their collider once he is off his feet, also beside a parked car
+        /// (which keeps what a moving car armed): the walk to its door never meets a bench or a lamp nobody else made solid.</summary>
+        [UnityTest]
+        public IEnumerator PropsArmedForTheWalkerGoWhenHeHeadsForACar()
+        {
+            var (smash, _) = Scene();
+            smash.AddProp(SmashKind.Bench, new Vector3(2.6f, 0f, 1f), 0f);
+            var walker = Walker(new Vector3(4f, 0.05f, -2f));
+            bool onFoot = true;
+            smash.Walker = () => onFoot ? walker.transform : null;
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 3f);
+            Assert.AreEqual(1, smash.ArmedNow, "the bench beside the player on foot has no collider");
+            onFoot = false; // F: the walk to the door
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 3f);
+            Assert.AreEqual(0, smash.ArmedNow, "the bench kept the collider armed for the walker beside a parked car");
+        }
+
         /// <summary>A lamp the player on foot keeps solid still snaps under a fast car (its collider goes before the physics step).</summary>
         [UnityTest]
         public IEnumerator ACarStillSnapsALampThePlayerKeepsSolid()

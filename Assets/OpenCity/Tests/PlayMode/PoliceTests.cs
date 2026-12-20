@@ -725,6 +725,11 @@ namespace OpenCity.Tests
         [UnityTest]
         public IEnumerator EveryStrugglePressInsideOneFrameCounts()
         {
+            // a batch-mode editor has no focus: the keyboard's events would be dropped (as AudioMixPlayTests does)
+            var background = InputSystem.settings.backgroundBehavior;
+            var editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             var kb = InputSystem.AddDevice<Keyboard>();
             var pad = InputSystem.AddDevice<Gamepad>();
             var presses = new OpenCity.Session.StrugglePresses();
@@ -754,6 +759,8 @@ namespace OpenCity.Tests
                 presses.Dispose();
                 InputSystem.RemoveDevice(kb);
                 InputSystem.RemoveDevice(pad);
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
             }
         }
 

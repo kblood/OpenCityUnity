@@ -13,7 +13,8 @@ namespace OpenCity.Session
     /// Lane police-combat (BACKLOG 50): the arrest. Being in range is no longer a bust. An officer has to reach the player, who must
     /// be on foot and not fighting. A player in a car that has stopped is pulled out first. The officer then takes hold behind him and
     /// the player's hands go behind his back (LimbIK, <see cref="PolicePoses"/>). The cuffing takes
-    /// <see cref="OfficerRules.CuffSeconds"/> s, during which the player mashes F (or the pad's south button) to fill
+    /// <see cref="OfficerRules.CuffSeconds"/> s (3 s, a hitching frame counting at most <see cref="OfficerRules.CuffMaxStep"/>), during
+    /// which the player mashes F (or the pad's south button; every press counted, <see cref="OpenCity.Session.StrugglePresses"/>) to fill
     /// <see cref="CuffAttempt.Progress"/>. A full bar means he breaks free: the officer goes down for
     /// <see cref="OfficerRules.ShoveSeconds"/> s, resisting arrest adds a star, and no officer takes hold again for
     /// <see cref="RegrabAfter"/> s. Running before the grab also gets away. If the bar is short at the end he is busted: the bail,
@@ -70,11 +71,15 @@ namespace OpenCity.Session
             Cuffings++;
             Say(o, PoliceBarks.Cuffing, force: true);
             Debug.Log(FormattableString.Invariant($"[police] officer {o.Id} cuffing the player at {Crime.Stars} star(s)"));
+            StrugglePresses?.Invoke(); // presses from before the grab (F at a car door) do not count
             while (!attempt.Done)
             {
                 if (Cuffer != o || o.Dead || !Officers.Contains(o) || Busting) { EndCuffing(); yield break; }
                 HoldBehind(o);
-                if (Struggle != null && Struggle()) { attempt.Press(); shake = 0.14f; }
+                // every press since the last frame (lane smoke-flakes: counted by event, so the rate it takes does not depend on the
+                // frame rate; the step counts at most CuffMaxStep, so a stalled frame does not eat the struggle's time)
+                int pressed = StrugglePresses != null ? StrugglePresses() : Struggle != null && Struggle() ? 1 : 0;
+                if (pressed > 0) { attempt.Press(pressed); shake = 0.14f; }
                 attempt.Step(Time.deltaTime);
                 shake = Mathf.Max(0f, shake - Time.deltaTime);
                 yield return null;

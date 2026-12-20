@@ -14,6 +14,7 @@ using OpenCity.Tiers;
 using OpenCity.Traffic;
 using OpenCity.Wanted;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using TrafficGraph = GameSystems.Traffic.TrafficGraph;
@@ -719,7 +720,44 @@ namespace OpenCity.Tests
             Assert.GreaterOrEqual(crime.Stars, 3, "a police car shot dead: three stars at least");
         }
 
-        /// <summary>The cuffing lasts its 2.5 s; mashing the struggle key breaks free (the officer down, a star more), not mashing is a bust.</summary>
+        /// <summary>Lane smoke-flakes: three presses of F inside one frame count three (a slow frame no longer swallows a player's
+        /// presses), and the pad's south button counts as well.</summary>
+        [UnityTest]
+        public IEnumerator EveryStrugglePressInsideOneFrameCounts()
+        {
+            var kb = InputSystem.AddDevice<Keyboard>();
+            var pad = InputSystem.AddDevice<Gamepad>();
+            var presses = new OpenCity.Session.StrugglePresses();
+            try
+            {
+                yield return null;
+                presses.Take();
+                for (int i = 0; i < 3; i++)
+                {
+                    InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(Key.F));
+                    InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                }
+                yield return null;
+                int keys = presses.Take();
+                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(GamepadButton.South));
+                yield return null;
+                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState());
+                yield return null;
+                int south = presses.Take();
+                Line($"three F presses in one frame counted {keys}, the pad's south button {south}");
+                Assert.AreEqual(3, keys, "every F press inside the frame");
+                Assert.AreEqual(1, south, "the pad's south button");
+                Assert.AreEqual(0, presses.Take(), "taken once");
+            }
+            finally
+            {
+                presses.Dispose();
+                InputSystem.RemoveDevice(kb);
+                InputSystem.RemoveDevice(pad);
+            }
+        }
+
+        /// <summary>The cuffing lasts its 3 s; mashing the struggle key breaks free (the officer down, a star more), not mashing is a bust.</summary>
         [UnityTest]
         public IEnumerator CuffingTakesTwoSecondsAndMashingBreaksFreeWithAStar()
         {

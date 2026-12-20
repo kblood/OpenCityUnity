@@ -414,6 +414,8 @@ namespace OpenCity.Session
             Police.Armed = () => Weapons != null && Weapons.Shown;
             Police.Aim = Crime.Aim;
             Police.Struggle = StruggleKey;
+            struggle = new StrugglePresses();
+            Police.StrugglePresses = struggle.Take;
             Police.Down = () => Vitals.Dead || Downed != null && Downed.Down;
             Police.Begin();
             Police.Gunfire += (at, loudness) =>
@@ -574,6 +576,8 @@ namespace OpenCity.Session
 
         /// <summary>The struggle against the cuffs: F, or the pad's south button, pressed this frame (read while the controls are
         /// held: the police hold them while they cuff).</summary>
+        StrugglePresses struggle;
+
         static bool StruggleKey()
         {
             var kb = Keyboard.current;
@@ -1021,6 +1025,7 @@ namespace OpenCity.Session
         {
             if (injuring != null) injuring.Impact -= OnImpact;
             Saves?.Dispose();
+            struggle?.Dispose();
             if (City?.Origin != null) City.Origin.Shifted -= OnShifted;
             if (Active == this) Active = null;
         }

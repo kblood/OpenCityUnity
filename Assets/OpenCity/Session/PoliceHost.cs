@@ -73,6 +73,9 @@ namespace OpenCity.Session
         public Func<bool> Armed;
         public Func<Ray?> Aim;
         public Func<bool> Struggle;
+        /// <summary>Lane smoke-flakes: the struggle key's presses since the last call, counted by input event (two inside one slow
+        /// frame both count); when set it is read instead of <see cref="Struggle"/>.</summary>
+        public Func<int> StrugglePresses;
         public Func<bool> Down;
         /// <summary>The helicopter (five stars), sent home with the rest on a stand-down.</summary>
         public PoliceHelicopter Helicopter;

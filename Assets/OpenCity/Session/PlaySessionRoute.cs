@@ -1743,22 +1743,29 @@ namespace OpenCity.Session
                 Say(FormattableString.Invariant($"police: officer {o?.Id} took hold of the player at {stars} star(s){(s.Car != null ? " in the car" : "")}: mashing F"));
                 // a car stopped round him first: the officer pulls him out, then the cuffs
                 for (float until = Time.time + 6f; p.Cuffing != null && p.Cuffing.Elapsed <= 0 && Time.time < until;) yield return null;
-                for (int i = 0; i < 3 && p.Cuffing != null; i++) { yield return rig.Tap(Key.F); yield return null; }
+                // lane smoke-flakes: F mashed as a player does, MashRate a second by the clock, half a second after the prompt shows;
+                // the presses due inside a slow frame (or a screenshot's stall) all go in, as a keyboard delivers them. The route used to
+                // tap once every four frames: five a second at 20 fps, and busted after 2.48 s on HIGH.
+                yield return rig.Seconds(MashReaction);
+                var mash = new Mash(MashRate);
+                for (float until = Time.realtimeSinceStartup + 0.5f; p.Cuffing != null && Time.realtimeSinceStartup < until;) { mash.Press(rig); yield return null; }
                 if (p.Cuffing != null)
                 {
                     var overlay = s.PoliceOverlay;
-                    Say(FormattableString.Invariant($"police: struggling {p.Cuffing.Progress:0.00} after {p.Cuffing.Elapsed:0.00} s, bark \"{p.Bark}\", prompt shown {overlay != null && overlay.StruggleShown}"));
+                    Say(FormattableString.Invariant($"police: struggling {p.Cuffing.Progress:0.00} after {p.Cuffing.Elapsed:0.00} s ({p.Cuffing.Presses} presses of {mash.Sent} sent), bark \"{p.Bark}\", prompt shown {overlay != null && overlay.StruggleShown}"));
                     if (overlay == null || !overlay.StruggleShown) Fail("no \"" + PoliceHost.StrugglePrompt + "\" prompt while cuffed");
                     // from his side: the officer behind him and his hands behind his back both in the shot, not hidden by his back
                     Vector3 side = s.Motor.transform.position + s.Motor.transform.right * 4f;
                     FaceAt(side);
                     s.Motor.cameraPitch = 0.25f;
-                    yield return rig.Tap(Key.F);
-                    yield return rig.Tap(Key.F);
+                    yield return null;
+                    mash.Press(rig);
                     yield return Shot("25b-police-cuffing");
                 }
-                for (float until = Time.time + 6f; p.Cuffing != null && Time.time < until;) { yield return rig.Tap(Key.F); yield return null; }
-                if (p.BrokeFree == 0) { Fail(FormattableString.Invariant($"mashing F did not break free: {p.LastCuff} after {p.LastCuffSeconds:0.00} s, busts {p.Busts}")); yield break; }
+                for (float until = Time.realtimeSinceStartup + 8f; p.Cuffing != null && Time.realtimeSinceStartup < until;) { mash.Press(rig); yield return null; }
+                rig.Set(Key.F, false);
+                Say(FormattableString.Invariant($"police: mashed F {mash.Sent} times in {mash.Seconds:0.00} s ({mash.Sent / Mathf.Max(0.01f, mash.Seconds):0.0} a second), {Time.frameCount - mash.Frame0} frames; the cuffing: {p.LastCuff} after {p.LastCuffSeconds:0.00} s"));
+                if (p.BrokeFree == 0) { Fail(FormattableString.Invariant($"mashing F {MashRate:0} a second did not break free: {p.LastCuff} after {p.LastCuffSeconds:0.00} s, {mash.Sent} presses sent, busts {p.Busts}")); yield break; }
                 yield return rig.Seconds(0.4f);
                 Say(FormattableString.Invariant($"police: broke free after {p.LastCuffSeconds:0.00} s, stars {stars} -> {s.Crime.Stars}, officer down {(o != null && o.DownUntil > Time.time)}, bark \"{p.Bark}\""));
                 if (s.Crime.Stars <= stars) Fail("breaking free did not add a star for resisting arrest");
@@ -1766,6 +1773,30 @@ namespace OpenCity.Session
                 if (o != null) FaceAt(o.At, 35f);
                 yield return rig.Seconds(0.3f);
                 yield return Shot("25c-police-broke-free");
+            }
+
+            /// <summary>How fast the route mashes F against the cuffs (presses a second, by the clock) and how long after the prompt it starts.</summary>
+            const float MashRate = 7f, MashReaction = 0.5f;
+
+            /// <summary>Key presses at a steady rate by the real clock: each frame sends the presses due since the last (down and up as
+            /// two events, so several in one frame all count with an event-counting reader).</summary>
+            sealed class Mash
+            {
+                readonly float rate, start = Time.realtimeSinceStartup;
+                public readonly int Frame0 = Time.frameCount;
+                public int Sent { get; private set; }
+                public float Seconds => Time.realtimeSinceStartup - start;
+                public Mash(float rate) { this.rate = rate; }
+
+                public void Press(BikeRouteRig rig, Key key = Key.F)
+                {
+                    int due = Mathf.FloorToInt(Seconds * rate) + 1;
+                    for (; Sent < due; Sent++)
+                    {
+                        rig.Set(key, true);
+                        rig.Set(key, false);
+                    }
+                }
             }
 
             /// <summary>The camera turned towards <paramref name="at"/>, <paramref name="offset"/> degrees to the side of it.</summary>

@@ -51,8 +51,10 @@ namespace OpenCity.Session
                     if (Failed) yield break;
                     var rot = Quaternion.LookRotation(r.Dir, Vector3.up);
                     TreeClearTraffic(r.Start + r.Dir * 7f);
+                    yield return StandBy(r.Start, r.Dir);
+                    if (Failed) yield break;
                     string taken = SpotTaken(r.Start, r.Dir, 1.25f, 2.9f, treeCar);
-                    if (taken != null) { Say($"trees: {taken} on the run's start now; trying the next"); continue; }
+                    if (taken != null) { Say($"trees: {taken} on the run's start once the street was drawn round it; trying the next"); continue; }
                     int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
                     yield return SeatCar(r.Start, rot, "90-tree-car");
                     if (Failed) yield break;
@@ -205,13 +207,15 @@ namespace OpenCity.Session
                 var found = FindRuns(smash, SmashKind.Bin, null, out string why);
                 Say($"bike-smash: {found.Count} bin run(s); left out: {why}");
                 SmashRun run = null;
-                foreach (var r in found.Take(3))
+                foreach (var r in found.Take(5))
                 {
                     if (r.Prop.State != StreetSmash.PropState.Intact) continue;
                     ClearTraffic(smash, r);
                     bool clear = false;
                     for (float until = Time.time + 5f; !(clear = !WalkerIn(smash, r, true)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
                     if (!clear) continue;
+                    yield return StandBy(r.StartFrom(smash), r.Dir);
+                    if (Failed) yield break;
                     string blocked = RunBlocked(smash, r, null);
                     if (blocked == null)
                     {
@@ -265,7 +269,8 @@ namespace OpenCity.Session
                 Vector3 across = Vector3.Cross(Vector3.up, run.Dir);
                 if (Vector3.Dot(across, run.Road) < 0f) across = -across;
                 Vector3 foot = smash.WorldOf(prop);
-                yield return WorldShot("92-bike-bin", foot + across * 5f + run.Dir * 2f + Vector3.up * 1.6f, foot + Vector3.up * 0.6f, 55f);
+                // above the parked cars' roofs, from the road side
+                yield return WorldShot("92-bike-bin", foot + across * 5f + run.Dir * 2f + Vector3.up * 3.4f, foot + Vector3.up * 0.4f, 55f);
                 Say(FormattableString.Invariant($"bike-smash: the bicycle {(hitAt >= 0f ? "broke" : "did not break")} the bin, at {atHit:0.0} m/s (up to {peak:0.0}); RiderSmashed {riderSmashed} -> {smash.RiderSmashed}; crashed {bike.Crashed}{(bike.Crashed ? " (" + bike.CrashCause + ")" : "")}"));
                 // stop, then F gets off (a crashed rider gets up by himself)
                 for (float until = Time.time + 6f; s.BikeEntry.State == BikeEntry.Phase.Riding && !bike.Crashed && Time.time < until;)
@@ -363,6 +368,10 @@ namespace OpenCity.Session
                     if (dir == Vector3.zero) { Say($"fallen-prop: no clear run across the fallen lamp ({last}); trying the next"); continue; }
                     Say(FormattableString.Invariant($"fallen-prop: the pole lies {Vector3.Angle(pole, kerb):0} deg off the kerb; the run crosses it at {Vector3.Angle(dir, pole):0} deg"));
                     TreeClearTraffic(centre);
+                    yield return StandBy(from, dir);
+                    if (Failed) yield break;
+                    string nowTaken = SpotTaken(from, dir, 1.25f, 2.9f, treeCar);
+                    if (nowTaken != null) { Say($"fallen-prop: {nowTaken} on the run's start once the street was drawn round it; trying the next"); continue; }
                     var rot = Quaternion.LookRotation(dir, Vector3.up);
                     int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
                     yield return SeatCar(from, rot, "94-fallen-car");
@@ -526,6 +535,19 @@ namespace OpenCity.Session
                 return null;
             }
 
+            /// <summary>The player, on foot, 8 m behind <paramref name="at"/> (against <paramref name="dir"/>) for 0.8 s: the parked cars are drawn,
+            /// and given colliders, only round the player, so a run picked from afar is looked at again from there.</summary>
+            IEnumerator StandBy(Vector3 at, Vector3 dir)
+            {
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                dir.y = 0f;
+                Vector3 p = at - dir.normalized * 8f;
+                if (Physics.Raycast(p + Vector3.up * 8f, Vector3.down, out var hit, 16f, 1, QueryTriggerInteraction.Ignore)) p.y = hit.point.y;
+                else p = at;
+                s.Motor.Teleport(p + Vector3.up * 0.05f, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg);
+                yield return rig.Seconds(0.8f);
+            }
+
             /// <summary>
             /// What overlaps the level box at <paramref name="at"/> facing <paramref name="dir"/> (half width <paramref name="halfW"/>, half
             /// length <paramref name="halfL"/>), or null: a drawn parked car (its own footprint and heading, not only its centre: one parked
@@ -596,7 +618,8 @@ namespace OpenCity.Session
                     double was = car.Rig.Damage.Health;
                     ShopHost.Fix(car);
                     s.Wrecks?.Repaired(car);
-                    Say(FormattableString.Invariant($"{leg}: the coupe was knocked as it was put down (impacts {impactsBefore} -> {car.Rig.Crashes.Impacts}, health {was:0.000}); repaired to {car.Rig.Damage.Health:0.000}"));
+                    string how = car.Rig.Crashes.Impacts != impactsBefore ? $"was knocked as it was put down (impacts {impactsBefore} -> {car.Rig.Crashes.Impacts})" : "carried the last run's damage";
+                    Say(FormattableString.Invariant($"{leg}: the coupe {how}, health {was:0.000}; repaired to {car.Rig.Damage.Health:0.000}"));
                 }
             }
 

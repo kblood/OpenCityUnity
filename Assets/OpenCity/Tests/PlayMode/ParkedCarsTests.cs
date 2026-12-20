@@ -229,8 +229,8 @@ namespace OpenCity.Tests
                     var s = parked.Stream.Grid.Slots[v.slot];
                     if (s.Kind == SlotKind.Kerb && parked.Stream.OccupantAt(v.slot) is Occupant occ)
                     {
-                        double out_ = (-v.at.x - s.X) * Math.Cos(s.Yaw) - (v.at.z - s.Z) * Math.Sin(s.Yaw) + ParkedCars.HalfWidth(occ.Model);
-                        Assert.LessOrEqual(out_, ParkedCars.KerbReach + 0.05, FormattableString.Invariant($"the {occ.Model} car on kerb slot {v.slot} reaches {out_:0.00} m toward the lane"));
+                        double out_ = (-v.at.x - s.X) * Math.Cos(s.Yaw) - (v.at.z - s.Z) * Math.Sin(s.Yaw) + ParkedCars.HalfWidth(parked.ModelAt(v.slot));
+                        Assert.LessOrEqual(out_, ParkedCars.KerbReach + 0.05, FormattableString.Invariant($"the {OpenCity.Traffic.CarCatalog.Models[parked.ModelAt(v.slot)]} car on kerb slot {v.slot} reaches {out_:0.00} m toward the lane"));
                         widest = Math.Max(widest, out_);
                     }
                     seen++;

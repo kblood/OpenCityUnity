@@ -196,7 +196,8 @@ namespace OpenCity.Session
                 {
                     double dx = car.Pose.X - js.x, dz = car.Pose.Z - js.y;
                     if (dx * dx + dz * dz > 400) continue;
-                    double gap = BoxGap(js.x, js.y, yaw, length, width, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM);
+                    TrafficRunner.Footprint(car, out double cx, out double cz, out double carLength, out double carWidth);
+                    double gap = BoxGap(js.x, js.y, yaw, length, width, cx, cz, car.Pose.Yaw, carLength, carWidth);
                     MinGapM = Math.Min(MinGapM, gap);
                     if (gap < 2.5)
                     {

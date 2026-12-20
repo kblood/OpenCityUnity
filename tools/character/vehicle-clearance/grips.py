@@ -2,7 +2,9 @@
 One pose per car and contact, worked out on the driver's side (the passenger's is its mirror image), in the closed door's frame.
 finish.py puts the takes on them.
 
-  python tools/character/vehicle-clearance/grips.py            all of them into .cache/character/clearance/grips-*.pkl (or: mote open)
+  python tools/character/vehicle-clearance/grips.py tolvan skarv   the named cars' four into .cache/character/clearance/grips-*.pkl,
+                                                                   three cars at a time; the others keep theirs
+  python tools/character/vehicle-clearance/grips.py mote open      or one of them
 """
 
 import sys, pickle, subprocess
@@ -86,9 +88,12 @@ def boxes(c):
     """what the hands hold on the driver's door, closed: centre, half size, rounding; from the car models' own parts"""
     out = {}
     for what, mat, lo, hi in HOLDS[c]:
-        v = np.concatenate([p["tri"].reshape(-1, 3) for p in car(c)[0] if p["door"] == "Door_FL" and p["mat"] == mat])
-        v = v[((v > lo) & (v < hi)).all(1)]
-        a, b = v.min(0), v.max(0)
+        if mat is None:
+            a, b = np.array(lo, float), np.array(hi, float)
+        else:
+            v = np.concatenate([p["tri"].reshape(-1, 3) for p in car(c)[0] if p["door"] == "Door_FL" and p["mat"] == mat])
+            v = v[((v > lo) & (v < hi)).all(1)]
+            a, b = v.min(0), v.max(0)
         if (c, what) == ("mote_hatch", "bar"):
             b[0] = -0.861  # its back half stands in the panel
         out[what] = ((a + b) / 2, (b - a) / 2, min(0.004, (b - a).min() / 2))
@@ -107,6 +112,21 @@ HOLDS = dict(
     halden_suv=[
         ("bar", "Paint", (-1.1, 0.96, 0.02), (-0.9435, 1.03, 0.2)),
         ("lever", "Metal_SatinAlloy", (-0.82, 0.89, 0.31), (-0.795, 0.92, 0.43)),
+    ],
+    # the Linden's chrome bar and the Skarv's pocket; neither has a lever inside, so the hand takes the door card where GameSystems
+    # puts `innerHandle` (a box sunk in the card, its face 2 mm proud). The Tolvan: the black bar under the window, and inside the
+    # front end of the armrest (its pull)
+    linden_saloon=[
+        ("bar", "Chrome_Bright", (-0.95, 0.84, 0.3), (-0.93, 0.875, 0.475)),
+        ("lever", None, (-0.895, 0.8, 0.5), (-0.883, 0.826, 0.62)),
+    ],
+    skarv_gt=[
+        ("bar", "Cavity_Black", (-0.88, 0.76, -0.27), (-0.85, 0.795, -0.19)),
+        ("lever", None, (-0.873, 0.6, 0.27), (-0.861, 0.624, 0.39)),
+    ],
+    tolvan_box=[
+        ("bar", "Plastic_Textured", (-1.18, 1.83, 2.04), (-1.14, 1.89, 2.22)),
+        ("lever", None, (-1.095, 1.775, 2.5), (-1.035, 1.825, 2.65)),
     ],
 )
 
@@ -181,7 +201,14 @@ CONTACT = dict(
     unlatch=("exit", 0.62, "lever", False, "lever"),
     push=("exit", 3.4, None, True, "push"),
 )
-PUSH = dict(mote_hatch=((0.55, -0.22), (0.83, 0.3)), vireo_coupe=((0.5, -0.12), (0.84, 0.3)), halden_suv=((0.7, 0.04), (0.97, 0.4)))
+PUSH = dict(
+    mote_hatch=((0.55, -0.22), (0.83, 0.3)),
+    vireo_coupe=((0.5, -0.12), (0.84, 0.3)),
+    halden_suv=((0.7, 0.04), (0.97, 0.4)),
+    linden_saloon=((0.6, 0.12), (0.93, 0.55)),
+    skarv_gt=((0.45, -0.2), (0.76, 0.2)),
+    tolvan_box=((1.3, 2.1), (1.62, 2.6)),
+)
 ARM = {
     "spine_02": 60.0,
     "spine_03": 60.0,
@@ -194,7 +221,7 @@ ARM = {
 
 def grip(c, what, iters=900):
     kind, at, hold, out, ways = CONTACT[what]
-    cid = {"mote": "mote_hatch", "vireo": "vireo_coupe", "halden": "halden_suv"}[c]
+    cid = CID[c]
     d = pickle.load(open(WORK + f"veh_{c}_{kind}_d.pkl", "rb"))
     i = int(round(at * FPS))
     W = WAYS[ways]
@@ -322,12 +349,18 @@ def quat(q, w):
 if __name__ == "__main__":
     torch.set_num_threads(1)
     pick = sys.argv[1:]
-    if not pick:
-        run = [subprocess.Popen([sys.executable, __file__, c]) for c in ("mote", "vireo", "halden")]
-        raise SystemExit(max(p.wait() for p in run))
+    if not pick or pick[0] not in CID or not (set(pick[1:]) <= set(CONTACT) or set(pick[1:]) <= set(CID)):
+        raise SystemExit(__doc__)
+    if len(pick) > 1 and pick[1] in CID:
+        todo, run, bad = list(pick), [], 0
+        while todo or run:
+            while todo and len(run) < 3:
+                run.append(subprocess.Popen([sys.executable, __file__, todo.pop(0)]))
+            bad = max(bad, run.pop(0).wait())
+        raise SystemExit(bad)
     fn = WORK + f"grips-{pick[0]}.pkl"
     out = pickle.load(open(fn, "rb")) if os.path.exists(fn) else {}
-    for c in ("mote", "vireo", "halden"):
+    for c in CID:
         for what in CONTACT:
             if c != pick[0] or (pick[1:] and what not in pick[1:]):
                 continue

@@ -1,0 +1,124 @@
+using System;
+using System.Collections;
+using GameSystems.Traffic;
+using OpenCity.MissionCars;
+using OpenCity.Vehicles;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenCity.Session
+{
+    public static partial class PlaySessionRoute
+    {
+        /// <summary>The cars lane car-models brought in (BACKLOG 24), each driven by the models leg.</summary>
+        public static readonly string[] NewModels = { "linden_saloon", "skarv_gt", "tolvan_box" };
+
+        sealed partial class Play
+        {
+            /// <summary>
+            /// Lane car-models (BACKLOG 24; --skip=models leaves it out), about 40 s a car: each of the Linden saloon, the Skarv GT and the
+            /// Tolvan box truck parked on a free kerb spot (a shot), F from the sidewalk into it (the door and seated shots), driven 40 m
+            /// down the lane beside the kerb with W, A, S, D (a shot on the way), F out, then Shift+F into its passenger seat (a shot) and F
+            /// out again; the car goes before the next. Fails when a car cannot be entered, driven, sat in as a passenger or left.
+            /// </summary>
+            IEnumerator ModelsLeg()
+            {
+                meter.Begin("models");
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                foreach (string id in NewModels)
+                {
+                    yield return OneModel(id);
+                    if (Failed) yield break;
+                }
+            }
+
+            IEnumerator OneModel(string id)
+            {
+                string tag = "62-" + VehicleClips.Short(id);
+                var dims = CarCatalog.Load(id).DimensionsM;
+                // a kerb spot with room for the whole car (the truck is 7.6 m long)
+                PlayerCar car = null;
+                var half = new Vector3(dims.x / 2f + 0.2f, 0.8f, dims.z / 2f + 0.3f);
+                foreach (double z in WreckSpotsZ)
+                {
+                    Vector3 at = s.City.Ground(WreckKerbX, z);
+                    Quaternion yaw = CitySetup.UnityYaw(0);
+                    if (Physics.CheckBox(at + Vector3.up * (half.y + 0.3f), half, yaw, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                    car = PlayerCar.Spawn(id, at + Vector3.up * 0.1f, yaw);
+                    CarVehicleLeg.Park(car);
+                    CarEntry.Register(car);
+                    s.Cars.Add(car);
+                    break;
+                }
+                if (car == null) { Fail($"models: no free kerb spot for the {id}"); yield break; }
+                yield return rig.Seconds(1.2f);
+                s.Crime?.Level.Clear();
+                Vector3 c = car.Model.position, f = car.Model.forward, r = car.Model.right;
+                float len = dims.z;
+                // the sidewalk is on the car's left (Unity -x), the lane on its right
+                yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) - r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
+                s.Motor.Teleport(c - f * (len * 0.5f + 1.2f) - r * 2.2f + Vector3.up * 0.05f, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
+                yield return rig.Seconds(0.4f);
+
+                // F: in, along the lane, out
+                yield return GetIn(car, tag);
+                if (Failed) yield break;
+                Vector2 pos = s.City.Js(car.Model.position);
+                double pull = ArcS(South, pos.x, pos.y);
+                var lane = s.Roads.ById.Get(South);
+                double end = Math.Min(lane.Length - 4, pull + 18 + 40);
+                yield return LookBack(South, pull);
+                var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
+                if (end <= pull + 22 || !pilot.Lanes(South, pull + 18, South, end)) { Fail($"models: no lane ahead of the {id} to drive"); yield break; }
+                float whole = pilot.Length;
+                bool shot = false;
+                float topSpeed = 0f;
+                yield return DriveAlong(pilot, at =>
+                {
+                    topSpeed = Mathf.Max(topSpeed, (float)car.Rig.SignedSpeed);
+                    if (!shot && at > whole * 0.55f) { shot = true; return Shot(tag + "-driving"); }
+                    return null;
+                });
+                if (Failed) yield break;
+                Vector2 now = s.City.Js(car.Model.position);
+                float moved = (now - pos).magnitude;
+                Say(FormattableString.Invariant($"models: {id} entered ({s.CarEntry.Log.Enter.SeatErrM * 100f:0.0} cm seat error), driven {moved:0} m along the lane, top {topSpeed * 3.6f:0} km/h"));
+                if (moved < 20f) { Fail($"models: the {id} moved only {moved:0.0} m"); yield break; }
+                yield return GetOut();
+                if (Failed) yield break;
+                yield return Shot(tag + "-out");
+
+                // Shift+F at the passenger's door: that seat, then out
+                var data = CarEntryData.Car(id);
+                yield return rig.WalkTo(() => car.Model.TransformPoint(CarFrame.Point(data.Seat(CarEntry.Passenger).entry)), 0.35f, 20f);
+                yield return rig.Seconds(0.4f);
+                rig.Set(Key.LeftShift, true);
+                yield return rig.Tap(Key.F);
+                rig.Set(Key.LeftShift, false);
+                for (float until = Time.time + 15f; s.CarEntry.State != CarEntry.Phase.Seated && s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
+                for (float until = Time.time + 15f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
+                if (s.CarEntry.State != CarEntry.Phase.Seated || !s.CarEntry.Riding || s.CarEntry.Car != car)
+                {
+                    Fail($"models: Shift+F did not seat the player as a passenger of the {id} ({s.CarEntry.State}, {s.CarEntry.Message})");
+                    yield break;
+                }
+                string seat = s.CarEntry.ClaimSeat.id;
+                yield return rig.Seconds(0.8f);
+                {
+                    Vector3 at = car.Model.TransformPoint(CarFrame.Point(s.CarEntry.ClaimSeat.anchors.seat)) + Vector3.up * 0.35f;
+                    Vector3 cr = car.Model.right, cf = car.Model.forward;
+                    float away = -Mathf.Sign(Vector3.Dot(at - car.Model.position, cr));
+                    yield return WorldShot(tag + "-passenger", at + cr * (away * (dims.x * 0.5f + 1.6f)) + cf * 0.8f + Vector3.up * 0.5f, at, 45f);
+                }
+                yield return GetOut();
+                if (Failed) yield break;
+                Say($"models: {id}: Shift+F into {seat}, out through {s.CarEntry.Log.ExitDoor}; {(seat == CarEntry.Passenger ? "the front passenger's seat" : "not the front passenger's seat")}");
+                CarEntry.Unregister(car);
+                s.Cars.Remove(car);
+                UnityEngine.Object.Destroy(car.gameObject);
+                yield return rig.Seconds(0.3f);
+            }
+        }
+    }
+}

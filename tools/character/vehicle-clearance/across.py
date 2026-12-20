@@ -7,7 +7,10 @@ The bent knees, one foot after the other, the hips over the lever, the head unde
 import sys, pickle
 from takes import *
 
-TOP = dict(mote=0.6, vireo=0.55, halden=0.68)
+# the console's top between the front seats (y); the Tolvan's seats stand 0.31 m over the flat engine cover between them, so its
+# hips cross at the seats' height (HIPS) rather than just over the cover
+TOP = dict(mote=0.6, vireo=0.55, halden=0.68, linden=0.58, skarv=0.42, tolvan=1.56)
+HIPS = dict(tolvan=1.95)
 SECONDS = 1.5
 
 
@@ -88,6 +91,9 @@ class Over(Take):
         tt = 1 - t if s.back else t
         A, B = (s.ends[1], s.ends[0]) if s.back else s.ends
         G = {}
+        # the paths' x and z are the first three's: the newer cars' seats stand wider apart (k) and further forward (CFG z0)
+        z0 = CFG[c].get("z0", 0.0)
+        k = 1.0 if s.car in LEGACY else abs(next(q for q in car(s.car)[1]["seats"] if q["id"] == "driver")["anchors"]["seat"][0]) / 0.38
 
         def path(n, a, b, mid, w=1.0):
             p0, p1 = A[0][IDX[n]], B[0][IDX[n]]
@@ -95,10 +101,10 @@ class Over(Take):
             G[n] = (key(tt, pts), np.clip(np.minimum(t, 1 - t) / 0.08, 0, 1) * w)
 
         pa, pb = A[0][IDX["pelvis"]], B[0][IDX["pelvis"]]
-        y = top + 0.155
-        path("pelvis", 0.12, 0.9, [(0.38, 0.2, y - 0.02, -0.12), (0.52, 0, y, -0.13), (0.68, -0.2, y - 0.02, -0.12)])
+        y = HIPS.get(c, top + 0.155)
+        path("pelvis", 0.12, 0.9, [(0.38, 0.2 * k, y - 0.02, z0 - 0.12), (0.52, 0, y, z0 - 0.13), (0.68, -0.2 * k, y - 0.02, z0 - 0.12)])
         ha = A[0][IDX["head"]]
-        path("head", 0.05, 0.95, [(0.35, 0.2, ha[1] - 0.06, 0.02), (0.52, 0, ha[1] - 0.08, 0.03), (0.7, -0.22, ha[1] - 0.06, 0.0)], 0.6)
+        path("head", 0.05, 0.95, [(0.35, 0.2 * k, ha[1] - 0.06, z0 + 0.02), (0.52, 0, ha[1] - 0.08, z0 + 0.03), (0.7, -0.22 * k, ha[1] - 0.06, z0 + 0.0)], 0.6)
         for sd, a, b in (("r", 0.02, 0.5), ("l", 0.45, 0.96)):
             f = A[0][IDX["foot_" + sd]]
             m = (a + b) / 2
@@ -107,9 +113,9 @@ class Over(Take):
                 a,
                 b,
                 [
-                    (a + 0.3 * (b - a), f[0] * 0.8, top + 0.1, 0.42),
-                    (m, 0 if sd == "l" else -0.0, top + 0.16, 0.4),
-                    (a + 0.72 * (b - a), -0.2, top + 0.1, 0.42),
+                    (a + 0.3 * (b - a), f[0] * 0.8, top + 0.1, z0 + 0.42),
+                    (m, 0 if sd == "l" else -0.0, top + 0.16, z0 + 0.4),
+                    (a + 0.72 * (b - a), -0.2 * k, top + 0.1, z0 + 0.42),
                 ],
                 1.2,
             )
@@ -123,6 +129,8 @@ def over(c, kind, iters=(500, 1100)):
     r = lambda: worst(s.name, report(s.name, s.P, s.Q, s.door, s.surf), SECONDS, 8)
     r()
     solve(s, None, (1, 900), x0=s.x, ends=(z, z), polish=True, lr=0.004)
+    if s.car not in LEGACY:
+        pin(s, (z, z))  # on both seats exactly: the end term left the Tolvan's right foot 8 mm off the idle's
     r()
     print(
         "ends off mm",

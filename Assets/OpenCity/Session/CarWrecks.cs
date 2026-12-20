@@ -152,15 +152,19 @@ namespace OpenCity.Session
                 if (IsPlayers(car)) continue;
                 Runner.EnginePose(car, out Vector3 at, out Quaternion rot);
                 Vector3 l = Quaternion.Inverse(rot) * (point - at);
-                if (Mathf.Abs(l.x) > TrafficRunner.CarWidthM * 0.5f + HitMargin || l.y < -0.3f || l.y > TrafficRunner.CarHeightM + HitMargin
-                    || Mathf.Abs(l.z) > TrafficRunner.CarLengthM * 0.5f + HitMargin) continue;
+                // the model's box (CarCatalog.ProxyBoxes, as its collision proxy): the old three the one car box, the truck 7.6 m long
+                var box = OpenCity.Traffic.CarCatalog.ProxyBoxes[OpenCity.Traffic.CarCatalog.ModelOf(car)];
+                float width = box[0], height = box[1], length = box[2], centreZ = box[3];
+                if (Mathf.Abs(l.x) > width * 0.5f + HitMargin || l.y < -0.3f || l.y > height + HitMargin
+                    || Mathf.Abs(l.z - centreZ) > length * 0.5f + HitMargin) continue;
                 var s = StreetOf(car.Id);
-                var local = new Vec3(-l.x, l.y - TrafficRunner.CarHeightM * 0.5f, l.z);
+                var local = new Vec3(-l.x, l.y - height * 0.5f, l.z - centreZ);
+                var size = new Vec3(width, height, length);
                 bool leaking = s.Burn.Leaking;
-                var events = s.Burn.Hit(damage, local, TrafficSize);
+                var events = s.Burn.Hit(damage, local, size);
                 Hits++;
                 s.Fx.ByPlayer |= byPlayer;
-                if ((events & BurnEvents.Ignited) != 0 && leaking && CarBurn.SpotOf(local, TrafficSize) == HitSpot.Tank) s.Fx.TankFire = true;
+                if ((events & BurnEvents.Ignited) != 0 && leaking && CarBurn.SpotOf(local, size) == HitSpot.Tank) s.Fx.TankFire = true;
                 Report(events, s.Burn, at + Vector3.up * 0.8f, "traffic car " + car.Id, byPlayer);
                 return true;
             }
@@ -232,7 +236,6 @@ namespace OpenCity.Session
 
         /// <summary>A round's dent (the kit's damage units: about 3 cm deep).</summary>
         public const double RoundDent = 0.012;
-        static readonly Vec3 TrafficSize = new Vec3(TrafficRunner.CarWidthM, TrafficRunner.CarHeightM, TrafficRunner.CarLengthM);
 
         static bool IsPlayers(TrafficCar car) => car.Kind == "player" || car.Kind == "player-car" || car.Kind == "pedestrian";
 
@@ -312,7 +315,7 @@ namespace OpenCity.Session
                     Report(events & ~BurnEvents.Exploded, b, at + Vector3.up * 0.8f, "traffic car " + id, s.Fx.ByPlayer);
                     if ((events & BurnEvents.Exploded) != 0) { BlowTraffic(id, s, at, rot); continue; }
                     if (b.EngineDead && !b.Burning && Tow(id, s, at, dt)) continue;
-                    var an = CarFireAnchors.Of(OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car.Id, car.Role)]);
+                    var an = CarFireAnchors.Of(OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car)]);
                     Draw(b, s.Fx, at + rot * an.Engine, at + rot * an.Tank, rot * Vector3.right, an.EngineWidth, an.Box.size.x, eye, spend, effects, id.GetHashCode() * 0.001f);
                 }
             }

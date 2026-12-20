@@ -10,7 +10,7 @@ namespace OpenCity.Tests
     /// <summary>
     /// Lane doors-passengers (BACKLOG 44, 45) with the real player and car on a flat floor: E opens and shuts the bonnet and a door
     /// (CarPanelUse, CarPanels), F through a door opened by hand, driving off fast swings open panels shut; Shift+F into a rear seat
-    /// and out again; out of a car lying on its side through the side that faces up.
+    /// (a two-seater's passenger seat) and out again; out of a car lying on its side through the side that faces up.
     /// </summary>
     public class CarDoorsPassengersTests
     {
@@ -87,7 +87,7 @@ namespace OpenCity.Tests
         static float Turned(Transform node, Quaternion closed) => Quaternion.Angle(node.localRotation, closed);
 
         [UnityTest, Timeout(300000)]
-        public IEnumerator EOpensAndShutsTheBonnetAndADoor([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id)
+        public IEnumerator EOpensAndShutsTheBonnetAndADoor([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id)
         {
             yield return Setup(id, new Vector3(5f, 0.02f, 0f));
             var data = CarEntryData.Car(id);
@@ -151,7 +151,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest, Timeout(300000)]
-        public IEnumerator ShiftFTakesARearSeatAndFGetsOut([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id, [Values("rear-left", "rear-right")] string seatId)
+        public IEnumerator ShiftFTakesARearSeatAndFGetsOut([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon")] string id, [Values("rear-left", "rear-right")] string seatId)
         {
             var data = CarEntryData.Car(id);
             var seat = data.Seat(seatId);
@@ -200,9 +200,47 @@ namespace OpenCity.Tests
             Assert.Greater(Mathf.Abs(feet.x), car.Data.DimensionsM.x * 0.5f, "standing beside the car");
         }
 
+        /// <summary>BACKLOG 24's two-seaters (no back seat): Shift+F at the passenger's door takes the passenger seat as a rider, F gets out.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator ShiftFTakesTheFrontSeatOfATwoSeater([Values("skarv_gt", "tolvan_box")] string id)
+        {
+            var data = CarEntryData.Car(id);
+            var seat = data.Seat(CarEntry.Passenger);
+            Assert.IsNull(System.Array.Find(data.seats, s => s.role == CarEntry.Rear), $"{id} has no back seat");
+            yield return Setup(id, new Vector3(0f, 0.02f, -8f));
+            Vector3 at = car.Model.TransformPoint(CarFrame.Point(seat.entry)) + new Vector3(-0.6f, 0f, -0.6f); // Unity -X: the passenger's side
+            at.y = 0.02f;
+            player.GetComponent<PlayerMotor>().Teleport(at, 0f);
+            yield return Wait(0.4f);
+            StringAssert.Contains(CarEntry.PassengerPrompt, entry.Prompt ?? "", "Shift+F offers the passenger seat");
+
+            entry.PressRide();
+            yield return null;
+            float end = Time.time + 15f;
+            while (entry.State != CarEntry.Phase.Seated && entry.State != CarEntry.Phase.OnFoot && Time.time < end) yield return null;
+            Assert.AreEqual(CarEntry.Phase.Seated, entry.State, entry.Message);
+            Assert.IsTrue(entry.Riding, "a passenger");
+            Assert.AreEqual(CarEntry.Passenger, entry.ClaimSeat.id);
+            Assert.IsFalse(car.AcceptInput, "a passenger does not drive");
+            yield return Wait(0.6f);
+            TestContext.WriteLine($"[ride] {id} front-passenger: seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm");
+            Assert.LessOrEqual(entry.Log.Enter.SeatErrM, CarEntryRoute.SeatLimitM, "hips on the passenger seat");
+
+            entry.Press();
+            yield return null;
+            yield return null;
+            Assert.AreEqual(CarEntry.Phase.Exiting, entry.State, entry.Message);
+            end = Time.time + 10f;
+            while (entry.State == CarEntry.Phase.Exiting && Time.time < end) yield return null;
+            Assert.AreEqual(CarEntry.Phase.OnFoot, entry.State);
+            Assert.AreEqual(CarEntry.Passenger, entry.Log.ExitSeat);
+            Vector3 feet = car.Model.InverseTransformPoint(player.transform.position);
+            Assert.Greater(Mathf.Abs(feet.x), car.Data.DimensionsM.x * 0.5f, "standing beside the car");
+        }
+
         /// <summary>The back seat's own door blocked (a wall against it): F slides across to the other side's door, as the browser.</summary>
         [UnityTest, Timeout(300000)]
-        public IEnumerator ABlockedBackDoorSlidesAcross([Values("mote_hatch", "halden_suv")] string id)
+        public IEnumerator ABlockedBackDoorSlidesAcross([Values("mote_hatch", "halden_suv", "linden_saloon")] string id)
         {
             var data = CarEntryData.Car(id);
             var seat = data.Seat("rear-left");
@@ -240,7 +278,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest, Timeout(300000)]
-        public IEnumerator OutOfACarOnItsSideThroughTheTopSide([Values("mote_hatch", "halden_suv")] string id, [Values(90f, -90f)] float roll)
+        public IEnumerator OutOfACarOnItsSideThroughTheTopSide([Values("mote_hatch", "halden_suv", "linden_saloon")] string id, [Values(90f, -90f)] float roll)
         {
             var data = CarEntryData.Car(id);
             yield return Setup(id, new Vector3(0f, 0.02f, -8f));

@@ -1,8 +1,9 @@
 """The last pass over a solved take: the hands on what they hold (grips.py), and the whole skin out of the car (the capsules and the
 balls that cover it, cars.py). Starts from takes.py's and across.py's results and keeps their ends, so the takes still join.
 
-  python tools/character/vehicle-clearance/finish.py                 every take, three at a time (after grips.py)
-  python tools/character/vehicle-clearance/finish.py vireo enter d
+  python tools/character/vehicle-clearance/finish.py tolvan          a car's twelve (with the climbs over the console), three at
+                                                                     a time (after grips.py); the cars not named keep theirs
+  python tools/character/vehicle-clearance/finish.py vireo enter d   one of them (d, p or over)
 """
 
 import sys, pickle, subprocess
@@ -14,7 +15,6 @@ WINDOW = dict(
     exit=[("unlatch", 0.58, 1.02, 0.3, 0.25), ("push", 3.28, 3.57, 0.3, 0.3)],
     over=[],
 )
-CID = {"mote": "mote_hatch", "vireo": "vireo_coupe", "halden": "halden_suv"}
 BODY = ("pelvis", "spine_03", "head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r")
 smooth = lambda u: u * u * (3 - 2 * u)
 
@@ -71,7 +71,8 @@ class Finish(Take):
         i.BsT = T(i.Bs)
         Q = i.fk(T(pickle.load(open(WORK + "idle.pkl", "rb"))[c])[None], np.arange(1))[1]
         t = np.arange(s.F) / FPS
-        ease = lambda a, b: smooth(np.clip((t - a) / (b - a), 0, 1))
+        r = retime(s.name)  # the raw take's times
+        ease = lambda a, b: smooth(np.clip((t - r(a)) / (r(b) - r(a)), 0, 1))
         when = dict(enter=dict(l=ease(3.7, 4.2), r=ease(5.0, 5.2)), exit=dict(l=1 - ease(0.5, 1.3), r=1 - ease(0.1, 0.35)))[s.kind]
         for h, w in when.items():
             j = IDX["hand_" + h]
@@ -164,6 +165,8 @@ def finish(c, kind, side, its=(1, 900)):
     solve(s, None, its, ends=ends, polish=True, lr=0.012, margin=0.006, more=s.more, soft=s.soft)
     r()
     solve(s, None, (1, 200), x0=s.x, ends=ends, polish=True, lr=0.004, margin=0.006, more=s.more, soft=s.soft)
+    if s.car not in LEGACY:
+        pin(s, ends)  # the ends exactly where the takes put them (the end term left the Tolvan's 1.2 mm off)
     r()
     print("   chest turned from the take (deg, s)", turned(s))
     v = np.linalg.norm(np.diff(s.P, axis=0), axis=-1)
@@ -178,13 +181,15 @@ def finish(c, kind, side, its=(1, 900)):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a:
+    if len(a) == 3 and a[0] in CID and a[1] in ("enter", "exit") and a[2] in ("d", "p", "over"):
         finish(*a)
+    elif not a or not set(a) <= set(CID):
+        raise SystemExit(__doc__)
     else:
-        todo = [(c, k, sd) for sd in ("d", "p", "over") for k in ("enter", "exit") for c in CID]
+        todo = [(c, k, sd) for sd in ("d", "p", "over") for k in ("enter", "exit") for c in a]
         run = []
         while todo or run:
-            while todo and len(run) < int(os.environ.get("U5E_JOBS", "4")):
+            while todo and len(run) < int(os.environ.get("U5E_JOBS", "3")):
                 t = todo.pop(0)
                 run.append(subprocess.Popen([sys.executable, __file__, *t], stdout=open(WORK + "fin_" + "_".join(t) + ".log", "w"), stderr=subprocess.STDOUT))
             p = run.pop(0)

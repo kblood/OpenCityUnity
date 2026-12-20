@@ -4,7 +4,8 @@
 //  - Who: GameSystems.Parking.ParkedStream with ParkingFill: a slot's car (model, paint, locked, alarmed) is fixed per seed, the
 //    share of full slots follows the district (downtown packed, suburbs half empty), the hour (offices by day, homes by night) and
 //    the tier, and always leaves some free. Nothing pops in view: a slot's car is drawn once it comes in range, and only drawn
-//    afresh after it has been out of range.
+//    afresh after it has been out of range. The model (BACKLOG 24): the kit's one uniform draw over CarCatalog.ParkingBuckets,
+//    mapped through the slot district's table (catalog.js parkingWeights, the truck left out as vehicles/index.js does).
 //  - Cheap: a car is a static view, one renderer with the traffic's car mesh and material (the GPU Resident Drawer batches it
 //    with the traffic), the lamps dark (CarCatalog.LampsOff), and a box collider only within ColliderRadius. Pooled, at most the
 //    tier's MaxViews (HIGH 160 ... MINIMAL 36, which also draws the far mesh only and fewer cars).
@@ -158,7 +159,7 @@ namespace OpenCity.Session
             File = file ?? Load();
             if (File == null) { Debug.LogWarning($"[parked] no {Resource}.json in the build (node tools/parking-slots.mjs)"); return false; }
             var grid = new SlotGrid(SlotsOf(File), 32);
-            Stream = new ParkedStream(grid, Seed, CarCatalog.Models.Length, CarCatalog.Paints) { Accept = Accept, UnlockedScale = UnlockedScale };
+            Stream = new ParkedStream(grid, Seed, CarCatalog.ParkingBuckets, CarCatalog.Paints) { Accept = Accept, UnlockedScale = UnlockedScale };
             root = new GameObject("Parked cars").transform;
             root.SetParent(transform, false);
             SetTier(tierName);
@@ -292,18 +293,24 @@ namespace OpenCity.Session
             // the scatter: a little yaw and a little sideways ((cos yaw, -sin yaw) in the JS frame is the car's left: at a kerb slot,
             // toward the lane)
             double yaw = s.Yaw + occ.YawJitter, lateral = occ.LateralJitter;
-            if (s.Kind == SlotKind.Kerb) lateral = Math.Min(lateral, KerbReach - HalfWidth(occ.Model));
+            int model = CarCatalog.ParkedModel(s.District, occ.Model);
+            if (s.Kind == SlotKind.Kerb) lateral = Math.Min(lateral, KerbReach - HalfWidth(model));
             v.X = s.X + Math.Cos(s.Yaw) * lateral;
             v.Z = s.Z - Math.Sin(s.Yaw) * lateral;
             v.Yaw = yaw;
             v.Slot = slot;
-            v.Model = occ.Model;
+            v.Model = model;
             v.Lod = -1;
             v.Renderer.SetShaderUserValue(CarCatalog.Pack(occ.Paint, ViewShade, false) | CarCatalog.LampsOff);
             v.Tf.SetPositionAndRotation(Ground(v.X, v.Z, s.Kind), CitySetup.UnityYaw(yaw));
             v.Go.SetActive(true);
             views[slot] = v;
         }
+
+        /// <summary>The catalogue model (<see cref="CarCatalog.Models"/>) of the car in <paramref name="slot"/>, -1 for none: the kit's
+        /// Occupant.Model is a bucket (<see cref="CarCatalog.ParkingBuckets"/>), mapped by the slot's district.</summary>
+        public int ModelAt(int slot) => Stream != null && Stream.OccupantAt(slot) is Occupant occ
+            ? CarCatalog.ParkedModel(Stream.Grid.Slots[slot].District, occ.Model) : -1;
 
         static readonly float[] halfWidths = new float[CarCatalog.Models.Length];
 
@@ -391,7 +398,7 @@ namespace OpenCity.Session
             PlayerCar car;
             try
             {
-                car = PlayerCar.Spawn(CarCatalog.Models[occ.Model], v.Tf.position + Vector3.up * 0.1f, v.Tf.rotation, QualityTiers.Current, CarCatalog.PaintHex[occ.Paint]);
+                car = PlayerCar.Spawn(CarCatalog.Models[v.Model], v.Tf.position + Vector3.up * 0.1f, v.Tf.rotation, QualityTiers.Current, CarCatalog.PaintHex[occ.Paint]);
             }
             catch (Exception e)
             {
@@ -484,11 +491,14 @@ namespace OpenCity.Session
         /// <summary>The drawn cars as (slot, engine position, JS yaw).</summary>
         public IEnumerable<(int slot, Vector3 at, double yaw)> Views { get { foreach (var v in views.Values) yield return (v.Slot, v.Tf.position, v.Yaw); } }
 
-        /// <summary>The drawn views' footprints in the JS frame (a real car's hidden view left out): centre, yaw, width over the mirrors.</summary>
-        public void Footprints(List<(double x, double z, double yaw, double width)> into)
+        /// <summary>The drawn views' footprints in the JS frame (a real car's hidden view left out): centre, yaw, width over the mirrors,
+        /// length (the model's, CarCatalog.ProxyBoxes: the Linden saloon is 5.4 m).</summary>
+        public void Footprints(List<(double x, double z, double yaw, double width, double length)> into)
         {
             into.Clear();
-            foreach (var v in views.Values) if (v.Go.activeSelf) into.Add((v.X, v.Z, v.Yaw, HalfWidth(v.Model) * 2));
+            foreach (var v in views.Values)
+                if (v.Go.activeSelf)
+                    into.Add((v.X, v.Z, v.Yaw, HalfWidth(v.Model) * 2, v.Model >= 0 && v.Model < CarCatalog.ProxyBoxes.Length ? CarCatalog.ProxyBoxes[v.Model][2] : TrafficRunner.CarLengthM));
         }
 
         /// <summary>Whether <paramref name="car"/> is a real parked car still on its slot.</summary>

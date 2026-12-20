@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,models,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -55,7 +55,7 @@ namespace OpenCity.Session
         /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation and the helicopter's rotor; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, indicators, and the Linden, Skarv and Tolvan each parked, driven, ridden in and left (lane car-models); shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -63,7 +63,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "models" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -272,6 +272,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
+                if (!Failed && !skip.Contains("models")) yield return ModelsLeg(); // lane car-models (PlaySessionRoute.Models.cs)
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();
@@ -1438,7 +1439,7 @@ namespace OpenCity.Session
                 // it stands until the player is at its door: Halt stops it in place (Collision only keeps it from being taken away, and the
                 // car the HIGH run picked, waiting at a red, drove off on the green before the player got to it)
                 s.Runner.Traffic.Halt(target.Id, 40);
-                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id, target.Role)];
+                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target)];
                 var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
                 Vector3 Door()
                 {
@@ -1977,7 +1978,7 @@ namespace OpenCity.Session
                 }
                 if (target == null) { Fail("no civilian traffic car within 160 m for 60 s"); yield break; }
                 s.Runner.Traffic.Halt(target.Id, 20);
-                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target.Id, target.Role)];
+                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(target)];
                 var seat = CarEntryData.Car(model).Seat(CarEntry.Driver);
                 s.Runner.EnginePose(target, out Vector3 centre, out Quaternion rot);
                 Vector3 door = centre + rot * CarFrame.Point(seat.entry), outward = door - centre;

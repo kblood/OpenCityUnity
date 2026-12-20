@@ -22,7 +22,8 @@ namespace OpenCity.EditorTools.Vehicles
     /// UVs flip v (Unity textures start at the bottom row). Tangents are recalculated from the flipped UVs.
     /// Materials: baseColor (factor, texture), metallic/roughness factors (a metallicRoughness texture is ignored: the carkit uses
     /// factors only), normal map and scale, KHR_texture_transform (as the material's tiling), transmission or a
-    /// Glass name (transparent glass), double-sided, and the carkit lamp extras: a lamp material keeps its
+    /// Glass name (transparent glass; a Mirror one is no window and stays opaque), alphaMode BLEND (transparent at the base colour's
+    /// alpha: the carkit lamp lenses), double-sided, and the carkit lamp extras: a lamp material keeps its
     /// lamp_emission colour in _EmissionColor (intensity 1; the game multiplies it when the lamp is lit and zeroes it when dark).
     /// Occlusion on the second UV set and clearcoat are not used (URP Lit has neither). Meshes stay readable (the crumple
     /// deformer reads and writes them). Helper meshes whose material starts with "__" (the carkit cargo volume) get no renderer.
@@ -37,7 +38,7 @@ namespace OpenCity.EditorTools.Vehicles
     /// the browser's crash marks; a mesh that draws one gets a mark stream (TexCoord3, UNorm8 x4, all zero, alone in the last
     /// stream) the dent binding writes crumple.js markCrumple's bytes into, as vehicle-materials adds its `crumple` attribute.
     /// </summary>
-    [ScriptedImporter(5, "glb")]
+    [ScriptedImporter(6, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const uint Magic = 0x46546C67, JsonChunk = 0x4E4F534A, BinChunk = 0x004E4942;
@@ -246,7 +247,12 @@ namespace OpenCity.EditorTools.Vehicles
             var extras = Jn.Opt(def, "extras") as Dictionary<string, object>;
             Color baseColor = Jn.Opt(pbr, "baseColorFactor") is List<object> bc ? new Color(F(bc[0]), F(bc[1]), F(bc[2]), F(bc[3])) : Color.white;
             float metallic = (float)Jn.Num(pbr, "metallicFactor", 1), roughness = (float)Jn.Num(pbr, "roughnessFactor", 1);
-            bool glass = ext.ContainsKey("KHR_materials_transmission") || name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
+            // BACKLOG 24 (carkit Linden, Skarv): Mirror_Glass is an opaque metal mirror, not a pane; the lamp covers (Lamp_Lens_*,
+            // Lamp_Projector_Lens) are alphaMode BLEND without transmission, opaque they hid the LEDs behind them. The older cars have
+            // no Mirror material and no BLEND one but the rendererless __cargo_volume, so they import as before.
+            bool glass = ext.ContainsKey("KHR_materials_transmission")
+                || (name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0 && name.IndexOf("mirror", StringComparison.OrdinalIgnoreCase) < 0);
+            bool blend = !glass && !name.StartsWith("__") && (Jn.Opt(def, "alphaMode") as string) == "BLEND";
             Dictionary<string, object> transform = null;
 
             if (Jn.Opt(pbr, "baseColorTexture") is Dictionary<string, object> bt)
@@ -273,13 +279,14 @@ namespace OpenCity.EditorTools.Vehicles
             m.SetFloat("_Metallic", metallic);
             m.SetFloat("_Smoothness", 1f - roughness);
             bool doubleSided = Jn.Opt(def, "doubleSided") is bool ds && ds;
-            // double-sided opaque: back-face twins in the mesh (MakeMesh), so the faces cull; double-sided glass draws both sides
-            twinned = doubleSided && !glass;
-            m.SetFloat("_Cull", doubleSided && glass ? (float)CullMode.Off : (float)CullMode.Back);
+            // double-sided opaque: back-face twins in the mesh (MakeMesh), so the faces cull; double-sided glass and lenses draw both sides
+            twinned = doubleSided && !glass && !blend;
+            m.SetFloat("_Cull", doubleSided && (glass || blend) ? (float)CullMode.Off : (float)CullMode.Back);
 
-            if (glass)
+            if (glass || blend)
             {
-                baseColor.a = 0.22f;
+                // glass at a fixed 22 % (its transmission or name says pane, not its alpha); a BLEND lens at its own base alpha
+                if (glass) baseColor.a = 0.22f;
                 m.SetFloat("_Surface", 1f);
                 m.SetFloat("_Blend", 0f);
                 m.SetOverrideTag("RenderType", "Transparent");
@@ -290,7 +297,7 @@ namespace OpenCity.EditorTools.Vehicles
                 m.SetFloat("_ZWrite", 0f);
                 m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 m.renderQueue = (int)RenderQueue.Transparent;
-                m.SetFloat("_Smoothness", 0.96f);
+                if (glass) m.SetFloat("_Smoothness", 0.96f);
             }
             // glTF factors are linear; Material.SetColor takes gamma-space colours in a linear project.
             m.SetColor("_BaseColor", new Color(baseColor.r, baseColor.g, baseColor.b).gamma * new Color(1, 1, 1, 0) + new Color(0, 0, 0, baseColor.a));

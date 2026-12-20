@@ -153,6 +153,9 @@ def main():
             P, Q = P.numpy().astype(float), Q.numpy().astype(float)
             root = s.root
         else:
+            if c["name"] in RETIME:
+                # played on its own clock (rig.RETIME): the bake's events, contact windows and door holds go with it
+                c.update({k: CL[c["name"]][k] for k in ("events", "contactsLeft", "contactsRight", "handLDoor", "handRDoor")})
             d = solved(c["name"])
             P, Q, root = d["P"], d["Q"], d["root"]
             c["door"] = num(d["door"])

@@ -14,7 +14,8 @@ namespace OpenCity.MissionCars
     /// The missions' drive leg (lane U5e) on the player's cars: the car the player is in is <see cref="CarEntry"/>'s, so any
     /// enterable car counts as driving, and a mission with a car of its own gets it parked at its anchor (a
     /// <see cref="PlayerCar"/> of the export's model, registered for entry). A mission is refused when its car's model is not in
-    /// the build or when it needs people the Unity client has none of yet (guards, the contact, police, a rival).
+    /// the build, when its car is held back (<see cref="HeldBack"/>) or when it needs people the Unity client has none of yet (guards,
+    /// the contact, police, a rival).
     /// </summary>
     public sealed class CarVehicleLeg : IMissionVehicleLeg
     {
@@ -41,9 +42,18 @@ namespace OpenCity.MissionCars
         /// <summary>The car the player sits in at the wheel, or null (walking to it, getting in or out does not count).</summary>
         public PlayerCar Driven => entry != null && entry.State == CarEntry.Phase.Seated ? entry.Car : null;
 
+        /// <summary>
+        /// Drivable models whose missions stay refused (as <see cref="NoModel"/>) until their own work lands. The Tolvan box truck
+        /// is in <see cref="CarCatalog.Slice"/> since BACKLOG 24, but Night Manifest (missions.json, the only mission with it) needs
+        /// BACKLOG 25 first: the truck locked to be broken into (the browser's missions/index.js passes locked), its cab-climb entry
+        /// takes and a truck-sized spawn spot checked in play. Take the id out here when 25 lands.
+        /// </summary>
+        public static readonly string[] HeldBack = { "tolvan_box" };
+
         public static string RefusalFor(MissionDefinition mission)
         {
             if (mission.Vehicle != null && Array.IndexOf(CarCatalog.Slice, mission.Vehicle.Model) < 0) return NoModel;
+            if (mission.Vehicle != null && Array.IndexOf(HeldBack, mission.Vehicle.Model) >= 0) return NoModel;
             return MissionNeeds.NeedsPeople(mission) ? NoPeople : null;
         }
 
@@ -57,25 +67,46 @@ namespace OpenCity.MissionCars
             Vector3 p = origin != null ? origin.ToEngine(-at.X, at.Y, at.Z) : new Vector3((float)-at.X, (float)at.Y, (float)at.Z);
             if (Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out RaycastHit hit, 80f, Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
                 p.y = hit.point.y;
-            p = FreeSpot(p, Vector3.back);
+            p = FreeSpot(p, Vector3.back, mission.Vehicle.Model);
             car = PlayerCar.Spawn(mission.Vehicle.Model, p + Vector3.up * 0.1f, Quaternion.Euler(0f, 180f, 0f));
             hadCar = true;
             Park(car);
             CarEntry.Register(car);
         }
 
+        /// <summary>How far (m) a model's half width or length may stand past the car's box before <see cref="FreeSpot"/> takes its own.</summary>
+        public const float FitSlackM = 0.1f;
+
         /// <summary>
         /// <paramref name="at"/>, or the nearest spot along <paramref name="way"/> (either side, at most 24 m) where no other vehicle
-        /// stands: a mission's car must not appear inside one the player left there.
+        /// stands: a mission's car must not appear inside one the player left there. The car faces <paramref name="way"/>. The box
+        /// is a car's (half 1.1 x 0.6 x 2.6 m, 0.3-1.5 m up, round the origin); a <paramref name="model"/> more than
+        /// <see cref="FitSlackM"/> wider or longer than that (the 5.4 m Linden, the 7.6 m Tolvan) takes its own outer width and length
+        /// (car data dimensionsM) round its chassis box's middle (vehicle.json dynamics.chassisOffsetM z: the Tolvan's is 0.31 m back).
+        /// The Mote, Vireo and Halden fit (the Halden is 6 cm wider at its mirrors): their box is the car's, as before BACKLOG 24.
         /// </summary>
-        public static Vector3 FreeSpot(Vector3 at, Vector3 way)
+        public static Vector3 FreeSpot(Vector3 at, Vector3 way, string model = null)
         {
-            Vector3 half = new Vector3(1.1f, 0.6f, 2.6f);
+            Vector3 half = new Vector3(1.1f, 0.6f, 2.6f), middle = Vector3.zero;
+            if (model != null)
+            {
+                try
+                {
+                    var data = CarCatalog.Load(model);
+                    Vector3 dims = data.DimensionsM; // width, height, length
+                    if (dims.x * 0.5f > half.x + FitSlackM || dims.z * 0.5f > half.z + FitSlackM)
+                    {
+                        half = Vector3.Max(half, new Vector3(dims.x * 0.5f, half.y, dims.z * 0.5f));
+                        if (data.Tuning != null) middle.z = (float)data.Tuning.ChassisOffsetM.Z; // z is the same in the JS and Unity frames
+                    }
+                }
+                catch (ArgumentException) { } // no car data in this build: the car's box
+            }
             Quaternion turn = Quaternion.LookRotation(way, Vector3.up);
             for (int i = 0; i <= 24; i++)
             {
                 Vector3 p = at + way * ((i + 1) / 2 * 2f * (i % 2 == 0 ? -1f : 1f));
-                if (!Physics.CheckBox(p + Vector3.up * 0.9f, half, turn, PhysicsLayers.VehicleMask | 1 << 2, QueryTriggerInteraction.Ignore)) return p;
+                if (!Physics.CheckBox(p + Vector3.up * 0.9f + turn * middle, half, turn, PhysicsLayers.VehicleMask | 1 << 2, QueryTriggerInteraction.Ignore)) return p;
             }
             return at;
         }

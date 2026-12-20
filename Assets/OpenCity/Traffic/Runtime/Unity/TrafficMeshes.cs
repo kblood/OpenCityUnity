@@ -112,6 +112,8 @@ namespace OpenCity.Traffic
             var col = new List<Color32>();
             var tri = new List<int>();
             float roof = b.max.y, z = b.center.z - b.extents.z * 0.05f;
+            // a body whose top is not its roof (the Tolvan's box behind the cab): the catalogue's seat
+            if (CarCatalog.BarSeat(model, out float seatRoof, out float seatZ)) { roof = seatRoof; z = seatZ; }
             // a full-width bar (1.2 m) with two big lenses: it has to read from 60 m out on MINIMAL
             AddBox(pos, nor, col, tri, new Vector3(0f, roof + 0.035f, z), new Vector3(1.2f, 0.07f, 0.3f), 1, 0);
             AddBox(pos, nor, col, tri, new Vector3(0.29f, roof + 0.13f, z), new Vector3(0.54f, 0.14f, 0.26f), 5, 255);

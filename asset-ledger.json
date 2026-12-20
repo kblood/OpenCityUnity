@@ -183,10 +183,10 @@
       "licence": "MIT",
       "author": "GameSystems contributors (keyed vehicle actions); MakeHuman community (skeleton, CC0)",
       "source": "keyed car entry, seated and exit actions of GameSystems extensions/anim-graph/vehicle-actions.js (MIT, https://github.com/kblood/GameSystems at the commits OpenCity vendor.lock.json pins: anim-graph 166e2273, vehicle dc9367fa, humanoid d37f851a), played on the seat anchors of export/vehicles/<car>.anchors.json at the vehicles.lock.json commit d2b2c2fe for the player body; the browser build plays the same clips",
-      "notes": "Original keyed poses, no captured or third-party motion. 15 takes: per car (mote_hatch, vireo_coupe, halden_suv) driver-door enter, passenger-door enter, seated drive idle, driver-door exit and passenger-door exit.",
+      "notes": "Original keyed poses, no captured or third-party motion. 30 takes: per car (mote_hatch, vireo_coupe, halden_suv, linden_saloon, skarv_gt, tolvan_box; the two-seaters' passenger takes use their one front passenger door) driver-door enter, passenger-door enter, seated drive idle, driver-door exit and passenger-door exit.",
       "processing": "tools/character/bake-vehicle-clips.mjs (the GameSystems action runner at the HIGH tier: root warp to the car anchors, hand and foot contact IK, look-at, grips; 60 fps; mirrored passenger-door clips with their marker x mirrored) -> tools/character/vehicle-clearance (moves the body, the root and the hands out of the car's panels, the browser's takes cut 8 to 14 cm into them, and puts the fingers on the handles and levers) -> the bones' turns from rest as 16-bit quaternions in Unity axes, played by VehiclePose; the car-frame root, hips and hand tracks in Resources/player-vehicles.json",
       "sha256": {
-        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "aeed8ae1f2989b09e9f72c20e67e0a345bab52b6fe5ab1cf07235c62a93df091"
+        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "663b5e7040472d6206f0c8c37a6efb8970af4802e1a68401462f067fb7eb9588"
       }
     },
     {
@@ -204,12 +204,25 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/linden_saloon.near.bytes",
+        "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/linden_saloon.far.bytes",
+        "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/skarv_gt.near.bytes",
+        "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/skarv_gt.far.bytes"
+      ],
+      "licence": "CC0-1.0",
+      "author": "GameSystems contributors (carkit)",
+      "source": "GameSystems export/vehicles linden_saloon.glb and skarv_gt.glb (CC0-1.0 carkit models, original designs, no real brands) at the commit tools/traffic/cars.lock.json names (763c4ec); the player's copies are fetched by tools/fetch-vehicles.mjs at the vehicles.lock.json commit (d2b2c2fe, the same files)",
+      "processing": "tools/traffic/export-cars.mjs (GameSystems LOD kit shell, as the folder entry below); budgets in tools/traffic/car-parts.json",
+      "notes": "Lane car-models (BACKLOG 24). Original procedural models, no third-party content."
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/"
       ],
       "licence": "MIT",
       "author": "GameSystems contributors (carkit)",
-      "source": "GameSystems export/vehicles (Mote hatch, Vireo coupe, Halden SUV full models, MIT); commit and hashes in tools/traffic/cars.lock.json",
-      "processing": "tools/traffic/export-cars.mjs: GameSystems LOD kit shell (one closed mesh, part id per vertex: paint, trim, glass, head and tail lamps, bright metal; near 9,000 and far 2,000 triangles); written as OCCAR1 binary",
+      "source": "GameSystems export/vehicles (Mote hatch, Vireo coupe, Halden SUV and the Tolvan box truck full models, MIT; the truck from scripts/car_tolvan_box.py, its TOLVAN badge fictional; the Linden saloon and Skarv GT CC0-1.0, entry above); commit and hashes in tools/traffic/cars.lock.json",
+      "processing": "tools/traffic/export-cars.mjs: GameSystems LOD kit shell (one closed mesh, part id per vertex: paint, trim, glass, head and tail lamps, bright metal; near about 12,000 and far 2,000 triangles, the truck's far 3,000); written as OCCAR1 binary",
       "notes": "Original procedural models, no third-party content."
     },
     {

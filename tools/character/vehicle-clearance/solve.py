@@ -74,8 +74,31 @@ HINGE = {
     for up, lo, en in (("upperarm", "lowerarm", "hand"), ("thigh", "calf", "foot"))
 }
 OUT = dict(
-    enter=dict(mote_hatch=0.028, vireo_coupe=0.012, halden_suv=0.012), exit=dict(mote_hatch=0.04, vireo_coupe=0.024, halden_suv=0.046)
+    enter=dict(mote_hatch=0.028, vireo_coupe=0.012, halden_suv=0.012, linden_saloon=0.02, skarv_gt=0.03, tolvan_box=0.012),
+    exit=dict(mote_hatch=0.04, vireo_coupe=0.024, halden_suv=0.046, linden_saloon=0.035, skarv_gt=0.04, tolvan_box=0.03),
 )
+# The newer cars' modelled handles (grips.HOLDS) are not where GameSystems export/vehicles/<id>.anchors.json (d2b2c2fe6d) puts
+# `handle`: the Linden's chrome bar starts 0.22 m ahead of it and 7 cm lower, the Skarv's pocket 8 cm ahead and 5 cm higher, the
+# Tolvan's bar 0.38 m higher; their `innerHandle` floats 8 to 9 cm off the Linden's and the Skarv's door cards. The door-mounted
+# wrist targets move by this much while they hold them (driver's side, the closed door's frame): car -> kind -> [(from, to, offset[,
+# ease])], easing in and out over `ease` s inside the window. The Linden's bar is 0.3 m ahead of the anchor, near the hinge: its wrist
+# goes back to the door's edge as it lets go (1.15 to 1.35 s), or the arm reaches round the opening door. Its exit's wrist goes from
+# the door's inside to its outside skin for the push in one frame (3.15 s), 6 to 15 cm ahead of the rear edge: round the edge
+SHIFT = dict(
+    linden_saloon=dict(
+        enter=[(0.0, 1.35, (0.0, -0.07, 0.21), 0.25), (3.8, 5.0, (-0.04, 0.0, 0.0))],
+        exit=[(0.2, 1.4, (-0.04, 0.0, 0.0)), (3.0, 3.28, (0.0, 0.0, -0.2), 0.1)],
+    ),
+    skarv_gt=dict(enter=[(0.0, 1.5, (0.0, 0.05, 0.08)), (3.8, 5.0, (-0.04, 0.0, 0.0))], exit=[(0.2, 1.4, (-0.04, 0.0, 0.0))]),
+    tolvan_box=dict(enter=[(0.0, 1.5, (0.0, 0.38, -0.04))]),
+)
+
+# the clip opens a door to 0.62 of its openAngle: 41 degrees for the Tolvan's, hinged at the front (z 3.06), which leaves 0.19 m
+# between it and the cab over the steps (z 2.6 to 3.06). It swings on, full open, and back (as fast as the game plays a door):
+# car -> kind -> (from, open, closing, back) s on the take's own clock (rig.RETIME). In, it swings from the handle's pull on, so
+# 0.95 of it comes at 1.9 s, where CarEntry.OpenAt holds a carjack's pull-out with both feet on the ground (the bake's 1.35 s
+# made that 2.1 s, the left foot on the lower tread)
+WIDE = dict(tolvan_box=dict(enter=(0.5, 1.6, 3.45, 3.9), exit=(1.2, 1.7, 2.5, 3.0)))
 
 
 class Take:
@@ -87,6 +110,11 @@ class Take:
         s.surf = Surf(s.car, s.c["doorNode"] or None)
         s.door = played_door(s.c)
         s.d0 = np.array(s.c["door"], float)
+        wd = WIDE.get(s.car, {}).get(s.c["kind"])
+        if wd:
+            t = np.arange(s.F) / FPS
+            u = np.clip(np.minimum((t - wd[0]) / (wd[1] - wd[0]), (wd[3] - t) / (wd[3] - wd[2])), 0, 1)
+            s.door = played_door(dict(s.c, door=s.d0 + u * u * (3 - 2 * u) * (1 - s.d0)))
         rot, (rn, rt) = anim(name)
         s.lq = np.zeros((s.F, 54, 4))
         s.lt = np.zeros((s.F, 54, 3))
@@ -105,13 +133,15 @@ class Take:
         s.Bs = np.asarray(BSpline.design_matrix(t, kn, k).todense())
         s.K = s.Bs.shape[1]
 
-    def unsnap(s, limit=0.12):
-        """the bake's arms jump 25 to 50 cm from one frame to the next where its hand IK lets go or takes hold: turn them across"""
+    def unsnap(s, limit=0.12, legs=0.2):
+        """the bake's arms jump 25 to 50 cm from one frame to the next where its hand IK lets go or takes hold: turn them across.
+        So does a leg where its foot IK goes from the Tolvan's step to the cab's floor (48 cm at 2.55 s)"""
         out = {}
-        for sd in "lr":
-            J = [IDX[j + "_" + sd] for j in ("clavicle", "upperarm", "lowerarm", "hand")]
+        moved = False
+        for sd, arm in [(sd, a) for sd in "lr" for a in (True, False)]:
+            J = [IDX[j + "_" + sd] for j in (("clavicle", "upperarm", "lowerarm", "hand") if arm else ("thigh", "calf", "foot", "ball"))]
             v = np.maximum(*(np.linalg.norm(np.diff(s.P0[:, k], axis=0), axis=1) for k in J[2:]))
-            k = np.flatnonzero(v > limit)
+            k = np.flatnonzero(v > (limit if arm else legs))
             if not len(k):
                 continue
             wins = []
@@ -120,7 +150,9 @@ class Take:
                     wins[-1][1] = i
                 else:
                     wins.append([i, i])
-            out[sd] = []
+            moved = True
+            if arm:
+                out[sd] = []
             for a, b in wins:
                 a = max(0, a - 6)
                 b = min(s.F - 1, b + 7)
@@ -138,8 +170,9 @@ class Take:
                     e = np.clip(np.minimum(np.arange(len(z)), np.arange(len(z))[::-1]) / 4, 0, 1)[:, None]
                     z = z * (1 - e) + g * e
                     s.lq[lo:hi, j] = z / np.linalg.norm(z, axis=-1, keepdims=True)
-                out[sd].append((a / FPS, b / FPS))
-        if out:
+                if arm:
+                    out[sd].append((a / FPS, b / FPS))
+        if moved:
             s.K = 1
             s.BsT = torch.zeros(s.F, 1)
             P, Q, _ = s.fk(torch.zeros(1, 3 + 3 * len(FREE)), np.arange(s.F))
@@ -214,6 +247,9 @@ class Take:
                 outer = (t < 2) if enter else (t > 2.5)
                 v = np.zeros((s.F, 3))
                 v[:, 0] = np.where(outer, sd * OUT["enter" if enter else "exit"][s.car], -sd * 0.008)
+                for a, b, o, *e in SHIFT.get(s.car, {}).get("enter" if enter else "exit", []):
+                    u = ((t >= a) & (t <= b)) * 1.0 if not e else np.clip(np.minimum(t - a, b - t) / e[0], 0, 1)
+                    v += u[:, None] * np.c_[-sd * o[0], np.full(s.F, o[1]), np.full(s.F, o[2])]
                 q = doorframe(s.car, s.surf.door, s.door[:, None], doorframe(s.car, s.surf.door, -s.d0[:, None], p[:, None]) + v[:, None])[
                     :, 0
                 ]
@@ -221,6 +257,14 @@ class Take:
             for u, v in list(getattr(s, "drop", {}).get(side, [])) + s.snaps.get(side, []):
                 t = np.arange(s.F) / FPS
                 w = w * np.clip(np.maximum((u - t) / 0.12 + 1, (t - v) / 0.12 + 1), 0, 1)
+            for u, v, q, e in getattr(s, "grab", {}).get(side, []):
+                # a hold the take has not got (EDIT): the wrist on a fixed point, easing in and out over e s (or e = (in, out))
+                t = np.arange(s.F) / FPS
+                ei, eo = e if isinstance(e, tuple) else (e, e)
+                k = np.clip(np.minimum((t - u) / ei, (v - t) / eo), 0, 1)
+                k = k * k * (3 - 2 * k)
+                p = p * (1 - k[:, None]) + np.array(q) * k[:, None]
+                w = np.maximum(w, k)
             out[side] = (p if getattr(s, "held", None) is None else s.held[side], w)
         return out
 
@@ -260,6 +304,11 @@ def solve(
         T(np.maximum(win(s.c["contactsLeft" if k % 2 == 0 else "contactsRight"]), 0) * 1.0 + standing[k % 2] * 0.35 + 0.002)
         for k in range(4)
     ]
+    # feet the take (EDIT) stands on a step, off the ground: held as the clip's own contacts are; side -> [(from, to[, weight])] s.
+    # A weight under 1 leads a swinging foot along its keys (the clip's own swing, under a moved pelvis, goes where it will)
+    for k, sd in enumerate("lrlr"):
+        for a, b, *g in getattr(s, "plant", {}).get(sd, []):
+            wf[k] = torch.maximum(wf[k], T((g[0] if g else 1.0) * np.clip(np.minimum(tt - a + 0.1, b + 0.1 - tt) / 0.1, 0, 1)))
     opt = torch.optim.Adam([x], lr=lr)
     N = sum(iters)
     hold = [(T(H[c][0][ix]), T(H[c][1][ix]), IDX["hand_" + c]) for c in "lr"]
@@ -268,7 +317,7 @@ def solve(
     ]
     # on the seat the hips neither sink into it nor float
     enter = s.c["kind"] == "enter"
-    seat = np.clip((tt - 3.45) / 0.3 if enter else (1.35 - tt) / 0.3, 0, 1)
+    seat = np.clip((tt - retime(s.name)(3.45)) / 0.3 if enter else (1.35 - tt) / 0.3, 0, 1)
     e = ends[1] if enter else ends[0]
     sy = float(s.P0[-1 if enter else 0, IDX["pelvis"], 1] + (0 if e is None else e[1]))
     sw = T(seat * (s.c["kind"] != "over"))
@@ -342,6 +391,18 @@ def solve(
     with torch.no_grad():
         P, Q, o = s.fk(x, np.arange(s.F))
     s.P, s.Q, s.o, s.x = P.numpy().astype(float), Q.numpy().astype(float), o.numpy(), x.detach().numpy()
+    return s
+
+
+def pin(s, ends):
+    """the ends exactly on the offsets asked for (the end term leaves up to 4 mm, the Tolvan's climb over the console 8 mm at a
+    foot): a clamped spline's end offsets are its end coefficients"""
+    for e, k in ((ends[0], 0), (ends[1], -1)):
+        if e is not None:
+            s.x[k] = e
+    with torch.no_grad():
+        P, Q, o = s.fk(T(s.x), np.arange(s.F))
+    s.P, s.Q, s.o = P.numpy().astype(float), Q.numpy().astype(float), o.numpy()
     return s
 
 

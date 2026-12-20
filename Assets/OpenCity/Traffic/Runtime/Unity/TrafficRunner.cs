@@ -187,6 +187,13 @@ namespace OpenCity.Traffic
         public bool PermittedLefts = true;
 
         /// <summary>
+        /// The top speed (m/s) and acceleration (m/s²) a permitted left times the player's vehicle with (TrafficSystemOptions.PlayerTop /
+        /// PlayerAccel, set before <see cref="Begin"/>): the fastest vehicle the player may drive, a motorcycle floored (about 52 m/s,
+        /// 8 m/s²), so a left never pulls out in front of one coming the other way, wrong way or from a standstill.
+        /// </summary>
+        public double PlayerTopMps = 52, PlayerAccelMps2 = 8;
+
+        /// <summary>
         /// The drawn cars' worst sideways slip this session: the rear axle's velocity across the heading (m/s), over the cars drawn with the
         /// near mesh, frame to frame. A car body's rear axle only rolls along its heading, so this stays ~0; sliding cars show up here.
         /// </summary>
@@ -208,7 +215,7 @@ namespace OpenCity.Traffic
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(seed), ParallelSpacing = 0, GroupedJunctions = true,
                 SignalControl = "actuated", Signals = SignalTiming, Adapter = adapter, Bicycle = Bicycle,
                 // a left turner may go on the through green when nothing is coming the other way (a gap of 4.5 s or more)
-                PermittedLefts = PermittedLefts,
+                PermittedLefts = PermittedLefts, PlayerTop = PlayerTopMps, PlayerAccel = PlayerAccelMps2,
             });
             SetQuality(quality);
             root = new GameObject("Traffic").transform;

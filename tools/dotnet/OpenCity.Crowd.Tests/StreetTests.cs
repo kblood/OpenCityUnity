@@ -117,8 +117,9 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, PermittedLefts = true,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, Bicycle = true, PermittedLefts = true,
             });
+            Assert.That(traffic.PermittedLefts, Is.True, "permitted lefts on (they need bicycle bodies), as TrafficRunner runs them");
             var quality = (Quality)Enum.Parse(typeof(Quality), name, true);
             traffic.SetQuality(quality);
             var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };
@@ -307,8 +308,9 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), PermittedLefts = true,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Bicycle = true, PermittedLefts = true,
             });
+            Assert.That(traffic.PermittedLefts, Is.True, "permitted lefts on (they need bicycle bodies), as TrafficRunner runs them");
             scheduler.Tick(0.05, new SchedulerContext { Active = true, Ambient = true, ObserverX = 452, ObserverZ = 20, Density = 1 });
             var states = new StreetJunctions().Read(traffic, new List<StreetJunctions.Walker>(), 0.05, 452, 20);
             Assert.That(states.Walk.ContainsKey("j:303.198:379.579"), "383 m away");
@@ -330,8 +332,9 @@ namespace OpenCity.Crowd.Tests
             var scheduler = new SimulationScheduler();
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, PermittedLefts = true,
+                Graph = Graph(), Scheduler = scheduler, Random = TrafficRun.Lcg(7), ParallelSpacing = 0, GroupedJunctions = true, SignalControl = "actuated", Signals = StreetJunctions.CrowdSignals(Graph(), SignalHeadLayout.HalfKerb), Adapter = adapter, Bicycle = true, PermittedLefts = true,
             });
+            Assert.That(traffic.PermittedLefts, Is.True, "permitted lefts on (they need bicycle bodies), as TrafficRunner runs them");
             traffic.SetQuality(Quality.High);
             var context = new SchedulerContext { Active = true, Ambient = true, ObserverX = X, ObserverZ = Z, Density = 1 };
             var walkers = new List<StreetJunctions.Walker>();

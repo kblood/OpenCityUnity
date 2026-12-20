@@ -42,6 +42,10 @@ namespace OpenCity.Hud
         public string Gear = "N";
         /// <summary>The car line: the door prompt ("F  Enter") on foot, the car's message ("Stop the vehicle to exit.") inside, or empty.</summary>
         public string VehiclePrompt = "";
+        /// <summary>BACKLOG 65: a first-run tip under the car line (its heading, "CARS", and its text; empty hides it), its opacity (0..1),
+        /// and the line under it (how to hide it).</summary>
+        public string TipTitle = "", Tip = "", TipHint = "";
+        public float TipAlpha;
 
         /// <summary>The mission box: the prompt, or the objective text with " · Ns" appended, empty hides the box.</summary>
         public string MissionText = "";

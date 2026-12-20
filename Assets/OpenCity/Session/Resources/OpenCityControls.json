@@ -1,0 +1,119 @@
+{
+  "schema": "opencity.controls.v1",
+  "note": "BACKLOG 65: every key and pad button the game reads in play today (F8, a development-build test key, aside), from the input code (PlayerInputReader, PlayerWeapons, DrivingInput, BikeInput, CarEntry, CarJack, CarBreakIn, CarPanelUse, CarUpright, CrimeReporter, PlaySession.StruggleKey, ShopHost, PlayerOutfit, MapScreen, MissionHost, CarRadio, SessionWeather, SessionSaves, PauseMenu, ControlsSheet, SessionTips). The F1 sheet and the pause menu's Controls page draw it; node tools/controls-sheet.mjs writes the README table from it. Rows are [keyboard and mouse, gamepad (Xbox names), what]; an empty cell has no binding.",
+  "sections": [
+    {
+      "id": "foot",
+      "title": "On foot",
+      "rows": [
+        ["W A S D", "left stick", "walk (the stick: tilt further to jog)"],
+        ["mouse", "right stick", "look round"],
+        ["Shift (hold)", "L3 (hold)", "sprint"],
+        ["Caps Lock", "", "jog on / off"],
+        ["Space", "A", "jump"],
+        ["G", "Y", "push a car on its side or roof upright"]
+      ]
+    },
+    {
+      "id": "weapons",
+      "title": "Weapons (on foot)",
+      "rows": [
+        ["1 / 2 / 3", "", "pistol / shotgun / rifle (again: holster)"],
+        ["mouse wheel", "d-pad left / right", "previous / next gun"],
+        ["right mouse (hold)", "LT (hold)", "aim over the shoulder (draws the last gun)"],
+        ["left mouse", "RT", "fire (from the hip the gun comes up first; hold: the rifle keeps firing)"],
+        ["R", "X while aiming", "reload"],
+        ["Q", "R3", "swap the aiming shoulder"]
+      ]
+    },
+    {
+      "id": "doors",
+      "title": "Cars: in, out, doors",
+      "rows": [
+        ["F", "X", "get in at a door; get out (stopped); climb out of a tipped car"],
+        ["Shift+F", "", "ride as a passenger (front or back seat)"],
+        ["F at a locked car", "X", "break the window, then get in (a crime; may sound the alarm)"],
+        ["F at slow traffic", "X", "pull the driver out and take the car (a crime)"],
+        ["E", "B", "open or shut a door, the hood, the trunk or the fuel flap"]
+      ]
+    },
+    {
+      "id": "car",
+      "title": "Driving",
+      "rows": [
+        ["W / Up", "RT", "throttle"],
+        ["S / Down", "LT", "brake, then reverse"],
+        ["A D / Left Right", "left stick", "steer"],
+        ["R (hold)", "Y (hold)", "reverse"],
+        ["Space", "A", "handbrake"],
+        ["H", "L3", "horn"],
+        ["C (hold)", "R3 (hold)", "look back"],
+        ["mouse", "right stick", "look round"],
+        [", / .", "d-pad left / right", "radio: previous / next station (off is on the dial)"]
+      ]
+    },
+    {
+      "id": "bike",
+      "title": "Bicycle and motorcycle",
+      "rows": [
+        ["F", "X", "get on (a fallen bike: pick it up); get off"],
+        ["W / Up, S / Down", "RT / LT", "pedal or throttle / brake (stopped: walk it back)"],
+        ["A D / Left Right", "left stick", "lean and steer"],
+        ["Space", "A", "rear brake"],
+        ["Shift (hold)", "L3 (hold)", "pedal harder (bicycle)"],
+        ["Q / E", "LB / RB", "gear down / up (motorcycle)"],
+        ["R", "Y", "stand the bike up"],
+        ["C (hold)", "R3 (hold)", "look back"]
+      ]
+    },
+    {
+      "id": "police",
+      "title": "Police and crime",
+      "rows": [
+        ["E (within 4 m)", "B", "stop a witness calling the police"],
+        ["aim at the caller", "LT", "that stops the call too (a smaller crime)"],
+        ["F (mash)", "A (mash)", "struggle out of the cuffs"]
+      ],
+      "note": "Out of sight and out of the circle on the minimap the stars cool; new clothes or a respray break the description."
+    },
+    {
+      "id": "shops",
+      "title": "Shops and services",
+      "rows": [
+        ["E at Wren Corner Market", "B", "the counter: first aid $25, vest $60 (not while wanted)"],
+        ["E at a wardrobe", "B", "change clothes, $40"],
+        ["drive into Slant's bay", "", "Slant Motor Works: repair $90, respray $120 (E / B: again)"],
+        ["arrows or W S, Enter or Space, Esc or Backspace", "d-pad, A, B", "in a shop: choose, buy, leave"]
+      ]
+    },
+    {
+      "id": "map",
+      "title": "Map and GPS",
+      "rows": [
+        ["M", "Back (View)", "the city map (the game pauses); M, Esc, B or Start shut it"],
+        ["drag, W A S D, arrows", "left stick", "pan"],
+        ["wheel, Q / E, - / +, PgDn / PgUp", "LT / RT", "zoom out / in"],
+        ["click, Enter, Space", "A", "set the waypoint (again on it: clear); the GPS line runs to it"]
+      ]
+    },
+    {
+      "id": "world",
+      "title": "Missions, weather, lamps",
+      "rows": [
+        ["J", "d-pad right", "start a mission at its ring; after a fail, try again (pad: not in a car; on foot it also steps the gun)"],
+        ["Y", "", "bring the next weather in (clear, overcast, rain)"],
+        ["L", "d-pad up", "the lamps of your car or bike (on by themselves in gloom)"]
+      ]
+    },
+    {
+      "id": "game",
+      "title": "Game",
+      "rows": [
+        ["Esc or P", "Start", "pause: save, load, quality, settings, controls, quit"],
+        ["F1", "Start, Controls", "this sheet"],
+        ["F5 / F9", "", "quick-save / quick-load (no save while wanted or on a mission)"],
+        ["Backspace", "d-pad down", "hide a tip"]
+      ]
+    }
+  ]
+}

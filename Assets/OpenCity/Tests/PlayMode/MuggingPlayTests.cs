@@ -120,8 +120,8 @@ namespace OpenCity.Tests
             people.At[id] = new Vector3(0f, 0f, 5f);
             rig = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource));
             foreach (var b in rig.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
-            foreach (var c in rig.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-            foreach (var r in rig.GetComponentsInChildren<Rigidbody>(true)) Object.Destroy(r);
+            foreach (var c in rig.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            foreach (var r in rig.GetComponentsInChildren<Rigidbody>(true)) r.isKinematic = true;
             rig.transform.SetPositionAndRotation(people.At[id], Quaternion.Euler(0f, 180f, 0f));
             people.Rig = rig.GetComponentInChildren<Animator>();
             people.RigOf = id;

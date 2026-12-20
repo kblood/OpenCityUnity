@@ -291,6 +291,13 @@ namespace OpenCity.Vehicles
             }
         }
 
+        /// <summary>Where <paramref name="p"/> stands now (its tile's frame moves with an origin shift).</summary>
+        public Vector3 WorldOf(Prop p)
+        {
+            if (p?.Group != null && p.Group.Frame != null) Place(p.Group);
+            return p != null ? p.World : Vector3.zero;
+        }
+
         /// <summary>The nearest prop of <paramref name="kind"/> to <paramref name="at"/> within <paramref name="radius"/> m (level), or null.</summary>
         public Prop Nearest(SmashKind kind, Vector3 at, float radius, PropState state = PropState.Intact)
         {

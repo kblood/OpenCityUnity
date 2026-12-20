@@ -46,9 +46,10 @@ namespace OpenCity.Session
                     {
                         if (r.Prop.State != StreetSmash.PropState.Intact) continue;
                         var rot = Quaternion.LookRotation(r.Dir, Vector3.up);
+                        ClearTraffic(smash, r);
                         if (car == null)
                         {
-                            car = PlayerCar.Spawn("vireo_coupe", r.Start, rot);
+                            car = PlayerCar.Spawn("vireo_coupe", r.StartFrom(smash), rot);
                             CarVehicleLeg.Park(car);
                             CarEntry.Register(car);
                             s.Cars.Add(car);
@@ -61,33 +62,38 @@ namespace OpenCity.Session
                         }
                         else
                         {
-                            car.Place(r.Start, rot);
+                            car.Place(r.StartFrom(smash), rot);
                             yield return rig.Seconds(0.6f);
+                            // the move may have shifted the origin: the car is placed again where the prop is now
+                            car.Place(r.StartFrom(smash), rot);
+                            yield return rig.Seconds(0.3f);
                         }
                         // nobody walks into the run: wait a little for it to clear, else the next prop
                         bool clear = false;
-                        for (float until = Time.time + 4f; !(clear = !WalkerIn(r)) && Time.time < until;) yield return null;
+                        for (float until = Time.time + 4f; !(clear = !WalkerIn(smash, r)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
                         if (clear) { run = r; break; }
                         Say(FormattableString.Invariant($"smash: walkers in the {SmashKinds.Name(kind)}'s run at {r.Prop.World.x:0.0},{r.Prop.World.z:0.0}; trying the next"));
                     }
                     if (run == null) { Say($"smash: walkers in every {SmashKinds.Name(kind)} run; left out"); continue; }
                     var prop = run.Prop;
-                    Vector3 dir = run.Dir, start = run.Start;
+                    Vector3 dir = run.Dir;
                     double health = car.Rig.Damage.Health;
                     rig.Keys(Key.W);
-                    float hitAt = -1f, speed = 0f;
+                    float hitAt = -1f, speed = 0f, driven = 0f;
                     for (float until = Time.time + 6f; Time.time < until && !Failed;)
                     {
                         speed = new Vector2(car.Rig.Body.linearVelocity.x, car.Rig.Body.linearVelocity.z).magnitude;
+                        driven += speed * Time.deltaTime;
                         if (prop.State == StreetSmash.PropState.Broken) { hitAt = Time.time; break; }
+                        ClearTraffic(smash, run);
                         // past it (it missed, or something turned the car): stop driving on into the street
-                        if (Vector3.Dot(car.Model.position - prop.World, dir) > 1f || Flat(car.Model.position, start) > run.Length + 4f) break;
+                        if (Vector3.Dot(car.Model.position - smash.WorldOf(prop), dir) > 1f || driven > run.Length + 4f) break;
                         yield return null;
                     }
                     if (hitAt < 0f)
                     {
                         yield return Stop(car);
-                        Say(FormattableString.Invariant($"smash: the car ({speed:0.0} m/s, {Flat(car.Model.position, start):0.0} m from its start) did not break the {SmashKinds.Name(kind)} at {prop.World.x:0.0},{prop.World.z:0.0}"));
+                        Say(FormattableString.Invariant($"smash: the car ({speed:0.0} m/s, {driven:0.0} m driven, {Flat(car.Model.position, smash.WorldOf(prop)):0.0} m from it) did not break the {SmashKinds.Name(kind)} at {prop.World.x:0.0},{prop.World.z:0.0}"));
                         continue;
                     }
                     broke++;
@@ -96,8 +102,9 @@ namespace OpenCity.Session
                     Vector3 across = Vector3.Cross(Vector3.up, dir);
                     if (Vector3.Dot(across, run.Road) < 0f) across = -across;
                     float height = kind == SmashKind.Lamp ? 2.6f : 1.4f;
-                    Vector3 eye = prop.World + across * (kind == SmashKind.Lamp ? 11f : 7f) + dir * 3.5f + Vector3.up * (kind == SmashKind.Lamp ? 2.4f : 1.9f);
-                    Vector3 at = prop.World + dir * (kind == SmashKind.Lamp ? 2.2f : 1.2f) + Vector3.up * height;
+                    Vector3 foot = smash.WorldOf(prop);
+                    Vector3 eye = foot + across * (kind == SmashKind.Lamp ? 11f : 7f) + dir * 3.5f + Vector3.up * (kind == SmashKind.Lamp ? 2.4f : 1.9f);
+                    Vector3 at = foot + dir * (kind == SmashKind.Lamp ? 2.2f : 1.2f) + Vector3.up * height;
                     for (float until = hitAt + delay; Time.time < until;)
                     {
                         if (Time.time > hitAt + 0.25f) rig.Keys(Key.Space, Key.S);
@@ -134,8 +141,10 @@ namespace OpenCity.Session
             sealed class SmashRun
             {
                 public StreetSmash.Prop Prop;
-                public Vector3 Start, Dir, Road;
+                /// <summary>The start from the prop's foot (an origin shift moves the prop, not this), the way, the road side.</summary>
+                public Vector3 Offset, Dir, Road;
                 public float Length;
+                public Vector3 StartFrom(StreetSmash smash) => smash.WorldOf(Prop) + Offset;
             }
 
             /// <summary>
@@ -203,7 +212,7 @@ namespace OpenCity.Session
                         if (parked.Any(c => In(c, 4f, 4f, 2.4f))) { cars++; continue; }
                         if (s.Runner != null && s.Runner.Traffic != null && s.Runner.Traffic.Cars.Any(c =>
                             { s.Runner.EnginePose(c, out Vector3 cp, out _); return Flat(cp, mid) < span * 0.5f + 10f; })) { traffic++; continue; }
-                        found.Add(new SmashRun { Prop = p, Start = new Vector3(from.x, hit.point.y + 0.1f, from.z), Dir = d, Road = side, Length = len });
+                        found.Add(new SmashRun { Prop = p, Offset = new Vector3(from.x, hit.point.y + 0.1f, from.z) - p.World, Dir = d, Road = side, Length = len });
                         break;
                     }
                 }
@@ -211,14 +220,31 @@ namespace OpenCity.Session
                 return found;
             }
 
+            /// <summary>Traffic near <paramref name="r"/> taken off the street (as the shops leg does), so none drives into the
+            /// player's car while it waits in the lane or runs at the kerb.</summary>
+            void ClearTraffic(StreetSmash smash, SmashRun r)
+            {
+                if (s.Runner == null || s.Runner.Traffic == null) return;
+                Vector3 mid = smash.WorldOf(r.Prop) + r.Offset * 0.5f;
+                var traffic = s.Runner.Traffic;
+                List<string> gone = null;
+                foreach (var c in traffic.Cars)
+                {
+                    if (c.Role != "civilian") continue;
+                    s.Runner.EnginePose(c, out Vector3 cp, out _);
+                    if (Flat(cp, mid) < 35f) (gone ??= new List<string>()).Add(c.Id);
+                }
+                if (gone != null) foreach (var id in gone) traffic.Remove(id, "smoke-smash");
+            }
+
             readonly List<CrowdDirector.Walker> walkers = new List<CrowdDirector.Walker>();
 
             /// <summary>A walker in <paramref name="r"/>'s run, from its start to 6 m past the prop (where a car that broke it rolls on), 2.5 m either side.</summary>
-            bool WalkerIn(SmashRun r)
+            bool WalkerIn(StreetSmash smash, SmashRun r)
             {
                 if (s.Crowd == null) return false;
                 walkers.Clear();
-                Vector3 from = r.Start, d = r.Dir;
+                Vector3 from = r.StartFrom(smash), d = r.Dir;
                 s.Crowd.WalkersNear(from + d * (r.Length * 0.5f + 3f), r.Length * 0.5f + 10f, walkers);
                 foreach (var w in walkers)
                 {

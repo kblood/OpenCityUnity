@@ -243,6 +243,21 @@ namespace OpenCity.TwoWheel
             return true;
         }
 
+        /// <summary>How fast the thrown body moves (m/s) while <see cref="Phase.Crashing"/>; zero otherwise.</summary>
+        public Vector3 CrashVelocity => Current == Phase.Crashing ? bodyVel : Vector3.zero;
+
+        /// <summary>
+        /// Lane polish-3: the rider died on the bike, or thrown off it: the pose stops where it is (on foot, nothing posed any more) and
+        /// the rig is the caller's (a ragdoll). The Animator, FootIK, CharacterController and PlayerMotor are not handed back: the
+        /// caller stands him up again later.
+        /// </summary>
+        public void LetGo()
+        {
+            if (Current == Phase.OnFoot) return;
+            haveLast = false;
+            SetPhase(Phase.OnFoot);
+        }
+
         /// <summary>Solves and applies the pose now (when AutoPose is off, after the bike's visual pose is set).</summary>
         public void PoseNow() => Step(Time.deltaTime);
 

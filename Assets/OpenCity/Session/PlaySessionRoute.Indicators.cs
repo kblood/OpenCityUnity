@@ -56,8 +56,8 @@ namespace OpenCity.Session
                     var turn = runner.Showing(turning.Id);
                     TurnSignals.NextTurn(traffic, turning, TurnSignals.Reach(turning.Speed), out double ahead);
                     Say(FormattableString.Invariant($"indicators: {turning.Id} blinks {turn} {ahead:0} m before its turn at {turning.Speed:0.0} m/s"));
-                    yield return ChaseShot(turning, "62-ai-indicator-junction", () => Lit(turning));
-                    if (traffic.Get(turning.Id) != null) yield return ChaseShot(turning, "62b-ai-indicator-junction-dark", () => Dark(turning));
+                    yield return ChaseShot(turning, "70-ai-indicator-junction", () => Lit(turning));
+                    if (traffic.Get(turning.Id) != null) yield return ChaseShot(turning, "70b-ai-indicator-junction-dark", () => Dark(turning));
                 }
 
                 // a car broken down in its lane: halted past the hazard hold, its hazards blink
@@ -75,9 +75,9 @@ namespace OpenCity.Session
                     runner.EnginePose(stopped, out Vector3 at, out Quaternion rot);
                     Vector3 side = rot * Vector3.right, fwd = rot * Vector3.forward;
                     yield return Until(() => Lit(stopped));
-                    yield return WorldShot("63-ai-hazards", at - fwd * 7f + side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
+                    yield return WorldShot("71-ai-hazards", at - fwd * 7f + side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
                     yield return Until(() => Lit(stopped));
-                    yield return WorldShot("63b-ai-hazards", at + fwd * 7f - side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
+                    yield return WorldShot("71b-ai-hazards", at + fwd * 7f - side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
                     traffic.Halt(stopped.Id, 0);
                 }
 
@@ -96,7 +96,7 @@ namespace OpenCity.Session
                         var shown = runner.Showing(car.Id);
                         Say(FormattableString.Invariant($"indicators: parked car {car.Id} joins the traffic, {TurnSignals.LaneOffset(traffic, car):0.0} m off its lane, shows {shown} ({runner.PullOuts - before} pull-out)"));
                         if (shown != TurnSignal.Left && shown != TurnSignal.Right) Fail($"a car pulling out from the kerb shows {shown}");
-                        yield return ChaseShot(car, "64-kerb-pull-out", () => Lit(car));
+                        yield return ChaseShot(car, "72-kerb-pull-out", () => Lit(car));
                     }
                 }
 
@@ -131,7 +131,7 @@ namespace OpenCity.Session
                 IEnumerator Blink() { for (float until = Time.time + 1.5f; !(ind.On && ind.Phase < 0.06f) && Time.time < until;) yield return null; }
                 yield return Blink();
                 // the car's left is Unity -x: from behind and to its left, both left lamps in view
-                yield return WorldShot("65-player-indicator-left", c0 + back * 6.5f - right * 2.6f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
+                yield return WorldShot("73-player-indicator-left", c0 + back * 6.5f - right * 2.6f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
                 yield return rig.Tap(Key.X);
                 if (ind.Side != IndicatorSide.Right) Fail($"X did not move the indicator to the right ({ind.Side})");
                 yield return rig.Tap(Key.X);
@@ -141,7 +141,7 @@ namespace OpenCity.Session
                 own.AcceptInput = false;
                 own.Running = false; // parked with the engine off, the hazards still blink
                 yield return Blink();
-                yield return WorldShot("65b-player-hazards", c0 + back * 7f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
+                yield return WorldShot("73b-player-hazards", c0 + back * 7f + Vector3.up * 1.9f, c0 + Vector3.up * 0.7f, 50f);
                 Say($"indicators: the player's car: Z left, X right, X off, B hazards (left {ind.LeftLit}, right {ind.RightLit}, engine off)");
                 CarEntry.Unregister(own);
                 s.Cars.Remove(own);

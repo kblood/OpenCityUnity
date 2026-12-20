@@ -50,6 +50,14 @@ namespace OpenCity.Session
         public const double UnlockedScale = 0.6;
         /// <summary>A slot coming into range stays empty when a car's centre is this close (m), a bike's or the player's this close.</summary>
         public const float CarClear = 4.5f, BikeClear = 3f, PlayerClear = 3f;
+        /// <summary>
+        /// How far a kerb car may reach toward the lane from its slot, the strip's centreline (m). Every kerb strip has the kerb on the
+        /// right of the traffic, and is 2.1 or 2.4 m wide, so its lane edge is 1.05 m out at the least. A car wider than the browser's
+        /// 1.9 m (the SUV is 2.3 over its mirrors) on the centreline, its scatter to the lane side, stood over the edge line, and a
+        /// rider who kept to the right of his lane hit it (the play-session ride, lane polish-3): such a car is set over to the kerb
+        /// instead, its mirror over the kerb as a real one parks.
+        /// </summary>
+        public const double KerbReach = 0.95;
 
         [Serializable]
         public sealed class Zone { public string id; public float[] poly; }
@@ -281,10 +289,12 @@ namespace OpenCity.Session
             if (!(o is Occupant occ)) return;
             var v = pool.Count > 0 ? pool.Pop() : NewView();
             var s = Stream.Grid.Slots[slot];
-            // the scatter: a little yaw and a little sideways (the car's right is (cos yaw, -sin yaw) in the JS frame)
-            double yaw = s.Yaw + occ.YawJitter;
-            v.X = s.X + Math.Cos(s.Yaw) * occ.LateralJitter;
-            v.Z = s.Z - Math.Sin(s.Yaw) * occ.LateralJitter;
+            // the scatter: a little yaw and a little sideways ((cos yaw, -sin yaw) in the JS frame is the car's left: at a kerb slot,
+            // toward the lane)
+            double yaw = s.Yaw + occ.YawJitter, lateral = occ.LateralJitter;
+            if (s.Kind == SlotKind.Kerb) lateral = Math.Min(lateral, KerbReach - HalfWidth(occ.Model));
+            v.X = s.X + Math.Cos(s.Yaw) * lateral;
+            v.Z = s.Z - Math.Sin(s.Yaw) * lateral;
             v.Yaw = yaw;
             v.Slot = slot;
             v.Model = occ.Model;
@@ -293,6 +303,20 @@ namespace OpenCity.Session
             v.Tf.SetPositionAndRotation(Ground(v.X, v.Z, s.Kind), CitySetup.UnityYaw(yaw));
             v.Go.SetActive(true);
             views[slot] = v;
+        }
+
+        static readonly float[] halfWidths = new float[CarCatalog.Models.Length];
+
+        /// <summary>Half the drawn car's width over its mirrors (m): the SUV's is 1.16, over the 0.95 of the browser's CAR_SIZE.</summary>
+        public static float HalfWidth(int model)
+        {
+            if (model < 0 || model >= halfWidths.Length) return 0.95f;
+            if (halfWidths[model] <= 0f)
+            {
+                var mesh = TrafficMeshes.Car(model, 0);
+                halfWidths[model] = mesh == null ? 0.95f : Mathf.Max(Mathf.Abs(mesh.bounds.min.x), Mathf.Abs(mesh.bounds.max.x));
+            }
+            return halfWidths[model];
         }
 
         void HideView(int slot)
@@ -459,6 +483,13 @@ namespace OpenCity.Session
 
         /// <summary>The drawn cars as (slot, engine position, JS yaw).</summary>
         public IEnumerable<(int slot, Vector3 at, double yaw)> Views { get { foreach (var v in views.Values) yield return (v.Slot, v.Tf.position, v.Yaw); } }
+
+        /// <summary>The drawn views' footprints in the JS frame (a real car's hidden view left out): centre, yaw, width over the mirrors.</summary>
+        public void Footprints(List<(double x, double z, double yaw, double width)> into)
+        {
+            into.Clear();
+            foreach (var v in views.Values) if (v.Go.activeSelf) into.Add((v.X, v.Z, v.Yaw, HalfWidth(v.Model) * 2));
+        }
 
         /// <summary>Whether <paramref name="car"/> is a real parked car still on its slot.</summary>
         public bool IsParked(PlayerCar car) => IsOurs(car);

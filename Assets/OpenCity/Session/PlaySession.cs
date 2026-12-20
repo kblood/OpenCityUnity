@@ -328,7 +328,7 @@ namespace OpenCity.Session
             // ---- the missions and the HUD ----
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
-            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Panels = Panels, Upright = CarPush, CallPrompt = CallOrWardrobe, Quiet = () => Police != null && Police.Holding };
+            Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Panels = Panels, Upright = CarPush, CallPrompt = CallOrMugging, Quiet = () => Police != null && Police.Holding };
             Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
@@ -365,6 +365,7 @@ namespace OpenCity.Session
             Crime.Aim = () => Weapons != null && Weapons.Shown && Weapons.Aim.Aiming && Follow != null ? new Ray(Follow.transform.position, Follow.transform.forward) : (Ray?)null;
             // lane polish-1: E / pad B stops a call only on foot and outside the pause menu (B closes the menu, E is a bike's gear up)
             Crime.CanInteract = OnFootInPlay;
+            StartMugging(wanted); // lane mugging: a gun aimed at a pedestrian close by, and the cash on the ground (PlaySession.Mugging.cs)
             Drivers.Aim = Crime.Aim;
             CallMarkers = wanted.AddComponent<CallMarkers>();
             CallMarkers.Crime = Crime;
@@ -534,12 +535,14 @@ namespace OpenCity.Session
         void OnHurt(OpenCity.Combat.CrowdDamage.Report r)
         {
             if (r.ByPlayer && Crime != null) Crime.Hit(r.At, r.Victim, r.Killed);
+            DropWallet(r);
         }
 
         void OnShifted(Vector3 delta)
         {
             OriginShifts++;
             if (Police != null) Police.Shift(delta);
+            Cash?.Shift(delta);
         }
 
         /// <summary>The struggle against the cuffs: F, or the pad's south button, pressed this frame (read while the controls are
@@ -670,6 +673,7 @@ namespace OpenCity.Session
             if (Perception != null) Perception.Tier = tier;
             if (Helicopter != null) Helicopter.SetTier(tier);
             if (Parked != null) Parked.SetTier(tier);
+            if (Cash != null) Cash.SetTier(tier);
             Destroy(Crowd.gameObject);
             StartCrowd();
         }

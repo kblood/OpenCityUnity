@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using GameSystems.Smashables;
+using OpenCity.Crowd;
 using OpenCity.MissionCars;
 using OpenCity.Vehicles;
 using UnityEngine;
@@ -36,7 +37,10 @@ namespace OpenCity.Session
                 foreach (var (kind, shot, delay) in runs)
                 {
                     if (Failed) yield break;
-                    if (!FindRun(smash, kind, car, out var prop, out Vector3 start, out Vector3 dir, out Vector3 road))
+                    var looked = System.Diagnostics.Stopwatch.StartNew();
+                    bool runFound = FindRun(smash, kind, car, out var prop, out Vector3 start, out Vector3 dir, out Vector3 road);
+                    Say(FormattableString.Invariant($"smash: looked for a {SmashKinds.Name(kind)} run in {looked.Elapsed.TotalMilliseconds:0} ms"));
+                    if (!runFound)
                     {
                         Say($"smash: no {SmashKinds.Name(kind)} with a clear run within {RunReach} m; left out");
                         continue;
@@ -61,6 +65,14 @@ namespace OpenCity.Session
                         yield return rig.Seconds(0.6f);
                     }
                     double health = car.Rig.Damage.Health;
+                    // nobody walks into the run: wait a little for the corridor to clear, else leave this prop out
+                    bool clear = false;
+                    for (float until = Time.time + 6f; !(clear = !WalkerIn(start, dir, Flat(start, prop.World))) && Time.time < until;) yield return null;
+                    if (!clear)
+                    {
+                        Say($"smash: walkers kept to the {SmashKinds.Name(kind)}'s run; left out");
+                        continue;
+                    }
                     rig.Keys(Key.W);
                     float hitAt = -1f, speed = 0f;
                     for (float until = Time.time + 6f; Time.time < until && !Failed;)
@@ -97,7 +109,7 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant(
                         $"smash: {SmashKinds.Name(kind)} broken at {speed:0.0} m/s; piece {(piece != null ? $"{Vector3.Angle(piece.up, Vector3.up):0} deg over" : "-")}, light {light}, jet {(smash.JetOf(prop) != null ? smash.JetOf(prop).particleCount.ToString() : "-")} particles, car health {health:0.000} -> {car.Rig.Damage.Health:0.000}, {smash.LiveDebris} moving"));
                 }
-                Say($"smash: {broke} of {runs.Length} props broken, {smash.Smashed} in all, {smash.JetsStarted} jets, {smash.SpillBursts} spills");
+                Say(FormattableString.Invariant($"smash: {broke} of {runs.Length} props broken, {smash.Smashed} in all, {smash.JetsStarted} jets, {smash.SpillBursts} spills; StreetSmash worst frame {smash.WorstMs:0.00} ms, mean {(smash.Frames > 0 ? smash.TotalMs / smash.Frames : 0):0.000} ms over {smash.Frames} frames"));
                 if (car != null && s.CarEntry.State == CarEntry.Phase.Seated) { yield return Stop(car); yield return GetOut(); }
             }
 
@@ -119,8 +131,10 @@ namespace OpenCity.Session
 
             /// <summary>
             /// An intact <paramref name="kind"/> within <see cref="RunReach"/> m of the player with a clear run at it: the car's start
-            /// 16 m back and 2.6 m out on its road side (a lamp's arm points over the road; other props try the four ways), nothing of
-            /// the city's in the corridor (another prop, a building, a car) up to 7 m past it.
+            /// 16 m back along the kerb and 2.6 m out over the road (the way the nearest lamp's arm points; a prop with no lamp near
+            /// is left out), on the road below the kerb, and nothing in the corridor up to 8 m past the prop: no building or real car
+            /// (the physics), no parked car (drawn ones have no collider), no other prop (a signal pole would stop the car short), no
+            /// traffic car and no walker.
             /// </summary>
             bool FindRun(StreetSmash smash, SmashKind kind, PlayerCar own, out StreetSmash.Prop found, out Vector3 start, out Vector3 dir, out Vector3 road)
             {
@@ -128,52 +142,82 @@ namespace OpenCity.Session
                 Vector3 me = s.Motor.transform.position;
                 var all = smash.Props.ToList();
                 var lamps = all.Where(p => p.Kind == SmashKind.Lamp).ToList();
+                var parked = new List<Vector3>();
+                if (s.Parked != null)
+                {
+                    foreach (var v in s.Parked.Views) parked.Add(v.at);
+                    foreach (var c in s.Parked.RealCars) if (c != null && c != own) parked.Add(c.Model.position);
+                }
+                foreach (var c in s.Cars) if (c != null && c != own && c.Model != null) parked.Add(c.Model.position);
                 int mask = Physics.DefaultRaycastLayers & ~(1 << 2);
                 foreach (var p in all.Where(p => p.Kind == kind && p.State == StreetSmash.PropState.Intact)
                              .Where(p => Flat(p.World, me) < RunReach).OrderBy(p => Flat(p.World, me)).Take(40))
                 {
-                    var sides = new List<Vector3>();
-                    var lamp = lamps.Where(l => l != p).OrderBy(l => Flat(l.World, p.World)).FirstOrDefault();
-                    if (p.Kind == SmashKind.Lamp) sides.Add(p.Facing);
-                    else if (lamp != null && Flat(lamp.World, p.World) < 30f) sides.Add(lamp.Facing);
-                    foreach (var axis in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
-                        if (!sides.Any(d => Vector3.Dot(d, axis) > 0.9f)) sides.Add(axis);
-                    foreach (var side in sides)
-                        foreach (float k in new[] { 1f, -1f })
+                    Vector3 side;
+                    if (p.Kind == SmashKind.Lamp) side = p.Facing;
+                    else
+                    {
+                        var lamp = lamps.OrderBy(l => Flat(l.World, p.World)).FirstOrDefault();
+                        if (lamp == null || Flat(lamp.World, p.World) > 30f) continue;
+                        side = lamp.Facing;
+                    }
+                    foreach (float k in new[] { 1f, -1f })
+                    {
+                        Vector3 along = Vector3.Cross(Vector3.up, side) * k;
+                        Vector3 from = p.World + side * 2.6f - along * RunBack;
+                        Vector3 d = p.World - from;
+                        d.y = 0f;
+                        float len = d.magnitude;
+                        d /= len;
+                        // on the road, below the kerb the prop stands on
+                        if (!Physics.Raycast(from + Vector3.up * 6f, Vector3.down, out var ground, 12f, 1, QueryTriggerInteraction.Ignore)) continue;
+                        float drop = p.World.y - ground.point.y;
+                        if (drop < 0.06f || drop > 0.6f) continue;
+                        Vector3 end = p.World + d * 8f;
+                        Vector3 mid = (from + end) * 0.5f;
+                        float span = Flat(from, end);
+                        var turn = Quaternion.LookRotation(d, Vector3.up);
+                        if (Physics.CheckBox(new Vector3(mid.x, ground.point.y + 1.1f, mid.z), new Vector3(1.4f, 0.65f, span * 0.5f + 2.6f), turn, mask, QueryTriggerInteraction.Ignore))
+                            continue;
+                        bool In(Vector3 at, float before, float after, float width)
                         {
-                            Vector3 along = Vector3.Cross(Vector3.up, side) * k;
-                            Vector3 from = p.World + side * 2.6f - along * RunBack;
-                            Vector3 d = p.World - from;
-                            d.y = 0f;
-                            d.Normalize();
-                            Vector3 end = p.World + d * 7f;
-                            if (!Physics.Raycast(from + Vector3.up * 6f, Vector3.down, out var ground, 12f, 1, QueryTriggerInteraction.Ignore)) continue;
-                            if (Mathf.Abs(ground.point.y - p.World.y) > 0.6f) continue;
-                            Vector3 mid = (from + end) * 0.5f;
-                            float len = Flat(from, end);
-                            var turn = Quaternion.LookRotation(d, Vector3.up);
-                            if (Physics.CheckBox(new Vector3(mid.x, ground.point.y + 1.1f, mid.z), new Vector3(1.4f, 0.65f, len * 0.5f + 2.6f), turn, mask, QueryTriggerInteraction.Ignore))
-                                continue;
-                            // no other prop in the corridor (a signal pole would stop the car short)
-                            bool blocked = false;
-                            foreach (var o in all)
-                            {
-                                if (o == p || Flat(o.World, mid) > len) continue;
-                                Vector3 rel = o.World - from;
-                                float t = Vector3.Dot(rel, d), off = Vector3.Cross(d, rel).magnitude;
-                                if (t > -3f && t < len + 2f && off < 1.9f) { blocked = true; break; }
-                            }
-                            if (blocked) continue;
-                            // nobody in it: no walker, no traffic car near the run
-                            if (s.Runner != null && s.Runner.Traffic != null && s.Runner.Traffic.Cars.Any(c =>
-                                { s.Runner.EnginePose(c, out Vector3 cp, out _); return Flat(cp, mid) < len * 0.5f + 6f; }))
-                                continue;
-                            found = p;
-                            start = new Vector3(from.x, ground.point.y + 0.1f, from.z);
-                            dir = d;
-                            road = side;
-                            return true;
+                            Vector3 rel = at - from;
+                            float t = Vector3.Dot(rel, d);
+                            rel.y = 0f;
+                            float off = Vector3.Cross(d, rel).magnitude;
+                            return t > -before && t < len + after && off < width;
                         }
+                        if (all.Any(o => o != p && In(o.World, 3f, 2f, 1.9f))) continue;
+                        if (parked.Any(c => In(c, 4f, 8f, 3.2f))) continue;
+                        if (s.Runner != null && s.Runner.Traffic != null && s.Runner.Traffic.Cars.Any(c =>
+                            { s.Runner.EnginePose(c, out Vector3 cp, out _); return Flat(cp, mid) < span * 0.5f + 10f; }))
+                            continue;
+                        if (WalkerIn(from, d, len)) continue;
+                        found = p;
+                        start = new Vector3(from.x, ground.point.y + 0.1f, from.z);
+                        dir = d;
+                        road = side;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            readonly List<CrowdDirector.Walker> walkers = new List<CrowdDirector.Walker>();
+
+            /// <summary>A walker in the run from <paramref name="from"/> along <paramref name="d"/> to the prop <paramref name="len"/> m on,
+            /// or within 8 m past it (where a car that broke a prop rolls on), 3.5 m either side.</summary>
+            bool WalkerIn(Vector3 from, Vector3 d, float len)
+            {
+                if (s.Crowd == null) return false;
+                walkers.Clear();
+                s.Crowd.WalkersNear(from + d * (len * 0.5f + 4f), len * 0.5f + 12f, walkers);
+                foreach (var w in walkers)
+                {
+                    Vector3 rel = s.Crowd.EngineOf(w) - from;
+                    float t = Vector3.Dot(rel, d);
+                    rel.y = 0f;
+                    if (t > -3f && t < len + 8f && Vector3.Cross(d, rel).magnitude < 3.5f) return true;
                 }
                 return false;
             }

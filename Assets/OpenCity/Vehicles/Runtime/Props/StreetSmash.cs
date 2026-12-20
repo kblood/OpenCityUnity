@@ -106,6 +106,24 @@ namespace OpenCity.Vehicles
         public int ArmedNow { get; private set; }
         public int PropCount { get; private set; }
         public SmashTier Tier => tier;
+        /// <summary>The cost of this component's Update and LateUpdate (ms): the worst frame and the sum, over <see cref="Frames"/> frames.</summary>
+        public double WorstMs { get; private set; }
+        public double TotalMs { get; private set; }
+        public int Frames { get; private set; }
+        readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
+        double frameMs;
+
+        void Measure(bool late)
+        {
+            watch.Stop();
+            double ms = watch.Elapsed.TotalMilliseconds;
+            watch.Reset();
+            if (!late) { frameMs = ms; return; }
+            frameMs += ms;
+            Frames++;
+            TotalMs += frameMs;
+            if (frameMs > WorstMs) WorstMs = frameMs;
+        }
         /// <summary>A prop broke: the prop, the car and the car's approach speed (m/s).</summary>
         public event Action<Prop, PlayerCar, double> Broke;
 
@@ -313,6 +331,12 @@ namespace OpenCity.Vehicles
 
         void Update()
         {
+            watch.Restart();
+            try { Tick(); } finally { Measure(false); }
+        }
+
+        void Tick()
+        {
             if (tierName != QualityTiers.Current) ApplyTier();
             PruneGroups();
             float now = Time.time;
@@ -381,7 +405,8 @@ namespace OpenCity.Vehicles
 
         void LateUpdate()
         {
-            foreach (var g in groups) if (g.Dirty) Rebuild(g);
+            watch.Restart();
+            try { foreach (var g in groups) if (g.Dirty) Rebuild(g); } finally { Measure(true); }
         }
 
         void PruneGroups()

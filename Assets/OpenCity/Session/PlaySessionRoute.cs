@@ -529,40 +529,11 @@ namespace OpenCity.Session
                 Buttons();
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the harm"); s.Crime.Level.Clear(); }
                 yield return rig.Seconds(7f); // the walkers calm down from the weapons' shots
-                OpenCity.Crowd.CrowdBody target = null;
-                // 5-14 m first; the thin MINIMAL crowd may have no one that near, so after 8 s anyone up to 30 m
-                float start = Time.time, far = 14f;
-                for (float until = Time.time + 20f; target == null && Time.time < until;)
-                {
-                    Vector3 me = s.Motor.transform.position;
-                    float best = float.PositiveInfinity;
-                    far = Time.time - start < 8f ? 14f : 30f;
-                    foreach (var r in s.Crowd.NearRigs())
-                    {
-                        if (r == null || r.Culled) continue;
-                        float d = Vector3.Distance(r.transform.position, me);
-                        if (d < 5f || d > far || d >= best) continue;
-                        int at = s.Crowd.Present(r.Slot, r.Generation);
-                        if (at < 0 || s.Crowd.DrawnAt(at).Mode == "flee") continue;
-                        // a clear line to the chest from the gun and from the camera (not behind the shelter, a tree, a car)
-                        Vector3 chest = r.transform.position + Vector3.up * 1.25f;
-                        const int clear = ~(1 << 2);
-                        if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
-                        Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f; // the camera once turned
-                        if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
-                        best = d;
-                        target = r;
-                    }
-                    if (target == null) yield return rig.Seconds(0.5f);
-                }
-                if (target == null) { Say("harm: no walker drawn 5-30 m from the player in a clear line of fire"); yield break; }
-                Say(FormattableString.Invariant($"harm: target {Vector3.Distance(target.transform.position, s.Motor.transform.position):0.0} m off"));
-                int slot = target.Slot, generation = target.Generation;
-                var body = target.transform;
-                s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
-                yield return rig.Tap(Key.Digit3); // the rifle: short bursts drop them before they are behind something (MINIMAL lost one so)
-                yield return rig.Seconds(0.6f);
-                Vector3 last = body.position + Vector3.up * 1.2f;
+                // lane smoke-flakes: a car that stops in the line of fire (a driver's hands up at the gunfire) can eat a whole round,
+                // so a round of eight that hits no one picks another walker once and says what was in the way
+                int slot = -1, generation = -1, hits0 = harm.Hits, shots0 = s.Weapons.Shots, kills0 = harm.Kills;
+                Transform body = null;
+                Vector3 last = Vector3.zero;
                 Vector3 Chest()
                 {
                     if (body == null) return last; // the body went (a cap, a despawn)
@@ -570,23 +541,74 @@ namespace OpenCity.Session
                     var spine = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Chest) : null;
                     return last = spine != null ? spine.position : body.position + Vector3.up * 1.2f;
                 }
-                yield return AimAt(Chest, 40);
-                int hits0 = harm.Hits, shots0 = s.Weapons.Shots, kills0 = harm.Kills;
                 bool shownHit = false;
-                for (int i = 0; i < 8 && harm.Kills == kills0; i++)
+                for (int attempt = 0; attempt < 2 && harm.Hits == hits0; attempt++)
                 {
-                    // held for the camera: hurt, a walker runs; the rig keeps them standing for the next round
-                    if (harm.Walking(slot, generation)) s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
-                    yield return AimAt(Chest, 8);
-                    yield return HoldButtons(0.2f, right: true, left: true, frames: 10);
-                    Buttons(right: true);
-                    yield return null;
-                    if (!shownHit && harm.Hits > hits0)
+                    OpenCity.Crowd.CrowdBody target = null;
+                    int missed = slot;
+                    // 5-14 m first; the thin MINIMAL crowd may have no one that near, so after 8 s anyone up to 30 m
+                    float start = Time.time, far = 14f;
+                    for (float until = Time.time + 20f; target == null && Time.time < until;)
                     {
-                        shownHit = true;
-                        yield return Shot("05a-hit");
+                        Vector3 me = s.Motor.transform.position;
+                        float best = float.PositiveInfinity;
+                        far = Time.time - start < 8f ? 14f : 30f;
+                        foreach (var r in s.Crowd.NearRigs())
+                        {
+                            if (r == null || r.Culled || r.Slot == missed) continue;
+                            float d = Vector3.Distance(r.transform.position, me);
+                            if (d < 5f || d > far || d >= best) continue;
+                            int at = s.Crowd.Present(r.Slot, r.Generation);
+                            if (at < 0 || s.Crowd.DrawnAt(at).Mode == "flee") continue;
+                            // a clear line to the chest from the gun and from the camera (not behind the shelter, a tree, a car)
+                            Vector3 chest = r.transform.position + Vector3.up * 1.25f;
+                            const int clear = ~(1 << 2);
+                            if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                            Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f; // the camera once turned
+                            if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                            best = d;
+                            target = r;
+                        }
+                        if (target == null) yield return rig.Seconds(0.5f);
                     }
-                    yield return rig.Seconds(0.35f);
+                    if (target == null)
+                    {
+                        if (attempt == 0) { Say("harm: no walker drawn 5-30 m from the player in a clear line of fire"); yield break; }
+                        break;
+                    }
+                    Say(FormattableString.Invariant($"harm: target {Vector3.Distance(target.transform.position, s.Motor.transform.position):0.0} m off{(attempt > 0 ? " (second walker)" : "")}"));
+                    slot = target.Slot; generation = target.Generation;
+                    body = target.transform;
+                    last = body.position + Vector3.up * 1.2f;
+                    s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
+                    if (attempt == 0)
+                    {
+                        yield return rig.Tap(Key.Digit3); // the rifle: short bursts drop them before they are behind something (MINIMAL lost one so)
+                        yield return rig.Seconds(0.6f);
+                    }
+                    yield return AimAt(Chest, 40);
+                    for (int i = 0; i < 8 && harm.Kills == kills0; i++)
+                    {
+                        // held for the camera: hurt, a walker runs; the rig keeps them standing for the next round
+                        if (harm.Walking(slot, generation)) s.Crowd.Witness(slot, generation, 30, s.Motor.transform.position);
+                        yield return AimAt(Chest, 8);
+                        yield return HoldButtons(0.2f, right: true, left: true, frames: 10);
+                        Buttons(right: true);
+                        yield return null;
+                        if (!shownHit && harm.Hits > hits0)
+                        {
+                            shownHit = true;
+                            yield return Shot("05a-hit");
+                        }
+                        yield return rig.Seconds(0.35f);
+                    }
+                    if (harm.Hits == hits0)
+                    {
+                        Vector3 eye = s.City.Cam.transform.position;
+                        string inWay = Physics.Linecast(eye, Chest(), out var block, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                            ? $"{block.collider.name} (layer {block.collider.gameObject.layer}) {block.distance:0.0} m out" : "nothing";
+                        Say(FormattableString.Invariant($"harm: a round of eight missed the walker {Vector3.Distance(Chest(), eye):0.0} m from the camera; in the way: {inWay}"));
+                    }
                 }
                 string Stats() => FormattableString.Invariant($"{s.Weapons.Shots - shots0} shots, {harm.Hits - hits0} hits on people, kills {harm.Kills}, downs {harm.Downs}, bodies {harm.Bodies} ({harm.Ragdolls} ragdolls), state {harm.StateOf(slot, generation)}, health {harm.HealthOf(slot, generation):0}, flinches posed {harm.Flinched}, stains {ShotEffects.Get().Stains}, flesh hits {ShotEffects.Get().FleshHits}");
                 if (harm.Hits == hits0) { Fail("eight rifle bursts at a held walker's chest and none hit a person: " + Stats()); yield break; }

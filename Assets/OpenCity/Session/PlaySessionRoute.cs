@@ -1883,10 +1883,10 @@ namespace OpenCity.Session
                 if (w.Shown) Say("drivers: the pistol was already out at the leg's start (" + Arming() + ")");
                 else
                 {
-                    string before = Arming();
+                    string armedBefore = Arming();
                     yield return rig.Tap(Key.Digit1);
                     yield return rig.Seconds(0.5f);
-                    if (!w.Shown) { Fail("1 did not draw the pistol for the drivers (before: " + before + "; after: " + Arming() + ")"); yield break; }
+                    if (!w.Shown) { Fail("1 did not draw the pistol for the drivers (before: " + armedBefore + "; after: " + Arming() + ")"); yield break; }
                 }
                 d.Force = DriverReactions.Reaction.HandsUp;
                 int before = d.Reacted;

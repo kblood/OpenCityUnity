@@ -346,7 +346,9 @@ namespace OpenCity.Vehicles
                     car.Controls = car.Parked ? Held : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
                     car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
                     car.Rig.RecordContacts = car.Measure;
-                    car.Rig.Step(car.Controls, car.Running, car.Power, Step);
+                    // lane weather (BACKLOG 37): the wet road's grip (GameSystems WetRoad through CityWeather); the brakes stop
+                    // on the tyres' grip, so a wet stop is longer by about 1 / grip
+                    car.Rig.Step(car.Controls, car.Running, car.Power, Step, CityWeather.Grip);
                     car.dentsWorking = car.Dents != null && car.Dents.Working;
                 }
                 int gc0 = System.GC.CollectionCount(0);

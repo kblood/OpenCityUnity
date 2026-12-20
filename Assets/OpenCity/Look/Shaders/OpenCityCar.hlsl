@@ -18,7 +18,7 @@
 //   bits 4-6  red figure lit, green figure lit, green figure flashing (1 Hz, in here)            (pedestrian heads)
 // A pedestrian head's figures are parts 5 (red) and 7 (green) with the vertex colour's green at 255 (every other mesh writes 0 there):
 // part ids stop at 10, since red carries part x 25 in a byte.
-// Lamps: head and tail lamps glow after dark (_OC_Light.x), tail lamps harder when braking; a lit signal lamp glows day and night.
+// Lamps: head and tail lamps glow after dark (_OC_Light.x) and in gloomy weather (_OC_Lamps.z), tail lamps harder when braking; a lit signal lamp glows day and night.
 // The emissions are solved backwards through the player's tone mapping (URP ACES, +0.8 EV by day and +0.5 at night, the same on every
 // tier): ACES turns a bright saturated light pale, so 4 x red showed as #ffc39d and 4 x green as #e9fbee. A little light in the channel
 // the hue lacks is all it takes, and the haze of a street's length adds some, hence the zeros. Shown by day at 4 m: red #f54035,
@@ -35,7 +35,8 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     uint data = unity_RendererUserValue;
     int part = (int)round(Part.r * 255.0 / 25.0);
     float night = saturate((_OC_Light.x - 0.3) * 3.0);
-    float lampNight = ((data >> 9) & 1u) != 0u ? 0.0 : night; // a parked car's lamps are off
+    // a parked car's lamps are off; a driven car's are on after dark, or by day when the weather switched the lamps on (_OC_Lamps.z)
+    float lampNight = ((data >> 9) & 1u) != 0u ? 0.0 : max(night, _OC_Lamps.z);
     BaseColor = float3(0.5, 0.5, 0.5);
     Metallic = 0.0;
     Smoothness = 0.5;

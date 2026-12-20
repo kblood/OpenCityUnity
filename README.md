@@ -90,7 +90,14 @@ an officer gets out and looks round; only an officer who identified the player h
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
 station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: interiors.
+
+Weather: it changes as you play, on a seeded cycle of clear (5-10 min), overcast (2.5-5 min) and rain (3-6 min), never
+straight from clear to rain; each change blends the cloud, sun, sky, fog and rain in over 40-80 s (Y brings the next one in
+20 s). Rain falls on every tier (a few streaks on MINIMAL), the street turns wet and puddles stand. In the gloom of overcast
+and rain the street lamps, the traffic's lamps and the lamps of the car you drive switch on (L still toggles yours), and
+off again once the sky clears. On a wet road cars and bikes have less grip: a soaked, puddled street brakes about a third
+longer and slides sooner. Automated runs start clear with the cycle off.
 
 People can be hurt: rounds stop in the first person on their line (the tracer ends there), a hit flinches them, enough
 knocks them down or kills them (rifle: three chest hits); the dead lie where they fell (a small dark stain, none on MINIMAL)

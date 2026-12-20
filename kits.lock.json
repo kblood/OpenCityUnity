@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "d899529d7badcd8de5e6441f6a2a290183cae1e8",
+  "commit": "cb27b555d71e704d7e7124c11cf20f121861a193",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -471,15 +471,17 @@
       }
     },
     "com.gamesystems.weather": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.weather/v0.2.0",
+      "version": "0.3.0",
+      "tag": "com.gamesystems.weather/v0.3.0",
       "files": {
-        "LICENSE-NOTES.md": "70f9c7f4622dac7f507df97663cb72cb5464a65c8aad738bccbc7eda6ee48eb0",
+        "LICENSE-NOTES.md": "a82267354348d8434d9d7d618691e37f041e37eba195a15dde5731ef667fb1e4",
         "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
         "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
         "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
         "Runtime/Core/GameSystems.Weather.asmdef": "c371db6af3f45f79e1823aaf78224794854ccc3188ec53eff63b4309ffcf2859",
         "Runtime/Core/GameSystems.Weather.asmdef.meta": "347e10eb8de7250b1d5c6e6eaef58f1fd605a3cd7cb336c27523dab9cafebe82",
+        "Runtime/Core/PlayWeather.cs": "1ee407d6f4276e599a92fed8eb375fdf2748965c900e8bc1079f71fdbf05fa6e",
+        "Runtime/Core/PlayWeather.cs.meta": "0f9e5aa8c189bc4cf6241c0e7f061678d21fc687c15917670e2c5050c4bea237",
         "Runtime/Core/SkyClock.cs": "c8f7d4cdd5400063dce706cff6623ec32ee482382cddecea3c6756d4567ceb2f",
         "Runtime/Core/SkyClock.cs.meta": "af3e44ab1ca4341725236d0a44cd8efdff5a6cdae245974c8dca2241c0c7ccf5",
         "Runtime/Core/SkyLighting.cs": "21e560aaad257c785c45a4d4853d2b30c35d270e71b81edff9390339c88e260c",
@@ -502,7 +504,7 @@
         "Runtime/Unity/Shaders/GSPrecipitation.hlsl.meta": "574805074a896c2db2bb11877d77a376a0da10e03fa6dbfcbc1f8b38d1f1dd21",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph": "9176f6ef6f470c49bc0e91f325ad6e76bcdd3a6350ed7da3ea090ada8705ddb5",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
-        "package.json": "1b5aef7da740fded7e899f098d1d02806995923d846e8e42e6e9d73001caa519",
+        "package.json": "ede3b5902d014e81ead9af821277834898634ecc1d6e96201a2b65d938ae79f1",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
     }

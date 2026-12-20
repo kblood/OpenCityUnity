@@ -1,4 +1,6 @@
 using GameSystems.Weapons;
+using OpenCity.City;
+using OpenCity.CityData;
 using UnityEngine;
 
 namespace OpenCity.Player
@@ -77,14 +79,7 @@ namespace OpenCity.Player
             if (Physics.SphereCast(pivot, CastRadius, dir, out var hit, full, obstacles, QueryTriggerInteraction.Ignore))
                 safe = Mathf.Max(0.12f, hit.distance - 0.025f);
             Vector3 look = pivot + right * ((float)view.Lean * side) + fwd * (float)view.Ahead + Vector3.up * LookUp;
-            // the boom can clear an edge beside the player (a bus shelter roof's end, the camera pitched down) that still stands between
-            // the camera and the point it looks at, and the camera sat over the roof looking at its top: pull in along the boom by as
-            // much as that sight line is cut (not when the look point is itself behind a wall the player faces)
-            Vector3 sight = pivot + dir * safe - look;
-            float seen = sight.magnitude;
-            if (seen > 0.3f && !Physics.Linecast(pivot, look, obstacles, QueryTriggerInteraction.Ignore)
-                && Physics.SphereCast(look, SightRadius, sight / seen, out var cut, seen, obstacles, QueryTriggerInteraction.Ignore))
-                safe = Mathf.Max(0.12f, safe * Mathf.Clamp01((cut.distance - 0.025f) / seen));
+            safe = UnderCanopy(pivot, dir, look, safe);
             distance = distance < 0f || distance > safe ? safe : Mathf.Lerp(distance, safe, 1f - Mathf.Exp(-13f * dt));
             transform.position = pivot + dir * distance;
             Vector3 hipLook = look - transform.position;
@@ -104,6 +99,43 @@ namespace OpenCity.Player
                 cam.fieldOfView = Mathf.Lerp(Fov, aimFov, w);
                 fovOwned = w > 0f;
             }
+        }
+
+        static readonly RaycastHit[] canopyHits = new RaycastHit[8];
+
+        /// <summary>The nearest bus shelter roof (a <see cref="SurfaceKind.Canopy"/> collider, on the Ignore Raycast layer that
+        /// <see cref="obstacles"/> leaves out) a sphere meets going from one point to another.</summary>
+        static bool CanopyCast(Vector3 from, float radius, Vector3 to, out float at)
+        {
+            Vector3 d = to - from;
+            float length = d.magnitude;
+            at = length;
+            if (length < 1e-3f) return false;
+            int n = Physics.SphereCastNonAlloc(from, radius, d / length, canopyHits, length, 1 << 2, QueryTriggerInteraction.Ignore);
+            bool any = false;
+            for (int i = 0; i < n; i++)
+            {
+                var c = canopyHits[i].collider;
+                if (c == null || canopyHits[i].distance >= at || !c.TryGetComponent(out SurfaceTag tag) || tag.kind != SurfaceKind.Canopy) continue;
+                at = canopyHits[i].distance;
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>
+        /// Lane smoke-flakes: the boom stops under a bus shelter roof, and when the roof (thin, beside the player) still stands between
+        /// the camera and the point it looks at (the camera pitched down past the roof's end) the camera comes in along the boom until
+        /// it sees past it, not closer than 1.2 m. Only shelter roofs do this: posts, door jambs and walkers are left to the boom cast.
+        /// </summary>
+        static float UnderCanopy(Vector3 pivot, Vector3 dir, Vector3 look, float safe)
+        {
+            if (CanopyCast(pivot, CastRadius, pivot + dir * safe, out float hit)) safe = Mathf.Max(0.12f, hit - 0.025f);
+            if (!CanopyCast(look, SightRadius, pivot + dir * safe, out _)) return safe;
+            float floor = Mathf.Min(safe, 1.2f);
+            for (float d = safe - 0.3f; d > floor; d -= 0.3f)
+                if (!CanopyCast(look, SightRadius, pivot + dir * d, out _)) return d;
+            return floor;
         }
     }
 }

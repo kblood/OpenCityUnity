@@ -27,7 +27,7 @@ namespace OpenCity.EditorTools.CityImport
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 6; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker); 6: bus shelter roofs collide (CityMeshBuilder.IsShelterRoof)
+        public const int Version = 7; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker); 7: bus shelter roofs block the camera only (CityMeshBuilder.IsShelterRoof, SurfaceKind.Canopy on Ignore Raycast)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";
@@ -203,6 +203,8 @@ namespace OpenCity.EditorTools.CityImport
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = ToMesh(kv.Value, $"tile_{tile.Key}_collider_{kv.Key}", normals: false);
                 go.AddComponent<SurfaceTag>().kind = kv.Key;
+                // a shelter roof blocks the camera only (PlayerCamera casts for it): off every other query
+                if (kv.Key == SurfaceKind.Canopy) go.layer = 2;
                 go.isStatic = true;
             }
 

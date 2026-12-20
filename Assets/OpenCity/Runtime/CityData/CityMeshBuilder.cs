@@ -4,7 +4,9 @@ using System.Collections.Generic;
 namespace OpenCity.CityData
 {
     /// <summary>What a collider surface is, for raycast measurements and footstep / tyre lookups (SurfaceTag at runtime).</summary>
-    public enum SurfaceKind { Ground = 0, Road = 1, Sidewalk = 2, Median = 3, Building = 4 }
+    /// <summary>What a collider part is. <see cref="Canopy"/> (a bus shelter's roof plate) blocks only the on-foot camera: the importer puts
+    /// it on the Ignore Raycast layer, which every ground probe, the NavMesh and the walkers leave out.</summary>
+    public enum SurfaceKind { Ground = 0, Road = 1, Sidewalk = 2, Median = 3, Building = 4, Canopy = 5 }
 
     /// <summary>Engine-free mesh data in tile-local Unity space (left-handed; front faces wind clockwise seen from outside).</summary>
     public sealed class MeshPart
@@ -149,11 +151,12 @@ namespace OpenCity.CityData
                     m.Visual.Box(ColourKey(box.Colour), c, r, u, f, hx, hy, hz);
                     m.BoxesDrawn++;
                 }
-                if (box.IsSolid || IsShelterRoof(box))
+                if (box.IsSolid)
                 {
                     m.Collider(SurfaceKind.Building).Box("building", c, r, u, f, hx, hy, hz);
                     m.BoxesSolid++;
                 }
+                else if (IsShelterRoof(box)) m.Collider(SurfaceKind.Canopy).Box("canopy", c, r, u, f, hx, hy, hz);
             }
             return m;
         }
@@ -161,8 +164,9 @@ namespace OpenCity.CityData
         /// <summary>
         /// A bus shelter's roof plate (GameSystems extensions/transit/shelter.js: 0.08 m thick, 1.91 m across, 4.44 m along, on the
         /// 2.42 m frame). The export draws it but does not make it solid, so the on-foot camera's boom went through it and a pitched-down
-        /// camera sat over the roof looking at its top (play-04-car-door). It collides, like the walls under it; nothing walks at its
-        /// height, so only the camera, shots and blasts meet it.
+        /// camera sat over the roof looking at its top (play-04-car-door). It gets a <see cref="SurfaceKind.Canopy"/> collider: the camera
+        /// stops under it, while the ground probes that cast down from above roof height (spawns, officers, parked cars) still find the
+        /// pavement under it.
         /// </summary>
         public static bool IsShelterRoof(in BoxRow b)
         {

@@ -79,7 +79,7 @@ namespace OpenCity.Session
                 // every press since the last frame (lane smoke-flakes: counted by event, so the rate it takes does not depend on the
                 // frame rate; the step counts at most CuffMaxStep, so a stalled frame does not eat the struggle's time)
                 int pressed = StrugglePresses != null ? StrugglePresses() : Struggle != null && Struggle() ? 1 : 0;
-                if (pressed > 0) { attempt.Press(pressed); shake = 0.14f; }
+                if (pressed > 0 && Time.timeScale > 0f) { attempt.Press(pressed); shake = 0.14f; } // presses in the pause menu are drained, not counted
                 attempt.Step(Time.deltaTime);
                 shake = Mathf.Max(0f, shake - Time.deltaTime);
                 yield return null;

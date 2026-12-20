@@ -146,6 +146,10 @@ namespace OpenCity.Session
         public MapScreen Map { get; private set; }
         /// <summary>A game screen pauses the game (the menu, the map or the controls sheet).</summary>
         public bool Paused => Menu != null && (Menu.Open || Menu.Controls != null && Menu.Controls.Open) || Map != null && Map.Open;
+        /// <summary>A game screen (the menu, the map, the controls sheet) shut this frame: the key that shut it does nothing else (a B that
+        /// would reopen the garage, a Backspace that would hide a tip).</summary>
+        public bool ScreenShut => Menu != null && (Menu.ClosedFrame == Time.frameCount || Menu.Controls != null && Menu.Controls.ClosedFrame == Time.frameCount)
+            || Map != null && Map.ClosedFrame == Time.frameCount;
         /// <summary>First-run tips under the context prompt (BACKLOG 65), once per save; off in automated runs.</summary>
         public SessionTips Tips { get; private set; }
         /// <summary>The player's crimes and the wanted level (BACKLOG 16, 17): carjacks and gunfire are reported; hits on people have their hook (<see cref="CrimeReporter.Hit"/>).

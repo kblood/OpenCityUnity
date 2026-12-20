@@ -66,8 +66,8 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | , / . | d-pad left / right | radio: previous / next station (off is on the dial) |
 | **Bicycle and motorcycle** | | |
 | F | X | get on (a fallen bike: pick it up); get off |
-| W / S | RT / LT | pedal or throttle / brake (stopped: walk it back) |
-| A / D | left stick | lean and steer |
+| W / Up, S / Down | RT / LT | pedal or throttle / brake (stopped: walk it back) |
+| A D / Left Right | left stick | lean and steer |
 | Space | A | rear brake |
 | Shift (hold) | L3 (hold) | pedal harder (bicycle) |
 | Q / E | LB / RB | gear down / up (motorcycle) |
@@ -82,14 +82,14 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | E at Wren Corner Market | B | the counter: first aid $25, vest $60 (not while wanted) |
 | E at a wardrobe | B | change clothes, $40 |
 | drive into Slant's bay | - | Slant Motor Works: repair $90, respray $120 (E / B: again) |
-| arrows, Enter, Esc | d-pad, A, B | in a shop: choose, buy, leave |
+| arrows or W S, Enter or Space, Esc or Backspace | d-pad, A, B | in a shop: choose, buy, leave |
 | **Map and GPS** | | |
 | M | Back (View) | the city map (the game pauses); M, Esc, B or Start shut it |
-| drag, W A S D | left stick | pan |
-| wheel, Q / E | LT / RT | zoom out / in |
-| click, Enter | A | set the waypoint (again on it: clear); the GPS line runs to it |
+| drag, W A S D, arrows | left stick | pan |
+| wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
+| click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
 | **Missions, weather, lamps** | | |
-| J | d-pad right | start a mission at its ring; after a fail, try again |
+| J | d-pad right | start a mission at its ring; after a fail, try again (pad: not in a car, where d-pad right is the radio; on foot it also steps the gun) |
 | Y | - | bring the next weather in (clear, overcast, rain) |
 | L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
 | **Game** | | |

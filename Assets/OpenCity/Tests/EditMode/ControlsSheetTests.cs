@@ -128,7 +128,9 @@ namespace OpenCity.Tests
         [Test]
         public void TipsNeverShowInAnAutomatedRun()
         {
-            // the test runner is batch mode or muted for automation
+            // under unity-run the editor is batch mode and muted for automation; an editor a person runs the tests in is not
+            if (!PlayBoot.Automated(Environment.GetCommandLineArgs(), Environment.GetEnvironmentVariable, Application.isBatchMode) && !OpenCity.Audio.AutomationMute.Active)
+                Assert.Ignore("not an automated run");
             Assert.IsTrue(SessionTips.Automated(null));
         }
     }

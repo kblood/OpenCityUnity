@@ -23,7 +23,7 @@ namespace OpenCity.Session
             Shops.LoseTrail = () => Crime?.Level.Clear();
             Shops.Interrupted = () => Downed != null && Downed.Down || Vitals.Dead || Police != null && (Police.Busting || Police.Holding);
             Shops.OtherPrompt = () => Crime != null && Crime.Prompt.Length > 0;
-            Shops.Paused = () => Paused;
+            Shops.Paused = () => Paused || ScreenShut; // the B that shut a screen does not reopen the garage (BACKLOG 65 review)
             Shops.Hold = Hold;
             Shops.Held = () => held;
             Shops.Repaired = car => Wrecks?.Repaired(car);

@@ -86,7 +86,7 @@ namespace OpenCity.Session
         }
 
         bool Quiet(HudModel m) =>
-            !s.Ready || s.Paused || s.Held
+            !s.Ready || s.Paused || s.Held || s.ScreenShut // the Backspace that shut the sheet hides no tip
             || s.Downed != null && s.Downed.Down
             || s.Shops != null && s.Shops.Busy
             || s.Saves != null && s.Saves.Loading

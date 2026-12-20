@@ -1,6 +1,6 @@
 {
   "schema": "opencity.controls.v1",
-  "note": "BACKLOG 65: every key and pad button the game reads today, from the input code (PlayerInputReader, PlayerWeapons, DrivingInput, BikeInput, CarEntry, CarJack, CarBreakIn, CarPanelUse, CarUpright, CrimeReporter, PlaySession.StruggleKey, ShopHost, PlayerOutfit, MapScreen, MissionHost, CarRadio, SessionWeather, SessionSaves, PauseMenu, ControlsSheet, SessionTips). The F1 sheet and the pause menu's Controls page draw it; node tools/controls-sheet.mjs writes the README table from it. Rows are [keyboard and mouse, gamepad (Xbox names), what]; an empty cell has no binding.",
+  "note": "BACKLOG 65: every key and pad button the game reads in play today (F8, a development-build test key, aside), from the input code (PlayerInputReader, PlayerWeapons, DrivingInput, BikeInput, CarEntry, CarJack, CarBreakIn, CarPanelUse, CarUpright, CrimeReporter, PlaySession.StruggleKey, ShopHost, PlayerOutfit, MapScreen, MissionHost, CarRadio, SessionWeather, SessionSaves, PauseMenu, ControlsSheet, SessionTips). The F1 sheet and the pause menu's Controls page draw it; node tools/controls-sheet.mjs writes the README table from it. Rows are [keyboard and mouse, gamepad (Xbox names), what]; an empty cell has no binding.",
   "sections": [
     {
       "id": "foot",
@@ -57,8 +57,8 @@
       "title": "Bicycle and motorcycle",
       "rows": [
         ["F", "X", "get on (a fallen bike: pick it up); get off"],
-        ["W / S", "RT / LT", "pedal or throttle / brake (stopped: walk it back)"],
-        ["A / D", "left stick", "lean and steer"],
+        ["W / Up, S / Down", "RT / LT", "pedal or throttle / brake (stopped: walk it back)"],
+        ["A D / Left Right", "left stick", "lean and steer"],
         ["Space", "A", "rear brake"],
         ["Shift (hold)", "L3 (hold)", "pedal harder (bicycle)"],
         ["Q / E", "LB / RB", "gear down / up (motorcycle)"],
@@ -83,7 +83,7 @@
         ["E at Wren Corner Market", "B", "the counter: first aid $25, vest $60 (not while wanted)"],
         ["E at a wardrobe", "B", "change clothes, $40"],
         ["drive into Slant's bay", "", "Slant Motor Works: repair $90, respray $120 (E / B: again)"],
-        ["arrows, Enter, Esc", "d-pad, A, B", "in a shop: choose, buy, leave"]
+        ["arrows or W S, Enter or Space, Esc or Backspace", "d-pad, A, B", "in a shop: choose, buy, leave"]
       ]
     },
     {
@@ -91,16 +91,16 @@
       "title": "Map and GPS",
       "rows": [
         ["M", "Back (View)", "the city map (the game pauses); M, Esc, B or Start shut it"],
-        ["drag, W A S D", "left stick", "pan"],
-        ["wheel, Q / E", "LT / RT", "zoom out / in"],
-        ["click, Enter", "A", "set the waypoint (again on it: clear); the GPS line runs to it"]
+        ["drag, W A S D, arrows", "left stick", "pan"],
+        ["wheel, Q / E, - / +, PgDn / PgUp", "LT / RT", "zoom out / in"],
+        ["click, Enter, Space", "A", "set the waypoint (again on it: clear); the GPS line runs to it"]
       ]
     },
     {
       "id": "world",
       "title": "Missions, weather, lamps",
       "rows": [
-        ["J", "d-pad right", "start a mission at its ring; after a fail, try again"],
+        ["J", "d-pad right", "start a mission at its ring; after a fail, try again (pad: not in a car, where d-pad right is the radio; on foot it also steps the gun)"],
         ["Y", "", "bring the next weather in (clear, overcast, rain)"],
         ["L", "d-pad up", "the lamps of your car or bike (on by themselves in gloom)"]
       ]

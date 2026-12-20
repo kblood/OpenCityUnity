@@ -739,7 +739,7 @@ namespace OpenCity.Tests
                 }
                 yield return null;
                 int keys = presses.Take();
-                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(GamepadButton.South));
+                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South));
                 yield return null;
                 InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState());
                 yield return null;

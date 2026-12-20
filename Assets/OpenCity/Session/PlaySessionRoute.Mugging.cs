@@ -127,6 +127,8 @@ namespace OpenCity.Session
                 if (seen() != MugEvent.HandsUp) { Say($"mug: WARNING no hands up within 3 s of the gun on them ({seen()}, {m.Encounter.State}, prompt '{m.Prompt}')"); yield break; }
                 yield return AimAt(chest, 30); // the hands go up (eased)
                 if (m.Prompt != Mugger.HandsUpPrompt) Say($"mug: WARNING the prompt with the hands up is '{m.Prompt}'");
+                string shown = s.Leg.Hud().Prompt;
+                if (shown != Mugger.HandsUpPrompt && shown != OpenCity.Wanted.CrimeReporter.StopCallPrompt) Say($"mug: WARNING the HUD shows '{shown}' with the hands up");
                 Say($"mug: hands up, {m.PosedThisFrame} posed, the crime reported ({Wanted("demand")})");
                 yield return Shot("17a-mug-hands-up");
                 for (float until = Time.time + 3f; seen() == MugEvent.HandsUp && Time.time < until;) yield return AimAt(chest, 1);

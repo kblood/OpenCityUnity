@@ -38,6 +38,10 @@ namespace OpenCity.Session
             if (Crime.Witnesses is CrowdWitnesses crowdWitnesses) { crowdWitnesses.WalkerVictims = Mugger.Released; crowdWitnesses.Busy = Mugger.Involved; }
         }
 
+        /// <summary>While the mugging has a note (hands up, a fight, the cash dropped) it outranks the car's prompts; a call to stop
+        /// and the shops' lines still come first.</summary>
+        string MuggingOver() => Mugger != null && !string.IsNullOrEmpty(Mugger.Prompt) ? CallOrMugging() : null;
+
         /// <summary>"E  Stop call" and the shops' and wardrobe's prompts first, then the mugging's note.</summary>
         string CallOrMugging()
         {

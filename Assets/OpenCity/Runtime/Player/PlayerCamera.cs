@@ -19,7 +19,7 @@ namespace OpenCity.Player
     public sealed class PlayerCamera : MonoBehaviour
     {
         public const float Boom = 4.65f, PivotHeight = 1.28f, Shoulder = 0.82f, Lift = 0.38f;
-        public const float Ahead = 0.65f, Lean = 0.47f, LookUp = 0.08f, CastRadius = 0.26f;
+        public const float Ahead = 0.65f, Lean = 0.47f, LookUp = 0.08f, CastRadius = 0.26f, SightRadius = 0.1f;
         /// <summary>The hip field of view (degrees): the player's setting, 59 by default (<see cref="ViewSettings"/>).</summary>
         public static float Fov => ViewSettings.Fov;
 
@@ -76,9 +76,17 @@ namespace OpenCity.Player
             float safe = full;
             if (Physics.SphereCast(pivot, CastRadius, dir, out var hit, full, obstacles, QueryTriggerInteraction.Ignore))
                 safe = Mathf.Max(0.12f, hit.distance - 0.025f);
+            Vector3 look = pivot + right * ((float)view.Lean * side) + fwd * (float)view.Ahead + Vector3.up * LookUp;
+            // the boom can clear an edge beside the player (a bus shelter roof's end, the camera pitched down) that still stands between
+            // the camera and the point it looks at, and the camera sat over the roof looking at its top: pull in along the boom by as
+            // much as that sight line is cut (not when the look point is itself behind a wall the player faces)
+            Vector3 sight = pivot + dir * safe - look;
+            float seen = sight.magnitude;
+            if (seen > 0.3f && !Physics.Linecast(pivot, look, obstacles, QueryTriggerInteraction.Ignore)
+                && Physics.SphereCast(look, SightRadius, sight / seen, out var cut, seen, obstacles, QueryTriggerInteraction.Ignore))
+                safe = Mathf.Max(0.12f, safe * Mathf.Clamp01((cut.distance - 0.025f) / seen));
             distance = distance < 0f || distance > safe ? safe : Mathf.Lerp(distance, safe, 1f - Mathf.Exp(-13f * dt));
             transform.position = pivot + dir * distance;
-            Vector3 look = pivot + right * ((float)view.Lean * side) + fwd * (float)view.Ahead + Vector3.up * LookUp;
             Vector3 hipLook = look - transform.position;
             Vector3 along = new Vector3(fwd.x * Mathf.Cos(pitch), -Mathf.Sin(pitch), fwd.z * Mathf.Cos(pitch));
             Vector3 lookDir = w > 0f && hipLook.sqrMagnitude > 1e-8f ? Vector3.Slerp(hipLook.normalized, along, (float)view.LookAlong) : hipLook;

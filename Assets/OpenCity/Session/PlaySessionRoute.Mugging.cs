@@ -18,16 +18,68 @@ namespace OpenCity.Session
             /// </summary>
             IEnumerator Mug()
             {
-                // the leg may walk the player a long way (to a calm walker): back where the harm left him after, so the legs after
-                // it in the core group start where they always did
+                // the leg may set the player down on a calm street or walk him a long way (to a calm walker): back where it found him
+                // after, so the legs after it in the core group start where they always did
                 Vector3 home = s.Motor.transform.position;
                 float homeYaw = s.Motor.transform.eulerAngles.y;
+                yield return CalmStreet(home);
                 yield return HoldUp();
                 if (Vector3.Distance(s.Motor.transform.position, home) > 2f)
                 {
                     s.Motor.Teleport(home + Vector3.up * 0.05f, homeYaw);
                     yield return rig.Seconds(0.5f);
                 }
+            }
+
+            /// <summary>
+            /// Lane smoke-flakes. Gunfire (the weapons' and the harm's legs: heard 35-50 m, a death sends those within 40 m running for 9 s,
+            /// cowering lasts 4.5 s, the callers stay on the phone some 10 s) leaves the walkers near fleeing and the sidewalks round the shots
+            /// empty ("no calm walker in sight"): then the player is set down 90-200 m from them where a calm walker (one who pays first)
+            /// stood 2 s before, behind them on their sidewalk, facing them; the jump (over CrowdCity.ReseedJump) seeds the crowd round him
+            /// afresh, as a respawn does. A quiet street (the leg alone) is left as it is; nobody calm that far, the leg looks where it is.
+            /// </summary>
+            IEnumerator CalmStreet(Vector3 noise)
+            {
+                var c = s.Crowd;
+                if (c == null || !c.Running || s.Mugger == null) yield break;
+                float since = s.Crime != null ? Time.time - s.Crime.LastShot : float.PositiveInfinity;
+                int near = c.Near(noise, 45f, out int fleeing, out int cowering);
+                if (since > 30f && fleeing + cowering == 0) yield break;
+                Say(FormattableString.Invariant($"mug: the street is not calm ({near} walkers within 45 m: {fleeing} fleeing, {cowering} cowering; the last shot {since:0} s ago), off to a calm one"));
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    int slot = -1, generation = -1;
+                    Vector3 was = default;
+                    float bestD = float.PositiveInfinity;
+                    bool bestPays = false;
+                    for (int i = 0; i < c.DrawnCount; i++)
+                    {
+                        var w = c.DrawnAt(i);
+                        if (w.Mode != "wander" || !w.Moving || w.OnCrossing) continue;
+                        string one = CrowdVictims.Id(w.Slot, w.Generation);
+                        if (!s.Mugger.Encounter.Muggable(one)) continue;
+                        Vector3 feet = c.EngineOf(w);
+                        float d = Vector3.Distance(feet, noise);
+                        if (d < 90f || d > 200f) continue;
+                        bool pays = MuggingRules.Pays(MuggingRules.OutcomeOf(MuggingRules.ArchetypeOf(one), false));
+                        if (slot >= 0 && (bestPays && !pays || bestPays == pays && d >= bestD)) continue;
+                        slot = w.Slot; generation = w.Generation; was = feet; bestD = d; bestPays = pays;
+                    }
+                    if (slot < 0) break;
+                    yield return rig.Seconds(2f); // they walk on: the spot they stood on is free
+                    int at = c.Present(slot, generation);
+                    if (at < 0) continue;
+                    var walker = c.DrawnAt(at);
+                    Vector3 step = Vector3.ProjectOnPlane(c.EngineOf(walker) - was, Vector3.up);
+                    if (walker.Mode != "wander" || step.magnitude < 1.5f || step.magnitude > 8f) continue;
+                    Vector2 js = s.City.Js(was);
+                    s.Motor.Teleport(s.City.Ground(js.x, js.y) + Vector3.up * 0.05f, Mathf.Atan2(step.x, step.z) * Mathf.Rad2Deg);
+                    yield return rig.Seconds(1f); // the crowd seeded round him, the near rigs bound
+                    int round = c.Near(s.Motor.transform.position, 20f, out int fled, out int cowered);
+                    Say(FormattableString.Invariant($"mug: set down {bestD:0} m from the shots at JS ({js.x:0.0}, {js.y:0.0}), behind {CrowdVictims.Id(slot, generation)} ({(bestPays ? "pays" : "any kind")}); {round} walkers within 20 m, {fled} fleeing, {cowered} cowering"));
+                    yield break;
+                }
+                Say("mug: nobody calm 90-200 m from the shots in the crowd's snapshot, looking here");
             }
 
             IEnumerator HoldUp()
@@ -38,9 +90,11 @@ namespace OpenCity.Session
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 Buttons();
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("harm") + ": cleared before the mugging"); s.Crime.Level.Clear(); }
-                if (!s.Weapons.Shown) yield return rig.Tap(Key.Digit1);
-                yield return rig.Seconds(0.8f);
-                if (!s.Weapons.Shown || s.Weapons.Current == null || !s.Weapons.Current.Firearm) { Say("mug: 1 did not draw the pistol, skipped"); yield break; }
+                // the pistol, whatever the legs before left in the hand (nothing when the leg runs alone, the rifle after the harm)
+                if (!s.Weapons.Shown || s.Weapons.Slots.Current != "kestrel") yield return rig.Tap(Key.Digit1);
+                for (float until = Time.time + 2f; !(s.Weapons.Shown && s.Weapons.Slots.Current == "kestrel") && Time.time < until;) yield return null;
+                yield return rig.Seconds(0.5f);
+                if (!s.Weapons.Shown || s.Weapons.Current == null || !s.Weapons.Current.Firearm) { Say($"mug: 1 did not draw the pistol (slot {s.Weapons.Slots.Current}), skipped"); yield break; }
 
                 Say(FormattableString.Invariant($"mug: {s.Cash.Drops.Dropped} wallet(s) dropped before (the harm's kill), {s.Cash.Drops.Count} on the ground"));
 

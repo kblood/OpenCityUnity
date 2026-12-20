@@ -242,7 +242,9 @@ namespace OpenCity.Session
                 // drive or the ride knock down (an assault each), would bring a unit to arrest the player mid-leg
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 if (!Failed && !skip.Contains("weapons") && !skip.Contains("harm")) yield return Harm();
-                if (!Failed && !skip.Contains("weapons") && !skip.Contains("mug")) yield return Mug(); // lane mugging (PlaySessionRoute.Mugging.cs)
+                // lane mugging (PlaySessionRoute.Mugging.cs): sets itself up (the pistol drawn, a calm street away from any gunfire), so it
+                // runs with or without the weapons and harm legs
+                if (!Failed && !skip.Contains("mug")) yield return Mug();
                 // the shots (and the people hurt) may have made the player wanted: the police would come for him on the drive, the ride and the mission. The
                 // police leg starts from the carjack's own star.
                 if (s.Crime != null && s.Crime.Stars > 0) { Say(Wanted("weapons") + ": cleared before the drive"); s.Crime.Level.Clear(); }
@@ -648,6 +650,9 @@ namespace OpenCity.Session
             IEnumerator GetIn(PlayerCar car, string shot)
             {
                 var data = CarEntryData.Car(car.Data.Id);
+                // lane smoke-flakes: the legs before leave the camera pitched where they put it (the harm leg's 0.35 at a body put the camera
+                // over the bus shelter roof beside the hatch's door): the door shots frame from the start's pitch whatever ran before
+                s.Motor.cameraPitch = PlayerMotor.PitchStart;
                 Vector3 DoorOf(string id) => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry));
                 // the car's ends in its own frame, from its renderers' world boxes (a turned car's box is a little big: a little more room)
                 float front = 2f, back = -2f, half = 0.9f;
@@ -1364,9 +1369,8 @@ namespace OpenCity.Session
             IEnumerator WitnessStop()
             {
                 meter.Begin("witness");
-                if (s.Police != null) s.Police.enabled = false;
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
-                s.Crime.Level.Clear();
+                yield return OwnStart("witness", PlaySession.Starts[0]);
+                if (Failed) yield break;
                 var people = s.Crime.Witnesses;
                 if (people == null) { Fail("no witnesses in the session"); yield break; }
                 var near = new List<OpenCity.Wanted.CrimeReporter.Candidate>();
@@ -1425,11 +1429,15 @@ namespace OpenCity.Session
                             if (s.CallMarkers != null) Say(FormattableString.Invariant($"witness: marker on the head {s.CallMarkers.FirstOnHead}, at {s.CallMarkers.FirstAt}, size {s.CallMarkers.FirstSize:0.00} m"));
                         }
                     }
+                    // lane smoke-flakes: the prompt's shot (a HIGH frame stalls) may have run the call out: E only on one still going, and a
+                    // miss only if it goes on after E
+                    still = still && s.Crime.Calls.Exists(c => c.Id == id);
                     int before = s.Crime.Threatened;
                     if (still) yield return rig.Tap(Key.E);
                     if (s.Crime.Threatened > before) stops++;
-                    Say(FormattableString.Invariant($"witness: {id} {(still ? s.Crime.Threatened > before ? "stopped with E" : "not stopped by E" : "had finished the call")} ({Flat(CallerAt(), s.Motor.transform.position):0.0} m off)"));
-                    if (still && s.Crime.Threatened == before) { Fail("E 2.6 m from a caller did not stop the call: " + Calls()); yield break; }
+                    bool missed = still && s.Crime.Threatened == before && s.Crime.Calls.Exists(c => c.Id == id);
+                    Say(FormattableString.Invariant($"witness: {id} {(still ? s.Crime.Threatened > before ? "stopped with E" : missed ? "not stopped by E" : "finished the call as E went in" : "had finished the call")} ({Flat(CallerAt(), s.Motor.transform.position):0.0} m off)"));
+                    if (missed) { Fail("E 2.6 m from a caller did not stop the call: " + Calls()); yield break; }
                     if (stops == 1 && !shotStopped)
                     {
                         shotStopped = true;
@@ -1453,8 +1461,8 @@ namespace OpenCity.Session
             {
                 meter.Begin("to-jack");
                 // the police wait for their own leg: a unit is there in seconds and would arrest the player mid-carjack
-                if (s.Police != null) s.Police.enabled = false;
-                Tow("jack");
+                yield return OwnStart("jack", PlaySession.Starts[0]);
+                if (Failed) yield break;
                 Vector3 me = s.Motor.transform.position;
                 double Gap(GameSystems.Traffic.TrafficCar c)
                 {
@@ -1856,9 +1864,14 @@ namespace OpenCity.Session
                 for (float until = Time.time + 75f; target == null && Time.time < until;)
                 {
                     KeepAlive();
+                    // lane smoke-flakes: the officer who saw the threat keeps the player identified (WantedLevel.Identify each frame, as the
+                    // police's own eyes do) until a unit's officer is out and one of the police has him. Witnessed alone held it 0.35 s: the
+                    // level went to Search, the units combed the roads nearest them and on HIGH (two patrols, denser traffic) no officer came in 75 s.
+                    if (!s.Crime.Level.Identified && (p.Officers.Count == 0 || p.Perception == null || !p.Perception.AnyIdentified))
+                        s.Crime.Level.Identify("smoke-officer", OpenCity.Wanted.CrimeReporter.Js(s.Motor.transform.position), null, s.Crime.Look?.Invoke(), null, Time.time);
                     foreach (var o in p.Officers)
                         if (o.Intent.Aim && o.ClearShot && InSight(o)) { target = o; break; }
-                    if (target == null && Time.time >= logAt) { logAt = Time.time + 10f; Say("shootout waiting: " + Officers()); }
+                    if (target == null && Time.time >= logAt) { logAt = Time.time + 10f; Say("shootout waiting: " + Officers() + "; units " + string.Join(", ", p.Force.Units.Where(u => u.Responding)) + "; " + Wanted("wait")); }
                     yield return null;
                 }
                 if (target == null) { Fail(FormattableString.Invariant($"shootout: no officer aimed at the armed player in sight in 75 s: {p.Officers.Count} officer(s), {p.Force.Responding} unit(s), police fired {p.PoliceShots - shots0}; {Officers()}; {Wanted("shootout")}")); yield break; }
@@ -2062,7 +2075,9 @@ namespace OpenCity.Session
                 var d = s.Drivers;
                 var w = s.Weapons;
                 if (d == null || w == null) { Fail("no driver reactions or no guns in the session"); yield break; }
-                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                // lane smoke-flakes: from the spawn's street, whatever the legs before left (the shops leave the player at the market)
+                yield return OwnStart("drivers", PlaySession.Starts[0]);
+                if (Failed) yield break;
                 Vector3 me = s.Motor.transform.position;
                 double Gap(GameSystems.Traffic.TrafficCar c)
                 {
@@ -2202,7 +2217,9 @@ namespace OpenCity.Session
                 var p = s.Parked;
                 if (p == null || !p.Ready) { Fail("no parked cars in the session"); yield break; }
                 var slots = p.Stream.Grid.Slots;
-                Vector2 from = Me;
+                // lane smoke-flakes: the kerb is looked for from the wreck leg's end spot whatever ran before (from where the player stood, a
+                // skipped wreck leg sent the search to another street)
+                Vector2 from = new Vector2(300.6f, 307.6f);
                 bool Free(GameSystems.Parking.Slot k)
                 {
                     foreach (var r in p.Reserved) if (new Vector2((float)k.X - r.x, (float)k.Z - r.y).magnitude < r.z + 25f) return false;
@@ -2297,6 +2314,45 @@ namespace OpenCity.Session
                 if (!s.Cars.Contains(car)) Fail("the broken-into car is not among the session's cars");
                 if (p.IsParked(car)) Fail("the broken-into car is still on its slot");
 
+                // lane smoke-flakes: the look over the shoulder before pulling out. The queue at the lights of the junction 40 m on reaches
+                // back past the slot, and the car drove into its last car and stood there (moved 3.6 m on HIGH). Traffic gives way to a car
+                // pulling out beside it (GameSystems traffic: it brakes for the nose, a car alongside backs off) but a queue cannot move
+                // until the light does: the driver waits, at most about a signal cycle.
+                string InTheWay(Vector3 from0, Vector3 way0, Vector3 outward)
+                {
+                    foreach (var t in s.Runner.Traffic.Cars)
+                    {
+                        s.Runner.EnginePose(t, out Vector3 q, out _);
+                        Vector3 dq = q - from0;
+                        dq.y = 0f;
+                        float a = Vector3.Dot(dq, way0), o = Vector3.Dot(dq, outward);
+                        if (o < 1f || o > 4.6f) continue;
+                        if (t.Speed < 2.0 ? a > -4.5f && a < 20f : Mathf.Abs(a) < 7f)
+                            return FormattableString.Invariant($"{t.Id} {a:0.0} m ahead, {o:0.0} m out, {t.Speed * 3.6:0} km/h");
+                    }
+                    return null;
+                }
+                // a traffic car standing (or crawling) in the lane up to 9.5 m ahead of the car's centre, within 2.2 m of its line
+                bool Queued(Vector3 from0, Vector3 nose) => s.Runner.Traffic.Cars.Any(t =>
+                {
+                    s.Runner.EnginePose(t, out Vector3 q, out _);
+                    Vector3 dq = q - from0;
+                    dq.y = 0f;
+                    float a = Vector3.Dot(dq, nose);
+                    return t.Speed < 1.5 && a > 0f && a < 9.5f && Mathf.Abs(Vector3.Dot(dq, new Vector3(nose.z, 0f, -nose.x))) < 2.2f;
+                });
+                {
+                    Vector3 along0 = car.Model.forward;
+                    along0.y = 0f;
+                    along0.Normalize();
+                    float looked = Time.time;
+                    string way = InTheWay(car.Model.position, along0, -sidewalk);
+                    if (way != null) Say("parked: waiting at the kerb for the lane to clear: " + way);
+                    for (float until = Time.time + 45f; way != null && Time.time < until; way = InTheWay(car.Model.position, along0, -sidewalk)) yield return rig.Seconds(0.25f);
+                    if (way != null) Say("parked: WARNING the lane did not clear in 45 s, pulling out anyway: " + way);
+                    else if (Time.time - looked > 0.1f) Say(FormattableString.Invariant($"parked: the lane cleared after {Time.time - looked:0.0} s"));
+                }
+
                 // off the slot the way a driver leaves a tight kerb: back up about a metre, out at full lock until the nose is clear of
                 // the car in front (1.8 m out, or turned 30 degrees out), then steered key by key at a point in the lane further on (a
                 // shallow pull-out wedged its nose on the next parked car's corner)
@@ -2324,10 +2380,10 @@ namespace OpenCity.Session
                 }
                 rig.Set(steer, false);
                 Vector3 goal = start + road * 3.0f + ahead0 * (Vector3.Dot(car.Model.position - start, ahead0) + 12f);
-                float pulled = Time.time, top = 0f, trackAt = 0f;
+                float pulled = Time.time, top = 0f, trackAt = 0f, stood = 0f;
                 string ended = "6 s";
                 var track = new System.Text.StringBuilder();
-                for (float until = Time.time + 6f; Time.time < until;)
+                for (float until = Time.time + 6f, cap = Time.time + 40f; Time.time < until;)
                 {
                     Vector3 to = goal - car.Model.position, f = car.Model.forward;
                     to.y = 0f;
@@ -2339,11 +2395,18 @@ namespace OpenCity.Session
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
                     rig.Set(Key.D, angle > 4f);
                     rig.Set(Key.A, angle < -4f);
-                    rig.Set(Key.W, car.Rig.SignedSpeed < 4.0); // about 14 km/h: off a kerb, not into the queue at the lights
+                    // a car standing in the lane in front (the queue at the lights): stop behind it and wait for it to move off, the 6 s on
+                    // hold (at most 40 s in all), as a driver does, not push into its bumper
+                    bool queued = Queued(car.Model.position, f.normalized);
+                    if (queued) { until = Mathf.Min(until + Time.deltaTime, cap); stood += Time.deltaTime; }
+                    rig.Set(Key.W, !queued && car.Rig.SignedSpeed < 4.0); // about 14 km/h: off a kerb, not into the queue at the lights
+                    rig.Set(Key.S, queued && car.Rig.SignedSpeed > 0.3);
                     yield return null;
                 }
                 rig.Set(Key.D, false);
                 rig.Set(Key.A, false);
+                rig.Set(Key.S, false);
+                if (stood > 0f) Say(FormattableString.Invariant($"parked: stood {stood:0.0} s behind traffic standing in the lane"));
                 yield return rig.Seconds(0.4f);
                 var held = car.Controls;
                 {
@@ -2500,6 +2563,9 @@ namespace OpenCity.Session
                 var a = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "vireo_coupe");
                 var b = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "halden_suv");
                 if (a == null || b == null) { Say("evade: the coupe or the SUV is not at the kerb, skipped"); yield break; }
+                // lane smoke-flakes: on foot whatever the leg before left (it teleports the player)
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                if (a.Wrecked || b.Wrecked) { Say("evade: the coupe or the SUV is burnt out, skipped"); yield break; }
                 s.Crime.Level.Clear();
                 // nobody about while he commits it and swaps: the units come from out of sight afterwards
                 p.StandDown();
@@ -2627,7 +2693,9 @@ namespace OpenCity.Session
                 var p = s.Police;
                 var heli = s.Helicopter;
                 if (p == null || p.Force == null || heli == null) { Fail("escalate: no police or helicopter in the session"); yield break; }
-                var car = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "halden_suv") ?? s.Cars.FirstOrDefault(c => c != null);
+                // lane smoke-flakes: on foot and a whole car whatever the legs before left
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                var car = s.Cars.FirstOrDefault(c => c != null && c.Data.Id == "halden_suv" && !c.Wrecked) ?? s.Cars.FirstOrDefault(c => c != null && !c.Wrecked);
                 if (car == null) { Say("escalate: no car at the kerb, skipped"); yield break; }
                 s.Crime.Level.Clear();
                 p.StandDown();

@@ -149,13 +149,25 @@ namespace OpenCity.CityData
                     m.Visual.Box(ColourKey(box.Colour), c, r, u, f, hx, hy, hz);
                     m.BoxesDrawn++;
                 }
-                if (box.IsSolid)
+                if (box.IsSolid || IsShelterRoof(box))
                 {
                     m.Collider(SurfaceKind.Building).Box("building", c, r, u, f, hx, hy, hz);
                     m.BoxesSolid++;
                 }
             }
             return m;
+        }
+
+        /// <summary>
+        /// A bus shelter's roof plate (GameSystems extensions/transit/shelter.js: 0.08 m thick, 1.91 m across, 4.44 m along, on the
+        /// 2.42 m frame). The export draws it but does not make it solid, so the on-foot camera's boom went through it and a pitched-down
+        /// camera sat over the roof looking at its top (play-04-car-door). It collides, like the walls under it; nothing walks at its
+        /// height, so only the camera, shots and blasts meet it.
+        /// </summary>
+        public static bool IsShelterRoof(in BoxRow b)
+        {
+            static bool Is(double v, double want) => Math.Abs(v - want) < 0.01;
+            return !b.IsHidden && Is(b.Height, 0.08) && Is(b.Width, 1.91) && Is(b.Depth, 4.44) && Math.Abs(b.Pitch) < 0.02;
         }
 
         /// <summary>The unit axes of Unity's Quaternion.Euler(pitch, yaw, 0) = Ry(yaw) * Rx(pitch), numerically.</summary>

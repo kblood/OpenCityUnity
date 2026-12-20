@@ -29,9 +29,8 @@ namespace OpenCity.Session
                 var host = s.Shops;
                 var p = s.Police;
                 if (host == null || s.Wrecks == null) { Fail("no shops or no car wrecks in the session"); yield break; }
-                if (p != null) { p.StandDown(); p.enabled = false; }
-                s.Crime.Level.Clear();
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                yield return OwnStart("shops");
+                if (Failed) yield break;
                 KeepAliveAll();
 
                 // the street in front of the garage cleared of traffic, the hatch on the kerb lane 18 m east of the bay, nose west

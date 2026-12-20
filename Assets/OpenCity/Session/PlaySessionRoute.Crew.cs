@@ -27,7 +27,9 @@ namespace OpenCity.Session
                 meter.Begin("crew-down");
                 var p = s.Police;
                 if (p == null || p.Force == null) { Say("crew: no police in the session, skipped"); yield break; }
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                // lane smoke-flakes: from the spawn's street, not wherever the shops leg left the player (the market)
+                yield return OwnStart("crew", PlaySession.Starts[0]);
+                if (Failed) yield break;
                 p.StandDown();
                 p.enabled = true;
                 var q = GameSystems.Wanted.WantedQuality.Of(p.Tier);

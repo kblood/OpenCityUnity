@@ -27,7 +27,7 @@ namespace OpenCity.EditorTools.CityImport
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 5; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker)
+        public const int Version = 6; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker); 6: bus shelter roofs collide (CityMeshBuilder.IsShelterRoof)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";

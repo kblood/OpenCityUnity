@@ -2051,7 +2051,28 @@ namespace OpenCity.Session
                 Vector3 door = centre + rot * CarFrame.Point(seat.entry), outward = door - centre;
                 outward.y = 0f;
                 outward.Normalize();
-                Vector3 stand = door + outward * 7f + rot * Vector3.back * 2f, look = centre - stand;
+                // a spot the aim reaches the driver from: DriverReactions drops an aim that a wall, tree, post or shelter cuts (cars do
+                // not), and its ray starts at the chase camera, a few metres behind the player; the first spot tried, 7 m out from his
+                // door, once stood behind the bus shelter at the jack-moving kerb (ps-high13, lane playtest-fix)
+                int sightMask = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask & ~(1 << 2);
+                Vector3 driverAt = centre + Vector3.up * 0.9f;
+                bool Sees(Vector3 from) => !Physics.Linecast(from, driverAt, sightMask, QueryTriggerInteraction.Ignore);
+                Vector3 stand = door + outward * 7f + rot * Vector3.back * 2f;
+                bool clear = false;
+                foreach (float o in new[] { 7f, 6f, 8f, 9f })
+                {
+                    foreach (float b in new[] { 2f, 0f, 4f, -2f })
+                    {
+                        Vector3 at = door + outward * o + rot * Vector3.back * b, toCar = driverAt - at;
+                        toCar.y = 0f;
+                        if (Sees(at + Vector3.up * 1.5f) && Sees(at - toCar.normalized * 4f + Vector3.up * 2.2f)) { stand = at; clear = true; break; }
+                    }
+                    if (clear) break;
+                }
+                if (!clear) Say($"drivers: no spot beside {target.Id} with a clear line to its driver; the aim goes from 7 m out");
+                else if ((stand - (door + outward * 7f + rot * Vector3.back * 2f)).sqrMagnitude > 0.01f)
+                    Say(FormattableString.Invariant($"drivers: 7 m out from {target.Id}'s door the line to its driver is cut; the player aims from {Vector3.Distance(stand, door):0.0} m off it"));
+                Vector3 look = centre - stand;
                 s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
                 yield return rig.Seconds(0.6f);
                 if (w.Shown) Say("drivers: the pistol was already out at the leg's start (" + Arming() + ")");

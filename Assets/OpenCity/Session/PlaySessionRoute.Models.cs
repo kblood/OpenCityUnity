@@ -100,9 +100,9 @@ namespace OpenCity.Session
                     float back = front - dims.z - 2.0f;
                     if (Mathf.Sign(me.x) != side && Mathf.Abs(me.x) >= 0.3f)
                     {
-                        float end = Mathf.Abs(me.z - front) <= Mathf.Abs(me.z - back) ? front : back;
-                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(-side * wide, 0f, end)), 0.6f, 12f);
-                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(side * wide, 0f, end)), 0.6f, 12f);
+                        float endZ = Mathf.Abs(me.z - front) <= Mathf.Abs(me.z - back) ? front : back;
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(-side * wide, 0f, endZ)), 0.6f, 12f);
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(side * wide, 0f, endZ)), 0.6f, 12f);
                     }
                 }
                 yield return rig.WalkTo(() => car.Model.TransformPoint(CarFrame.Point(data.Seat(CarEntry.Passenger).entry)), 0.35f, 20f);

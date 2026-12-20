@@ -566,20 +566,54 @@ namespace OpenCity.Session
             IEnumerator GetIn(PlayerCar car, string shot)
             {
                 var data = CarEntryData.Car(car.Data.Id);
-                Vector3 Door()
+                Vector3 DoorOf(string id) => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry));
+                Vector3 me0 = s.Motor.transform.position;
+                string first = (DoorOf(CarEntry.Driver) - me0).sqrMagnitude <= (DoorOf(CarEntry.Passenger) - me0).sqrMagnitude ? CarEntry.Driver : CarEntry.Passenger;
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    Vector3 me = s.Motor.transform.position;
-                    return new[] { CarEntry.Driver, CarEntry.Passenger }.Select(id => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry))).OrderBy(p => (p - me).sqrMagnitude).First();
+                    string id = attempt == 0 ? first : first == CarEntry.Driver ? CarEntry.Passenger : CarEntry.Driver;
+                    if (attempt == 1)
+                    {
+                        // round the nose to the other side, as a player does when a parked car pins the door
+                        float from = car.Model.InverseTransformPoint(DoorOf(first)).x, to = car.Model.InverseTransformPoint(DoorOf(id)).x;
+                        float nose = 2.5f;
+                        foreach (var r in car.Model.GetComponentsInChildren<Renderer>())
+                            for (int k = 0; k < 4; k++) // the world box's four ground corners, in the car's frame (a turned car's box is a little big: a little more room)
+                            {
+                                Vector3 e = r.bounds.extents;
+                                nose = Mathf.Max(nose, car.Model.InverseTransformPoint(r.bounds.center + new Vector3((k & 1) == 0 ? e.x : -e.x, 0f, (k & 2) == 0 ? e.z : -e.z)).z);
+                            }
+                        nose = Mathf.Min(nose + 1.0f, 6f);
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(Mathf.Sign(from) * 1.7f, 0f, nose)), 0.6f, 12f);
+                        yield return rig.WalkTo(() => car.Model.TransformPoint(new Vector3(Mathf.Sign(to) * 1.7f, 0f, nose)), 0.6f, 12f);
+                    }
+                    yield return rig.WalkTo(() => DoorOf(id), 0.7f, 25f);
+                    yield return rig.Seconds(0.3f);
+                    if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the {id} door of the {car.Data.Id} (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged})"); yield break; }
+                    yield return Shot(shot + (attempt == 0 ? "-door" : "-door-other"));
+                    yield return rig.Tap(Key.F);
+                    for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && s.CarEntry.Message != CarEntry.InTheWayMessage && Time.time < until;) yield return null;
+                    if (s.CarEntry.State == CarEntry.Phase.Seated && s.CarEntry.Car == car) break;
+                    if (attempt == 0 && s.CarEntry.Message == CarEntry.InTheWayMessage)
+                    {
+                        Say($"{car.Data.Id}: the {id} door is pinned ({InTheWayAt(car, DoorOf(id))}); round to the other door");
+                        continue;
+                    }
+                    Fail($"F at the {car.Data.Id} did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message}; {InTheWayAt(car, DoorOf(id))})");
+                    yield break;
                 }
-                yield return rig.WalkTo(Door, 0.7f, 25f);
-                yield return rig.Seconds(0.3f);
-                if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id} (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged})"); yield break; }
-                yield return Shot(shot + "-door");
-                yield return rig.Tap(Key.F);
-                for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
-                if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"F at the {car.Data.Id} did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
                 yield return rig.Seconds(0.6f);
                 yield return Shot(shot + "-seated");
+            }
+
+            // what stands at a door's entry point: the player's feet off it and the solids in a body-sized capsule there, the car's own left out
+            string InTheWayAt(PlayerCar car, Vector3 at)
+            {
+                Vector3 feet = s.Motor.transform.position;
+                var hits = Physics.OverlapCapsule(at + Vector3.up * 0.4f, at + Vector3.up * 1.5f, 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    .Where(c => !c.transform.IsChildOf(car.transform) && !c.transform.IsChildOf(s.Motor.transform))
+                    .Select(c => $"{c.transform.root.name}/{c.name}").Distinct().Take(4).ToArray();
+                return FormattableString.Invariant($"feet {new Vector2(feet.x - at.x, feet.z - at.z).magnitude:0.00} m off the entry point, there: {(hits.Length == 0 ? "nothing solid" : string.Join(", ", hits))}");
             }
 
             IEnumerator GetOut()

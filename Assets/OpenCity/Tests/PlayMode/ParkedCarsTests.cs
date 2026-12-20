@@ -245,7 +245,7 @@ namespace OpenCity.Tests
                 }
             }
             yield return Walk(BusyCorners(file, 6), Check);
-            Line(FormattableString.Invariant($"{seen} drawn cars checked against {zones.Count} zones, {parked.Promotions} promoted; the kerb cars reach {widest:0.00} m toward the lane at most"));
+            Line($"{seen} drawn cars checked against {zones.Count} zones, {parked.Promotions} promoted; the kerb cars reach {widest:0.00} m toward the lane at most");
             Assert.That(seen, Is.GreaterThan(100), "the walk drew parked cars");
             Assert.That(parked.Promotions, Is.GreaterThan(0), "the walker on foot got real cars");
         }

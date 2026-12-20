@@ -14,18 +14,40 @@ namespace OpenCity.Combat
     /// LOW 4, MINIMAL 2); one past it freezes the oldest still simulating where it is. The player's own (<see cref="Restore"/> puts
     /// his animated rig back) is outside the cap.</para>
     /// <para>Lane polish-3: the joints bend the way a body does, on every tier (MINIMAL's dead fell like planks). Each joint's hinge
-    /// is laid along the rig's own body at the moment of death, so knees and elbows bend one way only (from straight to about 140
-    /// degrees), hips and shoulders swing forward and back and a little sideways, and the spine and neck bend and turn a little.
+    /// is laid along the rig's own body at the moment of death, so knees and elbows bend one way only (from straight, a knee to 105
+    /// degrees and an elbow to 145), hips and shoulders swing forward and back and a little sideways, and the spine and neck bend and
+    /// turn a little.
     /// For about a second a weak tone (<see cref="ToneSeconds"/>) holds the pose the body died in and folds straight knees and elbows
     /// a little, then lets go: the limbs fold as the body drops instead of flopping or staying stiff. Under the cap, a ragdoll still in
     /// its first fall (<see cref="FallSeconds"/>) is not frozen at once while there is room over the cap (<see cref="Overflow"/>):
     /// frozen in mid-air it would stay standing stiff; it is frozen once it has had its fall.</para>
+    /// <para>Lane limp-green: the dead settle the way a dead body lies, on every tier. A body shot where it stood drops almost
+    /// straight down (a shot's push is a few newton seconds against 70 kg): with knees that folded to 140 degrees it sat down on
+    /// its heels, the tone then pulled its hips and spine back toward the standing pose they died in, and it ended kneeling on its
+    /// folded shins with the trunk lying back on the ground, every joint at its backward limit (thighs -25, spine -18, head -35).
+    /// Now a knee folds to 105 degrees at most (the hips can no longer sit down on the heels), a thigh swings back 12 degrees past
+    /// straight, the spine 8 and the neck 20 back from the pose at death, and the tone of the thighs, the spine and the neck only
+    /// ever pulls out of a backward bend: a dead body folds forward freely and is never drawn back over its own legs. The front
+    /// thigh muscle runs over the hip and the knee (<see cref="Brace"/>): with the knee folded the thigh swings back less, and not
+    /// past straight once the knee is folded past a right angle, so a body that went down on its knees rolls back with its knees up
+    /// or slides its legs out instead of lying back over its shins. That backward limit only ever closes up behind the thigh where
+    /// it is (never in front of it, nor in front of the pose at death): a runner shot with his rear thigh behind straight and that
+    /// knee folded is not kicked forward. The neck bends 30 degrees forward from the pose at death, so a body face down does not
+    /// fold its chin onto its chest. A shin and a forearm are made as hard to turn about their own bone as half of how hard they
+    /// are to swing (Part.Spin): a thin capsule turns about its long axis ten times as easily as it swings, and the solver let
+    /// the shins and forearms of a falling body twist 50 to 150 degrees past their joints' cones whatever those cones were (5 or
+    /// 12 degrees at the knee, 15 or 60 at the elbow). A knee turns 12 degrees about the bone and gives 8 sideways. A body that
+    /// was walking or running keeps that pace into its fall (<see cref="Move"/>), so it goes over the way it was going. Over the
+    /// cap, a body still moving after its first fall is left to settle (up to <see cref="SettleSeconds"/>) before it is frozen,
+    /// instead of being frozen half way to the ground.</para>
     /// </summary>
     public sealed class Ragdoll
     {
         static readonly List<Ragdoll> live = new List<Ragdoll>();
         // the ragdolls (the player's too) whose tone still holds
         static readonly List<Ragdoll> toned = new List<Ragdoll>();
+        // the ragdolls (the player's too) whose legs' two-joint muscle is still read, until frozen
+        static readonly List<Ragdoll> braced = new List<Ragdoll>();
         static int lastCap = int.MaxValue;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -33,6 +55,7 @@ namespace OpenCity.Combat
         {
             live.Clear();
             toned.Clear();
+            braced.Clear();
             lastCap = int.MaxValue;
             LastProblem = "";
             CapFrozen = 0;
@@ -71,10 +94,26 @@ namespace OpenCity.Combat
         /// the cap, at least one: MINIMAL's two become three for a moment).</summary>
         public const float FallSeconds = 1.2f;
         public static int Overflow(int cap) => Mathf.Max(1, cap / 2);
+        /// <summary>Past its first fall a ragdoll over the cap is frozen once it lies still, or at the latest this long after it
+        /// went limp (s): a body shot lies still 1 to 3 s after, one thrown by a car at 40 km/h 2 to 4 s after, and one frozen at
+        /// <see cref="FallSeconds"/> could be left sitting up half way down.</summary>
+        public const float SettleSeconds = 4f;
+
+        /// <summary>Still in its fall: younger than <see cref="FallSeconds"/>, or moving and younger than
+        /// <see cref="SettleSeconds"/>.</summary>
+        bool Falling(float now)
+        {
+            float age = now - Born;
+            return age < FallSeconds || age < SettleSeconds && !Still();
+        }
         /// <summary>How long the tone holds (s): at full strength for <see cref="ToneFull"/>, then fading to nothing.</summary>
         public const float ToneSeconds = 1.4f, ToneFull = 0.6f;
         /// <summary>The tone's damping per unit of its stiffness (s).</summary>
         const float Damping = 0.2f;
+        /// <summary>The front thigh muscle runs over the hip and the knee (lane limp-green): with the knee folded past
+        /// <see cref="FoldFrom"/> degrees the thigh swings back less than its own reach, and with it folded past <see cref="FoldFull"/>
+        /// not past straight (<see cref="Brace"/>).</summary>
+        public const float FoldFrom = 50f, FoldFull = 90f;
 
         public readonly List<Rigidbody> Bodies = new List<Rigidbody>();
         /// <summary>The colliders of the limbs (empty once frozen).</summary>
@@ -82,6 +121,7 @@ namespace OpenCity.Combat
         readonly List<Component> added = new List<Component>();
         readonly List<(GameObject go, int layer)> layers = new List<(GameObject, int)>();
         readonly List<Tone> tones = new List<Tone>();
+        readonly List<Leg> legs = new List<Leg>();
         Animator animator;
         readonly Dictionary<HumanBodyBones, Rigidbody> byBone = new Dictionary<HumanBodyBones, Rigidbody>();
         public bool Frozen { get; private set; }
@@ -104,50 +144,72 @@ namespace OpenCity.Combat
             public bool Absolute;
             // the tone (N m a radian), and the least bend it folds a straight joint to (degrees from straight; 0 keeps the pose)
             public float Tone, Bent;
+            // the tone only pulls the joint forward out of a backward bend (never back out of a forward fold)
+            public bool OneWay;
+            // the joint's mass scales (0: as the bodies are), the solver's view of the limb and of the bone it hangs from
+            public float MassScale, ConnectedMassScale;
+            // how hard the limb is to turn about its own bone, at least this share of how hard it is to swing (0: as its shape
+            // gives); a thin limb turns about its bone so easily that the solver lets it twist far past its joint's cone
+            public float Spin;
         }
 
         enum Kind { Sphere, Capsule }
 
         /// <summary>A joint's tone: the hinge in the parent's frame (bending positive), the child's rotation in it at death, the bend it
-        /// is held at (radians from that pose) and how hard (N m a radian).</summary>
+        /// is held at (radians from that pose) and how hard (N m a radian); one way: it only pulls out of a bend further back than
+        /// that.</summary>
         struct Tone
         {
             public Rigidbody Child, Parent;
             public Vector3 Axis;
             public Quaternion Rest;
             public float Target, Gain;
+            public bool OneWay;
+        }
+
+        /// <summary>A leg's two-joint muscle: the hip's joint, the pelvis, the thigh and the shin, the hip's hinge in the pelvis's
+        /// frame and the thigh's rotation in it at death, the knee's hinge in the thigh's frame (bending positive) and the shin's
+        /// rotation in it at death, how far the knee was bent then (degrees from straight), the thigh's own backward reach (degrees
+        /// from straight), the hip's limits as built and the backward one set now (degrees from the pose at death).</summary>
+        struct Leg
+        {
+            public CharacterJoint Hip;
+            public Rigidbody Pelvis, Thigh, Shin;
+            public Vector3 HipAxis, Axis;
+            public Quaternion HipRest, Rest;
+            public float KneeBent, Reach, Low, High, Set;
         }
 
         static readonly Part[] Parts =
         {
             new Part { Bone = HumanBodyBones.Hips, Parent = HumanBodyBones.LastBone, To = HumanBodyBones.Spine, Share = 0.16f, Radius = 0.14f, Shape = Kind.Sphere },
             new Part { Bone = HumanBodyBones.Spine, Parent = HumanBodyBones.Hips, To = HumanBodyBones.Neck, Share = 0.26f, Radius = 0.15f, Shape = Kind.Capsule,
-                Joint = Bend.Spine, Low = -18, High = 35, Roll = 22, Side = 20, Tone = 25 },
+                Joint = Bend.Spine, Low = -8, High = 35, Roll = 22, Side = 20, Tone = 25, OneWay = true },
             new Part { Bone = HumanBodyBones.Head, Parent = HumanBodyBones.Spine, To = HumanBodyBones.LastBone, Share = 0.08f, Radius = 0.11f, Shape = Kind.Sphere,
-                Joint = Bend.Head, Low = -35, High = 40, Roll = 45, Side = 28, Tone = 5 },
+                Joint = Bend.Head, Low = -20, High = 30, Roll = 45, Side = 28, Tone = 5, OneWay = true },
             new Part { Bone = HumanBodyBones.LeftUpperArm, Parent = HumanBodyBones.Spine, To = HumanBodyBones.LeftLowerArm, Share = 0.03f, Radius = 0.05f, Shape = Kind.Capsule,
                 Joint = Bend.Shoulder, Low = -45, High = 160, Roll = 40, Side = 55, Absolute = true, Tone = 4 },
             new Part { Bone = HumanBodyBones.LeftLowerArm, Parent = HumanBodyBones.LeftUpperArm, To = HumanBodyBones.LeftHand, Share = 0.025f, Radius = 0.045f, Shape = Kind.Capsule,
-                Joint = Bend.Elbow, Low = -3, High = 145, Roll = 15, Side = 5, Absolute = true, Tone = 3, Bent = 40 },
+                Joint = Bend.Elbow, Low = -3, High = 145, Roll = 15, Side = 5, Absolute = true, Tone = 3, Bent = 40, Spin = 0.5f },
             new Part { Bone = HumanBodyBones.RightUpperArm, Parent = HumanBodyBones.Spine, To = HumanBodyBones.RightLowerArm, Share = 0.03f, Radius = 0.05f, Shape = Kind.Capsule,
                 Joint = Bend.Shoulder, Low = -45, High = 160, Roll = 40, Side = 55, Absolute = true, Tone = 4 },
             new Part { Bone = HumanBodyBones.RightLowerArm, Parent = HumanBodyBones.RightUpperArm, To = HumanBodyBones.RightHand, Share = 0.025f, Radius = 0.045f, Shape = Kind.Capsule,
-                Joint = Bend.Elbow, Low = -3, High = 145, Roll = 15, Side = 5, Absolute = true, Tone = 3, Bent = 40 },
+                Joint = Bend.Elbow, Low = -3, High = 145, Roll = 15, Side = 5, Absolute = true, Tone = 3, Bent = 40, Spin = 0.5f },
             new Part { Bone = HumanBodyBones.LeftUpperLeg, Parent = HumanBodyBones.Hips, To = HumanBodyBones.LeftLowerLeg, Share = 0.1f, Radius = 0.075f, Shape = Kind.Capsule,
-                Joint = Bend.Thigh, Low = -25, High = 125, Roll = 25, Side = 30, Absolute = true, Tone = 30 },
+                Joint = Bend.Thigh, Low = -12, High = 125, Roll = 25, Side = 30, Absolute = true, Tone = 30, OneWay = true },
             new Part { Bone = HumanBodyBones.LeftLowerLeg, Parent = HumanBodyBones.LeftUpperLeg, To = HumanBodyBones.LeftFoot, Share = 0.06f, Radius = 0.055f, Shape = Kind.Capsule,
-                Joint = Bend.Knee, Low = -3, High = 140, Roll = 6, Side = 5, Absolute = true, Tone = 12, Bent = 25 },
+                Joint = Bend.Knee, Low = -3, High = 105, Roll = 12, Side = 8, Absolute = true, Tone = 12, Bent = 25, Spin = 0.5f },
             new Part { Bone = HumanBodyBones.RightUpperLeg, Parent = HumanBodyBones.Hips, To = HumanBodyBones.RightLowerLeg, Share = 0.1f, Radius = 0.075f, Shape = Kind.Capsule,
-                Joint = Bend.Thigh, Low = -25, High = 125, Roll = 25, Side = 30, Absolute = true, Tone = 30 },
+                Joint = Bend.Thigh, Low = -12, High = 125, Roll = 25, Side = 30, Absolute = true, Tone = 30, OneWay = true },
             new Part { Bone = HumanBodyBones.RightLowerLeg, Parent = HumanBodyBones.RightUpperLeg, To = HumanBodyBones.RightFoot, Share = 0.06f, Radius = 0.055f, Shape = Kind.Capsule,
-                Joint = Bend.Knee, Low = -3, High = 140, Roll = 6, Side = 5, Absolute = true, Tone = 12, Bent = 25 },
+                Joint = Bend.Knee, Low = -3, High = 105, Roll = 12, Side = 8, Absolute = true, Tone = 12, Bent = 25, Spin = 0.5f },
         };
 
         /// <summary>
         /// A dead person's ragdoll under the shared cap (<paramref name="cap"/> simulating at once, at least 1): past it the oldest
-        /// still simulating is frozen where it lies first, so the new one always goes limp (none falls stiff); one still in its first
-        /// fall is left to fall while no more than <see cref="Overflow"/> are over the cap, and frozen once down. Null (and
-        /// <see cref="LastProblem"/>) when the rig is not a humanoid with the bones.
+        /// still simulating is frozen where it lies first, so the new one always goes limp (none falls stiff); one still falling
+        /// (<see cref="Falling"/>) is left to fall while no more than <see cref="Overflow"/> are over the cap, and frozen once down.
+        /// Null (and <see cref="LastProblem"/>) when the rig is not a humanoid with the bones.
         /// </summary>
         public static Ragdoll Build(Animator anim, IList<Collider> ignore, int cap)
         {
@@ -159,7 +221,7 @@ namespace OpenCity.Combat
             {
                 // the oldest goes still first (one already lying still before one still falling)
                 var oldest = Oldest();
-                if (Time.time - oldest.Born < FallSeconds && live.Count < cap + Overflow(cap)) break;
+                if (oldest.Falling(Time.time) && live.Count < cap + Overflow(cap)) break;
                 oldest.Freeze();
                 CapFrozen++;
                 Prune();
@@ -221,6 +283,7 @@ namespace OpenCity.Combat
             PutBack(anim);
             BodyFrame(anim, out Vector3 up, out Vector3 right, out Vector3 forward);
             var colliders = r.Colliders;
+            var hipJoints = new Dictionary<HumanBodyBones, Leg>(2);
             foreach (var part in Parts)
             {
                 var bone = anim.GetBoneTransform(part.Bone);
@@ -267,6 +330,13 @@ namespace OpenCity.Combat
                 }
                 r.added.Add(c);
                 colliders.Add(c);
+                if (part.Spin > 0f)
+                {
+                    body.ResetInertiaTensor();
+                    Vector3 inertia = body.inertiaTensor;
+                    float most = Mathf.Max(inertia.x, Mathf.Max(inertia.y, inertia.z));
+                    body.inertiaTensor = Vector3.Max(inertia, Vector3.one * (most * part.Spin));
+                }
                 if (part.Parent != HumanBodyBones.LastBone && r.byBone.TryGetValue(part.Parent, out var parentBody))
                 {
                     Vector3 along = Along(anim, part, bone, up), above = Along(anim, ParentOf(part), parentBody.transform, up);
@@ -278,13 +348,34 @@ namespace OpenCity.Combat
                     j.axis = bone.InverseTransformDirection(-hinge);
                     j.swingAxis = bone.InverseTransformDirection(along);
                     j.connectedBody = parentBody;
+                    // projection (still in Unity 6.3's PhysX) pulls a joint's locked degrees of freedom back, here where the limb
+                    // hangs from the bone above; the limits are left to the solver
                     j.enableProjection = true;
                     j.enablePreprocessing = false;
+                    if (part.MassScale > 0f) j.massScale = part.MassScale;
+                    if (part.ConnectedMassScale > 0f) j.connectedMassScale = part.ConnectedMassScale;
                     j.lowTwistLimit = new SoftJointLimit { limit = Mathf.Clamp(low, -177f, -2f) };
                     j.highTwistLimit = new SoftJointLimit { limit = Mathf.Clamp(high, 2f, 177f) };
                     j.swing1Limit = new SoftJointLimit { limit = part.Roll };
                     j.swing2Limit = new SoftJointLimit { limit = part.Side };
                     r.added.Insert(0, j); // joints go first when frozen
+                    // the legs' two-joint muscle: the hip's joint kept with the thigh, the knee's hinge added with the shin
+                    if (part.Joint == Bend.Thigh)
+                        hipJoints[part.Bone] = new Leg
+                        {
+                            Hip = j, Pelvis = parentBody, Thigh = body, Reach = part.Low,
+                            HipAxis = Quaternion.Inverse(parentBody.transform.rotation) * hinge,
+                            HipRest = Quaternion.Inverse(parentBody.transform.rotation) * bone.rotation,
+                            Low = j.lowTwistLimit.limit, High = j.highTwistLimit.limit, Set = j.lowTwistLimit.limit,
+                        };
+                    else if (part.Joint == Bend.Knee && hipJoints.TryGetValue(part.Parent, out var leg))
+                    {
+                        leg.Shin = body;
+                        leg.Axis = Quaternion.Inverse(parentBody.transform.rotation) * hinge;
+                        leg.Rest = Quaternion.Inverse(parentBody.transform.rotation) * bone.rotation;
+                        leg.KneeBent = bent;
+                        r.legs.Add(leg);
+                    }
                     if (part.Tone > 0f)
                     {
                         // straight knees and elbows fold a little; every joint else is held where it was
@@ -292,7 +383,7 @@ namespace OpenCity.Combat
                         target = Mathf.Min(target, Mathf.Max(0f, high - 5f));
                         r.tones.Add(new Tone
                         {
-                            Child = body, Parent = parentBody, Gain = part.Tone, Target = target * Mathf.Deg2Rad,
+                            Child = body, Parent = parentBody, Gain = part.Tone, Target = target * Mathf.Deg2Rad, OneWay = part.OneWay,
                             Axis = Quaternion.Inverse(parentBody.transform.rotation) * hinge,
                             Rest = Quaternion.Inverse(parentBody.transform.rotation) * bone.rotation,
                         });
@@ -305,6 +396,7 @@ namespace OpenCity.Combat
             if (Application.isPlaying)
             {
                 if (r.tones.Count > 0) toned.Add(r);
+                if (r.legs.Count > 0) braced.Add(r);
                 RagdollTicker.Ensure(); // the cap too waits on it once a fall is over
             }
             return r;
@@ -388,14 +480,15 @@ namespace OpenCity.Combat
             return axis;
         }
 
-        /// <summary>Once a frame (<see cref="RagdollTicker"/>): the cap, for those over it that have had their fall, and the tone.</summary>
+        /// <summary>Once a frame (<see cref="RagdollTicker"/>): the cap, for those over it that have had their fall (lie still, or
+        /// are <see cref="SettleSeconds"/> old), the tone and the legs' two-joint muscle.</summary>
         internal static void Tick(float dt)
         {
             Prune();
             while (live.Count > lastCap)
             {
                 var oldest = Oldest();
-                if (Time.time - oldest.Born < FallSeconds) break;
+                if (oldest.Falling(Time.time)) break;
                 oldest.Freeze();
                 CapFrozen++;
                 Prune();
@@ -403,12 +496,16 @@ namespace OpenCity.Combat
             dt = Mathf.Min(dt, 1f / 30f);
             for (int i = toned.Count - 1; i >= 0; i--)
                 if (!toned[i].Hold(dt)) toned.RemoveAt(i);
+            for (int i = braced.Count - 1; i >= 0; i--)
+                if (!braced[i].Brace()) braced.RemoveAt(i);
         }
 
         /// <summary>
         /// One frame of the tone: each joint is pulled toward its pose at death (straight knees and elbows toward a little bend) about
         /// its hinge, the parent pushed back as much, damped, fading out over <see cref="ToneSeconds"/>. Weak on purpose: it shapes the
         /// fall and holds nothing up. Its stiffness and damping are kept within what one push a frame can carry without overshooting.
+        /// The thighs, the spine and the neck are only pulled out of a bend further back than at death: folded forward (a body that
+        /// sat down as it dropped) they are let be, else the pull back toward standing tips the trunk back over the folded legs.
         /// False once it has let go (or the rig froze or went).
         /// </summary>
         bool Hold(float dt)
@@ -421,21 +518,62 @@ namespace OpenCity.Combat
             {
                 if (t.Child == null || t.Parent == null) return false;
                 Quaternion parent = t.Parent.rotation;
-                Quaternion turn = Quaternion.Inverse(parent) * t.Child.rotation * Quaternion.Inverse(t.Rest);
-                float s = turn.x * t.Axis.x + turn.y * t.Axis.y + turn.z * t.Axis.z;
-                float bend = 2f * Mathf.Atan2(s, turn.w);
-                if (bend > Mathf.PI) bend -= 2f * Mathf.PI;
-                else if (bend < -Mathf.PI) bend += 2f * Mathf.PI;
+                float bend = Bent(t.Parent, t.Child, t.Axis, t.Rest);
                 Vector3 axis = parent * t.Axis;
                 float rate = Vector3.Dot(t.Child.angularVelocity - t.Parent.angularVelocity, axis);
                 float a = About(t.Child, axis), b = About(t.Parent, axis), inertia = a * b / Mathf.Max(1e-6f, a + b);
                 float k = Mathf.Min(t.Gain, 0.25f * inertia / (dt * dt)), c = Mathf.Min(t.Gain * Damping, 0.5f * inertia / dt);
-                float torque = k * Mathf.Clamp(t.Target - bend, -1f, 1f) - c * rate;
+                float error = t.Target - bend;
+                if (t.OneWay && error < 0f) error = 0f;
+                float torque = k * Mathf.Clamp(error, -1f, 1f) - c * rate;
                 Vector3 impulse = axis * (torque * fade * dt);
                 t.Child.AddTorque(impulse, ForceMode.Impulse);
                 t.Parent.AddTorque(-impulse, ForceMode.Impulse);
             }
             return true;
+        }
+
+        /// <summary>
+        /// One frame of the legs' two-joint muscle (the front of the thigh runs over the hip and the knee): each knee's bend is read
+        /// and the hip's backward limit set from it, the thigh's own reach with the knee near straight, less as the knee folds past
+        /// <see cref="FoldFrom"/> degrees and straight once it is folded past <see cref="FoldFull"/>. A body sitting on its folded shins
+        /// cannot lie back over them: it rolls back with its knees up, or its legs slide out straight.
+        /// The limit only ever closes up behind the thigh: never past where the thigh is now (2 degrees behind it), nor in front of
+        /// the pose at death, so it holds the thigh where the thigh has come to and never throws it forward (a runner shot with his
+        /// rear thigh behind straight and that knee folded would have had it kicked forward 12 degrees in one step). A limit already
+        /// set holds when the thigh is pressed back against it; it opens again as the knee straightens. Two readings a leg (the knee
+        /// and the hip), the limit set only when it moves by half a degree. False once the rig froze or went.
+        /// </summary>
+        bool Brace()
+        {
+            if (Frozen || Gone) return false;
+            for (int i = 0; i < legs.Count; i++)
+            {
+                var leg = legs[i];
+                if (leg.Hip == null || leg.Pelvis == null || leg.Thigh == null || leg.Shin == null) return false;
+                float knee = leg.KneeBent + Bent(leg.Thigh, leg.Shin, leg.Axis, leg.Rest) * Mathf.Rad2Deg;
+                // the thigh's backward reach from straight, and the limit as built drawn forward by as much it lost (never near the front)
+                float reach = Mathf.Lerp(leg.Reach, 0f, Mathf.InverseLerp(FoldFrom, FoldFull, knee));
+                float low = Mathf.Min(leg.Low + (reach - leg.Reach), leg.High - 10f);
+                // closed no further than just behind the thigh (or where it was set already), never in front of the pose at death
+                float hip = Bent(leg.Pelvis, leg.Thigh, leg.HipAxis, leg.HipRest) * Mathf.Rad2Deg;
+                low = Mathf.Max(leg.Low, Mathf.Min(low, Mathf.Max(leg.Set, Mathf.Min(-2f, hip - 2f))));
+                if (Mathf.Abs(low - leg.Set) < 0.5f) continue;
+                leg.Set = low;
+                legs[i] = leg;
+                leg.Hip.lowTwistLimit = new SoftJointLimit { limit = low };
+            }
+            return true;
+        }
+
+        /// <summary>How far <paramref name="child"/> has turned about <paramref name="axis"/> (the parent's frame) from its rotation
+        /// <paramref name="rest"/> in that frame at death (radians, -pi..pi, bending positive).</summary>
+        static float Bent(Rigidbody parent, Rigidbody child, Vector3 axis, Quaternion rest)
+        {
+            Quaternion turn = Quaternion.Inverse(parent.rotation) * child.rotation * Quaternion.Inverse(rest);
+            if (turn.w < 0f) turn = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w);
+            float s = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z;
+            return 2f * Mathf.Atan2(s, turn.w);
         }
 
         /// <summary>A body's moment of inertia about a world axis through its centre of mass (kg m^2).</summary>
@@ -444,6 +582,15 @@ namespace OpenCity.Combat
             Vector3 l = Quaternion.Inverse(body.rotation * body.inertiaTensorRotation) * axis;
             Vector3 i = body.inertiaTensor;
             return i.x * l.x * l.x + i.y * l.y * l.y + i.z * l.z * l.z;
+        }
+
+        /// <summary>Every limb moving at <paramref name="velocity"/> (m/s; never upward): the walk or run the body was in goes on into
+        /// its fall, so it goes over the way it was going instead of dropping on the spot.</summary>
+        public void Move(Vector3 velocity)
+        {
+            if (Frozen) return;
+            velocity.y = Mathf.Min(0f, velocity.y);
+            foreach (var b in Bodies) if (b != null) b.linearVelocity = velocity;
         }
 
         /// <summary>An impulse (N s) at a point: to the part nearest it.</summary>
@@ -482,6 +629,7 @@ namespace OpenCity.Combat
             Colliders.Clear();
             byBone.Clear();
             tones.Clear();
+            legs.Clear();
         }
 
         /// <summary>The animated rig back (the player at the hospital): the physics gone at once, the bones on their own layers again
@@ -496,6 +644,7 @@ namespace OpenCity.Combat
             Colliders.Clear();
             byBone.Clear();
             tones.Clear();
+            legs.Clear();
             Frozen = true;
             foreach (var (go, layer) in layers) if (go != null) go.layer = layer;
             layers.Clear();

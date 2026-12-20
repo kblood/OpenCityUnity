@@ -1,6 +1,6 @@
 // CarEntry.Ride: Shift+F takes a passenger seat, the rear ones included, and a tipped car is left on its upward side (lane
 // doors-passengers, BACKLOG 45; the browser's index.js toggle(ride) and nearby(from, ride), interaction.js toggle and escapeAnchors).
-//  - Shift+F (keyboard) on foot: the nearest free seat that is not the driver's (GameSystems CarSeats.ByDistance, ride), its entry
+//  - Shift+F (keyboard; the pad's X held 0.35 s, a tap is F) on foot: the nearest free seat that is not the driver's (GameSystems CarSeats.ByDistance, ride), its entry
 //    point within the car's entryRange of the feet with a clear line to it, of a car CarEntry would let the player into (stopped,
 //    upright, unlocked, not a wreck). Where no such seat is in reach Shift+F is a plain F (Shift is also sprint). Plain F never takes a
 //    passenger seat. Prompt "Shift+F  Passenger seat" / "Shift+F  Back seat", after "F  Enter" when both are offered.

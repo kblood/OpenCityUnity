@@ -18,6 +18,20 @@ namespace OpenCity.Session
             /// </summary>
             IEnumerator Mug()
             {
+                // the leg may walk the player a long way (to a calm walker): back where the harm left him after, so the legs after
+                // it in the core group start where they always did
+                Vector3 home = s.Motor.transform.position;
+                float homeYaw = s.Motor.transform.eulerAngles.y;
+                yield return HoldUp();
+                if (Vector3.Distance(s.Motor.transform.position, home) > 2f)
+                {
+                    s.Motor.Teleport(home + Vector3.up * 0.05f, homeYaw);
+                    yield return rig.Seconds(0.5f);
+                }
+            }
+
+            IEnumerator HoldUp()
+            {
                 meter.Begin("mug");
                 var m = s.Mugger;
                 if (m == null || s.Cash == null || s.Crowd == null || !s.Crowd.Running || s.Weapons == null) { Say("mug: no mugger, cash, crowd or guns"); yield break; }

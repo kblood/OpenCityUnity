@@ -14,6 +14,8 @@
 //  - Taken: a real car he gets into, breaks into, or that is pushed off its slot leaves the slot for good (empty until it is out
 //    of range) and is an ordinary car from then on; one he gets into joins the session's cars (Taken), so the ownership and the
 //    last car work as for a stolen traffic car.
+//  - Pulling out (BACKLOG 82): now and then (the traffic's GameSystems hook, HIGH and MEDIUM, at most every 80 s) the nearest kerb car
+//    25 to 90 m off leaves its slot and joins the traffic beside it, its indicator on, waiting a moment before it pulls out.
 //  - Kept clear: Reserved circles (the session's own cars, bikes and start) and any slot a car, bike or the player stands on when it comes in range.
 
 using System;
@@ -48,6 +50,14 @@ namespace OpenCity.Session
         public const double UnlockedScale = 0.6;
         /// <summary>A slot coming into range stays empty when a car's centre is this close (m), a bike's or the player's this close.</summary>
         public const float CarClear = 4.5f, BikeClear = 3f, PlayerClear = 3f;
+        /// <summary>
+        /// How far a kerb car may reach toward the lane from its slot, the strip's centreline (m). Every kerb strip has the kerb on the
+        /// right of the traffic, and is 2.1 or 2.4 m wide, so its lane edge is 1.05 m out at the least. A car wider than the browser's
+        /// 1.9 m (the SUV is 2.3 over its mirrors) on the centreline, its scatter to the lane side, stood over the edge line, and a
+        /// rider who kept to the right of his lane hit it (the play-session ride, lane polish-3): such a car is set over to the kerb
+        /// instead, its mirror over the kerb as a real one parks.
+        /// </summary>
+        public const double KerbReach = 0.95;
 
         [Serializable]
         public sealed class Zone { public string id; public float[] poly; }
@@ -236,6 +246,40 @@ namespace OpenCity.Session
             return false;
         }
 
+        /// <summary>BACKLOG 82: how far from the player (m) a kerb car may pull out into the traffic.</summary>
+        public const float PullOutFrom = 25f, PullOutTo = 90f;
+        /// <summary>The parked cars that pulled out into the traffic.</summary>
+        public int PulledOut { get; private set; }
+
+        /// <summary>
+        /// BACKLOG 82: the nearest car parked at a kerb <see cref="PullOutFrom"/> to <see cref="PullOutTo"/> m from the player drives off:
+        /// it joins <paramref name="runner"/>'s traffic where it stands (<see cref="TrafficRunner.Join"/>: blinking at the kerb a moment,
+        /// then pulling out), and its slot stays empty until it is out of range. False when none could.
+        /// </summary>
+        public bool PullOut(TrafficRunner runner)
+        {
+            if (Stream == null || Player == null || runner == null) return false;
+            Vector3 me = Player.position;
+            int pick = -1;
+            float best = float.MaxValue;
+            foreach (var kv in views)
+            {
+                if (reals.ContainsKey(kv.Key) || Stream.Grid.Slots[kv.Key].Kind != SlotKind.Kerb) continue;
+                var at = kv.Value.Tf.position;
+                float d = Vector2.Distance(new Vector2(at.x, at.z), new Vector2(me.x, me.z));
+                if (d < PullOutFrom || d > PullOutTo || d >= best) continue;
+                best = d;
+                pick = kv.Key;
+            }
+            if (pick < 0 || !(Stream.OccupantAt(pick) is Occupant occ)) return false;
+            var view = views[pick];
+            if (runner.Join(view.Tf.position, view.Tf.rotation, view.Model, occ.Paint) == null) return false;
+            HideView(pick);
+            Stream.Take(pick);
+            PulledOut++;
+            return true;
+        }
+
         // ---- the views ----------------------------------------------------------------------------------------------------------
 
         void ShowView(int slot)
@@ -245,10 +289,12 @@ namespace OpenCity.Session
             if (!(o is Occupant occ)) return;
             var v = pool.Count > 0 ? pool.Pop() : NewView();
             var s = Stream.Grid.Slots[slot];
-            // the scatter: a little yaw and a little sideways (the car's right is (cos yaw, -sin yaw) in the JS frame)
-            double yaw = s.Yaw + occ.YawJitter;
-            v.X = s.X + Math.Cos(s.Yaw) * occ.LateralJitter;
-            v.Z = s.Z - Math.Sin(s.Yaw) * occ.LateralJitter;
+            // the scatter: a little yaw and a little sideways ((cos yaw, -sin yaw) in the JS frame is the car's left: at a kerb slot,
+            // toward the lane)
+            double yaw = s.Yaw + occ.YawJitter, lateral = occ.LateralJitter;
+            if (s.Kind == SlotKind.Kerb) lateral = Math.Min(lateral, KerbReach - HalfWidth(occ.Model));
+            v.X = s.X + Math.Cos(s.Yaw) * lateral;
+            v.Z = s.Z - Math.Sin(s.Yaw) * lateral;
             v.Yaw = yaw;
             v.Slot = slot;
             v.Model = occ.Model;
@@ -257,6 +303,20 @@ namespace OpenCity.Session
             v.Tf.SetPositionAndRotation(Ground(v.X, v.Z, s.Kind), CitySetup.UnityYaw(yaw));
             v.Go.SetActive(true);
             views[slot] = v;
+        }
+
+        static readonly float[] halfWidths = new float[CarCatalog.Models.Length];
+
+        /// <summary>Half the drawn car's width over its mirrors (m): the SUV's is 1.16, over the 0.95 of the browser's CAR_SIZE.</summary>
+        public static float HalfWidth(int model)
+        {
+            if (model < 0 || model >= halfWidths.Length) return 0.95f;
+            if (halfWidths[model] <= 0f)
+            {
+                var mesh = TrafficMeshes.Car(model, 0);
+                halfWidths[model] = mesh == null ? 0.95f : Mathf.Max(Mathf.Abs(mesh.bounds.min.x), Mathf.Abs(mesh.bounds.max.x));
+            }
+            return halfWidths[model];
         }
 
         void HideView(int slot)
@@ -423,6 +483,13 @@ namespace OpenCity.Session
 
         /// <summary>The drawn cars as (slot, engine position, JS yaw).</summary>
         public IEnumerable<(int slot, Vector3 at, double yaw)> Views { get { foreach (var v in views.Values) yield return (v.Slot, v.Tf.position, v.Yaw); } }
+
+        /// <summary>The drawn views' footprints in the JS frame (a real car's hidden view left out): centre, yaw, width over the mirrors.</summary>
+        public void Footprints(List<(double x, double z, double yaw, double width)> into)
+        {
+            into.Clear();
+            foreach (var v in views.Values) if (v.Go.activeSelf) into.Add((v.X, v.Z, v.Yaw, HalfWidth(v.Model) * 2));
+        }
 
         /// <summary>Whether <paramref name="car"/> is a real parked car still on its slot.</summary>
         public bool IsParked(PlayerCar car) => IsOurs(car);

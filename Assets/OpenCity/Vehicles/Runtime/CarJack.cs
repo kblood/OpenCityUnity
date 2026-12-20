@@ -152,7 +152,7 @@ namespace OpenCity.Vehicles
             if (!Candidate(out var target, out float metres, out string seat)) return;
             CandidateSeat = seat;
             CandidateId = target.Id;
-            EntryClaims.Offer(this, metres + ParkedFirst);
+            EntryClaims.Offer(this, EntryClaims.Score(metres, transform.position, transform.forward, target.Position, ParkedFirst));
             if (!EntryClaims.Wins(this)) return;
             Prompt = StealPrompt;
             if (press || (readKeys && FootPressed())) Steal(target, seat);

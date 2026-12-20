@@ -26,6 +26,10 @@
 //  - Calls (each frame: who, where, stage, progress) for the phone markers, the minimap and the HUD's "Witness calling" bar.
 //  - Frames: the wanted level works in the browser frame (x mirrored, like the crowd and the traffic: Js), unmoved by the floating origin.
 //  - Saves nothing (saves are minimal).
+//  - Lane polish-4: clearing the wanted level stops the calls still in progress (CallStop.Other: the caller puts the phone away and
+//    walks on), so a call about a crime before the clear never lands after it and gives a star again: NewLevel wires the stars
+//    cooling to nothing (the kit's escape forgets all but the calls), ClearWanted is the respray out of sight, busted, the hospital
+//    and a load (the kit's Clear drops them without a word). A call taken after the clear, for a new crime, goes through.
 // For the police lane: Level (stars, state, last sighting, description, heading, search radius, every event), LastSeenEngine, and Units
 // for its cars and officers to sight the player.
 // Lane police-perception: the level runs in its knowledge mode (WantedLevel.Knowledge): a report sends the police to the place, only
@@ -200,7 +204,7 @@ namespace OpenCity.Wanted
         void Awake()
         {
             // lane police-perception: what the police know (tests may switch it off for the browser's rules)
-            Level = new WantedLevel(rangeScale: RealCityRangeScale) { MaxCallers = Callers, Knowledge = true };
+            Level = NewLevel();
             rng = new System.Random(Seed);
             Level.ReportPending += OnPending;
             Level.CallStopped += OnStopped;
@@ -218,6 +222,42 @@ namespace OpenCity.Wanted
 
         /// <summary>Restarts the witnesses' delays from <paramref name="seed"/> (tests).</summary>
         public void Reseed(int seed) { Seed = seed; rng = new System.Random(seed); }
+
+        // ---- clearing (lane polish-4) ---------------------------------------------------------------------------------------------
+
+        /// <summary>The session's wanted level: the real city's ranges, <see cref="Callers"/> callers a crime, knowledge mode, and the
+        /// stars cooling to nothing (<see cref="WantedLevel.Escaped"/>) stop the calls still in progress.</summary>
+        public static WantedLevel NewLevel()
+        {
+            var level = new WantedLevel(rangeScale: RealCityRangeScale) { MaxCallers = Callers, Knowledge = true };
+            level.Escaped += () => CancelCalls(level);
+            return level;
+        }
+
+        /// <summary>Stops every civilian call in progress on <paramref name="level"/> (<see cref="CallStop.Other"/>: the caller puts the
+        /// phone away and walks on); official ones are the level's (its Clear drops them). A call taken after this goes through as
+        /// usual. Returns how many callers were stopped.</summary>
+        public static int CancelCalls(WantedLevel level)
+        {
+            if (level == null || level.PendingCount == 0) return 0;
+            var calls = new List<CallInfo>();
+            level.Calls(calls);
+            int stopped = 0;
+            foreach (var c in calls) if (level.Cancel(c.Witness.Id, CallStop.Other)) stopped++;
+            return stopped;
+        }
+
+        /// <summary>The wanted level cleared at once (a respray out of sight, busted, the hospital, a load): the calls in progress are
+        /// stopped first so their callers are told, then everything is forgotten (<see cref="WantedLevel.Clear"/>).</summary>
+        public static void ClearWanted(WantedLevel level)
+        {
+            if (level == null) return;
+            CancelCalls(level);
+            level.Clear();
+        }
+
+        /// <summary><see cref="ClearWanted(WantedLevel)"/> on this reporter's level.</summary>
+        public void ClearWanted() => ClearWanted(Level);
 
         // ---- frames ---------------------------------------------------------------------------------------------------------------
 

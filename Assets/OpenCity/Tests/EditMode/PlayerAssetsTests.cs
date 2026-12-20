@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
+using OpenCity.Crowd;
 using OpenCity.EditorTools.Characters;
 using OpenCity.Player;
 using UnityEditor;
@@ -128,6 +131,51 @@ namespace OpenCity.Tests
             Assert.AreEqual(0.18f, LocomotionStub.HeightAt(0f, LocomotionStub.StairsStart + 0.1f), 1e-4);
             Assert.AreEqual(1.44f, LocomotionStub.HeightAt(0f, LocomotionStub.StairsTopStart + 1f), 1e-4);
             Assert.AreEqual("stairs-down", LocomotionStub.SegmentAt(LocomotionStub.StairsDownStart + 0.5f));
+        }
+
+        /// <summary>
+        /// Lane polish-4: the crowd's far and mid figures bake only from a readable mesh, in the editor as in a player. The player's
+        /// and the casts' imports are not readable (PlayerImport); on a Unity slot without the crowd's readable copies
+        /// (Generated/Resources/Crowd) the figure bake read the import's 'Body' anyway and threw "Not allowed to access vertex data",
+        /// failing every PlayMode test with a crowd (RagdollDeathTests.DeadWalkersGoLimpOnMinimalNearAndFar). Now a mesh that is not
+        /// readable is skipped and never read; a readable one still bakes.
+        /// </summary>
+        [Test]
+        public void CrowdFiguresSkipAMeshThatIsNotReadable()
+        {
+            var coarse = typeof(CrowdFar).GetMethod("Coarse", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(coarse, "CrowdFar.Coarse");
+            var go = new GameObject("Crowd bake probe");
+            var readable = Quad("Body (readable)");
+            var locked = Quad("Body");
+            locked.UploadMeshData(true); // as a non-readable import: on the GPU only
+            try
+            {
+                Assert.IsTrue(readable.isReadable);
+                Assert.IsFalse(locked.isReadable);
+                var smr = go.AddComponent<SkinnedMeshRenderer>();
+                smr.sharedMesh = readable;
+                Assert.IsNotNull(coarse.Invoke(null, new object[] { smr, 0, 1f }), "a readable mesh bakes");
+                smr.sharedMesh = locked;
+                object source = null;
+                Assert.DoesNotThrow(() => source = coarse.Invoke(null, new object[] { smr, 0, 1f }), "a mesh that is not readable is never read");
+                Assert.IsNull(source, "a mesh that is not readable is skipped, in the editor as in a player build");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(readable);
+                Object.DestroyImmediate(locked);
+            }
+        }
+
+        static Mesh Quad(string name)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(new List<Vector3> { new Vector3(-0.5f, 0f, 0f), new Vector3(0.5f, 0f, 0f), new Vector3(0.5f, 1f, 0f), new Vector3(-0.5f, 1f, 0f) });
+            mesh.SetNormals(new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back });
+            mesh.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            return mesh;
         }
     }
 }

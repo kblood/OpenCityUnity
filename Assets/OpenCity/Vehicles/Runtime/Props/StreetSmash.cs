@@ -16,8 +16,8 @@ namespace OpenCity.Vehicles
     /// and the water sprays for 20-30 s, a bin tumbles and spills, a bench is knocked over. Signal poles (and bollards) never
     /// break: they stop the car, which takes the crash damage the car-damage kit gives any wall.
     /// <para>The rules (speeds, the car's cost, the launch, the debris caps and the reset) are GameSystems smashables; this is the
-    /// Unity side. Cheap on every tier: nothing runs per prop until a car comes near. Props within the tier's arm distance of a
-    /// moving player car get a pooled static collider on the Ignore Raycast layer (so the wheels, the cameras and the walkers'
+    /// Unity side. Cheap on every tier: nothing runs per prop until a car or the walking player comes near. Props within the tier's
+    /// arm distance of a moving player car, or <see cref="WalkMetres"/> of the player on foot, get a pooled static collider on the Ignore Raycast layer (so the wheels, the cameras and the walkers'
     /// rays never meet it); a car that will reach a breakable one at its knock speed this frame has it taken away again before the
     /// physics step (an analytic swept test of the car's box), and the prop breaks as the car arrives. A slower car meets the
     /// collider and stops. The loose pieces ignore the player cars (they never push a car or lift its wheels) and go to rest when
@@ -589,6 +589,8 @@ namespace OpenCity.Vehicles
                 armReach.Add(reach);
                 any |= reach > 0f;
             }
+            // the player on foot arms the props round him too (StreetSmash.Walker.cs): before, a lamp was solid only beside a car
+            any |= ArmWalker();
             // disarm what no car is near now
             for (int i = armed.Count - 1; i >= 0; i--)
             {

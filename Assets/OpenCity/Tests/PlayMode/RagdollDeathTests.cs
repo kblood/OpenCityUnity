@@ -22,6 +22,7 @@ namespace OpenCity.Tests
     /// room), and the player killed on a motorcycle is thrown off it limp while the bike goes over riderless.
     /// Real player prefab and crowd on a flat floor, game time at 60 frames a second; no AudioListener, so nothing is heard.
     /// </summary>
+    [PrebuildSetup(typeof(CrowdMeshesReady))]
     public class RagdollDeathTests
     {
         readonly List<GameObject> made = new List<GameObject>();

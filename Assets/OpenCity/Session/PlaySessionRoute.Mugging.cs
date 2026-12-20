@@ -28,39 +28,64 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.8f);
                 if (!s.Weapons.Shown || s.Weapons.Current == null || !s.Weapons.Current.Firearm) { Say("mug: 1 did not draw the pistol, skipped"); yield break; }
 
-                // someone near who will pay; after 6 s anyone near (the thin MINIMAL crowd)
-                OpenCity.Crowd.CrowdBody target = null;
-                string id = null;
-                float start = Time.time;
-                for (float until = Time.time + 14f; target == null && Time.time < until;)
+                Say(FormattableString.Invariant($"mug: {s.Cash.Drops.Dropped} wallet(s) dropped before (the harm's kill), {s.Cash.Drops.Count} on the ground"));
+
+                // someone near who will pay; after 6 s anyone near (the thin MINIMAL crowd). The harm's shots leave the walkers near
+                // fleeing or cowering: then the player walks toward the nearest calm one (up to 45 m) and looks again.
+                const int clear = ~(1 << 2);
+                OpenCity.Crowd.CrowdBody Pick(float min, float max, bool anyKind, bool inLine, out string who)
                 {
+                    who = null;
+                    OpenCity.Crowd.CrowdBody found = null;
                     Vector3 me = s.Motor.transform.position;
-                    bool anyKind = Time.time - start > 6f;
                     float best = float.PositiveInfinity;
                     foreach (var r in s.Crowd.NearRigs())
                     {
                         if (r == null || r.Culled) continue;
                         float d = Vector3.Distance(r.transform.position, me);
-                        if (d < 3.5f || d > 9f || d >= best) continue;
+                        if (d < min || d > max || d >= best) continue;
                         int at = s.Crowd.Present(r.Slot, r.Generation);
                         if (at < 0) continue;
                         string mode = s.Crowd.DrawnAt(at).Mode;
                         if (mode == "flee" || mode == "cower" || mode == "report" || mode == "fight") continue;
-                        string who = CrowdVictims.Id(r.Slot, r.Generation);
-                        if (!m.Encounter.Muggable(who)) continue;
-                        if (!anyKind && !MuggingRules.Pays(MuggingRules.OutcomeOf(MuggingRules.ArchetypeOf(who), false))) continue;
-                        Vector3 chest = r.transform.position + Vector3.up * 1.25f;
-                        const int clear = ~(1 << 2);
-                        if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
-                        Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f;
-                        if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                        string one = CrowdVictims.Id(r.Slot, r.Generation);
+                        if (!m.Encounter.Muggable(one)) continue;
+                        if (!anyKind && !MuggingRules.Pays(MuggingRules.OutcomeOf(MuggingRules.ArchetypeOf(one), false))) continue;
+                        if (inLine)
+                        {
+                            Vector3 chest = r.transform.position + Vector3.up * 1.25f;
+                            if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                            Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f;
+                            if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                        }
                         best = d;
-                        target = r;
-                        id = who;
+                        found = r;
+                        who = one;
                     }
-                    if (target == null) yield return rig.Seconds(0.5f);
+                    return found;
                 }
-                if (target == null) { Say("mug: no walker drawn 3.5-9 m off in a clear line, skipped"); yield return rig.Tap(Key.Digit1); yield break; }
+                OpenCity.Crowd.CrowdBody target = null;
+                string id = null;
+                float start = Time.time;
+                int walks = 0;
+                for (float until = Time.time + 24f; target == null && Time.time < until;)
+                {
+                    bool anyKind = Time.time - start > 6f;
+                    target = Pick(3.5f, 9f, anyKind, true, out id);
+                    if (target != null) break;
+                    string farId = null;
+                    var far = walks < 2 ? Pick(9f, 45f, anyKind, false, out farId) : null;
+                    if (far != null)
+                    {
+                        walks++;
+                        var farBody = far.transform;
+                        Say(FormattableString.Invariant($"mug: no calm walker near, walking toward {farId} {Vector3.Distance(farBody.position, s.Motor.transform.position):0.0} m off"));
+                        yield return rig.WalkTo(() => farBody != null ? farBody.position : s.Motor.transform.position, 6f, 10f);
+                        continue;
+                    }
+                    yield return rig.Seconds(0.5f);
+                }
+                if (target == null) { Say("mug: no calm walker drawn 3.5-9 m off in a clear line (nor one to walk to), skipped"); yield return rig.Tap(Key.Digit1); yield break; }
                 var arch = MuggingRules.ArchetypeOf(id);
                 Say(FormattableString.Invariant($"mug: {id}, a {arch.Name}, {Vector3.Distance(target.transform.position, s.Motor.transform.position):0.0} m off"));
                 // stopped for the aim (as a walker the gun is turned on does), facing the player

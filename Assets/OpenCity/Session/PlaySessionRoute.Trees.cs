@@ -51,8 +51,14 @@ namespace OpenCity.Session
                     if (Failed) yield break;
                     var rot = Quaternion.LookRotation(r.Dir, Vector3.up);
                     TreeClearTraffic(r.Start + r.Dir * 7f);
+                    string taken = SpotTaken(r.Start, r.Dir, 1.25f, 2.9f, treeCar);
+                    if (taken != null) { Say($"trees: {taken} on the run's start now; trying the next"); continue; }
+                    int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
                     yield return SeatCar(r.Start, rot, "90-tree-car");
                     if (Failed) yield break;
+                    var fresh = new bool[1];
+                    yield return FreshCar("trees", knocks, fresh);
+                    if (!fresh[0]) continue;
                     var car = treeCar;
                     bool clear = false;
                     for (float until = Time.time + 6f; !(clear = !TreeWalkers(r.Start, r.Dir, 16f, true)) && Time.time < until;) { TreeClearTraffic(r.Start + r.Dir * 7f); yield return null; }
@@ -205,7 +211,17 @@ namespace OpenCity.Session
                     ClearTraffic(smash, r);
                     bool clear = false;
                     for (float until = Time.time + 5f; !(clear = !WalkerIn(smash, r, true)) && Time.time < until;) { ClearTraffic(smash, r); yield return null; }
-                    if (clear && RunBlocked(smash, r, null) == null) { run = r; break; }
+                    if (!clear) continue;
+                    string blocked = RunBlocked(smash, r, null);
+                    if (blocked == null)
+                    {
+                        // the bike's own path, start to bin, against the cars' footprints (a parked car's corner is not its centre)
+                        Vector3 rideFrom = r.StartFrom(smash), rideTo = smash.WorldOf(r.Prop);
+                        float rideHalf = Flat(rideFrom, rideTo) * 0.5f;
+                        blocked = SpotTaken((rideFrom + rideTo) * 0.5f, rideTo - rideFrom, 0.8f, Mathf.Max(0.5f, rideHalf - 0.8f), null);
+                    }
+                    if (blocked == null) { run = r; break; }
+                    Say($"bike-smash: {blocked} in the bin run; trying the next");
                 }
                 if (run == null) { Say("bike-smash: no bin run that is clear of walkers and cars"); yield break; }
                 var prop = run.Prop;
@@ -285,7 +301,8 @@ namespace OpenCity.Session
 
             /// <summary>
             /// Lane tree-colliders, in the vehicles group (--skip=fallen-prop): a street lamp knocked over by hand (Knock, towards the
-            /// road) and the player's coupe, W only at 6 to 9 m/s, driven from 12 m back along the kerb across the pole where it lies.
+            /// road) and the player's coupe, W only at 6 to 9 m/s, driven from 12 m back across the pole where it lies
+            /// (square to it, else at 45 degrees: a pole along the run is met at no closing speed), from a start clear of every car's footprint.
             /// The piece is bumped (<c>Bumps</c> up, it moves, the car loses a little health). Failed only for the old ghost: the car's
             /// body overlapping the piece by more than 0.3 m with no bump counted and the piece not moved. Shot 94-fallen-lamp-bump.
             /// </summary>
@@ -321,27 +338,38 @@ namespace OpenCity.Session
                         continue;
                     }
                     Vector3 kerb = Vector3.Cross(Vector3.up, r.Road);
-                    // the way along the kerb that has a clear 12 m to the pole
+                    // across the pole where it lies (a pole the car drove along would close on it at no speed): square to it, then at
+                    // 45 degrees, from 12 m back on level road to 4 m past it
+                    Vector3 pole = PieceAxis(piece);
+                    if (pole == Vector3.zero) pole = r.Road;
+                    Vector3 square = Vector3.Cross(Vector3.up, pole);
                     Vector3 dir = Vector3.zero, from = Vector3.zero;
                     string last = "no ground";
-                    foreach (float sign in new[] { 1f, -1f })
+                    foreach (Vector3 way in new[] { square, -square, (square + pole).normalized, (square - pole).normalized, (-square + pole).normalized, (-square - pole).normalized })
                     {
-                        Vector3 d = kerb * sign;
-                        Vector3 p = centre - d * 12f;
+                        Vector3 d = way;
+                        Vector3 p = centre - d * 12f, past = centre + d * 4f;
                         if (!Physics.Raycast(p + Vector3.up * 8f, Vector3.down, out var hit, 16f, 1, QueryTriggerInteraction.Ignore)) { last = "no ground 12 m back"; continue; }
-                        if (Mathf.Abs(hit.point.y - centre.y) > 0.8f) { last = "the ground 12 m back is not level with the pole"; continue; }
+                        if (Mathf.Abs(hit.point.y - groundY) > 0.12f) { last = "the ground 12 m back is not level with the pole"; continue; }
+                        if (!Physics.Raycast(past + Vector3.up * 8f, Vector3.down, out var beyond, 16f, 1, QueryTriggerInteraction.Ignore) || Mathf.Abs(beyond.point.y - groundY) > 0.12f) { last = "no level road past the pole"; continue; }
                         Vector3 a = new Vector3(p.x, hit.point.y, p.z);
-                        string held = CorridorBlocked(a, centre - d * 3f, hit.point.y, treeCar, smash, prop);
+                        string held = CorridorBlocked(a, new Vector3(past.x, hit.point.y, past.z), hit.point.y, treeCar, smash, prop)
+                                      ?? SpotTaken(a, d, 1.25f, 2.9f, treeCar);
                         if (held != null) { last = held; continue; }
                         dir = d;
                         from = new Vector3(p.x, hit.point.y + 0.1f, p.z);
                         break;
                     }
-                    if (dir == Vector3.zero) { Say($"fallen-prop: no clear 12 m run at the fallen lamp ({last}); trying the next"); continue; }
+                    if (dir == Vector3.zero) { Say($"fallen-prop: no clear run across the fallen lamp ({last}); trying the next"); continue; }
+                    Say(FormattableString.Invariant($"fallen-prop: the pole lies {Vector3.Angle(pole, kerb):0} deg off the kerb; the run crosses it at {Vector3.Angle(dir, pole):0} deg"));
                     TreeClearTraffic(centre);
                     var rot = Quaternion.LookRotation(dir, Vector3.up);
+                    int knocks = treeCar != null ? treeCar.Rig.Crashes.Impacts : 0;
                     yield return SeatCar(from, rot, "94-fallen-car");
                     if (Failed) yield break;
+                    var fresh = new bool[1];
+                    yield return FreshCar("fallen-prop", knocks, fresh);
+                    if (!fresh[0]) continue;
                     var car = treeCar;
                     bool clear = false;
                     for (float until = Time.time + 5f; !(clear = !TreeWalkers(from, dir, 20f, true)) && Time.time < until;) { TreeClearTraffic(centre); yield return null; }
@@ -376,11 +404,9 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"fallen-prop: the {car.Data.Id} drove across the fallen lamp at up to {peak:0.0} m/s; Bumps {bumps} -> {smash.Bumps}; the piece moved {moved:0.00} m ({before.x:0.0},{before.z:0.0} -> {after.x:0.0},{after.z:0.0}); deepest overlap {deepest:0.00} m; health {health:0.000} -> {car.Rig.Damage.Health:0.000}"));
                     if (deepest > 0.3f && smash.Bumps == bumps && moved < 0.05f)
                         Fail(FormattableString.Invariant($"the car drove through a fallen lamp (overlap {deepest:0.00} m, no bump counted, the piece did not move; peak {peak:0.0} m/s)"));
-                    Vector3 across = kerb;
-                    if (Vector3.Dot(across, r.Road) < 0f) across = -across;
                     Vector3 nearC = car.Model.position, lies = new Vector3(after.x, groundY, after.z);
                     nearC.y = groundY;
-                    yield return WorldShot("94-fallen-lamp-bump", lies + r.Road * 7f - dir * 3f + Vector3.up * 2.2f, (lies + nearC) * 0.5f + Vector3.up * 0.5f, 55f);
+                    yield return WorldShot("94-fallen-lamp-bump", lies - dir * 7f + Vector3.up * 4f, (lies * 2f + nearC) / 3f + Vector3.up * 0.4f, 55f);
                     rig.Keys();
                     break;
                 }
@@ -458,6 +484,7 @@ namespace OpenCity.Session
                         if (drop < 0.06f || drop > 0.6f) { kerb++; continue; }
                         Vector3 stop = t.foot + back * 0.7f;
                         string reason = CorridorBlocked(new Vector3(start.x, hit.point.y, start.z), new Vector3(stop.x, hit.point.y, stop.z), hit.point.y, own, smash, null);
+                        if (reason == null) reason = SpotTaken(new Vector3(start.x, hit.point.y, start.z), -back, 1.25f, 2.9f, own);
                         if (reason != null) { held++; continue; }
                         found.Add(new TreeRun { Foot = t.foot, Radius = t.radius, Dir = -back, Start = new Vector3(start.x, hit.point.y + 0.1f, start.z) });
                         break;
@@ -497,6 +524,104 @@ namespace OpenCity.Session
                 if (s.Runner != null && s.Runner.Traffic != null && s.Runner.Traffic.Cars.Any(c =>
                     { s.Runner.EnginePose(c, out Vector3 cp, out _); return Flat(cp, (from + to) * 0.5f) < len * 0.5f + 10f; })) return "traffic";
                 return null;
+            }
+
+            /// <summary>
+            /// What overlaps the level box at <paramref name="at"/> facing <paramref name="dir"/> (half width <paramref name="halfW"/>, half
+            /// length <paramref name="halfL"/>), or null: a drawn parked car (its own footprint and heading, not only its centre: one parked
+            /// nose to tail with the box's end was missed), a real parked car or a session car but <paramref name="own"/>, a traffic car,
+            /// any car body the physics has there. The spot a car is put down on, or a bike's path.
+            /// </summary>
+            string SpotTaken(Vector3 at, Vector3 dir, float halfW, float halfL, PlayerCar own)
+            {
+                dir.y = 0f;
+                if (dir.sqrMagnitude < 1e-6f) return null;
+                dir.Normalize();
+                if (s.Parked != null)
+                {
+                    foreach (var v in s.Parked.Views)
+                        if (BoxesMeet(at, dir, halfW, halfL, v.at, CitySetup.UnityYaw(v.yaw) * Vector3.forward, 1.05f, 2.6f)) return "a parked car";
+                    foreach (var c in s.Parked.RealCars)
+                        if (c != null && c != own && c.Model != null && BoxesMeet(at, dir, halfW, halfL, c.Model.position, c.Model.forward, HalfOf(c).x, HalfOf(c).z)) return "a parked car";
+                }
+                foreach (var c in s.Cars)
+                    if (c != null && c != own && c.Model != null && BoxesMeet(at, dir, halfW, halfL, c.Model.position, c.Model.forward, HalfOf(c).x, HalfOf(c).z)) return "a session car";
+                if (s.Runner != null && s.Runner.Traffic != null)
+                    foreach (var c in s.Runner.Traffic.Cars)
+                    {
+                        s.Runner.EnginePose(c, out Vector3 cp, out Quaternion cr);
+                        if (BoxesMeet(at, dir, halfW, halfL, cp, cr * Vector3.forward, 1.05f, 2.6f)) return "traffic";
+                    }
+                if (Blocked(at + Vector3.up * 1.0f, new Vector3(halfW, 0.6f, halfL), Quaternion.LookRotation(dir, Vector3.up), 1 << OpenCity.Tiers.PhysicsLayers.Vehicle, own)) return "a car body";
+                return null;
+            }
+
+            static Vector3 HalfOf(PlayerCar c) => c.Data != null ? c.Data.DimensionsM * 0.5f : new Vector3(0.95f, 0.75f, 2.4f);
+
+            /// <summary>Whether two level rectangles (centre, forward, half width, half length) overlap: separating axes.</summary>
+            static bool BoxesMeet(Vector3 ca, Vector3 fa, float wa, float la, Vector3 cb, Vector3 fb, float wb, float lb)
+            {
+                fa.y = 0f; fb.y = 0f;
+                if (fa.sqrMagnitude < 1e-6f || fb.sqrMagnitude < 1e-6f) return Flat(ca, cb) < Mathf.Max(wa, la) + Mathf.Max(wb, lb);
+                fa.Normalize(); fb.Normalize();
+                Vector3 ra = new Vector3(fa.z, 0f, -fa.x), rb = new Vector3(fb.z, 0f, -fb.x), d = cb - ca;
+                d.y = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector3 axis = k == 0 ? fa : k == 1 ? ra : k == 2 ? fb : rb;
+                    float pa = la * Mathf.Abs(Vector3.Dot(fa, axis)) + wa * Mathf.Abs(Vector3.Dot(ra, axis));
+                    float pb = lb * Mathf.Abs(Vector3.Dot(fb, axis)) + wb * Mathf.Abs(Vector3.Dot(rb, axis));
+                    if (Mathf.Abs(Vector3.Dot(d, axis)) > pa + pb) return false;
+                }
+                return true;
+            }
+
+            /// <summary>After <see cref="SeatCar"/>: a coupe the placing knocked (a dent, a fire) is put right, so the leg measures only its
+            /// own hit; false (said) when it is a wreck, which is let go (the next run spawns a fresh one).</summary>
+            IEnumerator FreshCar(string leg, int impactsBefore, bool[] ok)
+            {
+                ok[0] = true;
+                var car = treeCar;
+                if (car == null) { ok[0] = false; yield break; }
+                if (car.Wrecked)
+                {
+                    Say($"{leg}: the coupe is a wreck after it was put down; a fresh one for the next run");
+                    if (s.CarEntry.State == CarEntry.Phase.Seated) { yield return GetOut(); }
+                    treeCar = null;
+                    ok[0] = false;
+                    yield break;
+                }
+                if (car.Rig.Crashes.Impacts != impactsBefore || ShopHost.Damaged(car))
+                {
+                    double was = car.Rig.Damage.Health;
+                    ShopHost.Fix(car);
+                    s.Wrecks?.Repaired(car);
+                    Say(FormattableString.Invariant($"{leg}: the coupe was knocked as it was put down (impacts {impactsBefore} -> {car.Rig.Crashes.Impacts}, health {was:0.000}); repaired to {car.Rig.Damage.Health:0.000}"));
+                }
+            }
+
+            /// <summary>The level unit axis a lying piece is longest along (its biggest capsule's or box's long side), or zero.</summary>
+            static Vector3 PieceAxis(Transform piece)
+            {
+                Vector3 best = Vector3.zero;
+                float bestLen = 0f;
+                foreach (var c in piece.GetComponentsInChildren<Collider>())
+                {
+                    if (!c.enabled || c.isTrigger) continue;
+                    var t = c.transform;
+                    Vector3 axis;
+                    if (c is CapsuleCollider cap) axis = t.TransformVector((cap.direction == 0 ? Vector3.right : cap.direction == 1 ? Vector3.up : Vector3.forward) * cap.height);
+                    else if (c is BoxCollider box)
+                    {
+                        Vector3 x = t.TransformVector(new Vector3(box.size.x, 0f, 0f)), y = t.TransformVector(new Vector3(0f, box.size.y, 0f)), z = t.TransformVector(new Vector3(0f, 0f, box.size.z));
+                        axis = x.sqrMagnitude >= y.sqrMagnitude && x.sqrMagnitude >= z.sqrMagnitude ? x : y.sqrMagnitude >= z.sqrMagnitude ? y : z;
+                    }
+                    else continue;
+                    axis.y = 0f;
+                    float len = axis.magnitude;
+                    if (len > bestLen) { bestLen = len; best = axis / len; }
+                }
+                return best;
             }
 
             /// <summary>Civilian traffic within 35 m of <paramref name="mid"/> taken off the street, so none drives into the player's car.</summary>

@@ -46,13 +46,26 @@ namespace OpenCity.Session
                 var looked = System.Diagnostics.Stopwatch.StartNew();
                 var runs = FindTreeRuns(smash, treeCar, 4, out string why);
                 Say(FormattableString.Invariant($"trees: {TileTrunks.Total} trunks in {TileTrunks.Loaded.Count} loaded tiles (built in {TileTrunks.BuildMs:0.0} ms); {runs.Count} clear run(s) in {looked.Elapsed.TotalMilliseconds:0} ms; left out: {why}"));
+                // the runs are engine-space points: a teleport to one far off can move the floating origin a 768 m cell, and every
+                // run not yet tried must move with it (a stale start once put the player in the void, 763 m from the street)
+                Vector3 mark = OriginMark();
+                void Rebase()
+                {
+                    Vector3 d = mark - OriginMark();
+                    if (d == Vector3.zero) return;
+                    mark -= d;
+                    foreach (var x in runs) { x.Start += d; x.Foot += d; }
+                    Say(FormattableString.Invariant($"trees: the origin moved ({d.x:0}, {d.z:0}) m; the runs moved with it"));
+                }
                 foreach (var r in runs)
                 {
                     if (Failed) yield break;
+                    Rebase();
                     var rot = Quaternion.LookRotation(r.Dir, Vector3.up);
                     TreeClearTraffic(r.Start + r.Dir * 7f);
                     yield return StandBy(r.Start, r.Dir);
                     if (Failed) yield break;
+                    Rebase();
                     // the whole run, from the car's tail to 0.7 m before the trunk
                     Vector3 tail = r.Start - r.Dir * 2.9f, stopAt = r.Foot - r.Dir * 0.7f;
                     stopAt.y = r.Start.y;
@@ -64,6 +77,7 @@ namespace OpenCity.Session
                     var fresh = new bool[1];
                     yield return FreshCar("trees", knocks, fresh);
                     if (!fresh[0]) continue;
+                    Rebase();
                     var car = treeCar;
                     bool clear = false;
                     for (float until = Time.time + 6f; !(clear = !TreeWalkers(r.Start, r.Dir, 16f, true)) && Time.time < until;) { TreeClearTraffic(r.Start + r.Dir * 7f); yield return null; }
@@ -371,8 +385,12 @@ namespace OpenCity.Session
                     if (dir == Vector3.zero) { Say($"fallen-prop: no clear run across the fallen lamp ({last}); trying the next"); continue; }
                     Say(FormattableString.Invariant($"fallen-prop: the pole lies {Vector3.Angle(pole, kerb):0} deg off the kerb; the run crosses it at {Vector3.Angle(dir, pole):0} deg"));
                     TreeClearTraffic(centre);
+                    Vector3 mark = OriginMark();
                     yield return StandBy(from, dir);
                     if (Failed) yield break;
+                    // the stand-by teleport may have moved the floating origin: the points worked out before it move with it
+                    Vector3 shiftBy = mark - OriginMark();
+                    from += shiftBy; centre += shiftBy;
                     Vector3 runTail = from - dir * 2.9f, runEnd = centre + dir * 4f;
                     runEnd.y = from.y;
                     string nowTaken = SpotTaken((runTail + runEnd) * 0.5f, dir, 1.25f, Flat(runTail, runEnd) * 0.5f, treeCar);
@@ -429,6 +447,14 @@ namespace OpenCity.Session
             }
 
             // ---- helpers of the tree legs ----
+
+            /// <summary>The floating origin's place now, as an engine-space offset: a point kept across a teleport moves by the
+            /// mark taken before it minus the mark after it.</summary>
+            static Vector3 OriginMark()
+            {
+                var o = global::OpenCity.City.FloatingOrigin.Active;
+                return o == null ? Vector3.zero : new Vector3((float)o.OriginX, 0f, (float)o.OriginZ);
+            }
 
             /// <summary>Spawns the shared coupe (first time) or moves it, parked, to <paramref name="at"/> facing <paramref name="rot"/> and has the player sit in it.</summary>
             IEnumerator SeatCar(Vector3 at, Quaternion rot, string shot)

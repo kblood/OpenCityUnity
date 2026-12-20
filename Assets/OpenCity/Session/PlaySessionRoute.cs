@@ -2330,7 +2330,8 @@ namespace OpenCity.Session
                 }
                 rig.Set(steer, false);
                 Vector3 goal = start + road * 3.0f + ahead0 * (Vector3.Dot(car.Model.position - start, ahead0) + 12f);
-                float pulled = Time.time, top = 0f, trackAt = 0f;
+                float pulled = Time.time, top = 0f, trackAt = 0f, slowSince = -1f;
+                int backs = 0;
                 string ended = "6 s";
                 var track = new System.Text.StringBuilder();
                 for (float until = Time.time + 6f; Time.time < until;)
@@ -2341,6 +2342,34 @@ namespace OpenCity.Session
                     top = Mathf.Max(top, (float)Math.Abs(car.Rig.SignedSpeed));
                     if (Time.time >= trackAt) { trackAt = Time.time + 1f; Vector2 js = s.City.Js(car.Model.position); track.Append(FormattableString.Invariant($" ({js.x:0.0}, {js.y:0.0}) {car.Rig.SignedSpeed * 3.6:0} km/h;")); }
                     if (to.magnitude < 3f) { ended = "at the lane point"; break; }
+                    // wedged on the car in front (MINIMAL's real parked cars are solid, and one held the nose at full throttle for 4 s):
+                    // a driver backs off a metre with the wheel the other way, then out at full lock again (lane tree-colliders)
+                    if (Math.Abs(car.Rig.SignedSpeed) < 0.5) { if (slowSince < 0f) slowSince = Time.time; } else slowSince = -1f;
+                    if (backs < 2 && slowSince >= 0f && Time.time - slowSince > 0.8f && Time.time - pulled > 1f)
+                    {
+                        backs++;
+                        track.Append(" wedged, backed off;");
+                        Key away = steer == Key.D ? Key.A : Key.D;
+                        rig.Set(Key.W, false);
+                        rig.Set(Key.D, false);
+                        rig.Set(Key.A, false);
+                        rig.Set(Key.S, true);
+                        rig.Set(away, true);
+                        Vector3 b0 = car.Model.position;
+                        for (float backUntil = Time.time + 1.4f; Time.time < backUntil && Flat(car.Model.position, b0) < 1.2f;) yield return null;
+                        rig.Set(Key.S, false);
+                        rig.Set(away, false);
+                        rig.Set(Key.Space, true);
+                        yield return rig.Seconds(0.4f);
+                        rig.Set(Key.Space, false);
+                        rig.Set(steer, true);
+                        rig.Set(Key.W, true);
+                        yield return rig.Seconds(0.8f);
+                        rig.Set(steer, false);
+                        slowSince = -1f;
+                        until += 3f;
+                        continue;
+                    }
                     if (Vector3.Dot(to, ahead0) < 0f) { ended = "past the lane point"; break; }
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
                     rig.Set(Key.D, angle > 4f);

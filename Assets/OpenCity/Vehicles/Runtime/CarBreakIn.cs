@@ -190,7 +190,7 @@ namespace OpenCity.Vehicles
             if (motor == null || on == heldInput) return;
             heldInput = on;
             if (on) { motorRead = motor.readDevices; motor.readDevices = false; motor.Intent = default; }
-            else motor.readDevices = motorRead;
+            else motor.readDevices = motorRead || readKeys; // the keys back unless the game holds them (as CarEntry)
         }
 
         void Smash(PlayerCar car, string seatId)

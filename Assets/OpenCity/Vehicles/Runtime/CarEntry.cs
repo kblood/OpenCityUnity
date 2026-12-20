@@ -1031,7 +1031,9 @@ namespace OpenCity.Vehicles
             {
                 motor.enabled = true;
                 motor.Teleport(at, yaw);
-                motor.readDevices = savedReadDevices;
+                // the keys back whenever the game does not hold them: a hold that began or ended while he was in the car (a menu, a
+                // screen, a tip) left the saved flag off once, and the player stood by the car with no controls (lane playtest-fix)
+                motor.readDevices = savedReadDevices || readKeys;
                 motor.Intent = default;
             }
             if (feet != null)
@@ -1071,7 +1073,7 @@ namespace OpenCity.Vehicles
             if (State == Phase.Approach)
             {
                 motor.Intent = default;
-                motor.readDevices = savedReadDevices;
+                motor.readDevices = savedReadDevices || readKeys;
                 feet.FlushStances();
                 feet.Segment = savedSegment;
                 Car = null;

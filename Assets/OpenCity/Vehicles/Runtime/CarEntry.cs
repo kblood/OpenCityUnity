@@ -346,6 +346,8 @@ namespace OpenCity.Vehicles
                 case Phase.OnFoot:
                 {
                     Prompt = null;
+                    float heldFrom = padHeldFrom;
+                    padHeldFrom = -1f; // set again below only while the hold still has a seat to go to
                     if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
                     if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) break; // in mid-air no door is in reach (as at the bikes)
                     bool plain = Candidate(out var car, out var data, out var seat, out float metres);
@@ -354,10 +356,23 @@ namespace OpenCity.Vehicles
                     EntryClaims.Offer(this, Mathf.Min(plain ? metres : float.MaxValue, rides ? rideMetres : float.MaxValue));
                     if (!EntryClaims.Wins(this)) break;
                     Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
-                    bool f = press || (readKeys && FootPressed());
+                    var pad = readKeys ? Gamepad.current : null;
+                    bool f = press || (readKeys && KeyF());
+                    bool x = PadRules.FootX(pad); // LT held: X is the reload (PadRules)
                     // Shift+F takes a passenger seat where one is in reach; otherwise it is a plain F (Shift is also sprint)
                     if (rides && (pressRide || (f && readKeys && ShiftHeld()))) BeginRide(rideCar, rideData, rideSeat);
                     else if (plain && f) BeginEntry(car, data, seat);
+                    else if (rides && (x || heldFrom >= 0f))
+                    {
+                        // pad: X held takes the passenger seat, an X tap the driver's door. Where a ride seat is offered the tap
+                        // is decided on release (at most HoldX later); elsewhere X acts at once. LT pressed meanwhile: neither.
+                        float from = x ? Time.time : heldFrom;
+                        if (pad == null || PadRules.AimHeld(pad)) { }
+                        else if (!pad.buttonWest.isPressed) { if (plain) BeginEntry(car, data, seat); }
+                        else if (Time.time - from >= HoldX) BeginRide(rideCar, rideData, rideSeat);
+                        else padHeldFrom = from;
+                    }
+                    else if (plain && x) BeginEntry(car, data, seat);
                     break;
                 }
                 case Phase.Approach:
@@ -367,7 +382,7 @@ namespace OpenCity.Vehicles
                 default:
                     Prompt = null;
                     StepClips(dt);
-                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? FootPressed() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
+                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? KeyF() || PadX() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
                     break;
             }
             if (dt > 0f) DoorUpdate(dt);
@@ -431,12 +446,22 @@ namespace OpenCity.Vehicles
             feet.Segment = savedSegment;
         }
 
-        static bool FootPressed()
+        static bool KeyF()
         {
             var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return kb != null && kb.fKey.wasPressedThisFrame;
         }
+
+        static bool PadX()
+        {
+            var pad = Gamepad.current;
+            return pad != null && pad.buttonWest.wasPressedThisFrame;
+        }
+
+        /// <summary>Pad X held this long at a door with a passenger seat in reach takes that seat (Shift+F on the keyboard).</summary>
+        public const float HoldX = 0.35f;
+        // when pad X went down at a door that offers a ride seat (-1: no hold pending)
+        float padHeldFrom = -1f;
 
         void SetPhase(Phase p)
         {

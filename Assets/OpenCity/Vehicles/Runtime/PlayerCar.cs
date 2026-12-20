@@ -108,6 +108,12 @@ namespace OpenCity.Vehicles
         public bool Alarmed;
         /// <summary>The alarm's flash: head, tail and indicator lamps lit while true, whatever the lights say.</summary>
         public bool Flash;
+        /// <summary>
+        /// BACKLOG 82: the indicator stalk and the hazard switch (GameSystems <see cref="IndicatorState"/>): Z / X (pad LB / RB) set a
+        /// side, which cancels itself after the turn; B (pad LB + RB) the hazards. A side shows while the engine runs, the hazards always.
+        /// </summary>
+        public readonly IndicatorState Indicators = new IndicatorState();
+        float indicatorYaw = float.NaN;
         public DrivingIntent Intent { get; private set; }
         public VehicleControls Controls { get; private set; }
 
@@ -333,6 +339,9 @@ namespace OpenCity.Vehicles
                 if (car == null || car.Rig == null) continue;
                 car.Intent = car.AcceptInput && !held ? car.input.Read(Time.unscaledDeltaTime) : default;
                 if (car.Intent.ToggleLights) car.Lights = !car.Lights;
+                if (car.Intent.IndicateLeft) car.Indicators.Toggle(IndicatorSide.Left);
+                if (car.Intent.IndicateRight) car.Indicators.Toggle(IndicatorSide.Right);
+                if (car.Intent.ToggleHazards) car.Indicators.ToggleHazards();
                 measure |= car.Measure;
             }
             if (held) return;
@@ -403,6 +412,7 @@ namespace OpenCity.Vehicles
                 }
             }
             Lights = false;
+            Indicators.Clear();
             Charred = true;
         }
 
@@ -507,7 +517,14 @@ namespace OpenCity.Vehicles
             Tyres?.Frame(Time.deltaTime);
             if (!Charred)
             {
-                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, false, false, 0);
+                // the stalk cancels itself after the turn: the model's turn this frame, to the left (Unity's + yaw turns right)
+                float yaw = rotation.eulerAngles.y;
+                if (!float.IsNaN(indicatorYaw)) Indicators.Tick(Time.deltaTime, -Mathf.DeltaAngle(indicatorYaw, yaw) * Mathf.Deg2Rad);
+                indicatorYaw = yaw;
+                bool side = Running || Indicators.Hazards;
+                // the carkit's *_L / *_FL lamp nodes sit at glTF -x, which with +z forward is the car's right (Unity +x after the
+                // import), so CarkitVisual's Left channel lights the right-hand lamps: the left indicator drives its Right channel
+                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, side && Indicators.RightLit, side && Indicators.LeftLit, 0);
                 if (!Running) lamps.Brake = lamps.Reverse = false; // the engine off: the held brake lights nothing (a parked car)
                 if (Flash) { lamps.Head = lamps.Tail = lamps.Left = lamps.Right = true; }
                 Visual.SetLamps(lamps);

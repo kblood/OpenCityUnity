@@ -112,6 +112,8 @@ namespace OpenCity.Traffic
                 if (name == "traffic:honk") Owner.Honks++;
                 else if (name == "traffic:despawned" && car != null) Owner.Despawned?.Invoke(car.Id);
             }
+            /// <summary>BACKLOG 82: a parked car pulls out into traffic (the GameSystems hook, HIGH and MEDIUM, at most every 80 s).</summary>
+            public override bool? PullOut(double observerX, double observerZ) => Owner?.PullOut?.Invoke();
             public double X, Z, Radius = VisibleRadius;
             /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>
             public bool HasView;
@@ -160,6 +162,9 @@ namespace OpenCity.Traffic
             public bool BodyReady;
             public uint Value = uint.MaxValue;
             public bool Visible;
+            /// <summary>The indicators it shows (GameSystems TurnSignals), held until <see cref="SignalUntil"/> once they stop.</summary>
+            public TurnSignal Signal;
+            public double SignalUntil;
             /// <summary>The police light bar (a child, made the first time the view draws a police car).</summary>
             public GameObject Bar;
             public MeshFilter BarFilter;
@@ -394,7 +399,9 @@ namespace OpenCity.Traffic
         /// <summary>A car back into the traffic (the opposite of <see cref="Take"/>): id <paramref name="id"/> (which picks its model),
         /// paint <paramref name="paint"/>, on the open lane nearest engine point <paramref name="at"/> that runs within 60 degrees of
         /// <paramref name="rotation"/>'s heading and lies within <paramref name="reach"/> m; null when there is none.</summary>
-        public TrafficCar Put(string id, Vector3 at, Quaternion rotation, double paint, double speed, double reach = 4.5)
+        /// <param name="kerb">BACKLOG 82: it stands where it is, off the lane's line, and pulls out from there (kept there while halted);
+        /// false: put on the line (a car that drives on pulls over to it, blinking).</param>
+        public TrafficCar Put(string id, Vector3 at, Quaternion rotation, double paint, double speed, double reach = 4.5, bool kerb = false)
         {
             if (Traffic == null || Traffic.Get(id) != null) return null;
             double wx = at.x, wz = at.z;
@@ -415,7 +422,11 @@ namespace OpenCity.Traffic
                 bestD = arc.Distance;
             }
             if (best == null) return null;
-            return Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, Paint = paint, Speed = Math.Max(0, speed) });
+            // how far it stands off the lane's line, + right (TurnSignals.LaneOffset): it is put there and steers back onto the line,
+            // its indicator on until it is there (BACKLOG 82)
+            var line = TrafficGraph.SampleArc(best, bestS);
+            double lateral = (x - line.X) * -Math.Cos(line.Yaw) + (z - line.Z) * Math.Sin(line.Yaw);
+            return Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, Paint = paint, Speed = Math.Max(0, speed), Lateral = lateral, HoldOffset = kerb });
         }
 
         readonly List<string> released = new List<string>();
@@ -601,6 +612,61 @@ namespace OpenCity.Traffic
         /// <summary>How much farther than the tier's draw radius a police car is drawn (m).</summary>
         public const double PoliceDrawExtra = 32;
 
+        /// <summary>
+        /// BACKLOG 82: how long (s) a traffic car's indicators keep blinking after what set them ended: a car that slips back onto its
+        /// line in a moment (one without a body pulls out in half a second) still blinks a couple of times.
+        /// </summary>
+        public const double SignalHold = 1.2;
+
+        /// <summary>The indicators a drawn car shows: GameSystems TurnSignals, held <see cref="SignalHold"/> s once they stop.</summary>
+        TurnSignal SignalOf(TrafficCar car, CarView v)
+        {
+            var signal = TurnSignals.Of(Traffic, car);
+            if (signal != TurnSignal.None) { v.Signal = signal; v.SignalUntil = SimTime + SignalHold; }
+            else if (SimTime >= v.SignalUntil) v.Signal = TurnSignal.None;
+            return v.Signal;
+        }
+
+        /// <summary>The indicators car <paramref name="id"/> shows now (None when it is not drawn).</summary>
+        public TurnSignal Showing(string id) => views.TryGetValue(id, out var v) && v.Visible && v.Stamp == frame ? v.Signal : TurnSignal.None;
+
+        /// <summary>Where <paramref name="car"/>'s indicators are in their blink this frame (lit below 0.5; CarCatalog.BlinkPhase).</summary>
+        public static double BlinkPhase(TrafficCar car) => CarCatalog.BlinkPhase(Time.time, CarCatalog.IsPolice(car.Role) ? 0 : CarCatalog.ShadeOf(car.Id));
+
+        /// <summary>
+        /// BACKLOG 82: a parked car near the player pulls out into traffic: the host takes it off its slot and <see cref="Join"/>s it.
+        /// True: one did; false: none could (asked again in 8 s); null: the host has no parked cars.
+        /// </summary>
+        public Func<bool?> PullOut;
+        public int PullOuts { get; private set; }
+
+        /// <summary>How long (s) a parked car that joins the traffic waits at the kerb, blinking, before it pulls out.</summary>
+        public const double PullOutWait = 2.5;
+
+        /// <summary>
+        /// A parked car joins the traffic where it stands (engine point <paramref name="at"/>, facing <paramref name="rotation"/>): a car of
+        /// catalogue <paramref name="model"/> and paint <paramref name="paint"/> (0..7) on the open lane beside it, held at the kerb for
+        /// <see cref="PullOutWait"/> s with its indicator on, then pulling out. Null when no lane runs its way within <paramref name="reach"/> m.
+        /// </summary>
+        public TrafficCar Join(Vector3 at, Quaternion rotation, int model, int paint, double reach = 6)
+        {
+            if (Traffic == null) return null;
+            // a serial the catalogue gives this model (CarCatalog.ModelOf hashes it), past the traffic's own
+            string id = null;
+            for (int k = 0; k < 64 && id == null; k++)
+            {
+                string next = "traffic-" + (1000000 + joinSerial++);
+                if (CarCatalog.ModelOf(next) == model && Traffic.Get(next) == null) id = next;
+            }
+            if (id == null) return null;
+            var car = Put(id, at, rotation, (paint + 0.5) / CarCatalog.Paints, 0, reach, true);
+            if (car == null) return null;
+            Traffic.Halt(car.Id, PullOutWait);
+            PullOuts++;
+            return car;
+        }
+        int joinSerial;
+
         void UpdateViews()
         {
             frame++;
@@ -637,6 +703,7 @@ namespace OpenCity.Traffic
                     v.Lod = lod;
                 }
                 uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
+                value |= CarCatalog.PackSignal(SignalOf(car, v));
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
                 if (police) LightBar(v, model, CarCatalog.Flashing(car.Role));
                 else if (v.Bar != null && v.Bar.activeSelf) v.Bar.SetActive(false);
@@ -769,7 +836,7 @@ namespace OpenCity.Traffic
 
         CarView Spawn()
         {
-            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; reuse.BodyReady = false; return reuse; }
+            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; reuse.BodyReady = false; reuse.Signal = TurnSignal.None; reuse.SignalUntil = 0; return reuse; }
             var go = new GameObject("Car");
             go.transform.SetParent(root, false);
             var v = new CarView { Go = go, Tf = go.transform, Filter = go.AddComponent<MeshFilter>(), Renderer = go.AddComponent<MeshRenderer>(), X = double.NaN, Visible = true };

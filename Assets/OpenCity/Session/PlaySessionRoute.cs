@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,indicators,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -63,7 +63,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -270,6 +270,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("wreck")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
+                if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();
@@ -2604,7 +2605,7 @@ namespace OpenCity.Session
             }
 
             /// <summary>A shot from behind and above <paramref name="car"/> (the player's camera off for it), then the player's camera back.</summary>
-            IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name)
+            IEnumerator ChaseShot(GameSystems.Traffic.TrafficCar car, string name, Func<bool> ready = null)
             {
                 bool follow = s.Follow != null && s.Follow.enabled;
                 if (s.Follow != null) s.Follow.enabled = false;
@@ -2621,6 +2622,8 @@ namespace OpenCity.Session
                     cam.SetPositionAndRotation(eye, Quaternion.LookRotation(at + fwd * 1.5f + Vector3.up * 0.9f - eye));
                 }
                 for (int f = 0; f < 4; f++) { Frame(); yield return null; }
+                // the moment the caller waits for (a blink lit), at most 1.5 s
+                for (float until = Time.time + 1.5f; ready != null && !ready() && Time.time < until;) { Frame(); yield return null; }
                 Frame();
                 yield return Shot(name);
                 if (s.Follow != null) s.Follow.enabled = follow;

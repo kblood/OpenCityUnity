@@ -355,6 +355,7 @@ namespace OpenCity.Session
                 Setup.WeatherScheduled ?? !Setup.Unattended);
             Ambience = CityAmbience.Create(this);
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
+            if (Weapons != null) Weapons.DpadRightTaken = Missions.ClaimsDpadRight; // on foot at a ring d-pad right starts it, no gun step
             Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
             fadeOverlay = new UnityEngine.UIElements.VisualElement { name = "downed-fade", pickingMode = UnityEngine.UIElements.PickingMode.Ignore };
             fadeOverlay.style.position = UnityEngine.UIElements.Position.Absolute;
@@ -714,6 +715,8 @@ namespace OpenCity.Session
             Parked.Reserved.AddRange(ShopHost.ParkingReserved()); // lane respray-shop: Slant Motor Works' kerb
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
+            // BACKLOG 82: now and then a kerb car pulls out into the traffic (GameSystems' hook: HIGH and MEDIUM)
+            if (Runner != null) Runner.PullOut = () => Parked != null && Parked.Ready ? Parked.PullOut(Runner) : (bool?)null;
         }
 
         /// <summary>Both kerbs of downtown.v2.0 (x 298.6 and 307.7) from z 255 to 340 stay free of parked cars: the route's car legs use them.</summary>

@@ -413,6 +413,52 @@ namespace OpenCity.TwoWheel.Ride
             if (rode) RiddenChanged?.Invoke(null);
         }
 
+        // ------------------------------------------------------------------------------------------------- down on the bike
+
+        /// <summary>How fast (m/s) a dead rider slips off to the side away from the one the bike goes over to.</summary>
+        public const float DeadSlip = 0.6f;
+
+        /// <summary>
+        /// Lane polish-3: the player went down on the bike (riding, getting on or off, or thrown by a crash): his body leaves it limp
+        /// (<see cref="OpenCity.Combat.PlayerDeathPose.Throw"/>) with the bike's speed, a small toss up and forward and a pitch forward
+        /// that grow with the speed, slipping off the side away from the one the bike goes over to; thrown already, it goes on as it
+        /// was going. The bike, riderless, goes over and rolls or slides on by itself and is left where it ends up
+        /// (<see cref="PlayerBike.Abandon"/>); the on-foot camera follows his hips. Walking to a bike he only stops, and the caller lets
+        /// him fall on foot. True when he was thrown (false: nothing done, or only the walk stopped).
+        /// </summary>
+        public bool ThrowDead(OpenCity.Combat.PlayerDeathPose pose)
+        {
+            if (pose == null || pose.Down) return false;
+            if (State == Phase.Walking || State == Phase.Aligning) { BackOnFoot(); return false; }
+            if (State == Phase.OnFoot) return false;
+            var bike = Bike;
+            var rider = Rider;
+            // the rider's take poses him on the bike: without one (the placeholder seat) there is no seated body to throw
+            if (rider == null || rider.Current == BikeRider.Phase.OnFoot) return false;
+            Vector3 heading = Flat(bike != null ? bike.transform.forward : transform.forward);
+            heading = heading.sqrMagnitude > 1e-6f ? heading.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, heading), velocity, spin = Vector3.zero;
+            if (rider.Current == BikeRider.Phase.Crashing) velocity = rider.CrashVelocity;
+            else if (rider.Current is BikeRider.Phase.Lying or BikeRider.Phase.GettingUp or BikeRider.Phase.HandingBack) velocity = Vector3.zero;
+            else
+            {
+                Vector3 carried = bike != null && bike.Body != null ? bike.Body.linearVelocity : Vector3.zero;
+                float speed = Flat(carried).magnitude, fast = Mathf.Clamp01(speed / 15f);
+                // the bike goes over to its lean (positive: to the left), as in a crash
+                float side = bike != null && bike.Output.LeanRad < 0 ? -1f : 1f;
+                velocity = carried + Vector3.up * Mathf.Lerp(0.3f, 1.2f, fast) + heading * Mathf.Lerp(0f, 0.6f, fast) + right * (side * DeadSlip);
+                spin = right * Mathf.Min(speed * 0.25f, 3f);
+            }
+            var follow = FootCamera != null ? FootCamera : cam != null ? cam.GetComponent<PlayerCamera>() : null;
+            if (!pose.Throw(velocity, spin, bike != null ? bike.Colliders : null, follow)) return false;
+            rider.LetGo();
+            if (bike != null) bike.Abandon();
+            Motor.cameraYaw = Quaternion.LookRotation(heading, Vector3.up).eulerAngles.y;
+            if (RideCamera != null && RideCamera.enabled) ToFootCamera(0.7f, true);
+            BackOnFoot();
+            return true;
+        }
+
         // ------------------------------------------------------------------------------------------------- rider and origin
 
         void Hook()

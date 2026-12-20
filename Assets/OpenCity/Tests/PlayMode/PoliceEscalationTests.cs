@@ -266,7 +266,9 @@ namespace OpenCity.Tests
             yield return Until(() => carA.Tyres.Condition(0) == TireCondition.Flat, 3f, () => "flat after 4 s: " + carA.Tyres.Condition(0));
             Transform steer = carA.Model.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Steer_FL");
             Transform whole = carB.Model.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Steer_FL");
-            if (steer != null && whole != null) Assert.Less(steer.localScale.y, whole.localScale.y * 0.85f, "drawn squashed");
+            // drawn flat (CarTyres.Look): the wheel sits lower with its rim round, the tyre squashed in a frame that does not spin
+            if (steer != null && whole != null) Assert.Less(steer.position.y, whole.position.y - 0.05f, "drawn low on its flat");
+            if (steer != null && whole != null) Assert.AreEqual(whole.localScale, steer.localScale, "the rim is not squashed with the tyre");
             // both coast from 14 m/s straight ahead: the flat one drifts toward the flat side
             float side = Mathf.Sign(Vector3.Dot(carA.Tyres.Hub(0) - carA.Model.position, carA.Model.right));
             Vector3 a0 = carA.Model.position, b0 = carB.Model.position;

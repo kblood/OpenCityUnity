@@ -12,6 +12,8 @@ namespace OpenCity.Session
     /// sight, an eye whose iris fills as it recognises him (red once identified); the HUD's own eye under the stars shows the highest
     /// (<see cref="HudModel.Detection"/>); and a short line under the stars when the description changes ("Suspect vehicle: blue Mote
     /// hatch") or is broken ("Description broken"). The wanted area and the hollow stars come from the mission host's model.
+    /// BACKLOG 59: each crime reported (a call through, or the police saw it) blinks as a red diamond on the minimap and the pause
+    /// map for a few seconds where it happened (<see cref="CrimeBlips"/>).
     /// </summary>
     public sealed class PoliceSearchHud : MonoBehaviour
     {
@@ -32,6 +34,8 @@ namespace OpenCity.Session
         public float ToastAt { get; private set; } = float.NegativeInfinity;
         /// <summary>Every line put up so far (tests, the smoke).</summary>
         public readonly List<string> Toasts = new List<string>();
+        /// <summary>The crimes reported in the last few seconds, blinking on the maps.</summary>
+        public readonly CrimeBlips Reports = new CrimeBlips();
 
         struct Mark { public Vector2 At; public float Size, Fill; public bool Identified; }
         readonly List<Mark> marks = new List<Mark>();
@@ -51,6 +55,7 @@ namespace OpenCity.Session
             hud.Overlay = o;
             crime.Level.DescriptionChanged += hud.OnDescription;
             crime.Level.DescriptionBroken += hud.OnBroken;
+            crime.Level.Reported += hud.OnReported;
             return hud;
         }
 
@@ -60,6 +65,7 @@ namespace OpenCity.Session
             {
                 Crime.Level.DescriptionChanged -= OnDescription;
                 Crime.Level.DescriptionBroken -= OnBroken;
+                Crime.Level.Reported -= OnReported;
             }
             if (Overlay != null) Overlay.RemoveFromHierarchy();
         }
@@ -68,6 +74,14 @@ namespace OpenCity.Session
         {
             if (Crime == null || !Crime.Level.Knowledge) return;
             Say(car != null ? "Suspect vehicle: " + car.Color + " " + car.Label : "Suspect on foot");
+        }
+
+        /// <summary>A report went through: its place (the level's lead, the crime's place for a first call) blinks. A later caller
+        /// about the same crime adds no blip.</summary>
+        void OnReported(WantedReport report)
+        {
+            if (report.FollowUp) return;
+            Reports.Add(report.Position.X, report.Position.Z, Time.time);
         }
 
         void OnBroken(bool broken)
@@ -83,9 +97,10 @@ namespace OpenCity.Session
             Debug.Log("[police] HUD: " + line);
         }
 
-        /// <summary>The mission HUD's model hook: the eye under the stars and the line.</summary>
+        /// <summary>The mission HUD's model hook: the eye under the stars, the line and the crimes just reported.</summary>
         public void Fill(HudModel m)
         {
+            Reports.Fill(m.Blips, Time.time, Time.unscaledTime);
             bool wanted = Crime != null && Crime.Stars > 0;
             m.Detection = wanted && Perception != null ? Perception.Detection : 0f;
             m.DetectionIdentified = wanted && Perception != null && Perception.AnyIdentified;

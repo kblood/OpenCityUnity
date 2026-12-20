@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace OpenCity.Hud
 {
     /// <summary>Kinds of map blip, with the browser's colours (OpenCity src/game/navigation/map.js markerColors).</summary>
-    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert, Witness, Shop, Hospital, PoliceStation, Car, LastCar, Waypoint }
+    public enum BlipKind { MissionStart, MissionObjective, MissionTarget, MissionEnemy, Safehouse, Police, PoliceAlert, Witness, Shop, Hospital, PoliceStation, Car, LastCar, Waypoint, Crime }
 
     /// <summary>A mission marker on the minimap, at a JS-frame point (x east, z south, metres).</summary>
     public struct MapBlip
@@ -42,6 +42,11 @@ namespace OpenCity.Hud
         public string Gear = "N";
         /// <summary>The car line: the door prompt ("F  Enter") on foot, the car's message ("Stop the vehicle to exit.") inside, or empty.</summary>
         public string VehiclePrompt = "";
+        /// <summary>A full-screen page is open over the game (the pause menu and its settings and slot pages, the map, the title): the
+        /// world prompts would show under it, so the HUD hides <see cref="VehiclePrompt"/> and the mission box (its "J · Start mission").</summary>
+        public bool PageOpen;
+        /// <summary>The world prompt as the HUD shows it: <see cref="VehiclePrompt"/>, nothing while a page is open.</summary>
+        public string ShownPrompt => PageOpen ? "" : VehiclePrompt ?? "";
         /// <summary>BACKLOG 65: a first-run tip under the car line (its heading, "CARS", and its text; empty hides it), its opacity (0..1),
         /// and the line under it (how to hide it).</summary>
         public string TipTitle = "", Tip = "", TipHint = "";

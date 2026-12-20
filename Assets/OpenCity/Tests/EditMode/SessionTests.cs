@@ -20,6 +20,28 @@ namespace OpenCity.Tests
         public void StartingTheGameStartsTheSessionAndASmokeDoesNot(bool starts, string[] args) =>
             Assert.AreEqual(starts, PlayBoot.ShouldStart(SmokeArgs.Parse(args)));
 
+        /// <summary>
+        /// Lane polish-3: play-session runs in groups (the whole route ran past the 1800 s job limit on HIGH): core by default, every
+        /// leg key in exactly the groups that name it, all of them for all, the user's --skip on top, and an unknown group refused.
+        /// </summary>
+        [Test]
+        public void ThePlaySessionRouteRunsInGroups()
+        {
+            var core = PlaySessionRoute.SkipFor(null, null, out var chosen);
+            CollectionAssert.AreEqual(new[] { "core" }, chosen);
+            foreach (string leg in new[] { "walk", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "costs", "weather" }) Assert.IsFalse(core.Contains(leg), leg);
+            foreach (string leg in new[] { "bike", "mission", "witness", "jack", "police", "evade", "escalate", "drivers", "wreck", "parked", "doors", "shops" }) Assert.IsTrue(core.Contains(leg), leg);
+            var mission = PlaySessionRoute.SkipFor("mission", null, out _);
+            Assert.IsFalse(mission.Contains("car") || mission.Contains("mission") || mission.Contains("mission-save"), "the mission drives the hatch over first");
+            Assert.IsTrue(mission.Contains("map") && mission.Contains("walk"));
+            Assert.IsEmpty(PlaySessionRoute.SkipFor("all", null, out var every));
+            Assert.AreEqual(PlaySessionRoute.Groups.Length, every.Length);
+            var some = PlaySessionRoute.SkipFor("police,vehicles", "save,polish", out _);
+            Assert.IsFalse(some.Contains("jack") || some.Contains("doors"));
+            Assert.IsTrue(some.Contains("mission-save") && some.Contains("rotor"), "the older keys still leave out what they did");
+            Assert.IsNull(PlaySessionRoute.SkipFor("core,nope", null, out _));
+        }
+
         /// <summary>The cars of this build, without a player: which missions can be played is all it is asked.</summary>
         sealed class Leg : IMissionVehicleLeg
         {

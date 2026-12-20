@@ -215,6 +215,7 @@ namespace OpenCity.Tests
             walker = new GameObject("Walker");
             Host("HIGH", walker.transform, file);
             int seen = 0;
+            double widest = 0;
             var drawn = new HashSet<int>();
             void Check()
             {
@@ -224,6 +225,14 @@ namespace OpenCity.Tests
                     var fp = SlotGeometry.Footprint(-v.at.x, v.at.z, v.yaw, file.car[0], file.car[1]);
                     int z = Touches(fp, zones);
                     Assert.Less(z, 0, FormattableString.Invariant($"the car on slot {v.slot} at {-v.at.x:0.0},{v.at.z:0.0} stands in zone {z}"));
+                    // a kerb car keeps off the lane: its side toward the traffic within KerbReach of the strip's centreline
+                    var s = parked.Stream.Grid.Slots[v.slot];
+                    if (s.Kind == SlotKind.Kerb && parked.Stream.OccupantAt(v.slot) is Occupant occ)
+                    {
+                        double out_ = (-v.at.x - s.X) * Math.Cos(s.Yaw) - (v.at.z - s.Z) * Math.Sin(s.Yaw) + ParkedCars.HalfWidth(occ.Model);
+                        Assert.LessOrEqual(out_, ParkedCars.KerbReach + 0.05, FormattableString.Invariant($"the {occ.Model} car on kerb slot {v.slot} reaches {out_:0.00} m toward the lane"));
+                        widest = Math.Max(widest, out_);
+                    }
                     seen++;
                 }
                 foreach (var car in parked.RealCars)
@@ -236,7 +245,7 @@ namespace OpenCity.Tests
                 }
             }
             yield return Walk(BusyCorners(file, 6), Check);
-            Line($"{seen} drawn cars checked against {zones.Count} zones, {parked.Promotions} promoted");
+            Line($"{seen} drawn cars checked against {zones.Count} zones, {parked.Promotions} promoted; the kerb cars reach {widest:0.00} m toward the lane at most");
             Assert.That(seen, Is.GreaterThan(100), "the walk drew parked cars");
             Assert.That(parked.Promotions, Is.GreaterThan(0), "the walker on foot got real cars");
         }

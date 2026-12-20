@@ -126,7 +126,9 @@ namespace OpenCity.Session
             if (RadioText.text != scanner) RadioText.text = scanner;
             RadioText.style.display = radio ? DisplayStyle.Flex : DisplayStyle.None;
             var cuff = Police.Cuffing;
-            StruggleShown = cuff != null;
+            // a prompt for a key: not under the pause menu (lane polish-3; time stands still under it)
+            var session = PlaySession.Active;
+            StruggleShown = cuff != null && (session == null || !session.PageOpen);
             Struggle.style.display = StruggleShown ? DisplayStyle.Flex : DisplayStyle.None;
             if (StruggleShown)
             {

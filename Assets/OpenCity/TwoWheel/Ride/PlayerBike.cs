@@ -484,7 +484,8 @@ namespace OpenCity.TwoWheel.Ride
         /// </summary>
         public bool GuardFallen(CharacterController player)
         {
-            if (!Fallen || player == null)
+            // a player whose capsule is off (a ragdoll, or posed by the ride) has nothing for the guard to stop: its limbs share the layer
+            if (!Fallen || player == null || !player.enabled)
             {
                 if (guard != null && guard.enabled) guard.enabled = false;
                 guardCut = -1;
@@ -960,10 +961,10 @@ namespace OpenCity.TwoWheel.Ride
             foreach (var box in Colliders) box.contactOffset = offset;
         }
 
-        void BeginCrash()
+        void BeginCrash(bool riderless = false)
         {
             Crashed = true;
-            EverCrashed = true;
+            if (!riderless) EverCrashed = true;
             CrashTime = Time.time;
             CrashCause = Rig.Output.CrashCause;
             if (CrashCause == TwoWheelCrashCause.Impact && Ticks - hitTick <= HitTicks)
@@ -994,9 +995,30 @@ namespace OpenCity.TwoWheel.Ride
             previousBody = currentBody = new Pose(Body.position, rolled);
             Audio?.Silence();
             Audio?.Crash(CrashSpeedMps);
+            if (riderless)
+            {
+                Debug.Log($"[two-wheel] {Data.Id} left riderless at {CrashSpeedMps:0.0} m/s: it falls where it goes");
+                return;
+            }
             Debug.Log($"[two-wheel] {Data.Id} crashed ({CrashCause}) at {CrashSpeedMps:0.0} m/s");
             Seam?.Crash(this, velocity);
             CrashedEvent?.Invoke(this);
+        }
+
+        /// <summary>
+        /// Lane polish-3: the rider is gone from the saddle (he died on it, a ragdoll now): the bike goes over as in a crash, keeps the
+        /// speed it had and rolls or slides on by itself, and is left where it ends up (<see cref="Fallen"/>: no rider, no clock, the
+        /// lamps off). The rider is the caller's; the seam is not told (no crash throw, no getting up).
+        /// </summary>
+        public void Abandon()
+        {
+            if (!Ridden) return;
+            if (!Crashed) BeginCrash(true);
+            Ridden = false;
+            Fallen = true;
+            Dismounting = false;
+            ReleaseClock();
+            Lamps?.Set(false, 0);
         }
 
         void PoseRidden(float alpha)

@@ -317,12 +317,14 @@ namespace OpenCity.Hud
             ApplyCar(m);
             string text = m.MissionText ?? "";
             if (!string.IsNullOrEmpty(m.Dialogue)) text = text.Length > 0 ? text + "\n" + m.Dialogue : m.Dialogue;
+            if (m.PageOpen) text = ""; // no "J · Start mission" under a page
             SetText(mission, text);
             FitLine(mission);
             Show(missionBox, text.Length > 0);
-            SetText(vehicle, m.VehiclePrompt ?? "");
+            string prompt = m.ShownPrompt;
+            SetText(vehicle, prompt);
             FitLine(vehicle);
-            Show(vehicleBox, !string.IsNullOrEmpty(m.VehiclePrompt));
+            Show(vehicleBox, prompt.Length > 0);
             ApplyTip(m);
             SetText(report, m.Report ?? "");
             FitLine(report);

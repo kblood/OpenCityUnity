@@ -9,6 +9,21 @@ namespace OpenCity.Hud
         public static readonly Color WaypointRoute = (Color)new Color32(0xc8, 0x6b, 0xff, 255);
         public static readonly Color ObjectiveRoute = (Color)new Color32(0xfa, 0xe0, 0x8a, 255);
 
+        /// <summary>The wanted area (lane police-perception): red while the police have the player in pursuit; searching (they lost
+        /// sight of him), it flashes grey and blue <see cref="SearchFlashHz"/> times a second. The minimap, the pause map and its
+        /// legend all take their colours from here, so the map draws exactly what the legend shows.</summary>
+        public static readonly Color WantedArea = new Color(1f, 0.23f, 0.19f, 1f), SearchGrey = new Color(0.62f, 0.66f, 0.68f, 1f), SearchBlue = new Color(0.33f, 0.56f, 1f, 1f);
+        public const float SearchFlashHz = 1.4f;
+
+        /// <summary>The wanted area shows only while the player is wanted (a star or more, in pursuit or searched for), never at 0 stars.</summary>
+        public static bool AreaShown(HudModel m) => m != null && m.WantedArea && m.WantedAreaRadius > 0 && m.WantedStars > 0;
+
+        /// <summary>The wanted area's colour now: <see cref="WantedArea"/> in pursuit, else grey or blue by <paramref name="clock"/> (unscaled s).</summary>
+        public static Color AreaColour(bool pursuit, float clock) => pursuit ? WantedArea : SearchPhase(clock) ? SearchGrey : SearchBlue;
+
+        /// <summary>The first half of each flash of the searched area (grey), the second blue.</summary>
+        public static bool SearchPhase(float clock) => Mathf.Repeat(clock * SearchFlashHz, 1f) < 0.5f;
+
         public static Color Colour(BlipKind kind) => kind switch
         {
             BlipKind.MissionObjective => (Color)new Color32(0x65, 0xe6, 0xd2, 255),
@@ -27,6 +42,8 @@ namespace OpenCity.Hud
             BlipKind.Car => (Color)new Color32(0xb9, 0xc4, 0xc9, 255),
             BlipKind.LastCar => Color.white,
             BlipKind.Waypoint => WaypointRoute,
+            // BACKLOG 59: where a crime was just reported, a blinking red diamond (CrimeBlips)
+            BlipKind.Crime => (Color)new Color32(0xff, 0x24, 0x24, 255),
             _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 
@@ -46,10 +63,14 @@ namespace OpenCity.Hud
             BlipKind.Car => "Your car",
             BlipKind.LastCar => "Last car",
             BlipKind.Waypoint => "Waypoint",
+            BlipKind.Crime => "Crime reported",
             _ => kind.ToString(),
         };
 
         /// <summary>Round blips (people and places); the rest are squares.</summary>
         public static bool Round(BlipKind kind) => kind == BlipKind.Witness || kind == BlipKind.Shop || kind == BlipKind.Hospital || kind == BlipKind.PoliceStation;
+
+        /// <summary>Diamonds (a square turned 45 degrees): the waypoint on the minimap, and a crime reported.</summary>
+        public static bool Diamond(BlipKind kind) => kind == BlipKind.Waypoint || kind == BlipKind.Crime;
     }
 }

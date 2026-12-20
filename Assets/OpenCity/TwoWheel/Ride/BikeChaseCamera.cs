@@ -34,7 +34,7 @@ namespace OpenCity.TwoWheel.Ride
         public float RigFov => baseFov + OpenCity.Player.ViewSettings.FovOffset + 12f * chaseSpeed;
         public float Distance => distance;
         public float RollDegrees => roll;
-        public static int Mask => Physics.DefaultRaycastLayers & ~(1 << PlayerBike.Layer) & ~(1 << 2);
+        public static int Mask => Physics.DefaultRaycastLayers & ~(1 << PlayerBike.Layer) & ~(1 << 2) & ~Tiers.PhysicsLayers.StreetSolidMask;
 
         void Awake() => cam = GetComponent<Camera>();
 

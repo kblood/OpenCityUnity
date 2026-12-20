@@ -21,6 +21,9 @@ namespace OpenCity.Vehicles
             public Prop Owner;
             public double Still;
             public float Born;
+            /// <summary>No bump before this (Time.time): one knock per touch.</summary>
+            public float BumpAfter;
+            /// <summary>The machines whose colliders this piece ignores now (cleared when its colliders are enabled again, which forgets the pairs).</summary>
             public readonly HashSet<int> Ignored = new HashSet<int>();
         }
 
@@ -104,6 +107,7 @@ namespace OpenCity.Vehicles
             piece.Owner = p;
             piece.Still = 0;
             piece.Born = Time.time;
+            piece.BumpAfter = 0f;
             p.Piece = plan.Slot;
 
             var go = piece.Go;
@@ -142,10 +146,13 @@ namespace OpenCity.Vehicles
             body.linearVelocity = new Vector3((float)l.Vx, (float)l.Vy, (float)l.Vz);
             body.angularVelocity = new Vector3((float)l.Wx, (float)l.Wy, (float)l.Wz);
             body.WakeUp();
+            // the colliders were switched off (the pool, a pole or a box): PhysX forgot every ignored pair
+            piece.Ignored.Clear();
             IgnoreCars(piece);
         }
 
-        /// <summary>The loose pieces never touch a player car: they would push it and lift its wheels (and count as its crashes).</summary>
+        /// <summary>The loose pieces never touch a player car or a bike: they would push it and lift its wheels (and count as its
+        /// crashes). A machine meets a piece through <see cref="KeepOffCars"/> (the piece is moved) and <see cref="BumpPieces"/> (it bumps).</summary>
         void IgnoreCars(Piece piece)
         {
             var cars = PlayerCar.Active;
@@ -157,10 +164,23 @@ namespace OpenCity.Vehicles
                 var car = cars[c];
                 if (car == null || !piece.Ignored.Add(car.GetInstanceID())) continue;
                 car.GetComponentsInChildren(true, carColliders);
-                foreach (var cc in carColliders)
-                    foreach (var pc in mine)
-                        if (cc != null && pc != null) Physics.IgnoreCollision(cc, pc, true);
+                IgnoreAll(mine);
             }
+            for (int r = 0; r < Riders.Count; r++)
+            {
+                var rider = Riders[r];
+                if (!Alive(rider) || !(rider is Object o) || !piece.Ignored.Add(o.GetInstanceID())) continue;
+                carColliders.Clear();
+                rider.CollidersInto(carColliders);
+                IgnoreAll(mine);
+            }
+        }
+
+        void IgnoreAll(Collider[] mine)
+        {
+            foreach (var cc in carColliders)
+                foreach (var pc in mine)
+                    if (cc != null && pc != null) Physics.IgnoreCollision(cc, pc, true);
         }
 
         readonly Collider[] pieceColliders = new Collider[2];
@@ -169,6 +189,7 @@ namespace OpenCity.Vehicles
         void UpdatePieces(float dt)
         {
             if (ledger == null) return;
+            if (ledger.Count(PieceState.Live) > 0) CollectMovers(true);
             for (int i = 0; i < pieces.Length; i++)
             {
                 if (ledger.State(i) != PieceState.Live) continue;
@@ -191,14 +212,12 @@ namespace OpenCity.Vehicles
         {
             Collider mine = piece.Capsule.enabled ? piece.Capsule : piece.Box;
             var body = piece.Body;
-            var cars = PlayerCar.Active;
-            for (int c = 0; c < cars.Count; c++)
+            for (int c = 0; c < movers.Count; c++)
             {
-                var car = cars[c];
-                if (car == null || car.Model == null || car.Rig == null || car.Rig.Body == null) continue;
-                if ((car.Model.position - body.position).sqrMagnitude > 12f * 12f) continue;
-                car.GetComponentsInChildren(false, carColliders);
-                Vector3 carV = car.Rig.Body.linearVelocity;
+                var m = movers[c];
+                if ((m.Model.position - body.position).sqrMagnitude > 12f * 12f) continue;
+                MoverColliders(m, carColliders);
+                Vector3 carV = m.Body.linearVelocity;
                 for (int k = 0; k < carColliders.Count; k++)
                 {
                     var cc = carColliders[k];
@@ -213,6 +232,152 @@ namespace OpenCity.Vehicles
                     if (along < floor) body.linearVelocity = v + dir * (floor - along);
                 }
             }
+        }
+
+        // ---- a piece lying in the road is an obstacle: the machine that drives into it bumps it ----
+
+        /// <summary>A piece whose lowest point is higher than this above the machine's footprint (on a bonnet, in the air, a pole
+        /// leaning on a wall) is passed under; a lying pole (0.22 m) or bin is met.</summary>
+        public const float BumpHeight = 0.45f;
+
+        /// <summary>Bumps machines gave the pieces in all.</summary>
+        public int Bumps { get; private set; }
+
+        /// <summary>
+        /// The pieces ignore the machines' colliders (they would lift a car's wheels and count as its crashes), so without this a
+        /// fallen pole or a bin in the road is a ghost. A machine whose footprint closes on a piece lying low (an analytic test,
+        /// as for the props) pays <see cref="SmashRules.BumpOf"/>: a little of its speed, a small dent and at most 0.03 of its
+        /// health (a car; a bike takes it as a jolt, which throws the rider when hard), and the piece is woken and shoved along.
+        /// Runs only for machines faster than <see cref="SmashRules.MinBumpMps"/> and pieces within a few metres.
+        /// </summary>
+        void BumpPieces(float now)
+        {
+            if (ledger == null || pieces.Length == 0 || ledger.Count(PieceState.Free) == pieces.Length) return;
+            for (int k = 0; k < movers.Count; k++)
+            {
+                var m = movers[k];
+                Vector3 v = m.Body.linearVelocity;
+                v.y = 0f;
+                if (v.magnitude < SmashRules.MinBumpMps) continue;
+                var box = BoxOf(m);
+                Vector3 at = m.Model.position;
+                float near = (float)System.Math.Max(box.HalfLength, box.HalfWidth) + 4f;
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    var state = ledger.State(i);
+                    if (state == PieceState.Free) continue;
+                    var piece = pieces[i];
+                    if (piece == null || piece.Go == null || !piece.Go.activeSelf || now < piece.BumpAfter) continue;
+                    Vector3 pos = piece.Go.transform.position;
+                    float fx = pos.x - at.x, fz = pos.z - at.z;
+                    if (fx * fx + fz * fz > near * near) continue;
+                    if (!Footprint(piece, out Vector3 a, out Vector3 b, out float radius, out float low)) continue;
+                    if (low > at.y + BumpHeight) continue;
+                    Vector3 mid = (a + b) * 0.5f, axis = b - a;
+                    axis.y = 0f;
+                    float half = axis.magnitude * 0.5f;
+                    axis = half > 1e-4f ? axis / (half * 2f) : Vector3.forward;
+                    if (SweptFootprint.Clearance(box, mid.x, mid.z, axis.x, axis.z, half, radius) > 0.04) continue;
+                    // the way out of the machine: from its centre to the nearest point of the piece's line
+                    Vector3 q = Closest(a, b, at);
+                    Vector3 n = q - at;
+                    n.y = 0f;
+                    n = n.sqrMagnitude > 1e-6f ? n.normalized : v.normalized;
+                    Vector3 pv = piece.Body.isKinematic ? Vector3.zero : piece.Body.linearVelocity;
+                    pv.y = 0f;
+                    float closing = Vector3.Dot(v - pv, n);
+                    if (closing < SmashRules.MinBumpMps) continue;
+                    var bump = SmashRules.BumpOf(piece.Body.mass, closing, m.MassKg);
+                    if (!bump.Any) continue;
+                    piece.BumpAfter = now + (float)SmashRules.BumpCooldown;
+                    Bumps++;
+                    // the machine: a little speed, a small dent and damage (a car), a jolt (a bike), and the wheels ride up a little
+                    Slow(m.Body, bump.Cost.SpeedLossMps);
+                    if (m.Car != null)
+                    {
+                        if (m.Car.Rig != null)
+                            m.Car.PropImpact(LocalPoint(m.Car, new Vector3(q.x, at.y + 0.3f, q.z)), LocalNormal(m.Car, n), bump.Cost.DentDeltaV, bump.Cost.Damage);
+                        float lift = Mathf.Min(0.35f, 0.03f * closing);
+                        m.Body.AddForceAtPosition(Vector3.up * (m.Body.mass * lift), new Vector3(q.x, at.y, q.z), ForceMode.Impulse);
+                    }
+                    else if (Alive(m.Rider)) m.Rider.SmashJolt(bump.JoltMps);
+                    // the piece: awake and shoved ahead of the machine (KeepOffCars keeps it out of the body from here)
+                    if (!WakePiece(i, piece)) continue;
+                    Vector3 shove = n * (float)bump.PieceMps;
+                    shove.y = Mathf.Min(1.2f, 0.08f * closing);
+                    piece.Body.linearVelocity = pv + shove;
+                    piece.Body.angularVelocity += Vector3.up * (Vector3.Dot(Vector3.Cross(n, q - pos), Vector3.up) * 0.8f);
+                }
+            }
+        }
+
+        static Vector3 Closest(Vector3 a, Vector3 b, Vector3 to)
+        {
+            Vector3 ab = b - a;
+            ab.y = 0f;
+            float len2 = ab.sqrMagnitude;
+            float u = len2 < 1e-8f ? 0f : Mathf.Clamp01(((to.x - a.x) * ab.x + (to.z - a.z) * ab.z) / len2);
+            return a + (b - a) * u;
+        }
+
+        /// <summary>
+        /// The piece's level footprint as a round-ended line (<paramref name="a"/> to <paramref name="b"/>, <paramref name="radius"/>)
+        /// and its lowest point: a pole's capsule as it is; a box along its longest level extent, the next widest as the radius.
+        /// </summary>
+        static bool Footprint(Piece piece, out Vector3 a, out Vector3 b, out float radius, out float low)
+        {
+            var t = piece.Go.transform;
+            if (piece.Capsule.enabled)
+            {
+                float r = piece.Capsule.radius, half = Mathf.Max(0f, piece.Capsule.height * 0.5f - r);
+                Vector3 c = piece.Capsule.center;
+                a = t.TransformPoint(c - Vector3.up * half);
+                b = t.TransformPoint(c + Vector3.up * half);
+                radius = r;
+                low = Mathf.Min(a.y, b.y) - r;
+                return true;
+            }
+            if (piece.Box.enabled)
+            {
+                Vector3 s = piece.Box.size * 0.5f, centre = t.TransformPoint(piece.Box.center);
+                Vector3 ax = t.right * s.x, ay = t.up * s.y, az = t.forward * s.z;
+                float lx = LevelLength(ax), ly = LevelLength(ay), lz = LevelLength(az);
+                Vector3 along;
+                if (lx >= ly && lx >= lz) { along = ax; radius = Mathf.Max(ly, lz); }
+                else if (ly >= lz) { along = ay; radius = Mathf.Max(lx, lz); }
+                else { along = az; radius = Mathf.Max(lx, ly); }
+                radius = Mathf.Max(0.05f, radius);
+                a = centre - along;
+                b = centre + along;
+                low = centre.y - (Mathf.Abs(ax.y) + Mathf.Abs(ay.y) + Mathf.Abs(az.y));
+                return true;
+            }
+            a = b = default;
+            radius = low = 0f;
+            return false;
+        }
+
+        static float LevelLength(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        /// <summary>Makes the piece in <paramref name="slot"/> move again (a resting one takes a live slot; the oldest live piece rests).</summary>
+        bool WakePiece(int slot, Piece piece)
+        {
+            if (ledger.State(slot) == PieceState.Resting)
+            {
+                if (!ledger.Wake(slot, Time.timeAsDouble, out int rest)) return false;
+                if (rest >= 0 && rest != slot) Freeze(rest);
+            }
+            piece.Still = 0;
+            piece.Born = Time.time;
+            if (piece.Body.isKinematic)
+            {
+                piece.Body.isKinematic = false;
+                piece.Body.linearVelocity = Vector3.zero;
+                piece.Body.angularVelocity = Vector3.zero;
+            }
+            piece.Body.WakeUp();
+            IgnoreCars(piece); // a machine that came along since it rested
+            return true;
         }
 
         /// <summary>The piece in <paramref name="slot"/> stops moving where it lies (it still shows, a walkers' and traffic obstacle).</summary>

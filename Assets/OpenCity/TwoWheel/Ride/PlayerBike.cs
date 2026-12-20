@@ -43,7 +43,7 @@ namespace OpenCity.TwoWheel.Ride
     /// fall over and lie down; the model then follows the body.
     /// </summary>
     [DefaultExecutionOrder(-190)]
-    public sealed class PlayerBike : MonoBehaviour, CityLight.IBeamSource
+    public sealed class PlayerBike : MonoBehaviour, CityLight.IBeamSource, OpenCity.Vehicles.ISmashRider
     {
         public const double Step = VehicleDynamics.Step;
         public const float MaxCatchUpSeconds = 0.25f;
@@ -62,7 +62,7 @@ namespace OpenCity.TwoWheel.Ride
         /// <summary>The bike between its stand and upright, and from its side back onto its stand.</summary>
         public const float StandSeconds = 0.4f, LiftSeconds = 0.9f;
         /// <summary>Wheel rays and the ground under a parked bike: every default layer but the vehicles'.</summary>
-        public static int GroundMask => Physics.DefaultRaycastLayers & ~(1 << Layer);
+        public static int GroundMask => Physics.DefaultRaycastLayers & ~(1 << Layer) & ~PhysicsLayers.StreetSolidMask;
 
         static PhysxVehiclePhysics physics;
         static readonly List<PlayerBike> all = new List<PlayerBike>();
@@ -711,6 +711,7 @@ namespace OpenCity.TwoWheel.Ride
             all.Add(this);
             VehicleClock.Stepping += ToppleFallen;
             CityLight.BeamSources.Add(this);
+            if (!OpenCity.Vehicles.StreetSmash.Riders.Contains(this)) OpenCity.Vehicles.StreetSmash.Riders.Add(this);
         }
 
         void OnDisable()
@@ -718,7 +719,30 @@ namespace OpenCity.TwoWheel.Ride
             all.Remove(this);
             VehicleClock.Stepping -= ToppleFallen;
             CityLight.BeamSources.Remove(this);
+            OpenCity.Vehicles.StreetSmash.Riders.Remove(this);
             VehicleClock.Release(this, true); // nothing steps physics from a teardown
+        }
+
+        // ---------------------------------------------------------------- street furniture (StreetSmash)
+
+        // A ridden bike knocks bins, benches and signs and snaps lamps as a car does, at its own mass: the rider takes the jolt,
+        // and a hard one (over the bike's crash limit, 4 m/s a bicycle, 6 a motorcycle) is the ordinary crash that throws them.
+        bool OpenCity.Vehicles.ISmashRider.SmashActive => Ridden && !Crashed && !Fallen && Rig != null && Body != null && !Body.isKinematic && Model != null && Data != null;
+        Rigidbody OpenCity.Vehicles.ISmashRider.SmashBody => Body;
+        Transform OpenCity.Vehicles.ISmashRider.SmashModel => Model;
+        Vector3 OpenCity.Vehicles.ISmashRider.SmashSize => Data != null ? Data.DimensionsM : new Vector3(0.7f, 1.2f, 2f);
+        double OpenCity.Vehicles.ISmashRider.SmashMassKg => Data != null ? Data.Spec.MassKg : 100;
+        float OpenCity.Vehicles.ISmashRider.SmashThrottle => (float)Controls.Throttle;
+
+        void OpenCity.Vehicles.ISmashRider.SmashJolt(double deltaVMps)
+        {
+            if (Rig != null && Data != null && deltaVMps > 0) Rig.ReportImpact(deltaVMps * Data.Spec.MassKg, 1);
+        }
+
+        void OpenCity.Vehicles.ISmashRider.CollidersInto(List<Collider> into)
+        {
+            foreach (var c in Colliders) if (c != null) into.Add(c);
+            if (RiderBox != null && !Colliders.Contains(RiderBox)) into.Add(RiderBox);
         }
 
         void OnDestroy()

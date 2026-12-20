@@ -159,7 +159,7 @@ namespace OpenCity.EditorTools
             Log($"rendering layers: {string.Join(", ", RenderLayers.Names)}");
         }
 
-        /// <summary>Names the game's physics layers (<see cref="PhysicsLayers.Names"/>: 8 Vehicle) in the tag manager.</summary>
+        /// <summary>Names the game's physics layers (<see cref="PhysicsLayers.Names"/>: 8 Vehicle, 9 StreetSolid) in the tag manager.</summary>
         static void NamedLayers()
         {
             var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
@@ -171,7 +171,7 @@ namespace OpenCity.EditorTools
                 layers.GetArrayElementAtIndex(layer).stringValue = name;
             }
             tags.ApplyModifiedPropertiesWithoutUndo();
-            Log("layers: 8 Vehicle");
+            Log("layers: 8 Vehicle, 9 StreetSolid");
         }
 
         static void StaticBatching(bool on)

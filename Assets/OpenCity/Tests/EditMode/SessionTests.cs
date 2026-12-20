@@ -30,14 +30,14 @@ namespace OpenCity.Tests
             var core = PlaySessionRoute.SkipFor(null, null, out var chosen);
             CollectionAssert.AreEqual(new[] { "core" }, chosen);
             foreach (string leg in new[] { "walk", "save", "weapons", "harm", "polish", "deaths", "car", "map", "upright", "death", "costs", "weather" }) Assert.IsFalse(core.Contains(leg), leg);
-            foreach (string leg in new[] { "bike", "mission", "witness", "jack", "police", "evade", "escalate", "drivers", "wreck", "parked", "doors", "shops" }) Assert.IsTrue(core.Contains(leg), leg);
+            foreach (string leg in new[] { "bike", "mission", "witness", "jack", "police", "evade", "escalate", "drivers", "wreck", "parked", "doors", "indicators", "shops" }) Assert.IsTrue(core.Contains(leg), leg);
             var mission = PlaySessionRoute.SkipFor("mission", null, out _);
             Assert.IsFalse(mission.Contains("car") || mission.Contains("mission") || mission.Contains("mission-save"), "the mission drives the hatch over first");
             Assert.IsTrue(mission.Contains("map") && mission.Contains("walk"));
             Assert.IsEmpty(PlaySessionRoute.SkipFor("all", null, out var every));
             Assert.AreEqual(PlaySessionRoute.Groups.Length, every.Length);
             var some = PlaySessionRoute.SkipFor("police,vehicles", "save,polish", out _);
-            Assert.IsFalse(some.Contains("jack") || some.Contains("doors"));
+            Assert.IsFalse(some.Contains("jack") || some.Contains("doors") || some.Contains("indicators"));
             Assert.IsTrue(some.Contains("mission-save") && some.Contains("rotor"), "the older keys still leave out what they did");
             Assert.IsNull(PlaySessionRoute.SkipFor("core,nope", null, out _));
         }

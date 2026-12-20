@@ -318,11 +318,16 @@ namespace OpenCity.Vehicles
         /// there, then the enter take, which holds with the door open while <paramref name="pullOut"/> pulls the driver out.
         /// False when the player cannot start (not on foot, held by another vehicle, no takes for the car).
         /// </summary>
-        public bool EnterTaken(PlayerCar car, IPullOut pullOut)
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut) => EnterTaken(car, pullOut, Driver);
+
+        /// <summary>As <see cref="EnterTaken(PlayerCar, IPullOut)"/> through the door of <paramref name="seatId"/>: the front
+        /// passenger's (lane playtest-fix, the kerb side) climbs over into the driver's seat once the driver is out of his own door.</summary>
+        public bool EnterTaken(PlayerCar car, IPullOut pullOut, string seatId)
         {
             if (State != Phase.OnFoot || car == null || car.Data == null || car.Model == null) return false;
             var data = CarEntryData.Car(car.Data.Id);
-            var seat = data?.Seat(Driver);
+            var seat = data?.Seat(seatId) ?? data?.Seat(Driver);
+            if (seat != null && seat.id != Driver && (seat.entry == null || !seat.HasAnchors)) seat = data.Seat(Driver);
             if (seat == null || seat.entry == null || !seat.HasAnchors) return false;
             pull = pullOut;
             BeginEntry(car, data, seat);
@@ -346,6 +351,8 @@ namespace OpenCity.Vehicles
                 case Phase.OnFoot:
                 {
                     Prompt = null;
+                    float heldFrom = padHeldFrom;
+                    padHeldFrom = -1f; // set again below only while the hold still has a seat to go to
                     if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
                     if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) break; // in mid-air no door is in reach (as at the bikes)
                     bool plain = Candidate(out var car, out var data, out var seat, out float metres);
@@ -354,10 +361,23 @@ namespace OpenCity.Vehicles
                     EntryClaims.Offer(this, Mathf.Min(plain ? metres : float.MaxValue, rides ? rideMetres : float.MaxValue));
                     if (!EntryClaims.Wins(this)) break;
                     Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
-                    bool f = press || (readKeys && FootPressed());
+                    var pad = readKeys ? Gamepad.current : null;
+                    bool f = press || (readKeys && KeyF());
+                    bool x = PadRules.FootX(pad); // LT held: X is the reload (PadRules)
                     // Shift+F takes a passenger seat where one is in reach; otherwise it is a plain F (Shift is also sprint)
                     if (rides && (pressRide || (f && readKeys && ShiftHeld()))) BeginRide(rideCar, rideData, rideSeat);
                     else if (plain && f) BeginEntry(car, data, seat);
+                    else if (rides && (x || heldFrom >= 0f))
+                    {
+                        // pad: X held takes the passenger seat, an X tap the driver's door. Where a ride seat is offered the tap
+                        // is decided on release (at most HoldX later); elsewhere X acts at once. LT pressed meanwhile: neither.
+                        float from = x ? Time.time : heldFrom;
+                        if (pad == null || PadRules.AimHeld(pad)) { }
+                        else if (!pad.buttonWest.isPressed) { if (plain) BeginEntry(car, data, seat); }
+                        else if (Time.time - from >= HoldX) BeginRide(rideCar, rideData, rideSeat);
+                        else padHeldFrom = from;
+                    }
+                    else if (plain && x) BeginEntry(car, data, seat);
                     break;
                 }
                 case Phase.Approach:
@@ -367,7 +387,7 @@ namespace OpenCity.Vehicles
                 default:
                     Prompt = null;
                     StepClips(dt);
-                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? FootPressed() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
+                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? KeyF() || PadX() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
                     break;
             }
             if (dt > 0f) DoorUpdate(dt);
@@ -431,12 +451,22 @@ namespace OpenCity.Vehicles
             feet.Segment = savedSegment;
         }
 
-        static bool FootPressed()
+        static bool KeyF()
         {
             var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return kb != null && kb.fKey.wasPressedThisFrame;
         }
+
+        static bool PadX()
+        {
+            var pad = Gamepad.current;
+            return pad != null && pad.buttonWest.wasPressedThisFrame;
+        }
+
+        /// <summary>Pad X held this long at a door with a passenger seat in reach takes that seat (Shift+F on the keyboard).</summary>
+        public const float HoldX = 0.35f;
+        // when pad X went down at a door that offers a ride seat (-1: no hold pending)
+        float padHeldFrom = -1f;
 
         void SetPhase(Phase p)
         {
@@ -1026,7 +1056,9 @@ namespace OpenCity.Vehicles
             {
                 motor.enabled = true;
                 motor.Teleport(at, yaw);
-                motor.readDevices = savedReadDevices;
+                // the keys back whenever the game does not hold them: a hold that began or ended while he was in the car (a menu, a
+                // screen, a tip) left the saved flag off once, and the player stood by the car with no controls (lane playtest-fix)
+                motor.readDevices = savedReadDevices || readKeys;
                 motor.Intent = default;
             }
             if (feet != null)
@@ -1066,7 +1098,7 @@ namespace OpenCity.Vehicles
             if (State == Phase.Approach)
             {
                 motor.Intent = default;
-                motor.readDevices = savedReadDevices;
+                motor.readDevices = savedReadDevices || readKeys;
                 feet.FlushStances();
                 feet.Segment = savedSegment;
                 Car = null;

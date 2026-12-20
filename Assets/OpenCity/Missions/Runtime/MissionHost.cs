@@ -35,6 +35,21 @@ namespace OpenCity.Missions
         public bool ReadKeys = true;
         /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J still interacts.</summary>
         public Func<bool> PadBusy;
+        int padInteractFrame = -1;
+
+        /// <summary>
+        /// Whether pad d-pad right is the mission's this frame: a start ring under the player or a failed objective to retry (or it
+        /// already started one this frame). The weapons ask before stepping the gun, so one press does one thing (lane pad-indicators).
+        /// </summary>
+        public bool ClaimsDpadRight() => ClaimsDpadRight(Director, ReadKeys, PadBusy?.Invoke() ?? false, padInteractFrame == Time.frameCount);
+
+        /// <summary>The rule of <see cref="ClaimsDpadRight()"/>: <paramref name="startedNow"/> is a press this frame that started or
+        /// retried a mission (after which the ring no longer counts).</summary>
+        public static bool ClaimsDpadRight(MissionDirector director, bool readKeys, bool padBusy, bool startedNow)
+        {
+            if (director == null || !readKeys || padBusy) return false;
+            return startedNow || director.Failed || director.NearStart() != null;
+        }
         /// <summary>The player's health and armour the HUD shows (the session's; a full one of the host's own otherwise).</summary>
         public Vitals Vitals = new Vitals();
         /// <summary>The player's wanted level, shown as the HUD's stars (null: none shown).</summary>
@@ -90,7 +105,9 @@ namespace OpenCity.Missions
             if (Director == null) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false))) Director.Interact();
+            bool padPress = pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false);
+            if (ReadKeys && padPress && (Director.Failed || Director.NearStart() != null)) padInteractFrame = Time.frameCount;
+            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || padPress)) Director.Interact();
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;

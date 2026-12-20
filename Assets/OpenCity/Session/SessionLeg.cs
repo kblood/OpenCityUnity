@@ -27,13 +27,16 @@ namespace OpenCity.Session
         public CarBreakIn BreakIn;
         /// <summary>"G  Push upright" next to a tipped car, where nothing else has a prompt.</summary>
         public CarUpright Upright;
-        /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), where no F prompt shows.</summary>
+        /// <summary>"E  Stop call" within reach of a witness calling the police (lane polish-1), after any F prompt (lane playtest-fix).</summary>
         public Func<string> CallPrompt;
-        /// <summary>"E  Open door" (hood, trunk, fuel flap) at a parked car (lane doors-passengers): alone, or after the car's own
-        /// "F  Enter"; never next to the carjack's, break-in's, bike's or push's line, and not while a call can be stopped (E).</summary>
+        /// <summary>"E  Open door" (hood, trunk, fuel flap) at a parked car (lane doors-passengers): alone, or after the F line that shows
+        /// (lane playtest-fix: E acts there too); not while a call can be stopped (E).</summary>
         public CarPanelUse Panels;
         /// <summary>No key prompts while it holds (the player in an officer's grip: F is the struggle, not a door).</summary>
         public Func<bool> Quiet;
+        /// <summary>A line that outranks the key prompts while it is not empty (lane mugging: "Hands up!" with the gun on someone,
+        /// not the trunk of the car beside them).</summary>
+        public Func<string> Over;
         readonly CarEntry carEntry;
         readonly BikeEntry bikes;
 
@@ -62,13 +65,14 @@ namespace OpenCity.Session
         {
             var hud = Controls();
             if (Quiet != null && Quiet()) { hud.Prompt = ""; return hud; }
-            string panel = Panels != null ? Panels.Prompt : null;
-            if (!string.IsNullOrEmpty(panel))
-            {
-                if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = panel;
-                else if (carEntry != null && hud.Prompt == carEntry.Prompt) hud.Prompt += "   " + panel;
-            }
-            if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = CallPrompt?.Invoke() ?? "";
+            string over = Over?.Invoke();
+            if (!string.IsNullOrEmpty(over)) { hud.Prompt = over; return hud; }
+            // lane playtest-fix: an E line goes beside whatever F line shows, as both keys work there (it used to be dropped next to
+            // the carjack's, break-in's, bike's or push's line while E still acted, and the carjack's reach grew): the stop-call
+            // first (the panels hold off while a call can be stopped), else a panel
+            string call = CallPrompt?.Invoke();
+            string e = !string.IsNullOrEmpty(call) ? call : Panels != null ? Panels.Prompt : null;
+            if (!string.IsNullOrEmpty(e)) hud.Prompt = string.IsNullOrEmpty(hud.Prompt) ? e : hud.Prompt + "   " + e;
             if (string.IsNullOrEmpty(hud.Prompt)) hud.Prompt = Notice?.Invoke() ?? "";
             return hud;
         }

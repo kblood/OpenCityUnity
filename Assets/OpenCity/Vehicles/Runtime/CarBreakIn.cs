@@ -1,9 +1,10 @@
 // CarBreakIn: F at a locked parked car breaks its side window (lane parked-cars, BACKLOG 18; the browser's parking layer,
 // src/game/parking/index.js, and GameSystems.Parking.BreakIn / CarAlarm).
-//  - Candidate: a car of CarEntry.Cars with PlayerCar.Locked, standing still and upright, whose driver's door entry point is within
-//    its entryRange of the feet with a clear line to it. It takes F through EntryClaims like CarEntry, CarJack and BikeEntry
+//  - Candidate: a car of CarEntry.Cars with PlayerCar.Locked, standing still and upright, whose driver's or front passenger's door
+//    entry point is within its entryRange of the feet with a clear line to it (lane playtest-fix: a car parked at the kerb shows the
+//    pavement its passenger side, so that window is the one to break). It takes F through EntryClaims like CarEntry, CarJack and BikeEntry
 //    (CarEntry passes locked cars by); prompt "F  Break window".
-//  - At F the player stands still (his controls held) while the elbow goes in: at BreakIn.SmashAt the pane of the driver's door
+//  - At F the player stands still (his controls held) while the elbow goes in: at BreakIn.SmashAt the pane of that door
 //    goes (its node hidden, as a detached part), a burst of shards falls from it, a generated glass crash sounds, BrokeIn tells the
 //    session (the crime: CrimeReporter's breakIn, seen by witnesses), and an alarmed car starts its alarm (CarAlarmSiren: lamps
 //    flash, the horn blares, about 20 s; AlarmTripped, the crime carAlarm). At BreakIn.Done the car is unlocked and
@@ -33,6 +34,8 @@ namespace OpenCity.Vehicles
         public string Prompt { get; private set; }
         /// <summary>The car being broken into, or the last one.</summary>
         public PlayerCar Target { get; private set; }
+        /// <summary>The seat whose door window goes (<see cref="CarEntry.Driver"/> or <see cref="CarEntry.Passenger"/>).</summary>
+        public string Seat { get; private set; } = CarEntry.Driver;
         public bool Busy => breakIn.Running;
         public int BreakIns { get; private set; }
         /// <summary>The window went: the car, where (engine space) and whether its alarm went off.</summary>
@@ -71,47 +74,60 @@ namespace OpenCity.Vehicles
             if (entry == null || entry.State != CarEntry.Phase.OnFoot) return;
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
-            if (!Candidate(out var car, out float metres)) return;
+            if (!Candidate(out var car, out float metres, out string seat)) return;
             EntryClaims.Offer(this, metres);
             if (!EntryClaims.Wins(this)) return;
             Prompt = BreakPrompt;
-            if (press || (readKeys && FootPressed())) Begin(car);
+            if (press || (readKeys && FootPressed())) Begin(car, seat);
         }
 
         static bool FootPressed()
         {
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
+            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
         }
 
-        /// <summary>The nearest locked car whose driver's door is in reach, and how far that door is from the feet (m).</summary>
-        public bool Candidate(out PlayerCar best, out float bestMetres)
+        /// <summary>The nearest locked car whose driver's or front passenger's door is in reach, and how far that door is from the feet (m).</summary>
+        public bool Candidate(out PlayerCar best, out float bestMetres) => Candidate(out best, out bestMetres, out _);
+
+        /// <summary>As above, with the seat of the door in reach.</summary>
+        public bool Candidate(out PlayerCar best, out float bestMetres, out string bestSeat)
         {
             best = null;
             bestMetres = float.MaxValue;
+            bestSeat = CarEntry.Driver;
             Vector3 feet = transform.position;
             foreach (var car in CarEntry.Cars)
             {
                 if (car == null || !car.Locked || !car.isActiveAndEnabled || car.Model == null || car.Data == null) continue;
                 if (!CarEntry.Stopped(car) || car.Model.up.y < 0.7f) continue;
-                if (!DoorOf(car, out Vector3 door, out float range)) continue;
-                float d = Vector3.Distance(feet, door);
-                if (d > range || d >= bestMetres) continue;
-                if (Blocked(feet + Vector3.up * CarEntry.SightLift, door + Vector3.up * CarEntry.SightLift)) continue;
-                best = car;
-                bestMetres = d;
+                foreach (string seat in Seats)
+                {
+                    if (!DoorOf(car, seat, out Vector3 door, out float range)) continue;
+                    float d = Vector3.Distance(feet, door);
+                    if (d > range || d >= bestMetres) continue;
+                    if (Blocked(feet + Vector3.up * CarEntry.SightLift, door + Vector3.up * CarEntry.SightLift)) continue;
+                    best = car;
+                    bestMetres = d;
+                    bestSeat = seat;
+                }
             }
             return best != null;
         }
 
+        static readonly string[] Seats = { CarEntry.Driver, CarEntry.Passenger };
+
         /// <summary>The driver's door entry point of <paramref name="car"/> (engine space) and the car's entry range.</summary>
-        public static bool DoorOf(PlayerCar car, out Vector3 door, out float range)
+        public static bool DoorOf(PlayerCar car, out Vector3 door, out float range) => DoorOf(car, CarEntry.Driver, out door, out range);
+
+        /// <summary>The entry point of <paramref name="seatId"/>'s door of <paramref name="car"/> (engine space) and the car's entry range.</summary>
+        public static bool DoorOf(PlayerCar car, string seatId, out Vector3 door, out float range)
         {
             door = default; range = 0f;
             var data = car != null && car.Data != null ? CarEntryData.Car(car.Data.Id) : null;
-            var seat = data?.Seat(CarEntry.Driver);
-            if (seat?.entry == null) return false;
+            var seat = data?.Seat(seatId);
+            if (seat?.entry == null || (seatId != CarEntry.Driver && !seat.HasAnchors)) return false;
             door = car.Model.TransformPoint(CarFrame.Point(seat.entry));
             range = data.entryRange;
             return true;
@@ -130,11 +146,16 @@ namespace OpenCity.Vehicles
         }
 
         /// <summary>Starts the break-in at <paramref name="car"/> (the F press); false when the player cannot start.</summary>
-        public bool Begin(PlayerCar car)
+        public bool Begin(PlayerCar car) => Begin(car, CarEntry.Driver);
+
+        /// <summary>As above, through <paramref name="seatId"/>'s door window.</summary>
+        public bool Begin(PlayerCar car, string seatId)
         {
             if (car == null || !car.Locked || breakIn.Running || entry == null || entry.State != CarEntry.Phase.OnFoot) return false;
+            if (!DoorOf(car, seatId, out _, out _)) seatId = CarEntry.Driver;
             if (!EntryClaims.Engage(this)) return false;
             Target = car;
+            Seat = seatId;
             breakIn.Begin();
             Hold(true);
             return true;
@@ -147,12 +168,12 @@ namespace OpenCity.Vehicles
             if (motor != null) motor.Intent = default;
             switch (breakIn.Tick(dt))
             {
-                case BreakInStep.Smash: Smash(Target); break;
+                case BreakInStep.Smash: Smash(Target, Seat); break;
                 case BreakInStep.Done:
                     Hold(false);
                     EntryClaims.Release(this);
                     Target.Locked = false;
-                    entry.EnterTaken(Target, null);
+                    entry.EnterTaken(Target, null, Seat);
                     break;
             }
         }
@@ -169,13 +190,13 @@ namespace OpenCity.Vehicles
             if (motor == null || on == heldInput) return;
             heldInput = on;
             if (on) { motorRead = motor.readDevices; motor.readDevices = false; motor.Intent = default; }
-            else motor.readDevices = motorRead;
+            else motor.readDevices = motorRead || readKeys; // the keys back unless the game holds them (as CarEntry)
         }
 
-        void Smash(PlayerCar car)
+        void Smash(PlayerCar car, string seatId)
         {
             BreakIns++;
-            Vector3 at = BreakWindow(car);
+            Vector3 at = BreakWindow(car, seatId);
             ParkedCarSounds.Play(ParkedCarSounds.Glass, at, 0.9f);
             bool alarm = car.Alarmed;
             BrokeIn?.Invoke(car, at, alarm);
@@ -187,9 +208,12 @@ namespace OpenCity.Vehicles
         }
 
         /// <summary>The pane of the driver's door goes (hidden, as a part torn off) with a burst of shards; where it was (engine space).</summary>
-        public static Vector3 BreakWindow(PlayerCar car)
+        public static Vector3 BreakWindow(PlayerCar car) => BreakWindow(car, CarEntry.Driver);
+
+        /// <summary>As above, the pane of <paramref name="seatId"/>'s door.</summary>
+        public static Vector3 BreakWindow(PlayerCar car, string seatId)
         {
-            DoorOf(car, out Vector3 door, out _);
+            if (!DoorOf(car, seatId, out Vector3 door, out _)) DoorOf(car, out door, out _);
             Transform pane = null;
             float best = float.MaxValue;
             foreach (var t in car.Model.GetComponentsInChildren<Transform>(true))

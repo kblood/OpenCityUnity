@@ -67,6 +67,8 @@ namespace OpenCity.Weapons
         public bool readDevices = true;
         /// <summary>The session's say on whether the player is on foot (no car or bike entry under way); null: the motor alone decides.</summary>
         public Func<bool> OnFoot;
+        /// <summary>True where pad d-pad right does something else on foot (a mission ring, a retry): then it does not step the gun.</summary>
+        public Func<bool> DpadRightTaken;
 
         /// <summary>The aim button is held (read from the devices, or set by a test).</summary>
         public bool AimHeld { get; set; }
@@ -196,12 +198,13 @@ namespace OpenCity.Weapons
                 }
                 if (pad != null)
                 {
-                    aim |= pad.leftTrigger.ReadValue() > 0.4f;
+                    aim |= PadRules.AimHeld(pad);
                     trigger |= pad.rightTrigger.wasPressedThisFrame;
                     fireHeld |= pad.rightTrigger.ReadValue() > 0.4f;
-                    reload |= aim && pad.buttonWest.wasPressedThisFrame; // X is the car door unless aiming
+                    reload |= PadRules.ReloadX(pad); // X is the car door unless LT is held, then only the reload (PadRules)
                     swap |= pad.rightStickButton.wasPressedThisFrame;
-                    if (pad.dpad.right.wasPressedThisFrame) step = 1;
+                    // at a mission ring (or after a fail) d-pad right is the mission's, not the next gun (MissionHost.ClaimsDpadRight)
+                    if (pad.dpad.right.wasPressedThisFrame) { if (!(DpadRightTaken?.Invoke() ?? false)) step = 1; }
                     else if (pad.dpad.left.wasPressedThisFrame) step = -1;
                 }
                 if (onFoot && step != 0) Slots.Step(step);

@@ -34,10 +34,22 @@ namespace OpenCity.Session
                 s.Crime?.Level.Clear();
 
                 // E at the nose: the bonnet
-                yield return rig.WalkTo(() => CarPanels.World(car, hood.Anchor), 0.35f, 12f);
-                yield return rig.Seconds(0.4f);
-                string prompt = s.Leg.Hud().Prompt;
-                if (!prompt.Contains("E  Open " + hood.Label)) { Fail($"the prompt at the nose is '{prompt}' (panels '{s.Panels.Prompt}')"); yield break; }
+                // straight to the nose, else a front corner: a traffic car that pulls up tight in front of it leaves no room at the nose
+                // itself (ps-high14: the player stood at that car, its steal line up and no bonnet line; lane playtest-fix)
+                string prompt = "";
+                bool HoodOffered() => prompt.Contains("E  Open " + hood.Label);
+                foreach (float side in new[] { 0f, 1.15f, -1.15f })
+                {
+                    yield return rig.WalkTo(() => CarPanels.World(car, hood.Anchor) + car.Model.right * side, 0.35f, side == 0f ? 12f : 8f);
+                    yield return rig.Seconds(0.4f);
+                    prompt = s.Leg.Hud().Prompt;
+                    if (HoodOffered())
+                    {
+                        if (side != 0f) Say($"doors: the nose of the {car.Data.Id} was boxed in; E at its {(side > 0f ? "right" : "left")} front corner");
+                        break;
+                    }
+                }
+                if (!HoodOffered()) { Fail(FormattableString.Invariant($"the prompt at the nose is '{prompt}' (panels '{s.Panels.Prompt}', {Vector3.Distance(s.Motor.transform.position, CarPanels.World(car, hood.Anchor)):0.00} m from the bonnet's spot)")); yield break; }
                 yield return rig.Tap(Key.E);
                 yield return rig.Seconds((float)hood.OpenSeconds + 0.4f);
                 var worked = CarPanels.Find(car);

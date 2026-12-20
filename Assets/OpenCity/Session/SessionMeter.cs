@@ -37,6 +37,19 @@ namespace OpenCity.Session
         /// <summary>The first traffic cars that stood 60 s, and what their junction showed then.</summary>
         public readonly List<string> LongWaits = new List<string>();
         readonly HashSet<string> told = new HashSet<string>();
+        /// <summary>A car at its line on its own green that nothing keeps out of the junction is a green hold after this long (s).</summary>
+        public const double GreenHoldSeconds = 8;
+        /// <summary>
+        /// The first traffic cars that stood at their line through <see cref="GreenHoldSeconds"/> of their own green with nothing in the way
+        /// their road ahead checks (TrafficSystem.HoldReason: no car in the box across them, room on the exit, no walker hold), and what their
+        /// junction showed then: the green-light stall. A car braking for a walker right in front of it can still show here (that is
+        /// not a road-ahead hold), so read the walkers in the line.
+        /// </summary>
+        public readonly List<string> GreenHolds = new List<string>();
+        /// <summary>All green holds of the session (<see cref="GreenHolds"/> keeps only the first 8).</summary>
+        public int GreenHoldCount { get; private set; }
+        readonly Dictionary<string, double> greenSince = new Dictionary<string, double>();
+        readonly HashSet<string> greenTold = new HashSet<string>(), greenGone = new HashSet<string>();
 
         /// <summary>What a standing traffic car's junction shows: its signal's interval and green, walkers on its crossings.</summary>
         string Waiting(GameSystems.Traffic.TrafficCar car)
@@ -241,6 +254,7 @@ namespace OpenCity.Session
                 Stuck.Add(string.Format(Inv, "{0} on {1} at JS ({2:0.0}, {3:0.0}) stood {4:0} s: {5}", car.Id, car.Edge, car.Pose.X, car.Pose.Z, stands, Waiting(car)));
             }
             foreach (string id in gone) stood.Remove(id);
+            MeterGreenHolds(runner.Traffic, now);
 
             var streamer = Session.City.Streamer;
             if (!streamer.streamInUpdate) return;
@@ -277,6 +291,36 @@ namespace OpenCity.Session
             return string.Format(Inv, "{{\"n\":{0},\"mean\":{1:0.00},\"p50\":{2:0.00},\"p95\":{3:0.00},\"p99\":{4:0.00},\"max\":{5:0.0},\"over33\":{6},\"over100\":{7}}}", s.Count, s.Mean, s.P50, s.P95, s.P99, s.Max, s.Over33Ms, s.Over100Ms);
         }
 
+        // A car at its line (within 6 m of its lane's end, under 0.3 m/s) whose movement has the green and that nothing in its road
+        // ahead holds: how long it has stood so; past GreenHoldSeconds it is a green hold (once per car and green).
+        void MeterGreenHolds(GameSystems.Traffic.TrafficSystem traffic, double now)
+        {
+            var roads = traffic.Network;
+            greenGone.Clear();
+            foreach (string id in greenSince.Keys) greenGone.Add(id);
+            foreach (var car in traffic.Cars)
+            {
+                greenGone.Remove(car.Id);
+                bool holding = false;
+                var edge = roads.Edge(car.Edge);
+                var turn = car.Route.Count > 1 ? roads.Edge(car.Route[1]) : null;
+                if (edge != null && edge.IsLane && turn != null && turn.IsConnector && !car.Stationary && car.Speed < 0.3 && edge.Length - car.S < 6 &&
+                    car.Role != "roadblock" && traffic.Phase(turn.Intersection) is GameSystems.Traffic.SignalState phase && phase.Green == turn.Group)
+                    holding = traffic.HoldReason(car) == null;
+                if (!holding)
+                {
+                    if (greenSince.Remove(car.Id)) greenTold.Remove(car.Id);
+                    continue;
+                }
+                if (!greenSince.TryGetValue(car.Id, out double since)) { greenSince[car.Id] = now; continue; }
+                if (now - since < GreenHoldSeconds || !greenTold.Add(car.Id)) continue;
+                GreenHoldCount++;
+                if (GreenHolds.Count < 8)
+                    GreenHolds.Add(string.Format(Inv, "{0:0} s: {1} stood {2:0} s on its green at JS ({3:0.0}, {4:0.0}): {5}", Time.time, car.Id, now - since, car.Pose.X, car.Pose.Z, Waiting(car)));
+            }
+            foreach (string id in greenGone) { greenSince.Remove(id); greenTold.Remove(id); }
+        }
+
         static string List(IEnumerable<string> items) => "[" + string.Join(",", items.Select(OpenCity.TwoWheel.Ride.BikeRouteRig.Quote)) + "]";
         static string N(double v) => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.##", Inv);
 
@@ -288,6 +332,7 @@ namespace OpenCity.Session
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps)).Append(",\"overlapTrail\":").Append(List(OverlapTrail));
             b.Append(",\"longestStandS\":").Append(N(LongestStandS)).Append(",\"stuck\":").Append(List(Stuck)).Append(",\"longWaits\":").Append(List(LongWaits));
+            b.Append(",\"greenHoldCount\":").Append(GreenHoldCount).Append(",\"greenHolds\":").Append(List(GreenHolds));
             b.Append(",\"hits\":").Append(Session.Street.TrafficHits).Append(",\"footPushes\":").Append(Session.Street.FootPushes).Append(",\"crossingGaps\":").Append(Session.Street.Gaps).Append(",\"turnHolds\":").Append(Session.Street.TurnHolds).Append(",\"honks\":").Append(Session.Runner.Honks).Append(",\"reversals\":").Append(Session.Runner.Traffic.Reversals);
             var runner = Session.Runner;
             b.Append(",\"maxLateralSlipMs\":").Append(N(runner.MaxLateralSlip)).Append(",\"slipCar\":").Append(List(runner.MaxLateralSlipCar == null ? Array.Empty<string>() : new[] { runner.MaxLateralSlipCar }));

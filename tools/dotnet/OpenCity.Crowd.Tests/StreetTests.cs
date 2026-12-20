@@ -61,12 +61,29 @@ namespace OpenCity.Crowd.Tests
             Assert.That(r.LongestSignalHold, Is.LessThan(70), "longest a car stood at a signal's line (s): about one cycle");
         }
 
+        /// <summary>
+        /// A walker who set out on WALK but is still on the kerb, queued behind the people at the corner, when the walk is over goes back
+        /// and waits for the next one (CrowdCity.TurnBackJams). Before, one in twelve at the HIGH stall junction first set foot on the road
+        /// on DON'T WALK (some 100 s after their walk), and the turning cars that stopped in the box for them held the next stage's
+        /// protected left at its line until its arrow ran out: the ~60 s green-light stalls of the session meter.
+        /// </summary>
+        [TestCase("HIGH", 302, 378)]
+        public void WalkersWhoMissTheWalkWaitAtTheKerb(string name, double X, double Z)
+        {
+            var r = Run(name, X, Z, 120);
+            Assert.That(r.OnRoad, Is.GreaterThan(100), "walkers who set out on WALK and crossed");
+            Assert.That(r.LateOnRoad, Is.LessThanOrEqualTo(r.OnRoad / 100), "of them, onto the road on DON'T WALK:" + r.LateWhy);
+        }
+
         /// <summary>A walker on a crossing may stand still this long (s): two files meeting on it take a moment to part.</summary>
         const double StillLimit = 5;
 
         sealed class Result
         {
             public int Scrambles, AgainstDontWalk, OnWalk;
+            /// <summary>Walkers who set out on WALK and first set foot on the carriageway on DON'T WALK; all who set out on WALK and got onto it.</summary>
+            public int LateOnRoad, OnRoad;
+            public string LateWhy = "";
             public double LongestAllRed, LongestStillOnCrossing, LongestSignalHold;
         }
 
@@ -87,6 +104,8 @@ namespace OpenCity.Crowd.Tests
             var jaywalkers = new HashSet<GameSystems.Crowd.CrowdActor>();
             crowd.Jaywalked += (a, _) => jaywalkers.Add(a);
             var onLink = new Dictionary<GameSystems.Crowd.CrowdActor, GameSystems.Crowd.WalkLink>();
+            // the crossing link each walker set out on at WALK, until it is on the carriageway
+            var setOut = new Dictionary<GameSystems.Crowd.CrowdActor, GameSystems.Crowd.WalkLink>();
             var stillSince = new Dictionary<GameSystems.Crowd.CrowdActor, double>();
             var allRedSince = new Dictionary<string, double>();
             var lastPedestrian = new Dictionary<string, bool>();
@@ -147,10 +166,23 @@ namespace OpenCity.Crowd.Tests
                     if (link != null && link != before && link != before?.Twin && now > 5 && !jaywalkers.Remove(a) && seenStates != null && seenStates.Walk.TryGetValue(link.Crossing, out var shown))
                     {
                         var lamp = SignalFaces.WalkAxis(link.To.X - link.From.X, link.To.Z - link.From.Z) == "x" ? shown.X : shown.Z;
-                        if (lamp == WalkLamp.Walk) result.OnWalk++;
+                        if (lamp == WalkLamp.Walk) { result.OnWalk++; setOut[a] = link; }
                         else if (lamp == WalkLamp.DontWalk) { result.AgainstDontWalk++; if (againstWhy.Length < 600) againstWhy += $" {a.Index} {a.Mode} {link}"; }
                     }
                     if (link != null) onLink[a] = link; else onLink.Remove(a);
+                    if (setOut.TryGetValue(a, out var out0) && (link != out0 || a.Dead)) setOut.Remove(a);
+                    else if (out0 != null && city.CrossingOf(a) != null)
+                    {
+                        setOut.Remove(a);
+                        result.OnRoad++;
+                        var states = city.Signals.Shared;
+                        if (states != null && states.Walk.TryGetValue(out0.Crossing, out var now0) &&
+                            (SignalFaces.WalkAxis(out0.To.X - out0.From.X, out0.To.Z - out0.From.Z) == "x" ? now0.X : now0.Z) == WalkLamp.DontWalk)
+                        {
+                            result.LateOnRoad++;
+                            if (result.LateWhy.Length < 400) result.LateWhy += $" {a.Index} at ({a.X:0.0}, {a.Z:0.0}) on {out0}";
+                        }
+                    }
                     // near the observer, where the drawn crowd walks at its full rate (a far band's walker moves in long steps)
                     if (city.CrossingOf(a) != null && a.GroundSpeed < 0.3 && a.ActivityUntil <= now && a.FightUntil <= now && Math.Abs(a.X - X) + Math.Abs(a.Z - Z) < 120)
                     {
@@ -199,7 +231,7 @@ namespace OpenCity.Crowd.Tests
             }
             TestContext.Progress.WriteLine($"{name} at ({X:0}, {Z:0}): {traffic.Count} cars, moving {100 * moved / samples:0} % of the time, longest stand {longest:0} s (at a signal {result.LongestSignalHold:0} s), {junctions.Gaps} gaps, " +
                 $"{junctions.TurnHolds} turn holds, {turned} turned back, {city.Signals.Calls} calls, longest held stepping onto a crossing {kerb:0} s; scrambles {result.Scrambles}, longest all-red {result.LongestAllRed:0.0} s, " +
-                $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}; longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
+                $"step-outs on WALK {result.OnWalk}, against {result.AgainstDontWalk}, jaywalks {crowd.Stats.Jaywalks}, on the road {result.OnRoad} ({result.LateOnRoad} on DON'T WALK, {city.LateStartsHeld} sent back to the kerb); longest still on a crossing {result.LongestStillOnCrossing:0.0} s ({stillWhy}){(againstWhy.Length > 0 ? "; against:" + againstWhy : "")}");
             foreach (string line in told.Take(12)) TestContext.Progress.WriteLine("  " + line);
             foreach (var kv in blocked.OrderByDescending(k => k.Value).Take(14)) TestContext.Progress.WriteLine($"  {kv.Value / 10.0:0} s: {kv.Key}");
             Assert.That(longest, Is.LessThan(limit), "a car stood this long (s)");

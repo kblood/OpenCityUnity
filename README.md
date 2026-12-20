@@ -34,6 +34,9 @@ Corner Courier's ring across the street.
 | F | X | get in a car, on a bike, out or off (the prompt shows at a door or a bike) |
 | E | B | stop a witness calling the police (within 4 m) |
 | E | B | at a wardrobe (the outfitter's door, the home desk, the fixture yard by the start): change clothes, $40 |
+| E | B | at Wren Corner Market's door (on foot, not wanted): the counter, first aid $25 (+50 health), vest $60 (full armour) |
+| drive in and stop, or E | B | in Slant Motor Works' bay (Ledger Heights, teal on the pavement): repair $90, respray $120 (a new colour; loses the police when no officer sees you) |
+| arrows / W S, Enter, Esc, mouse | d-pad, A, B | in a shop dialog: choose, buy (then confirm), leave |
 | Space | A | in a vehicle: handbrake |
 | R / C / L | Y / R3 / d-pad up | reverse (a fallen bike: upright) / look back / lights |
 | J | d-pad right | start a mission at its ring; after a failed one, try again |
@@ -87,7 +90,14 @@ an officer gets out and looks round; only an officer who identified the player h
 Missions: walk into a ring (Corner Courier's is across the street from the start, beside the crossing) and press J; the HUD
 says what to do next. In a car the radio plays (five stations, live: tune in and the track is already under way; the
 station's name shows top left); on foot and on a bike it is off. The city is a slice of 23 tiles of the full export: where it ends there is a wall, and the HUD says
-"The city ends here". Not in Unity yet, so not in the game: saves, interiors and weather changes.
+"The city ends here". Not in Unity yet, so not in the game: interiors.
+
+Weather: it changes as you play, on a seeded cycle of clear (5-10 min), overcast (2.5-5 min) and rain (3-6 min), never
+straight from clear to rain; each change blends the cloud, sun, sky, fog and rain in over 40-80 s (Y brings the next one in
+20 s). Rain falls on every tier (a few streaks on MINIMAL), the street turns wet and puddles stand. In the gloom of overcast
+and rain the street lamps, the traffic's lamps and the lamps of the car you drive switch on (L still toggles yours), and
+off again once the sky clears. On a wet road cars and bikes have less grip: a soaked, puddled street brakes about a third
+longer and slides sooner. Automated runs start clear with the cycle off.
 
 People can be hurt: rounds stop in the first person on their line (the tracer ends there), a hit flinches them, enough
 knocks them down or kills them (rifle: three chest hits); the dead lie where they fell (a small dark stain, none on MINIMAL)
@@ -102,11 +112,12 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death | 8 min |
+| `core` (the default; the owner build's smoke) | start, system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death, the weather | 8 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
 | `vehicles` | driver reactions, the wreck, parked cars, doors and passengers | 4 min |
+| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter | 2 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
 job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.

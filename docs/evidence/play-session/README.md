@@ -13,6 +13,6 @@ Record: section 6.15 of [`docs/SLICE_PLAN.md`](../../SLICE_PLAN.md). One IL2CPP 
 ## Route groups (lane polish-3)
 
 The route outgrew one 1800 s job on HIGH. It now runs in groups, `--groups=core` by default (the owner build's smoke), or
-`bike`, `mission`, `police`, `vehicles`, a list of them, or `all`. The groups and their legs are listed in the top-level
+`bike`, `mission`, `police`, `vehicles`, `shops`, a list of them, or `all`. The groups and their legs are listed in the top-level
 README and in `PlaySessionRoute.Groups`. The legs keep their order whatever is chosen. `mission` drives the hatch to the far
 kerb first, and `bike` without the drive sets the player down on the far sidewalk, so the crossing runs as well.

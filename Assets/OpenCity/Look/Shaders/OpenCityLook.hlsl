@@ -27,7 +27,8 @@
 //                  textured, worn paving returns as a realism layer later, LookGlobals.TierValues)
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
 //   _OC_Lamps      street lamp pool level (view.js R7-7b: dark x (0.25 + rain x 0.22) x 1.7 or 3), the lamp spot lights'
-//                  radius round the camera (0: none; CityLight.LampRadius), unused, unused
+//                  radius round the camera (0: none; CityLight.LampRadius), the weather's lamp level (lamps on by day under
+//                  overcast and rain: lamp lenses and car lamps glow at the larger of it and the night), unused
 //   _OC_LampTint   the street pools' colour as the browser's frame shows it (display-encoded 0..1: #ffce80 through its ACES)
 //   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
 //                  glow, street pool gain (LookGlobals.DefaultTune)
@@ -684,7 +685,8 @@ void OCPainted_float(float4 Mat, float4 Light, float4 Tint, float3 PosWS, float3
     Metallic = Mat.y;
     Smoothness = 1.0 - rough;
     float level = OCGroup(Light.x);
-    float glow = Light.x > 0.5 ? level : _OC_Light.x;
+    // A lamp lens lights after dark, or by day when the weather has switched the lamps on (_OC_Lamps.z, lane weather).
+    float glow = Light.x > 0.5 ? level : max(_OC_Light.x, _OC_Lamps.z);
     float3 panel = Tint.rgb * Mat.z * Mat.w * glow * (Light.x > 0.5 ? _OC_Tune.z : 1.0);
     // Water reads through the browser's screen cage and its sheen as a pale, dim blue-grey, not a cyan lamp; a canopy's
     // fascia and downlights at the browser's level as its wide frame shows them.

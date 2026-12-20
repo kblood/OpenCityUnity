@@ -116,6 +116,7 @@ namespace OpenCity.Look
             Shader.SetGlobalVectorArray(KindId, kinds);
             SetLight(0f);
             SetWet(0f, 0f);
+            lampLevel = 0f;
             SetLamps(0f);
             SetTune(Tune);
             SetSky(new Color(0.18f, 0.32f, 0.62f), new Color(0.62f, 0.68f, 0.74f), new Color(0.16f, 0.15f, 0.14f));
@@ -211,10 +212,28 @@ namespace OpenCity.Look
         /// </summary>
         public static void SetLamps(float poolLevel, float spotRadius = 0f, float nearShare = -1f)
         {
-            Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, 0f, 0f));
+            lampPools = new Vector2(poolLevel, spotRadius);
+            Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, lampLevel, 0f));
             Shader.SetGlobalVector(LampTintId, StreetPoolColour);
             nearPoolShare = nearShare;
             Shader.SetGlobalVector(Tune2Id, ShownTune2);
+        }
+
+        static Vector2 lampPools;
+        static float lampLevel;
+
+        /// <summary>
+        /// The lamps' level from the weather (lane weather, BACKLOG 39; _OC_Lamps.z, 0..1): street lamp bulbs and car head and tail
+        /// lamps glow at the larger of it and the night, so they are on by day under overcast and rain.
+        /// </summary>
+        public static float LampLevel => lampLevel;
+
+        public static void SetLampLevel(float level)
+        {
+            level = Mathf.Clamp01(level);
+            if (Mathf.Approximately(level, lampLevel)) return;
+            lampLevel = level;
+            Shader.SetGlobalVector(LampsId, new Vector4(lampPools.x, lampPools.y, lampLevel, 0f));
         }
 
         /// <summary><see cref="Tune2"/> as the shaders get it: y is the tier's near pool share when it lights no lamps.</summary>

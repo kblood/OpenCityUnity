@@ -61,7 +61,9 @@ namespace OpenCity.Look
             ShadeId = Shader.PropertyToID("_OC_CloudShade"), HorizonId = Shader.PropertyToID("_OC_CloudHorizon"),
             SunId = Shader.PropertyToID("_OC_CloudSun"), SunColourId = Shader.PropertyToID("_OC_CloudSunColour"), WindId = Shader.PropertyToID("_OC_CloudWind");
 
-        public WeatherSystem Weather { get; }
+        public WeatherSystem Weather { get; private set; }
+        /// <summary>The weather runs on its own (a play session's seeded schedule, <see cref="Live"/>): <see cref="SetWeather"/> leaves it be.</summary>
+        public bool IsLive { get; private set; }
         public float Cover => (float)Weather.CloudCover;
         readonly Transform dome;
         readonly MeshRenderer renderer;
@@ -87,9 +89,21 @@ namespace OpenCity.Look
 
         static string Known(string kind) => string.IsNullOrEmpty(kind) || System.Array.IndexOf(WeatherPresets.Kinds, kind) < 0 ? "clear" : kind;
 
-        /// <summary>Sets the weather kind at once (as the browser's ?weather= does); unknown kinds read as clear.</summary>
+        /// <summary>
+        /// Lane weather: the layer follows <paramref name="weather"/> from now on (a play session's, on GameSystems PlayWeather's
+        /// seeded schedule), which the host steps; <see cref="SetWeather"/> no longer sets the kind.
+        /// </summary>
+        public void Live(WeatherSystem weather)
+        {
+            Weather = weather ?? throw new System.ArgumentNullException(nameof(weather));
+            kind = weather.Kind;
+            IsLive = true;
+        }
+
+        /// <summary>Sets the weather kind at once (as the browser's ?weather= does); unknown kinds read as clear. Not while <see cref="IsLive"/>.</summary>
         public void SetWeather(string next)
         {
+            if (IsLive) return;
             next = Known(next);
             if (next == kind) return;
             kind = next;

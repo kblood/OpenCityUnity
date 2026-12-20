@@ -46,6 +46,11 @@ namespace OpenCity.Session
             public bool Unattended;
             public float Night, Hour = -1f;
             public long TrafficSeed = 7;
+            /// <summary>Lane weather: the weather the session starts with (clear, overcast, rain), its seed (NaN: a new one each game, 1704
+            /// unattended) and whether its seeded schedule runs (null: in a game, not in a smoke, whose frames must not change with it).</summary>
+            public string Weather = "clear";
+            public double WeatherSeed = double.NaN;
+            public bool? WeatherScheduled;
             /// <summary>Tiles load within this of the player (m; the smoke's --load-radius makes the streamer work on the ride).</summary>
             public float LoadRadius = PlaySession.LoadRadius;
             /// <summary>A save to start from (the title screen's Continue and Load), or null for a new game.</summary>
@@ -163,6 +168,8 @@ namespace OpenCity.Session
         public PlayerOutfit Outfit { get; private set; }
         /// <summary>The car radio: on while the player sits in a car.</summary>
         public CarRadio Radio { get; private set; }
+        /// <summary>The weather changing during play, the wet grip and the auto lamps (lane weather); Y cycles it.</summary>
+        public SessionWeather Weather { get; private set; }
         /// <summary>The city's background: traffic hum, birds, insects, rain and thunder (lane audio-mix).</summary>
         public CityAmbience Ambience { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -338,6 +345,8 @@ namespace OpenCity.Session
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
             Radio.Paused = () => Paused;
+            Weather = SessionWeather.Create(this, double.IsNaN(Setup.WeatherSeed) && Setup.Unattended ? 1704 : Setup.WeatherSeed, Setup.Weather,
+                Setup.WeatherScheduled ?? !Setup.Unattended);
             Ambience = CityAmbience.Create(this);
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             Downed = new DownedPlayer(Vitals) { Downed = OnDown, Respawn = AtHospital, Revived = OnRevived };
@@ -454,6 +463,7 @@ namespace OpenCity.Session
             }
             Menu = PauseMenu.Create(this);
             Map = MapScreen.Create(this);
+            StartShops(); // lane respray-shop: Slant Motor Works and Wren Corner Market (PlaySession.Shops.cs)
         }
 
         bool SpawnPlayer()
@@ -693,6 +703,7 @@ namespace OpenCity.Session
             foreach (var bike in BikeCity.Spots) Parked.Reserved.Add(new Vector3((float)bike.X, (float)bike.Z, 5f));
             foreach (var (dx, dz) in AmmoBoxes) Parked.Reserved.Add(new Vector3((float)(Starts[0].X + dx), (float)(Starts[0].Z + dz), 4f));
             for (float z = ReservedFromZ; z <= ReservedToZ; z += 8f) Parked.Reserved.Add(new Vector3(ReservedX, z, 7f));
+            Parked.Reserved.AddRange(ShopHost.ParkingReserved()); // lane respray-shop: Slant Motor Works' kerb
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
         }
@@ -755,7 +766,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Saves != null ? Saves.Fade : 0f);
+                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f));
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -907,11 +918,14 @@ namespace OpenCity.Session
             if (Perception != null && Motor != null) Perception.Crash(Motor.transform.position, deltaV);
         }
 
-        /// <summary>"E  Stop call" by a caller, else "E  Change clothes" by a wardrobe (lane police-perception).</summary>
+        /// <summary>"E  Stop call" by a caller, else a shop's ("E  Shop · Wren Corner Market", lane respray-shop), else "E  Change clothes"
+        /// by a wardrobe (lane police-perception).</summary>
         string CallOrWardrobe()
         {
             string call = Crime != null ? Crime.Prompt : "";
             if (call.Length > 0) return call;
+            string shop = Shops != null ? Shops.PromptNow : "";
+            if (shop.Length > 0) return shop;
             return Outfit != null ? Outfit.PromptNow : "";
         }
 
@@ -919,7 +933,8 @@ namespace OpenCity.Session
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
-            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount);
+            && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)
+            && (Shops == null || !Shops.Busy);
 
         string EdgeNotice()
         {

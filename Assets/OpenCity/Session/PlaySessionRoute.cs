@@ -35,10 +35,10 @@ namespace OpenCity.Session
     /// Before the last (BACKLOG 18, 30): a kerb lined with parked cars, F at a locked one breaks its window (the alarm when it has one,
     /// the break-in reported), the player gets in and drives it off its slot.
     /// Groups (lane polish-3): the whole route ran past the 1800 s job limit on HIGH, so it runs in named groups, --groups=core (the
-    /// default, the owner build's smoke), bike, mission, police, vehicles, a list of them (core,police) or all; see <see cref="Groups"/>.
+    /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,death,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,drivers,wreck,parked,doors,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -51,19 +51,20 @@ namespace OpenCity.Session
         const float RideLeadS = 0.35f;
 
         /// <summary>
-        /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 4, each with
-        /// 1-3 min of start). core: the start, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its map, the
-        /// car upright, death; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
+        /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 4, shops 2,
+        /// each with 1-3 min of start). core: the start, costs, walk and settings, quick-save, weapons and harm, polish, the drive with its
+        /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation and the helicopter's rotor; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers.
+        /// wreck, parked cars, doors and passengers; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
-            ("core", new[] { "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death" }),
+            ("core", new[] { "costs", "walk", "settings", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "weather" }),
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor" }),
             ("vehicles", new[] { "drivers", "wreck", "parked", "doors" }),
+            ("shops", new[] { "shops" }),
         };
 
         /// <summary>The leg keys to leave out for <paramref name="groups"/> (comma list, or all; null: core) and the user's own --skip; null when a group is unknown.</summary>
@@ -263,11 +264,13 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("police")) yield return Police();
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
+                if (!Failed && !skip.Contains("shops")) yield return Shops(); // lane respray-shop (PlaySessionRoute.Shops.cs)
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
+                if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();
                 meter.Begin("end");
                 yield return rig.Seconds(1f);

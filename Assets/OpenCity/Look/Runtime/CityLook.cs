@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using GameSystems.Weather;
 using GameSystems.Weather.Unity;
 using OpenCity.City;
 using OpenCity.Tiers;
@@ -76,6 +77,22 @@ namespace OpenCity.Look
         /// <summary>The streaks' brightness against the browser's frames (0.6: its downtown street at night); a smoke may override it (--rain-gain).</summary>
         public static float RainGain = DefaultRainGain;
         public const float DefaultRainGain = 0.6f;
+        /// <summary>
+        /// Lane weather: the rain streaks on MINIMAL while the weather is live (a play session). The kit draws none there (the
+        /// browser's MINIMAL); a few hundred thin quads are one draw, and rain the player cannot see is no rain. Look routes keep
+        /// the browser's none.
+        /// </summary>
+        public static int MinimalRain = 260;
+        /// <summary>
+        /// Lane weather (BACKLOG 39): the lamps' switch (GameSystems LampSwitch), on at the night or at the weather's gloom
+        /// (overcast and rain), off again with a margin. Its level lights the street lamps, their lenses and the car lamps by day.
+        /// </summary>
+        public LampSwitch Lamps { get; } = new LampSwitch();
+        /// <summary>The weather runs live (<see cref="StartWeather"/>): the seeded schedule changes it during play and the wet street follows it.</summary>
+        public bool LiveWeather => Clouds != null && Clouds.IsLive;
+        /// <summary>The sky's blend weights this frame (GameSystems PlayWeather.Sky): gloom, rain and the sun's share.</summary>
+        public SkyBlend SkyWeights { get; private set; } = new SkyBlend(0, 0, 1);
+        bool lampsSet;
         /// <summary>The browser's horizon past the imported tiles (null when the far-field stub is missing: the flat horizon then).</summary>
         public FarField Far { get; private set; }
         Light sun;
@@ -119,6 +136,7 @@ namespace OpenCity.Look
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (origin != null) origin.Shifted -= OnShifted;
+            CityWeather.Reset(); // no city, no weather: dry, clear, unlit
         }
 
         void Start()
@@ -403,6 +421,25 @@ namespace OpenCity.Look
             LookDoor.StepAll(Time.deltaTime);
         }
 
+        /// <summary>
+        /// Lane weather (BACKLOG 36): the weather from now on is GameSystems PlayWeather's (clear, overcast, rain) with
+        /// <paramref name="seed"/>, starting as <paramref name="kind"/>; with <paramref name="scheduled"/> its seeded schedule
+        /// changes it during play, without it stays until <see cref="WeatherSystem.SetWeather"/> or SetAuto. The street's wetness
+        /// and puddles follow it. Returns the weather (null before <see cref="Init"/>).
+        /// </summary>
+        public WeatherSystem StartWeather(double seed, string kind = "clear", bool scheduled = true)
+        {
+            if (Clouds == null) return null;
+            var live = new WeatherSystem(PlayWeather.Options(seed, kind, ClockHour));
+            if (!scheduled) live.SetAuto(false);
+            Clouds.Live(live);
+            weather = "";
+            Wetness = (float)live.Wetness;
+            Puddles = (float)live.Puddles;
+            lampsSet = false;
+            return live;
+        }
+
         /// <summary>The weather kind the clouds follow: <see cref="weather"/>, else rain on a wet street, else clear.</summary>
         public string WeatherKind => !string.IsNullOrEmpty(weather) ? weather : Wetness > 0.5f ? "rain" : "clear";
 
@@ -413,12 +450,16 @@ namespace OpenCity.Look
             var cam = Camera.main;
             var zenith = Lights != null ? Lights.CloudSky : new Color(0.18f, 0.32f, 0.62f);
             Clouds.SetWeather(WeatherKind);
-            Clouds.Weather.Step(Mathf.Min(Time.deltaTime, 1f)); // a hitch never becomes a jump in the weather
+            float step = Mathf.Min(Time.deltaTime, 1f); // a hitch never becomes a jump in the weather
+            Clouds.Weather.Step(step);
+            StepWeather(step);
             Clouds.Update(cam, tierIndex, Night, ClockHour, Time.time, zenith, RenderSettings.fogColor.linear);
             if (Rain != null)
             {
                 Rain.Gain = RainGain;
-                Rain.Update(cam, tierIndex, Night, Clouds.Weather, Time.time, Time.deltaTime);
+                var w = Clouds.Weather;
+                int budget = tierIndex <= 0 && Clouds.IsLive ? MinimalRain : PrecipitationLayer.BudgetForTier(tierIndex);
+                Rain.Update(cam, budget, (float)w.RainIntensity, new Vector2((float)w.WindX, (float)w.WindZ), Night, Time.time, Time.deltaTime);
             }
             Lights?.SetCover(Clouds.Cover, RefreshSky);
             if (Far != null)
@@ -435,6 +476,34 @@ namespace OpenCity.Look
                 var sunColour = sun != null ? sun.color.linear : Color.white;
                 Far.Update(cam, Night, Time.time, zenith, RenderSettings.fogColor.linear, toSun, sunColour, strength);
             }
+        }
+
+        /// <summary>
+        /// Lane weather: what the weather does this frame past the clouds and the rain. A live weather wets the street; the sky's
+        /// gloom greys and dims the day (<see cref="CityLight.SetWeather"/>); the lamp switch follows the night and the gloom
+        /// (street lamps, lenses and car lamps by day: _OC_Lamps.z); <see cref="CityWeather"/> gets the road's grip.
+        /// </summary>
+        void StepWeather(float dt)
+        {
+            var w = Clouds.Weather;
+            if (Clouds.IsLive)
+            {
+                Wetness = (float)w.Wetness;
+                Puddles = (float)w.Puddles;
+            }
+            var sky = PlayWeather.Sky(w);
+            SkyWeights = sky;
+            double dark = LampSwitch.Darkness(Night, sky.Gloom);
+            if (!lampsSet) { Lamps.Reset(dark); lampsSet = true; }
+            else Lamps.Step(dt, dark);
+            float lamps = (float)Lamps.Level;
+            LookGlobals.SetLampLevel(lamps);
+            Lights?.SetWeather((float)sky.Gloom, (float)sky.Sun, lamps, RefreshSky);
+            CityWeather.Grip = (float)WetRoad.Grip(Wetness, Puddles, sky.Rain);
+            CityWeather.LampsOn = Lamps.On;
+            CityWeather.LampLevel = lamps;
+            CityWeather.Sky = sky;
+            CityWeather.Kind = w.Kind;
         }
 
         /// <summary>Pushes tier, light and wet state to the look globals and the dressed tiles when they changed.</summary>
@@ -471,7 +540,10 @@ namespace OpenCity.Look
             }
             // MINIMAL and LOW light no lamps: their near pools take a share of their own (LookGlobals.UnlitNearPoolShare).
             float spot = CityLight.RadiusAt(tierIndex);
-            var pools = new Vector2(LookGlobals.StreetPoolLevel(Night, Wetness, tierIndex),
+            // The pools follow the lamps' own level (the night, or the weather's gloom by day), as the spot lights do, so the
+            // spot-to-pool handoff at the spot radius matches and MINIMAL/LOW light the street in the gloom too.
+            float poolDark = Mathf.Max(Night, Lights != null ? Lights.WeatherLamps : 0f);
+            var pools = new Vector2(LookGlobals.StreetPoolLevel(poolDark, Wetness, tierIndex),
                 Lights != null && Lights.LampCount > 0 ? (spot > 0f ? spot : LookGlobals.UnlitPoolRadius) : 0f);
             if (pools != appliedPools)
             {

@@ -29,8 +29,8 @@ namespace OpenCity.Tests
         {
             var core = PlaySessionRoute.SkipFor(null, null, out var chosen);
             CollectionAssert.AreEqual(new[] { "core" }, chosen);
-            foreach (string leg in new[] { "walk", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "costs" }) Assert.IsFalse(core.Contains(leg), leg);
-            foreach (string leg in new[] { "bike", "mission", "witness", "jack", "police", "evade", "escalate", "drivers", "wreck", "parked", "doors" }) Assert.IsTrue(core.Contains(leg), leg);
+            foreach (string leg in new[] { "walk", "save", "weapons", "harm", "polish", "car", "map", "upright", "death", "costs", "weather" }) Assert.IsFalse(core.Contains(leg), leg);
+            foreach (string leg in new[] { "bike", "mission", "witness", "jack", "police", "evade", "escalate", "drivers", "wreck", "parked", "doors", "shops" }) Assert.IsTrue(core.Contains(leg), leg);
             var mission = PlaySessionRoute.SkipFor("mission", null, out _);
             Assert.IsFalse(mission.Contains("car") || mission.Contains("mission") || mission.Contains("mission-save"), "the mission drives the hatch over first");
             Assert.IsTrue(mission.Contains("map") && mission.Contains("walk"));

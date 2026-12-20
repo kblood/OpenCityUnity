@@ -268,8 +268,17 @@ namespace OpenCity.Wanted
             if (c == null || !c.Running) return;
             walkers.Clear();
             c.WalkersNear(at, radius, walkers);
-            foreach (var w in walkers) into.Add(Candidate(c, w));
+            foreach (var w in walkers)
+            {
+                var one = Candidate(c, w);
+                if (Busy != null && Busy(one.Id)) continue;
+                into.Add(one);
+            }
         }
+
+        /// <summary>Lane mugging: walkers (by id, "walker:12#3") who are no witnesses now: the mugging's victim, hands up or running
+        /// off (ducking as a witness with the gun out would keep them down); their own call, if any, comes by <see cref="Victim"/>.</summary>
+        public System.Func<string, bool> Busy;
 
         static CrimeReporter.Candidate Candidate(CrowdDirector c, in CrowdDirector.Walker w) =>
             new CrimeReporter.Candidate { Id = $"walker:{w.Slot}#{w.Generation}", Feet = c.EngineOf(w), Tag = new Who { Slot = w.Slot, Generation = w.Generation } };
@@ -311,13 +320,27 @@ namespace OpenCity.Wanted
             c.StopCall(w.Slot, w.Generation, from, then);
         }
 
+        /// <summary>Lane mugging: whether a walker's own id ("walker:12#3", a mugging's victim) may be found as the victim calling it
+        /// in now (once they have run off); null: only the carjack's joiners are.</summary>
+        public System.Func<string, bool> WalkerVictims;
+
+        static bool Walker(string id, out int slot, out int generation)
+        {
+            slot = generation = -1;
+            if (id == null || !id.StartsWith("walker:", System.StringComparison.Ordinal)) return false;
+            int hash = id.IndexOf('#');
+            return hash > 7 && int.TryParse(id.Substring(7, hash - 7), out slot) && int.TryParse(id.Substring(hash + 1), out generation);
+        }
+
         /// <summary>The pulled-out driver himself (lane polish-1): the walker who joined the crowd as <paramref name="victim"/>
         /// (StreetJack gives the joiner the carjack's victim id), not whoever joined last.</summary>
         public bool Victim(string victim, Vector3 at, out CrimeReporter.Candidate who)
         {
             who = default;
             var c = crowd();
-            if (c == null || !c.Running || !c.JoinedAs(victim, out int slot, out int generation) || !c.Drawn(slot, generation, out var walker)) return false;
+            if (c == null || !c.Running) return false;
+            if (!c.JoinedAs(victim, out int slot, out int generation) && !(WalkerVictims != null && WalkerVictims(victim) && Walker(victim, out slot, out generation))) return false;
+            if (!c.Drawn(slot, generation, out var walker)) return false;
             who = Candidate(c, walker);
             return true;
         }

@@ -107,6 +107,11 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 - **On foot and guns.** Walk, run, jog, jump. A pistol, a shotgun and a rifle, aimed over the shoulder; three ammunition
   boxes near the start. Rounds stop in the first person they hit: people flinch, fall, or die and lie a while. A gunshot
   sends walkers running and drivers speeding off. No shooting from a car or a bike.
+- **Mugging and cash.** Keep an aimed gun (right mouse / LT) on a pedestrian within 10 m: their hands go up, and after
+  about 1.5 s most drop their cash (a small amount by the person and the district) and run; a student runs without paying,
+  a regular squares up and swings (only within 2 m), a shopper pays and phones it in once she has run off. Witnesses call it
+  in like any crime (E stops the call). Lower the gun and they go. Dropped cash, and the wallet a dead pedestrian leaves,
+  glows faintly on the ground: walk over it to pick it up ("+$" by the cash); it is gone after 35 s.
 - **Cars and bikes.** Get in at a door, pull a driver out of slow traffic, break into a locked parked car, ride as a
   passenger. Cars take damage (smoke, engine fire, an explosion, a burnt-out wreck; tyres burst). Five live radio stations
   in a car. A bicycle and a motorcycle with gears.
@@ -145,7 +150,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, polish, the drive with the map, car upright, death, the weather | 8 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, the drive with the map, car upright, death, the weather | 9 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

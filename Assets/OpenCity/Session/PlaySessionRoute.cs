@@ -642,18 +642,35 @@ namespace OpenCity.Session
             IEnumerator GetIn(PlayerCar car, string shot)
             {
                 var data = CarEntryData.Car(car.Data.Id);
-                Vector3 Door()
+                Vector3 DoorOf(string id) => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry));
+                Vector3 me0 = s.Motor.transform.position;
+                var doors = new[] { CarEntry.Driver, CarEntry.Passenger }.OrderBy(id => (DoorOf(id) - me0).sqrMagnitude).ToArray();
+                // lane polish-3: a car stopped beside another (a parked one at the kerb) has its near door in the gap, where F takes the
+                // other car (the nearest door wins): it goes to a door with no other car pressed against it, round the front if need be
+                bool Clear(string id)
                 {
-                    Vector3 me = s.Motor.transform.position;
-                    return new[] { CarEntry.Driver, CarEntry.Passenger }.Select(id => car.Model.TransformPoint(CarFrame.Point(data.Seat(id).entry))).OrderBy(p => (p - me).sqrMagnitude).First();
+                    foreach (var c in Physics.OverlapSphere(DoorOf(id) + Vector3.up * 0.8f, 0.7f, PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore))
+                        if (!c.transform.IsChildOf(car.Model)) return false;
+                    return true;
                 }
-                yield return rig.WalkTo(Door, 0.7f, 25f);
+                string door = Clear(doors[0]) || !Clear(doors[1]) ? doors[0] : doors[1];
+                if (door != doors[0])
+                {
+                    Vector3 centre = car.Model.position, fwd = Vector3.ProjectOnPlane(car.Model.forward, Vector3.up).normalized;
+                    Vector3 near = Vector3.ProjectOnPlane(DoorOf(doors[0]) - centre, Vector3.up).normalized, far = -near;
+                    float lateral = Mathf.Max(2f, Vector3.Dot(s.Motor.transform.position - centre, near));
+                    Say($"get in: the {car.Data.Id}'s near door is against another car; round its front to the other door");
+                    yield return rig.WalkTo(() => centre + fwd * 5.5f + near * lateral, 0.9f, 15f);
+                    yield return rig.WalkTo(() => centre + fwd * 5.5f + far * 2f, 0.9f, 15f);
+                }
+                yield return rig.WalkTo(() => DoorOf(door), 0.7f, 25f);
                 yield return rig.Seconds(0.3f);
+                if (s.CarEntry.Candidate(out var other, out _, out _) && other != car) { Fail($"F at the {car.Data.Id}'s door would take the {(other.Data != null ? other.Data.Id : "?")} beside it"); yield break; }
                 if (string.IsNullOrEmpty(s.CarEntry.Prompt)) { Fail($"no prompt at the door of the {car.Data.Id} (the carjack prompt '{s.Jack?.Prompt}', the hud '{s.Leg.Hud().Prompt}', claim {EntryClaims.Engaged})"); yield break; }
                 yield return Shot(shot + "-door");
                 yield return rig.Tap(Key.F);
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
-                if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"F at the {car.Data.Id} did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"F at the {car.Data.Id} did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message}, in the {(s.CarEntry.Car != null && s.CarEntry.Car.Data != null ? s.CarEntry.Car.Data.Id : "-")})"); yield break; }
                 yield return rig.Seconds(0.6f);
                 yield return Shot(shot + "-seated");
             }

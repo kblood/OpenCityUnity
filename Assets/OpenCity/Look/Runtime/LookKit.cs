@@ -612,7 +612,6 @@ namespace OpenCity.Look
             float curb = stub.curb;
             var bark = new KitMesh();
             var crowns = new KitMesh();
-            var metal = new KitMesh();
             var trees = new Rows(stub.trees, f.trees);
             int tx = trees.Field("x"), tz = trees.Field("z"), ts = trees.Field("scale"), tsp = trees.Field("species"), tcr = trees.Field("crown");
             int twide = trees.Field("wide"), ttrunk = trees.Field("trunk"), tth = trees.Field("trunkHeight");
@@ -649,13 +648,31 @@ namespace OpenCity.Look
                 }
             }
 
+            var metal = new KitMesh();
+            var pools = new KitMesh();
+            StreetFurniture(stub, metal, pools);
+            BuildingKit.Add(root, "tree trunks", bark, mats.Painted, ShadowCastingMode.On, report, "trees");
+            BuildingKit.Add(root, "tree crowns", crowns, mats.Painted, ShadowCastingMode.On, report, "trees");
+            BuildingKit.Add(root, "street furniture", metal, mats.Painted, ShadowCastingMode.On, report, "furniture");
+            BuildingKit.Add(root, "lamp pools", pools, mats.Pool, ShadowCastingMode.Off, report, "lamp pools");
+        }
+
+        /// <summary>
+        /// The street lamps, signal poles and props of <paramref name="stub"/> into <paramref name="metal"/> (the "street furniture"
+        /// mesh) and the lamps' pools into <paramref name="pools"/>, leaving out the lamp and prop rows the skips name: a tile's
+        /// furniture again without the props a car knocked down (lane smash-props, StreetSmash), built as the dressing built it.
+        /// </summary>
+        public static void StreetFurniture(LookStub stub, KitMesh metal, KitMesh pools, System.Func<int, bool> skipLamp = null, System.Func<int, bool> skipProp = null)
+        {
+            var f = stub.fields;
+            float curb = stub.curb;
             var steel = new Vector4(0.45f, 0.8f, 0f, 0f);
             var steelCol = new Color(0.16f, 0.17f, 0.18f);
-            var pools = new KitMesh();
             var lamps = new Rows(stub.lamps, f.lamps);
             int lx = lamps.Field("x"), lz = lamps.Field("z"), lb = lamps.Field("bulbX");
             for (int i = 0; i < lamps.Count; i++)
             {
+                if (skipLamp != null && skipLamp(i)) continue;
                 var foot = new Vector3(lamps[i, lx], curb, lamps[i, lz]);
                 var bulb = new Vector3(lamps[i, lb], lamps[i, lb + 1], lamps[i, lb + 2]);
                 metal.Cylinder(foot, 0.09f, 0.06f, bulb.y - curb + 0.15f, 8, steel, Vector4.zero, steelCol);
@@ -684,6 +701,7 @@ namespace OpenCity.Look
             var paint = new Vector4(0.6f, 0f, 0f, 0f);
             for (int i = 0; i < props.Count; i++)
             {
+                if (skipProp != null && skipProp(i)) continue;
                 var foot = new Vector3(props[i, ppx], curb, props[i, ppz]);
                 float yaw = props[i, pyaw];
                 switch ((int)props[i, pk])
@@ -704,10 +722,6 @@ namespace OpenCity.Look
                     default: break; // lamps come from the lamp rows (with their bulbs)
                 }
             }
-            BuildingKit.Add(root, "tree trunks", bark, mats.Painted, ShadowCastingMode.On, report, "trees");
-            BuildingKit.Add(root, "tree crowns", crowns, mats.Painted, ShadowCastingMode.On, report, "trees");
-            BuildingKit.Add(root, "street furniture", metal, mats.Painted, ShadowCastingMode.On, report, "furniture");
-            BuildingKit.Add(root, "lamp pools", pools, mats.Pool, ShadowCastingMode.Off, report, "lamp pools");
         }
 
         static readonly Color PoolColour = BuildingKit.Linear(0xffce80);

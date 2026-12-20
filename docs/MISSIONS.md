@@ -36,5 +36,6 @@ without cars gets `NoVehicleLeg`, which refuses every mission that needs one. A 
 | `Hud()` | the door prompt or refusal, the gear and the car's heading for the minimap |
 
 Corner Courier needs no car of its own, but its drop can be driven to: smoke `mission-drive` does that end to end. `CarVehicleLeg`
-still refuses the other three: Night Manifest's car model (`tolvan_box`) is not in the build ("its car is not in this build"), and
+still refuses the other three: Night Manifest's Tolvan box truck (`tolvan_box`) is in the build and drivable since lane car-models,
+but the mission is held back (`CarVehicleLeg.HeldBack`, the same "its car is not in this build" refusal) until BACKLOG 25 builds it, and
 Glass Invoice and Last Known Address need guards, a contact or police ("its people are not in this build").

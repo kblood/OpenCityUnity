@@ -313,8 +313,13 @@ namespace OpenCity.Session
             Runner.SignalTiming = StreetJunctions.CrowdSignals(graph, SignalHeadLayout.HalfKerb);
             if (!Runner.Begin(graph, Setup.TrafficSeed, TrafficRoute.CurrentQuality())) { Fail(1, "the traffic did not start"); yield break; }
             Jack = Motor.gameObject.AddComponent<CarJack>();
-            Jack.Street = new StreetJack(this);
-            Jack.CarStolen += car => Cars.Add(car);
+            var street = new StreetJack(this);
+            Jack.Street = street;
+            Jack.CarStolen += car =>
+            {
+                Cars.Add(car);
+                if (street.TookPolice) StreetJack.FitLightBar(car); // a stolen police car keeps its light bar
+            };
             Jack.readKeys = !held;
             BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
             BreakIn.readKeys = !held;

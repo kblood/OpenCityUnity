@@ -25,6 +25,47 @@ namespace OpenCity.Session
 
         public StreetJack(PlaySession session) => this.session = session;
 
+        /// <summary>Whether the last car <see cref="Take"/> took out of the traffic was a police car (its light bar goes with it).</summary>
+        public bool TookPolice { get; private set; }
+
+        /// <summary>
+        /// A police car's light bar on a stolen car: the traffic's own bar mesh for the police model, set on the roof of the player car's
+        /// model (fitted to its renderers, whatever frame the two meshes have), lights off as on a parked unit. Null without the mesh.
+        /// </summary>
+        public static GameObject FitLightBar(PlayerCar car)
+        {
+            if (car == null || car.Model == null) return null;
+            var mesh = OpenCity.Traffic.TrafficMeshes.LightBar(TrafficCatalog.PoliceModel);
+            if (mesh == null) return null;
+            bool any = false;
+            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
+            Matrix4x4 toModel = car.Model.worldToLocalMatrix;
+            foreach (var mf in car.Model.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                Bounds b = mf.sharedMesh.bounds;
+                Matrix4x4 m = toModel * mf.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 c = m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? 1 : -1, (k & 2) == 0 ? 1 : -1, (k & 4) == 0 ? 1 : -1)));
+                    lo = Vector3.Min(lo, c); hi = Vector3.Max(hi, c); any = true;
+                }
+            }
+            if (!any) return null;
+            var go = new GameObject("LightBar");
+            go.transform.SetParent(car.Model, false);
+            // the bar mesh stands on its car's roof at a twentieth of the half length behind the middle: the same spot on this roof
+            Bounds bar = mesh.bounds;
+            float midZ = (lo.z + hi.z) * 0.5f, halfZ = (hi.z - lo.z) * 0.5f;
+            go.transform.localPosition = new Vector3((lo.x + hi.x) * 0.5f - bar.center.x, hi.y - bar.min.y, midZ - halfZ * 0.05f - bar.center.z);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = OpenCity.Traffic.TrafficMeshes.CarMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.SetShaderUserValue(0u);
+            return go;
+        }
+
         sealed class Who
         {
             public int Cast;
@@ -78,6 +119,7 @@ namespace OpenCity.Session
             taken = default;
             var runner = session.Runner;
             var car = runner?.Traffic?.Get(id);
+            TookPolice = false;
             if (car == null) return false;
             var described = Describe(car, default, default);
             // whether an emptied police car (no driver to seat); which police cars may be stolen is Near's to say (a crewed one never
@@ -88,6 +130,7 @@ namespace OpenCity.Session
             described.Rotation = r;
             described.Speed = (float)speed;
             taken = described;
+            TookPolice = TrafficCatalog.IsPolice(car.Role);
             return true;
         }
 

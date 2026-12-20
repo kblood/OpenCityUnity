@@ -125,7 +125,9 @@ namespace OpenCity.Session
                 if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != empty.Id) { Fail($"crew: F at the empty police car took {s.Jack.StolenId} ({s.Jack.Steals - steals} steal(s))"); p.StandDown(); yield break; }
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); yield break; }
-                Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all");
+                var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
+                Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"at {bar.localPosition.y:0.00} m up") : "none")}");
+                if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); yield break; }
                 yield return rig.Seconds(0.4f);
                 yield return Shot("62-crew-stolen");
                 yield return GetOut();

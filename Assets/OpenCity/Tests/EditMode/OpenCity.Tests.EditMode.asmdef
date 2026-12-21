@@ -37,7 +37,8 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "GameSystems.Smashables",
         "GameSystems.Police",
-        "GameSystems.Garages"
+        "GameSystems.Garages",
+        "GameSystems.Signage"
     ],
     "includePlatforms": [
         "Editor"

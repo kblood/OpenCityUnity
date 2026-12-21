@@ -43,6 +43,7 @@ namespace OpenCity.Session
             Dealer.Engine = (x, y, z) => City.Engine(x, y, z);
             Dealer.Js = p => City.Js(p);
             Dealer.Rooted = RootInCity;
+            Dealer.Signs = Signs;
             Dealer.Build();
             Missions.ModelHook += Dealer.Fill;
         }

@@ -7,7 +7,7 @@ namespace OpenCity.Session
 {
     /// <summary>
     /// One of the player's lock-up garages as the street shows it (BACKLOG 28, 69): a plain block of one or two bays, rendered
-    /// walls, a flat roof, an orange band over the door and a roll-up door of slats that rises into the head of the opening.
+    /// walls, a flat roof, an orange name board over the door and a roll-up door of slats that rises into the head of the opening.
     /// The root stands on the pavement at the middle of the door, its +z the way a car drives in. Walls and the closed door are
     /// solid (layer 0, so cars and the camera stop at them); the roof and the band over the door have no collider, so the city's
     /// ground ray (from 30 m up) still finds the floor inside. About a dozen boxes: cheap on every tier.
@@ -34,6 +34,9 @@ namespace OpenCity.Session
             DoorColour = new Color(0.55f, 0.58f, 0.60f), BandColour = new Color(0.93f, 0.55f, 0.16f), FloorColour = new Color(0.36f, 0.36f, 0.37f);
 
         /// <summary>Builds a garage of <paramref name="bays"/> bays at <paramref name="at"/> (engine), turned to <paramref name="facing"/>.</summary>
+        /// <summary>The orange name board over the door (a scaled cube; its outward face is local -z).</summary>
+        public Transform NameBoard { get; private set; }
+
         public static GarageBuilding Create(string name, int bays, Vector3 at, Quaternion facing)
         {
             var go = new GameObject(name);
@@ -54,7 +57,8 @@ namespace OpenCity.Session
             Box("wall back", new Vector3(0f, Height / 2f, Depth - Wall / 2f), new Vector3(w, Height, Wall), WallColour, true);
             // the head over the door, the roof (no colliders: the ground ray from above must reach the floor), the floor's paint
             Box("head", new Vector3(0f, (Opening + Height) / 2f, Wall / 2f), new Vector3(w, Height - Opening, Wall), WallColour, false);
-            Box("band", new Vector3(0f, Opening + 0.2f, -0.012f), new Vector3(w + 0.02f, 0.18f, 0.02f), BandColour, false);
+            // the name board over the door (lane world-signs: was a 0.18 m band; the session letters the garage's name on it)
+            NameBoard = Box("band", new Vector3(0f, Opening + 0.26f, -0.022f), new Vector3(w + 0.02f, 0.42f, 0.04f), BandColour, false);
             Box("roof", new Vector3(0f, Height + 0.06f, Depth / 2f), new Vector3(w + 0.3f, 0.12f, Depth + 0.3f), RoofColour, false);
             Box("floor", new Vector3(0f, 0.012f, Depth / 2f), new Vector3(inner, 0.02f, Depth - Wall), FloorColour, false);
             // a post between two bays, set back so one wide door covers both

@@ -142,6 +142,10 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
   a Vireo for $560 or a Halden for $720; the car on the stand is yours and the game autosaves. Drive a car onto the amber
   bay and stop to sell it: 60% of the list price less wear and damage, half that for a stolen car with no papers. Never a
   police car, a wreck, or while the police want you.
+- **Signs.** The shop fronts carry their names (Wren Corner Market, Slant Motor Works, Gullet Burger, Quay Credit Bank and
+  the rest of the plaza, high street and service row), the police stations their name on the blue band and POLICE over the
+  door, Wren Flat Motors its name on the lot sign and the booth, and each lock-up its name over the door. Lettering is drawn
+  to 160 m on HIGH and dropped past 40 m on MINIMAL. No street name signs yet: the city has no street names.
 - **Cash on the street.** Dropped cash (a mugging, a dead pedestrian's wallet) shows as a small green dot on the minimap
   until it is picked up or gone.
 - **Map, GPS and missions.** M opens the city map; a waypoint draws a GPS line on the minimap (else to the mission
@@ -176,7 +180,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
 | `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out | 10 min |
-| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
+| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip), the signs' lettering (the lot sign, a shop front, the police station, a lock-up; MINIMAL dropping it past 40 m) | 4 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
 job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.

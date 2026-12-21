@@ -493,6 +493,7 @@ namespace OpenCity.Session
                 Loading.Progress(0.92f + 0.08f * Mathf.Clamp01(Crowd.PeopleCap > 0 ? Crowd.Visible / (Crowd.PeopleCap * 0.5f) : 0f), "Waking the street");
                 yield return null;
             }
+            StartSigns(); // lane world-signs: the fascias and stations lettered, before the garages and the lot letter theirs (PlaySession.Signs.cs)
             StartGarages(); // lane garages: the lock-ups and his cars, before a save at the start puts them back (PlaySession.Garages.cs)
             Saves = new SessionSaves(this, GameSaves.FolderFor(Setup.SaveFolder, Setup.Unattended));
             if (Setup.Load != null)

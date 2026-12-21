@@ -1,4 +1,5 @@
 using System;
+using GameSystems.Signage;
 using System.Collections;
 using System.Collections.Generic;
 using GameSystems.PlayerState;
@@ -115,6 +116,8 @@ namespace OpenCity.Session
         public Func<Vector3, Vector2> Js;
         /// <summary>A new prop made: the session makes it a root of the city's scene (the floating origin moves those).</summary>
         public Action<GameObject> Rooted;
+        /// <summary>Lane world-signs: the session's lettering (null: the boards stay blank).</summary>
+        public WorldSigns Signs;
         /// <summary>The key pressed this frame (null: the use binding).</summary>
         public Func<bool> Pressed;
 
@@ -619,7 +622,7 @@ namespace OpenCity.Session
             var glass = PoliceHost.Paint(new Color(0.16f, 0.26f, 0.32f), 0.9f);
             var booth = Prop("Dealer booth", Here(BoothX, StreetY, BoothZ));
             StreetMarks.Box(booth.transform, "walls", new Vector3(0f, BoothHeight / 2f, 0f), new Vector3(BoothWidth, BoothHeight, BoothDepth), walls);
-            StreetMarks.Box(booth.transform, "band", new Vector3(0f, BoothHeight - 0.25f, 0f), new Vector3(BoothWidth + 0.06f, 0.4f, BoothDepth + 0.06f), band, solid: false);
+            var boothBand = StreetMarks.Box(booth.transform, "band", new Vector3(0f, BoothHeight - 0.25f, 0f), new Vector3(BoothWidth + 0.06f, 0.4f, BoothDepth + 0.06f), band, solid: false);
             StreetMarks.Box(booth.transform, "roof", new Vector3(0f, BoothHeight + 0.08f, 0f), new Vector3(BoothWidth + 0.5f, 0.16f, BoothDepth + 0.5f), roof, solid: false);
             // the window and door face east (engine -x)
             StreetMarks.Box(booth.transform, "window", new Vector3(-BoothWidth / 2f - 0.01f, 1.45f, -0.55f), new Vector3(0.04f, 0.9f, 1.1f), glass, solid: false, shadows: false);
@@ -640,8 +643,29 @@ namespace OpenCity.Session
             var sign = Prop("Dealer sign", Here((LotMinX + BayX - BayHalfX) / 2 + 2, StreetY, LotMinZ + 0.4));
             StreetMarks.Box(sign.transform, "post W", new Vector3(2.6f, 1.6f, 0f), new Vector3(0.12f, 3.2f, 0.12f), pole);
             StreetMarks.Box(sign.transform, "post E", new Vector3(-2.6f, 1.6f, 0f), new Vector3(0.12f, 3.2f, 0.12f), pole);
-            StreetMarks.Box(sign.transform, "board", new Vector3(0f, 3.0f, 0f), new Vector3(5.6f, 1.0f, 0.12f), band, solid: false);
-            StreetMarks.Box(sign.transform, "stripe", new Vector3(0f, 3.0f, -0.07f), new Vector3(4.6f, 0.22f, 0.02f), walls, solid: false, shadows: false);
+            var board = StreetMarks.Box(sign.transform, "board", new Vector3(0f, 3.0f, 0f), new Vector3(5.6f, 1.0f, 0.12f), band, solid: false);
+            // lane world-signs: a white rule under the name on the street side (the stripe across the middle made way for the lettering)
+            StreetMarks.Box(sign.transform, "stripe", new Vector3(0f, 2.62f, -0.07f), new Vector3(4.6f, 0.07f, 0.02f), walls, solid: false, shadows: false);
+            Letter(board.transform, boothBand.transform);
+        }
+
+        /// <summary>
+        /// Lane world-signs: the lot's name on the sign (both faces: the street's and the lot's) and round the booth's band (the name on
+        /// the door's side and the street's, USED CARS on the other two), dark on the orange, through the session's <see cref="Signs"/>.
+        /// </summary>
+        void Letter(Transform board, Transform boothBand)
+        {
+            if (Signs == null) return;
+            var top = new SignStyle { Upper = true, Tracking = 0.06, CapFraction = 0.5, PadFraction = 0.3 };
+            // the board fills 0.96 m of 1.0 above the rule; letter that part
+            Signs.Letter(board, Vector3.back, Name, darkInk: true, id: "dealer-sign", style: top);
+            Signs.Letter(board, Vector3.forward, Name, darkInk: true, id: "dealer-sign-back", style: top);
+            var band = new SignStyle { Upper = true, Tracking = 0.05, CapFraction = 0.55, PadFraction = 0.3, Wrap = false };
+            // the door is on the booth's east side (engine -x), the street to the south (engine -z)
+            Signs.Letter(boothBand, Vector3.left, Name, darkInk: true, id: "dealer-band-door", style: band);
+            Signs.Letter(boothBand, Vector3.back, Name, darkInk: true, id: "dealer-band-street", style: band);
+            Signs.Letter(boothBand, Vector3.right, "Used cars", darkInk: true, id: "dealer-band-west", style: band);
+            Signs.Letter(boothBand, Vector3.forward, "Used cars", darkInk: true, id: "dealer-band-lot", style: band);
         }
 
         GameObject Prop(string name, Vector3 at)

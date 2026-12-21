@@ -772,6 +772,30 @@
         "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_high.ogg": "7e3210e461dfc6c1fd4feefb3a87766e51d0d54654356b2d6c2dbd8a977b7beb",
         "Assets/OpenCity/Audio/Resources/OpenCityAudio/horns/horn_deep.ogg": "47ef3628a0fc594b0915b93b0ce09eeecd61265d41bd25ef43430416254c9cb2"
       }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignAtlas.bytes",
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignFont.json"
+      ],
+      "licence": "OFL-1.1",
+      "author": "The Mozilla Foundation and Telefonica S.A. (Fira Sans); baked by OpenCityUnity contributors",
+      "source": "Signed-distance glyph atlas and metrics of Fira Sans Bold baked by tools/signs/sign_atlas.py from https://github.com/google/fonts@413dae4776d9fd4fdda7651041994200d1d87a76 ofl/firasans/FiraSans-Bold.ttf (sha256 a4d8e149ecdd4874a0726eb0af894488b3b31c423d6b0017c8f415ed1b795b45)",
+      "notes": "Rendered glyphs only (lane world-signs): the font file is fetched at build time into .cache/fonts and never committed. The OFL allows embedding and commercial use; the atlas carries no Reserved Font Name.",
+      "sha256": {
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignAtlas.bytes": "87e8ab64ea169e187eb58f9a4b7eac19d8b1b28b89e91193a1a73c81c216e540",
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignFont.json": "a68542d9bfaab860879d797e7a6a25c1e8486eae6e3587babc88b9cb2107225c"
+      }
+    },
+    {
+      "paths": [
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignInkLight.mat",
+        "Assets/OpenCity/Session/Resources/OpenCitySigns/SignInkDark.mat"
+      ],
+      "licence": "CC0-1.0",
+      "author": "OpenCityUnity contributors",
+      "source": "Original URP Lit alpha-clip materials for the sign lettering (lane world-signs); the atlas is assigned at runtime",
+      "notes": "Original."
     }
   ]
 }

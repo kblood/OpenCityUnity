@@ -1,0 +1,439 @@
+{
+  "schema": "opencity-unity.signs.v1",
+  "note": "Written by tools/signs.mjs from the city export. JS frame (x east, z south, yaw about +y from +z). box: the board (centre, size, yaw); inside: a point inside the building, so the lettered face is the board face away from it.",
+  "exportSha256": "347183d5fa80988d99114989328681c1762424209e7b65408e8e50cee7acb2de",
+  "signs": [
+    {
+      "id": "station-band:-2_1",
+      "kind": "station-band",
+      "text": "Midrise Police Station",
+      "colour": "#1d3f7a",
+      "site": "midrise police station",
+      "box": {
+        "x": -302.505,
+        "y": 9.16,
+        "z": 225.558,
+        "width": 52,
+        "height": 1.2,
+        "depth": 0.12,
+        "yaw": 0
+      },
+      "inside": [
+        -302.505,
+        237.578
+      ]
+    },
+    {
+      "id": "station-entrance:-2_1",
+      "kind": "station-entrance",
+      "text": "POLICE",
+      "colour": "#1d3f7a",
+      "site": "midrise police station",
+      "box": {
+        "x": -302.505,
+        "y": 5.16,
+        "z": 223.078,
+        "width": 3.6,
+        "height": 1.2,
+        "depth": 0.2,
+        "yaw": 0
+      },
+      "inside": [
+        -302.505,
+        237.578
+      ]
+    },
+    {
+      "id": "fascia:shop-armory",
+      "kind": "fascia",
+      "text": "Latch & Lead",
+      "colour": "#5b3e31",
+      "site": "Wren Plaza Row",
+      "box": {
+        "x": 102.47,
+        "y": 4.62,
+        "z": 99.491,
+        "width": 14.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        108.941
+      ],
+      "door": [
+        102.97,
+        98.291
+      ]
+    },
+    {
+      "id": "fascia:shop-barber",
+      "kind": "fascia",
+      "text": "Brass Comb Barbers",
+      "colour": "#2f5a6e",
+      "site": "Wren Plaza Row",
+      "box": {
+        "x": 88.97,
+        "y": 4.62,
+        "z": 99.491,
+        "width": 11.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        108.941
+      ],
+      "door": [
+        88.97,
+        98.291
+      ]
+    },
+    {
+      "id": "fascia:shop-market",
+      "kind": "fascia",
+      "text": "Wren Corner Market",
+      "colour": "#3f7a6c",
+      "site": "Wren Plaza Row",
+      "box": {
+        "x": 72.97,
+        "y": 4.62,
+        "z": 99.491,
+        "width": 19.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        108.941
+      ],
+      "door": [
+        72.97,
+        98.291
+      ]
+    },
+    {
+      "id": "fascia:shop-outfitter",
+      "kind": "fascia",
+      "text": "Thread & Tack",
+      "colour": "#5a4a6a",
+      "site": "Wren Plaza Row",
+      "box": {
+        "x": 55.47,
+        "y": 4.62,
+        "z": 99.491,
+        "width": 14.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        108.941
+      ],
+      "door": [
+        53.47,
+        99.791
+      ]
+    },
+    {
+      "id": "fascia:shop-burger-1",
+      "kind": "fascia",
+      "text": "Gullet Burger",
+      "colour": "#e0a23a",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 111.47,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 9.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        111.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-diner-1",
+      "kind": "fascia",
+      "text": "Marrow Diner",
+      "colour": "#4a8f86",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 100.97,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 10.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        100.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-bank-1",
+      "kind": "fascia",
+      "text": "Quay Credit Bank",
+      "colour": "#2f5f8f",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 89.97,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 10.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        89.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-liquor-1",
+      "kind": "fascia",
+      "text": "Cask & Crown Liquor",
+      "colour": "#7a4a68",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 78.97,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 10.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        78.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-pawn-1",
+      "kind": "fascia",
+      "text": "Three Rings Pawn",
+      "colour": "#8a7338",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 67.97,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 10.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        67.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-volt-1",
+      "kind": "fascia",
+      "text": "Volt & Wire",
+      "colour": "#4a5f9a",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 56.97,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 10.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        56.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:shop-pizza-1",
+      "kind": "fascia",
+      "text": "Slice Cellar",
+      "colour": "#b8452f",
+      "site": "Ledger High Street",
+      "box": {
+        "x": 46.47,
+        "y": 4.62,
+        "z": 139.691,
+        "width": 9.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 3.142
+      },
+      "inside": [
+        78.97,
+        148.141
+      ],
+      "door": [
+        45.97,
+        138.491
+      ]
+    },
+    {
+      "id": "fascia:respray",
+      "kind": "fascia",
+      "text": "Slant Motor Works",
+      "colour": "#346052",
+      "site": "Wren Service Row",
+      "box": {
+        "x": 221.219,
+        "y": 4.62,
+        "z": 119.891,
+        "width": 12.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 0
+      },
+      "inside": [
+        227.719,
+        111.441
+      ],
+      "door": [
+        220.719,
+        119.391
+      ]
+    },
+    {
+      "id": "fascia:police-station",
+      "kind": "fascia",
+      "text": "Wren Police Annex",
+      "colour": "#325650",
+      "site": "Wren Service Row",
+      "box": {
+        "x": 234.219,
+        "y": 4.62,
+        "z": 119.891,
+        "width": 12.4,
+        "height": 0.82,
+        "depth": 0.18,
+        "yaw": 0
+      },
+      "inside": [
+        227.719,
+        111.441
+      ],
+      "door": [
+        234.719,
+        119.391
+      ]
+    },
+    {
+      "id": "station-band:1_1",
+      "kind": "station-band",
+      "text": "Wren Police Station",
+      "colour": "#1d3f7a",
+      "site": "downtown police station",
+      "box": {
+        "x": 227.719,
+        "y": 9.16,
+        "z": 143.221,
+        "width": 52,
+        "height": 1.2,
+        "depth": 0.12,
+        "yaw": 0
+      },
+      "inside": [
+        227.719,
+        155.241
+      ]
+    },
+    {
+      "id": "station-entrance:1_1",
+      "kind": "station-entrance",
+      "text": "POLICE",
+      "colour": "#1d3f7a",
+      "site": "downtown police station",
+      "box": {
+        "x": 227.719,
+        "y": 5.16,
+        "z": 140.741,
+        "width": 3.6,
+        "height": 1.2,
+        "depth": 0.2,
+        "yaw": 0
+      },
+      "inside": [
+        227.719,
+        155.241
+      ]
+    },
+    {
+      "id": "station-band:2_-2",
+      "kind": "station-band",
+      "text": "Suburb Police Station",
+      "colour": "#1d3f7a",
+      "site": "suburb police station",
+      "box": {
+        "x": 400.15,
+        "y": 9.16,
+        "z": -216.344,
+        "width": 52,
+        "height": 1.2,
+        "depth": 0.12,
+        "yaw": 0
+      },
+      "inside": [
+        400.15,
+        -228.364
+      ]
+    },
+    {
+      "id": "station-entrance:2_-2",
+      "kind": "station-entrance",
+      "text": "POLICE",
+      "colour": "#1d3f7a",
+      "site": "suburb police station",
+      "box": {
+        "x": 400.15,
+        "y": 5.16,
+        "z": -213.864,
+        "width": 3.6,
+        "height": 1.2,
+        "depth": 0.2,
+        "yaw": 0
+      },
+      "inside": [
+        400.15,
+        -228.364
+      ]
+    }
+  ]
+}

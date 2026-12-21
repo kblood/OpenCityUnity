@@ -112,6 +112,8 @@ namespace OpenCity.Session
         /// <summary>Whether a JS point is in a traffic lane (a car left there is towed).</summary>
         public Func<double, double, bool> InLane;
         /// <summary>The impound counter's spot (JS x, z): the police station's door.</summary>
+        /// <summary>Lane world-signs: the session's lettering (null: the name boards stay blank).</summary>
+        public WorldSigns Signs;
         public Func<Vector2> Counter;
         /// <summary>The station's own lot (JS place: where a fetched car waits, facing the street); null: delivered into a garage only.</summary>
         public Func<SavedPlace?> StationLot;
@@ -193,6 +195,8 @@ namespace OpenCity.Session
                 b.SetOpen(0f);
                 Rooted?.Invoke(b.gameObject);
                 buildings[g.Id] = b;
+                // lane world-signs: the garage's name over the door, dark on the orange
+                Signs?.Letter(b.NameBoard, Vector3.back, g.Name, darkInk: true, id: "garage:" + g.Id);
             }
         }
 

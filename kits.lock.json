@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c8e242825c19c6c815191e07ad3bb2b89d30da32",
+  "commit": "30a7e549b7451b5d5e9eaae6ccdcbbdd111b5261",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -588,6 +588,32 @@
         "Runtime/Core/OwnedCars.cs.meta": "e11cb5dde1bafe4be5ecff2fdd6384a59b69b33470901a79e065bb69c123bf3f",
         "package.json": "f47ca6c9c095026387859e7901f6a568247b822878331e4590e429e2014c5b2d",
         "package.json.meta": "48c179e540cccbaa4053fdc5ffb487bbdd2c05cffbf7f556c24a5c869656a3a4"
+      }
+    },
+    "com.gamesystems.signage": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.signage/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "bc089d532529d30ad7965e6bc5399c2be7a0d8857880d515648a78672d387e33",
+        "LICENSE-NOTES.md.meta": "18a26a16febc6dc9b2bf323d62fdabd0014b1aae3661807edf0e70a2cef5e0d5",
+        "Runtime.meta": "01f2f4c4ce093a1a5409d8e415485ab0b87928d18e50417e71a79f82d1346830",
+        "Runtime/Core.meta": "c8419007a9ac756468870703e6d5dd76caf8a965dcf26388654ce9f97e82b8a9",
+        "Runtime/Core/GameSystems.Signage.asmdef": "242a971ae90b3afe4446fffa7c24c3cecf16a3bd15455f7b226523678609c5f4",
+        "Runtime/Core/GameSystems.Signage.asmdef.meta": "2e1d1a815d5be23cc138e2885d163459a5915f7d381d6ceec8c8c5412ed24c55",
+        "Runtime/Core/SignCulling.cs": "eab1e9666b8e569a9d1d627f63c7a2af498f5efc3da74b60fb8ee587d72d63c1",
+        "Runtime/Core/SignCulling.cs.meta": "819c5674b67b82a1736fd8732c8068ac6592828246b53e85577b8139f885fd2d",
+        "Runtime/Core/SignFont.cs": "4e4936d0b1adb3b2b4faf11ce4c3b871521b59dc241527bf4599d48a93f12895",
+        "Runtime/Core/SignFont.cs.meta": "d2fc301db7ab023cd7ac8da9f2cb6e503a35763a5eeb1c8de4c77e0012321a94",
+        "Runtime/Core/SignJson.cs": "d1f39df0ec64a9ccc47f8219c13fd785d04e053fccd1ed805c2bf71dd0161bf8",
+        "Runtime/Core/SignJson.cs.meta": "61d09ecb0bdbf24bffc9cc795fc9dd481ed22d3cb1fb08d345ce90cf0260a8d6",
+        "Runtime/Core/SignLayout.cs": "85b1ce2688248e9c623ced24c6e520e67d86203af291b062252af5bd73d561b2",
+        "Runtime/Core/SignLayout.cs.meta": "c8c0c7772932571e88cdd2c6719b2acf0666f2804c51bfb486a575f978d725be",
+        "Runtime/Core/SignPlacement.cs": "6e59cc91b452da9c21777d8af3d777cfd28ccdf12bbe042372b96126be1c7955",
+        "Runtime/Core/SignPlacement.cs.meta": "79aaf626b7e3fb122cf6670c1d5bfe1ab973d7a597f7eaec13639c8ff4b40591",
+        "Runtime/Core/SignSet.cs": "ed6ab603152f26fce63b97c0081c505f339a951611591a9bb4f251f1b7b73aa4",
+        "Runtime/Core/SignSet.cs.meta": "a2af5af22b357f8010f5e9f865106336d16d2b3ac6b385e14a335e409675b2a6",
+        "package.json": "f7b1d71dfbb2b8912bff193e7941bfd7dda7da98106f2f289bd95067443684b3",
+        "package.json.meta": "a4f2bd5723907f2576099ade7e45a3394bdd380c8124aaf206e403dcc171e97e"
       }
     }
   }

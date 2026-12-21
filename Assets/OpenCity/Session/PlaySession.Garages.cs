@@ -64,6 +64,7 @@ namespace OpenCity.Session
                 var scene = City.Origin != null ? City.Origin.gameObject.scene : default;
                 if (scene.IsValid() && scene.isLoaded && scene.name != "DontDestroyOnLoad") SceneManager.MoveGameObjectToScene(go, scene);
             };
+            Garages.Signs = Signs;
             Garages.Build();
             PaintStationLot();
             Missions.ModelHook += Garages.Fill;

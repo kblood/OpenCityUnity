@@ -33,10 +33,10 @@ namespace OpenCity.Session
         static readonly Color WallColour = new Color(0.62f, 0.60f, 0.56f), RoofColour = new Color(0.30f, 0.30f, 0.31f),
             DoorColour = new Color(0.55f, 0.58f, 0.60f), BandColour = new Color(0.93f, 0.55f, 0.16f), FloorColour = new Color(0.36f, 0.36f, 0.37f);
 
-        /// <summary>Builds a garage of <paramref name="bays"/> bays at <paramref name="at"/> (engine), turned to <paramref name="facing"/>.</summary>
         /// <summary>The orange name board over the door (a scaled cube; its outward face is local -z).</summary>
         public Transform NameBoard { get; private set; }
 
+        /// <summary>Builds a garage of <paramref name="bays"/> bays at <paramref name="at"/> (engine), turned to <paramref name="facing"/>.</summary>
         public static GarageBuilding Create(string name, int bays, Vector3 at, Quaternion facing)
         {
             var go = new GameObject(name);

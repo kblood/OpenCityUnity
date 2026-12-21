@@ -111,9 +111,9 @@ namespace OpenCity.Session
         public Func<string, string, bool> Autosave;
         /// <summary>Whether a JS point is in a traffic lane (a car left there is towed).</summary>
         public Func<double, double, bool> InLane;
-        /// <summary>The impound counter's spot (JS x, z): the police station's door.</summary>
         /// <summary>Lane world-signs: the session's lettering (null: the name boards stay blank).</summary>
         public WorldSigns Signs;
+        /// <summary>The impound counter's spot (JS x, z): the police station's door.</summary>
         public Func<Vector2> Counter;
         /// <summary>The station's own lot (JS place: where a fetched car waits, facing the street); null: delivered into a garage only.</summary>
         public Func<SavedPlace?> StationLot;

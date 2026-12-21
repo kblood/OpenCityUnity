@@ -102,7 +102,7 @@ namespace OpenCity.Session
                 double end = Math.Min(lane.Length - 4, pull + 18 + 40);
                 yield return LookBack(South, pull);
                 // and the wait for a gap: a traffic car that came alongside just as the pilot pulled out stopped there for the nose, and
-                // the pilot waited for it in turn (150 s, vehicles smoke on MINIMAL); one behind the nose the pilot drives away from
+                // the pilot waited for it in turn (150 s, vehicles smoke on MINIMAL); one standing behind (a queue) cannot come alongside
                 {
                     Vector3 along0 = car.Model.forward, outward = -car.Model.right;
                     along0.y = 0f;
@@ -117,6 +117,7 @@ namespace OpenCity.Session
                             Vector3 dq = q - car.Model.position;
                             dq.y = 0f;
                             float a = Vector3.Dot(dq, along0), o = Vector3.Dot(dq, outward);
+                            if (t.Speed < 1.0 && a < -(dims.z * 0.5f + 1.5f)) continue; // standing behind it (a queue at the lights)
                             if (o > 1f && o < 4.6f && a > -35f && a < dims.z * 0.5f + 8f)
                                 return FormattableString.Invariant($"{t.Id} {a:0.0} m along, {o:0.0} m out, {t.Speed * 3.6:0} km/h");
                         }

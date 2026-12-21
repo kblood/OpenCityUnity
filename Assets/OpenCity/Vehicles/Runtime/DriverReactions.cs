@@ -38,6 +38,9 @@ namespace OpenCity.Vehicles
         public const float CloseRadius = 14f;
         /// <summary>A hands-up driver gets out and runs when the player on foot comes this close to the car (m).</summary>
         public const float GetOutRange = 5f;
+        /// <summary>... or this close to the driver's door (m): a long car's door is far from its middle (lane car-dive, MINIMAL
+        /// vehicles: the player at a Tolvan box truck's cab door stood 5 m from its centre and the driver stayed put).</summary>
+        public const float GetOutDoorRange = 3.2f;
         /// <summary>A hands-up driver drives on this long after the gun last pointed at him (s), with the player at least KeepOff m away.</summary>
         public const float ThreatOver = 3f, KeepOff = 8f;
         /// <summary>The driver opens the door once the car is slower than this (m/s).</summary>
@@ -415,6 +418,14 @@ namespace OpenCity.Vehicles
 
         float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
+        // the player's distance from the driver's door (m); infinite with no door data
+        float ToDoor(Driver d)
+        {
+            if (Player == null || d.Car == null || d.Car.Model == null) return float.MaxValue;
+            var seat = CarEntryData.Car(d.Car.Data.Id)?.Seat("driver");
+            return seat?.entry != null ? Flat(Player.position, d.Car.Model.TransformPoint(CarFrame.Point(seat.entry))) : float.MaxValue;
+        }
+
         void Step(Driver d, float dt)
         {
             if (d.Stage == Stage.Gone) return;
@@ -429,7 +440,7 @@ namespace OpenCity.Vehicles
                     if (d.Reaction == Reaction.HandsUp)
                     {
                         d.HandsUp = Mathf.MoveTowards(d.HandsUp, 1f, dt / HandsIn);
-                        bool close = onFoot && toPlayer < GetOutRange;
+                        bool close = onFoot && (toPlayer < GetOutRange || ToDoor(d) < GetOutDoorRange);
                         if (close && speed < DoorSpeed) { d.Reaction = Reaction.BailOut; StartOut(d); break; }
                         bool over = Time.time - d.AimedAt > ThreatOver && d.T > ThreatOver && toPlayer > KeepOff;
                         if (over && speed < DoorSpeed) Drive(d, flee: true);

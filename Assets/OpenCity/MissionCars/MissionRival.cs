@@ -160,6 +160,9 @@ namespace OpenCity.MissionCars
             var car = traffic.Spawn(lane.Id, lane.Length * 0.52, new SpawnOptions
             {
                 Id = newId, Role = RivalRole, Goal = target != null && target.Id != lane.Id ? target.Id : null, Speed = lane.SpeedLimit * 0.8,
+                // the model by name too (lane car-models): the traffic draws a car by its lane's district mix, which the serial's
+                // city-wide roll need not match
+                ModelId = model >= 0 && model < OpenCity.Traffic.CarCatalog.Models.Length ? OpenCity.Traffic.CarCatalog.Models[model] : null,
             });
             if (car == null) return false;
             id = car.Id;

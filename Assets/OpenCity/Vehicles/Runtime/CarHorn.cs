@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GameSystems.Soundscape;
 using OpenCity.Audio;
 using UnityEngine;
@@ -9,7 +10,7 @@ namespace OpenCity.Vehicles
     /// Soundscape <see cref="Horns"/>: the hatch a bright beep, the coupe a dual tone, the SUV a deep one), a CC0 recorded
     /// loop (Resources/OpenCityAudio/horns, tools/audio/ambience-recordings.py) that sounds as long as the key is held, with
     /// the <see cref="HornEnvelope"/>'s attack and release (a tap still beeps). Plays into the Vehicles bus; the source is made
-    /// on the first press.
+    /// on the first press. A car whose id's last word is no Horns class gets its class from <see cref="Classes"/>.
     /// </summary>
     public sealed class CarHorn
     {
@@ -30,8 +31,23 @@ namespace OpenCity.Vehicles
         public CarHorn(GameObject host, string carId)
         {
             this.host = host;
-            Profile = Horns.For(carId);
+            Profile = ProfileOf(carId);
         }
+
+        /// <summary>
+        /// BACKLOG 24's cars by class, where the id's last word is none of <see cref="Horns.Known"/> (the kit would give each the sedan's):
+        /// the luxury saloon is a sedan, the mid-engine GT a coupe, the box truck a truck (the browser's catalog.js names them
+        /// Linden Saloon, Skarv GT, Tolvan Box Truck).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> Classes = new Dictionary<string, string>
+        {
+            ["linden_saloon"] = "sedan",
+            ["skarv_gt"] = "coupe",
+            ["tolvan_box"] = "truck",
+        };
+
+        /// <summary>The horn of <paramref name="carId"/>: <see cref="Horns.For"/> of its class (a class name is its own id's last word).</summary>
+        public static HornProfile ProfileOf(string carId) => Horns.For(carId != null && Classes.TryGetValue(carId, out string c) ? c : carId);
 
         public void Update(bool pressed, float dt)
         {

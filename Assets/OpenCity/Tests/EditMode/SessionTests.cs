@@ -128,6 +128,34 @@ namespace OpenCity.Tests
         }
 
         /// <summary>
+        /// The box truck parked at the kerb (vehicles smoke, HIGH: a car passing it stood beside it 150 s, held "until he goes" when
+        /// the player sat in): its body (2.44 x 7.58 m) 2.87 m off a passing car's line is seen neither by its outline (a point within
+        /// 0.95 + 0.6 m of the line) nor by its corners (the centre test, 2.05 m). Pulled 0.4 m out into the lane, or turned out of the
+        /// kerb, it is. Its mirror-to-mirror width (3.11 m) put the outline in the lane: the traffic kit gets the body.
+        /// </summary>
+        [TestCase(2.87, 0, 2.44, false)]
+        [TestCase(-2.87, 0, 2.44, false)]
+        [TestCase(2.87, 0, 3.11, true)]   // by the mirrors
+        [TestCase(2.45, 0, 2.44, true)]   // out in the lane
+        [TestCase(2.87, 25, 2.44, true)]  // its nose turned out into the lane
+        public void AWideCarAtTheKerbIsSeenByItsBody(double side, double degrees, double width, bool seen)
+        {
+            const double length = 7.58, reach = GameSystems.Traffic.TrafficSystem.HalfWidth + GameSystems.Traffic.TrafficSystem.PassClearance;
+            // beside the car's body: a traffic car at the origin heading +z, the truck's centre 1 m ahead of it
+            double yaw = -degrees * Math.PI / 180 * Math.Sign(side); // + degrees: its nose toward the lane
+            var truck = new GameSystems.Traffic.SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = length, Width = width,
+                Pose = new GameSystems.Traffic.TrafficPose(side, 1, yaw) };
+            var outline = new System.Collections.Generic.List<(double X, double Z)>();
+            Assert.IsTrue(GameSystems.Traffic.TrafficSystem.Outline(truck, outline));
+            bool byOutline = outline.Any(p => p.Z >= 0 && p.Z < 19 && Math.Abs(p.X) < reach);
+            var at = OpenCity.Traffic.TrafficRunner.Corners(side, 1, yaw, length, width);
+            bool byCorner = at.Any(p => p.y >= 0 && p.y < 19 && Math.Abs(p.x) <= GameSystems.Traffic.TrafficSystem.PlayerPath);
+            Assert.AreEqual(seen, byOutline || byCorner, $"outline {byOutline}, corners " + string.Join(" ", at.Select(p => $"({p.x:0.00}, {p.y:0.00})")));
+            // a corner never reaches further into the lane than the outline does
+            if (byCorner) Assert.IsTrue(byOutline, "a corner is seen where the outline is not");
+        }
+
+        /// <summary>
         /// Lane polish-4: the session meter's "cars ahead" of a standing traffic car counts the parked cars in its way too. A car 20 m
         /// along a 50 m lane heading +z; a car standing in the lane ahead, half out of it, or on the connector it takes next counts; one
         /// behind it, one drawn at the kerb (its side 1.8 m off the line), one in the next lane, or one past the junction with no

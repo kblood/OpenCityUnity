@@ -40,7 +40,7 @@ namespace OpenCity.Session
         public const double BayX = 228, BayZ = 271.5;
         public const float BayHalfX = 2.4f, BayHalfZ = 3.6f;
         /// <summary>The back row: one used car a stand, nose to the street (JS yaw π drives north).</summary>
-        public static readonly double[] StandX = { 206, 212.5, 219, 225.5, 232 };
+        public static readonly double[] StandX = { 204, 210, 216, 222, 228, 234 }; // six models (lane car-models): 6 m apart, inside the lot
         public const double StandZ = 286.4, StandYaw = Math.PI;
         public const float StreetY = 0.16f;
 
@@ -50,9 +50,13 @@ namespace OpenCity.Session
             { "mote_hatch", 240 },
             { "vireo_coupe", 560 },
             { "halden_suv", 720 },
+            // lane car-models: the saloon, the GT and the box truck
+            { "linden_saloon", 640 },
+            { "skarv_gt", 980 },
+            { "tolvan_box", 1150 },
         };
         /// <summary>The used cars' paints, one a stand.</summary>
-        public static readonly string[] Paints = { "#8a3b32", "#c9bfa6", "#2f4c6b", "#5b6b3a", "#6b6f74" };
+        public static readonly string[] Paints = { "#8a3b32", "#c9bfa6", "#2f4c6b", "#5b6b3a", "#6b6f74", "#3e5a5e" };
 
         /// <summary>Display cars come within this of the player (m, flat), go beyond <see cref="HideBeyond"/>; a sold stand fills again
         /// once he is past <see cref="RestockBeyond"/>.</summary>

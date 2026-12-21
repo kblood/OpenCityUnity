@@ -1386,7 +1386,7 @@ The new player read higher on the main thread in all three pairs. No code of thi
 - The car's glass looks milky from outside next to the browser's. This lane did not change it.
 - The browser's chase pictures are from another place and lack most of the Vireo; the `compare` strips are the comparison to look at.
 - The vehicles kit's `VehicleRig` uses `GetComponent<Rigidbody>() ?? AddComponent<Rigidbody>()`, which fails in the editor (Unity's null is not C#'s). `PlayerCar` works around it; the fix belongs in GameSystems.
-- `CarVehicleLeg` still refuses Night Manifest (its car is not in the build) and the two missions that need people.
+- `CarVehicleLeg` still refuses Night Manifest (its Tolvan is in the build since lane car-models, held back by `CarVehicleLeg.HeldBack` until BACKLOG 25) and the two missions that need people.
 - Not run: `mission-drive` on MEDIUM and LOW, Linux, an RTX 5090.
 
 ### 6.12 Traffic look: whole car meshes, lamp colours, the wait at the red (2026-12-13)

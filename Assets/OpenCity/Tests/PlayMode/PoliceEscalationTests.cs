@@ -24,7 +24,7 @@ namespace OpenCity.Tests
     /// <summary>
     /// Lane police-escalation (BACKLOG 40, 56, 58) on <see cref="PolicePerceptionTests"/>' fixture (the real lane graph, no civilian
     /// traffic, the production player on a flat sheet at the spawn): a roadblock goes ahead of where the police believe he is heading,
-    /// not where he is, with two cars across the road at three stars (three and a box van at four), closed lanes, a spike strip and
+    /// not where he is, with two cars across the road at three stars (three at four, the middle one the Tolvan box truck), closed lanes, a spike strip and
     /// posted officers, and all of it goes again; a car's front wheels on the strip burst their tyres; a shot tyre goes down in 4 s,
     /// is drawn squashed and pulls the car to its side; the helicopter circles the believed position and whoever it lights is known.
     /// Game time (60 frames a second captured).
@@ -165,7 +165,7 @@ namespace OpenCity.Tests
             }
             Assert.IsNotNull(b.Spikes, "a spike strip");
             Assert.IsTrue(b.Plan.HasSpikes);
-            Assert.IsNull(b.HeavyId, "no van at three stars");
+            Assert.IsNull(b.HeavyId, "no truck at three stars");
             Assert.GreaterOrEqual(b.Posts.Count, 1, "an officer posted");
             foreach (var o in b.Posts)
             {
@@ -192,7 +192,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest]
-        public IEnumerator FourStarsCloseTheRoadWithThreeAndAVan()
+        public IEnumerator FourStarsCloseTheRoadWithThreeAndATruck()
         {
             police.enabled = false;
             perception.enabled = false;
@@ -200,19 +200,69 @@ namespace OpenCity.Tests
             var b = police.RaiseRoadblock(4, 30, 400, inSight: true);
             Assert.IsNotNull(b, "a roadblock");
             Line($"{b.Plan}");
-            Assert.AreEqual(3, runner.Traffic.Cars.Count(c => c.Role == "roadblock"), "three vehicles across the road, even where two share a lane");
+            var cars = runner.Traffic.Cars.Where(c => c.Role == "roadblock").ToList();
+            Assert.AreEqual(3, cars.Count, "three vehicles across the road, even where two share a lane");
             Assert.AreEqual(b.Plan.Cars.Count, b.Cars.Count, "every planned vehicle stands");
             Assert.IsNotNull(b.HeavyId, "a heavy vehicle in the middle");
-            var heavy = runner.Traffic.Cars.First(c => c.Id == b.HeavyId);
-            Assert.IsTrue(runner.Hidden != null && runner.Hidden(heavy), "the runner leaves the van's car undrawn");
-            Assert.IsNotNull(b.Van, "the box van drawn in its place");
-            var box = b.Van.GetComponent<BoxCollider>();
-            Assert.IsNotNull(box);
-            Assert.AreEqual(OpenCity.Tiers.PhysicsLayers.Vehicle, b.Van.layer, "it stops cars");
-            Assert.Greater(box.size.z, 5f);
+            var heavy = cars.First(c => c.Id == b.HeavyId);
+            // BACKLOG 24/56: the heavy unit is the Tolvan box truck in police paint, a traffic car the runner draws like the others
+            Assert.AreEqual(PoliceHost.HeavyModel, heavy.ModelId);
+            Assert.AreEqual(OpenCity.Traffic.CarCatalog.Tolvan, OpenCity.Traffic.CarCatalog.ModelOf(heavy), "its model over the police role");
+            Assert.AreEqual(OpenCity.Traffic.CarCatalog.PolicePaint, OpenCity.Traffic.CarCatalog.PaintOf(heavy.Paint, heavy.Role), "police paint");
+            Assert.IsTrue(OpenCity.Traffic.CarCatalog.Flashing(heavy.Role), "its bar flashing");
+            Assert.AreEqual(7.75, heavy.Length, 1e-6, "the truck's traffic length (catalog.js TRAFFIC_PROFILES)");
+            foreach (var c in cars.Where(c => c.Id != b.HeavyId))
+                Assert.AreEqual(OpenCity.Traffic.CarCatalog.PoliceModel, OpenCity.Traffic.CarCatalog.ModelOf(c), c.Id + " is the police SUV");
+            Assert.Greater(b.Plan.Past(heavy.Pose.X, heavy.Pose.Z), 3.0, "the truck stands behind the SUVs' line");
+            // and on its lane, out of the junction: its box ends PoliceHost.HeavyEndClear m short of either end
+            var lane = runner.Traffic.Network.Edge(heavy.Edge);
+            OpenCity.Traffic.CarCatalog.LaneReach(OpenCity.Traffic.CarCatalog.Tolvan, heavy.YawOffset, out double ahead, out double behind);
+            Line($"truck at s {heavy.S:0.00} of {lane.Length:0.00} m, reaching {behind:0.00} back and {ahead:0.00} on");
+            Assert.GreaterOrEqual(heavy.S - behind, PoliceHost.HeavyEndClear - 1e-6, "clear of its lane's start");
+            Assert.LessOrEqual(heavy.S + ahead, lane.Length - PoliceHost.HeavyEndClear + 1e-6, "clear of its lane's end");
+            // no two of the block's vehicles stand through each other (their proxy boxes, CarCatalog.ProxyBoxes)
+            for (int i = 0; i < cars.Count; i++)
+                for (int j = i + 1; j < cars.Count; j++)
+                {
+                    double gap = Gap(Footprint(cars[i]), Footprint(cars[j]));
+                    Line($"{cars[i].Id} / {cars[j].Id}: {gap:0.00} m apart");
+                    Assert.Greater(gap, 0.0, $"{cars[i].Id} and {cars[j].Id} overlap");
+                }
             police.ClearRoadblock("test");
             yield return null;
-            Assert.IsTrue(b.Van == null, "the van gone");
+            Assert.IsNull(runner.Traffic.Get(heavy.Id), "the truck gone");
+        }
+
+        /// <summary>A roadblock car's box on the ground (JS frame: forward is (sin yaw, cos yaw)), its corners.</summary>
+        static double[][] Footprint(GameSystems.Traffic.TrafficCar car)
+        {
+            var b = OpenCity.Traffic.CarCatalog.ProxyBoxes[OpenCity.Traffic.CarCatalog.ModelOf(car)];
+            double yaw = car.Pose.Yaw, fx = Math.Sin(yaw), fz = Math.Cos(yaw), rx = fz, rz = -fx;
+            double cx = car.Pose.X + fx * b[3], cz = car.Pose.Z + fz * b[3], hl = b[2] / 2, hw = b[0] / 2;
+            return new[]
+            {
+                new[] { cx + fx * hl + rx * hw, cz + fz * hl + rz * hw }, new[] { cx + fx * hl - rx * hw, cz + fz * hl - rz * hw },
+                new[] { cx - fx * hl - rx * hw, cz - fz * hl - rz * hw }, new[] { cx - fx * hl + rx * hw, cz - fz * hl + rz * hw },
+            };
+        }
+
+        /// <summary>How far apart two convex footprints are (m, separating axes); negative: how deep they overlap.</summary>
+        static double Gap(double[][] p, double[][] q)
+        {
+            double best = double.NegativeInfinity;
+            foreach (var poly in new[] { p, q })
+                for (int i = 0; i < poly.Length; i++)
+                {
+                    var a = poly[i];
+                    var c = poly[(i + 1) % poly.Length];
+                    double nx = c[1] - a[1], nz = a[0] - c[0], l = Math.Sqrt(nx * nx + nz * nz);
+                    nx /= l; nz /= l;
+                    double pMin = double.MaxValue, pMax = double.MinValue, qMin = double.MaxValue, qMax = double.MinValue;
+                    foreach (var v in p) { double d = v[0] * nx + v[1] * nz; pMin = Math.Min(pMin, d); pMax = Math.Max(pMax, d); }
+                    foreach (var v in q) { double d = v[0] * nx + v[1] * nz; qMin = Math.Min(qMin, d); qMax = Math.Max(qMax, d); }
+                    best = Math.Max(best, Math.Max(qMin - pMax, pMin - qMax));
+                }
+            return best;
         }
 
         [UnityTest]

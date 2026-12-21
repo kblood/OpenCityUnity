@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CARS, LOCK, occar, PARTS, REFERENCE, verify } from '../traffic/export-cars.mjs';
+import { CARS, dropFlat, LOCK, occar, PARTS, REFERENCE, verify } from '../traffic/export-cars.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const read = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -20,10 +20,31 @@ test('the lock has every car of the catalogue at both levels, inside its triangl
   assert.deepEqual(Object.keys(parts.cars).sort(), [...catalogue].sort());
   const files = Object.values(lock.cars).flatMap(car => Object.keys(car.files));
   for (const dir of [CARS, REFERENCE]) for (const name of readdirSync(join(ROOT, dir)).filter(n => /\.(bytes|bin)$/.test(n))) assert.ok(files.includes(`${dir}/${name}`), `${name} is not locked`);
+  // each car's budget from car-parts.json (its own levels where it has them: the Skarv's near 11800, the Tolvan's far 3000), 60 over
   for (const car of catalogue) for (const level of ['near', 'far']) {
     const b = readFileSync(join(ROOT, CARS, `${car}.${level}.bytes`)), tris = b.readUInt32LE(12) / 3;
-    assert.ok(level === 'near' ? tris > 6000 && tris <= 12060 : tris > 1200 && tris <= 2060, `${car}.${level} has ${tris} triangles`);
+    const budget = (parts.cars[car].levels ?? parts.levels).find(l => l.name === level).triangles;
+    assert.ok(tris > budget / 2 && tris <= budget + 60, `${car}.${level} has ${tris} triangles, its budget ${budget}`);
   }
+});
+
+test('the old three cars keep their budgets and the truck alone is a far of 3000', () => {
+  const parts = read(PARTS);
+  for (const car of ['mote_hatch', 'vireo_coupe', 'halden_suv', 'linden_saloon']) assert.equal(parts.cars[car].levels, undefined, `${car} has the shared levels`);
+  assert.equal(parts.cars.tolvan_box.levels.find(l => l.name === 'far').triangles, 3000);
+});
+
+test('a triangle of no area is dropped, a level without one is the same object', () => {
+  const level = { positions: [0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1], part: [0, 1, 2, 3],
+    index: [0, 1, 2, 0, 1, 3], triangles: 2, vertices: 4 };
+  const out = dropFlat(level);
+  assert.deepEqual(out.index, [0, 1, 2], 'the flat one gone, the rest renumbered');
+  assert.equal(out.triangles, 1);
+  assert.equal(out.vertices, 3);
+  assert.deepEqual(out.part, [0, 1, 3], 'the vertex only the flat triangle used (with its zero normal) gone');
+  assert.deepEqual(out.positions, [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const clean = { ...level, index: [0, 1, 3], triangles: 1 };
+  assert.equal(dropFlat(clean), clean);
 });
 
 test('a changed, missing or unlocked file is reported', t => {

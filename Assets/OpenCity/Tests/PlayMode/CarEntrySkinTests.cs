@@ -218,7 +218,7 @@ namespace OpenCity.Tests
         }
 
         [UnityTest, Timeout(900000)]
-        public IEnumerator TheSkinStaysOutOfTheCarAndOnTheHandle([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id,
+        public IEnumerator TheSkinStaysOutOfTheCarAndOnTheHandle([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id,
             [Values(CarEntry.Driver, CarEntry.Passenger)] string seat, [Values("ahead", "behind", "beside", "lane")] string from)
         {
             var start = CarEntryRoute.Starts.First(s => s.name == from);
@@ -232,7 +232,8 @@ namespace OpenCity.Tests
             car.Parked = true;
             CarEntry.Register(car);
             yield return Wait(1.2f);
-            Vector3 at = car.Model.TransformPoint(new Vector3(side * start.x, 0f, start.z));
+            Vector2 local = CarEntryRoute.StartAt(start, CarFrame.Point(CarEntryData.Car(id).Seat(seat).entry), car.Data.DimensionsM.x);
+            Vector3 at = car.Model.TransformPoint(new Vector3(side * local.x, 0f, local.y));
             at.y = 0.02f;
             float yaw = -side * start.yaw;
             player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource), at, Quaternion.Euler(0f, yaw, 0f));

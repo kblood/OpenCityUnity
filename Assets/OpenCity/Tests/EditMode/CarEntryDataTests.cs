@@ -94,13 +94,13 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void SidecarHasTheFifteenTakesWithConsistentTracks()
+        public void SidecarHasTheThirtyTakesWithConsistentTracks()
         {
             var v = EntryTestData.Vehicles();
             Assert.AreEqual(EntryTestData.SidecarSchema, v.schema);
             Assert.AreEqual(60, v.fps);
-            Assert.AreEqual(15, v.clips.Select(c => c.name).Distinct().Count(), "the 15 vehicle takes (names: VehicleClipTests)");
-            var ids = new Dictionary<string, string> { ["mote"] = "mote_hatch", ["vireo"] = "vireo_coupe", ["halden"] = "halden_suv" };
+            Assert.AreEqual(30, v.clips.Select(c => c.name).Distinct().Count(), "the 30 vehicle takes (names: VehicleClipTests)");
+            var ids = new Dictionary<string, string> { ["mote"] = "mote_hatch", ["vireo"] = "vireo_coupe", ["halden"] = "halden_suv", ["linden"] = "linden_saloon", ["skarv"] = "skarv_gt", ["tolvan"] = "tolvan_box" };
             foreach (var c in v.clips)
             {
                 string n = c.name;

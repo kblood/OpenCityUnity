@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lane U5: the slice cars (Mote, Vireo, Halden) from GameSystems export/vehicles, pinned by sha256 in vehicles.lock.json.
+// Lane U5: the cars (Mote, Vireo, Halden; lane car-models: Linden, Skarv, Tolvan) from GameSystems export/vehicles, pinned by sha256 in vehicles.lock.json.
 // The models are fetched, their bumpers split out as the browser's sync does, into
 // Assets/OpenCity/Imported/Vehicles/Resources/CarModels/<id>.glb (gitignored: 5-16 MB each, over
 // the repo's 5 MB per-file cap) and imported by OpenCity.EditorTools.GlbImporter. The car data the game reads (the resolved
@@ -18,13 +18,16 @@ import { VEHICLES_DIR, lockedFiles, pruneLocked, sha256File, verifyLocked } from
 import { splitVehicle } from './vehicles/rig/split.mjs';
 import { vehicleSplitRules } from './vehicles/rig/models.mjs';
 // Display names as the browser's catalog (src/game/vehicles/catalog.js) shows them; not every vehicle.json carries one.
-const NAMES = { mote_hatch: 'Mote Hatch', vireo_coupe: 'Vireo Coupé', halden_suv: 'Halden SUV' };
+const NAMES = { mote_hatch: 'Mote Hatch', vireo_coupe: 'Vireo Coupé', halden_suv: 'Halden SUV', linden_saloon: 'Linden Saloon',
+  skarv_gt: 'Skarv GT', tolvan_box: 'Tolvan Box Truck' };
+// The browser's per-model engine gain (src/game/vehicles/catalog.js ENGINE_GAIN); every other car plays at 1.
+const ENGINE_GAIN = { linden_saloon: 0.55 };
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const REPO = 'https://github.com/kblood/GameSystems.git';
 const LOCK = join(ROOT, 'vehicles.lock.json');
 const DATA_DIR = join(ROOT, 'Assets/OpenCity/Vehicles/Resources/CarData');
-export const SLICE_CARS = ['mote_hatch', 'vireo_coupe', 'halden_suv'];
+export const SLICE_CARS = ['mote_hatch', 'vireo_coupe', 'halden_suv', 'linden_saloon', 'skarv_gt', 'tolvan_box'];
 const say = m => console.log(`fetch-vehicles: ${m}`);
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
 
@@ -73,8 +76,8 @@ async function writeData(dir, commit) {
       id, name: NAMES[id] ?? vehicle.name ?? id, source: { repo: REPO, commit, vehicle: `export/vehicles/${id}.vehicle.json`, model: `export/vehicles/${id}.glb`,
         sha256: sha256File(glb) },
       dimensionsM: vehicle.dimensionsM, wheelRadiusM: vehicle.wheelRadiusM, wheelbaseM: vehicle.wheelbaseM,
-      // engineGain 1 for the slice cars (OpenCity src/game/vehicles/catalog.js); the truck sound is not in the slice
-      engineGain: 1,
+      // the browser's ENGINE_GAIN (catalog.js); its truck sample for the Tolvan (sound/city.js) is not in the Unity client
+      engineGain: ENGINE_GAIN[id] ?? 1,
       dynamics: dynamicsTuning(vehicle.dynamics),
     };
     writeFileSync(join(DATA_DIR, `${id}.json`), `${JSON.stringify(data, null, 2)}\n`);

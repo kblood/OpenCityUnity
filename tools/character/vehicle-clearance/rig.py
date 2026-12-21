@@ -26,7 +26,9 @@ REST_T = np.array([J["nodes"][i].get("translation", [0, 0, 0]) for i in range(54
 REST_Q = np.array([J["nodes"][i].get("rotation", [0, 0, 0, 1]) for i in range(54)], float)
 META = json.load(open(OCU + ".cache/character/player-vehicles.raw.json", encoding="utf-8"))
 CL = {c["name"]: c for c in META["clips"]}
-CARS = ("mote_hatch", "vireo_coupe", "halden_suv")
+CARS = ("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")
+# the takes' short names (veh_<short>_*, bake-vehicle-clips.mjs CARS)
+CID = {c.split("_")[0]: c for c in CARS}
 BONES = {
     "Hips": "pelvis",
     "Spine": "spine_01",
@@ -49,12 +51,85 @@ BONES = {
 }
 
 
+# Takes played on another clock than the bake's: (take's time, raw take's time) knots, the same clock before the first and after
+# the last, monotone cubic between them. The Tolvan's door must stand full open for the climb (solve.WIDE) and its swing is held
+# to the game's door speed: 0.95 of it comes at 1.85 s at best, and CarEntry.OpenAt holds a carjack's pull-out there. The raw take
+# is on its first step by then (1.5 s), so its enter waits on the ground from 1.3 s to 1.95 s while the door swings, then climbs
+# up to 1.4 times as fast to 4.0 s
+RETIME = {f"veh_tolvan_enter_{s}": ((1.3, 1.3), (1.55, 1.43), (1.95, 1.48), (2.25, 1.8), (4.0, 4.0)) for s in "dp"}
+
+
+def clock(name):
+    """the raw take's time at each of the take's frames (None: the same)"""
+    k = RETIME.get(name)
+    if not k:
+        return None
+    from scipy.interpolate import CubicHermiteSpline, PchipInterpolator
+
+    c = _raw[name]
+    a, b = np.array(k, float).T
+    d = PchipInterpolator(a, b).derivative()(a)
+    d[0] = d[-1] = 1.0  # meets the bake's clock with its speed
+    t = np.arange(c["frames"]) / META["fps"]
+    return np.where((t <= a[0]) | (t >= a[-1]), t, np.clip(CubicHermiteSpline(a, b, d)(t), b[0], b[-1]))
+
+
+def retime(name):
+    """a raw take's time (s) on the take's own clock: its keys (takes.EDIT, CFG) are written against the raw take"""
+    u = clock(name)
+    if u is None:
+        return lambda t: t
+    s = np.arange(len(u)) / META["fps"]
+    return lambda t: float(np.interp(t, u, s)) if np.ndim(t) == 0 else np.interp(t, u, s)
+
+
+def _at(v, u, fps, quat=False):
+    """a track (frames x k) at the raw times u: linear, or nlerp for quaternions"""
+    i = np.clip(np.floor(u * fps).astype(int), 0, len(v) - 1)
+    j = np.minimum(i + 1, len(v) - 1)
+    w = (u * fps - i)[:, None]
+    a, b = v[i], v[j]
+    if quat:
+        b = b * np.where((a * b).sum(1, keepdims=True) < 0, -1, 1)
+        q = a + (b - a) * w
+        return q / np.linalg.norm(q, axis=1, keepdims=True)
+    return a + (b - a) * w
+
+
+def _retimed(c):
+    """the clip's metadata on its own clock: tracks resampled, events and contact windows moved"""
+    u = clock(c["name"])
+    if u is None:
+        return c
+    fps = META["fps"]
+    o = dict(c)
+    for k in ("root", "door", "handL", "handR", "handLW", "handRW", "hips"):
+        v = np.array(c[k], float)
+        n = len(v) // c["frames"]
+        o[k] = _at(v.reshape(c["frames"], n), u, fps).ravel().tolist()
+    for k in ("handLDoor", "handRDoor"):
+        o[k] = [c[k][min(len(c[k]) - 1, int(round(x * fps)))] for x in u]
+    t = retime(c["name"])
+    d = c["duration"]
+    o["events"] = [dict(e, t=round(t(e["t"]), 4)) for e in c["events"]]
+    for k in ("contactsLeft", "contactsRight"):
+        o[k] = [round(t(x * d) / d, 4) for x in c[k]]
+    return o
+
+
+_raw = dict(CL)
+CL = {n: _retimed(c) for n, c in CL.items()}
+
+
 def anim(name):
     a = next(a for a in JV["animations"] if a["name"] == name)
     rot = {}
     tr = None
+    u = clock(name)
     for ch in a["channels"]:
         v = glb.acc(JV, BV, a["samplers"][ch["sampler"]]["output"]).astype(float)
+        if u is not None:
+            v = _at(v[: _raw[name]["frames"]], u, META["fps"], ch["target"]["path"] == "rotation")
         if ch["target"]["path"] == "rotation":
             rot[ch["target"]["node"]] = v
         else:
@@ -192,8 +267,17 @@ def fit(q):
 EXT = ("Paint", "Trim_GlossBlack", "Plastic_Textured", "Metal_Chrome", "Rubber", "Plate", "Cavity_Black", "Headliner")
 
 
-def exterior(m):
-    return m in EXT or m.startswith(("Glass", "Lens_", "Lamp_"))
+# per car, more of the outside under other names: the GT and the saloon's window chrome and mirrors; the Tolvan's box, step
+# well, chassis and front wheel (its door is over the wheel: the climbing foot passes the tyre)
+MORE = dict(
+    linden_saloon=("Chrome_Bright", "Mirror_Glass"),
+    skarv_gt=("Chrome_Bright", "Mirror_Glass"),
+    tolvan_box=("Box_Skin", "Metal_Alu", "Bumper_Steel", "Chassis_Black", "Rubber_Tire", "Wheel_Steel"),
+)
+
+
+def exterior(m, c=None):
+    return m in EXT or m.startswith(("Glass", "Lens_", "Lamp_")) or m in MORE.get(c, ())
 
 
 _cars = {}
@@ -219,6 +303,6 @@ def car(c):
             v = glb.acc(j, b, q["attributes"]["POSITION"]).astype(float)
             v = (W[i] @ np.c_[v, np.ones(len(v))].T).T[:, :3]
             t = glb.acc(j, b, q["indices"]).reshape(-1, 3)
-            out.append(dict(node=n["name"], mat=m, door=door, tri=v[t], ext=exterior(m)))
+            out.append(dict(node=n["name"], mat=m, door=door, tri=v[t], ext=exterior(m, c)))
     _cars[c] = (out, json.load(open(OCU + f"Assets/OpenCity/Vehicles/Resources/CarEntry/{c}.json")))
     return _cars[c]

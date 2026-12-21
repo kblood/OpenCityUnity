@@ -134,7 +134,7 @@ namespace OpenCity.Session
                 string chosen = s.Jack.CandidateId;
                 Say(FormattableString.Invariant($"crew: the steal prompt on {chosen} ({s.Jack.CandidateSeat} door){(chosen != empty.Id ? $", another emptied police car the player faces (walked to {empty.Id})" : "")}, the door {Vector3.Distance(door, s.Motor.transform.position):0.0} m off"));
                 yield return Shot("61-crew-steal-prompt");
-                yield return rig.Tap(Key.F);
+                yield return rig.Tap(EnterKey());
                 if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != chosen) { Fail($"crew: F at the prompt on {chosen} took {s.Jack.StolenId ?? "nothing"} ({s.Jack.Steals - steals} steal(s), the prompt now on {s.Jack.CandidateId ?? "-"})"); p.StandDown(); p.enabled = true; yield break; }
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                 // police come up round the car (a responding officer stood at its door, ps hi-pv2): the walk to the door found no way and
@@ -150,7 +150,7 @@ namespace OpenCity.Session
                     Vector3 OutsideNow() { Vector3 o = DoorNow() - (took.Model != null ? took.Model.position : DoorNow()); o.y = 0f; return DoorNow() + o.normalized * 0.9f; }
                     Say($"crew: '{CarEntry.InTheWayMessage}' on the way to {took.Data.Id}'s {first} door; F again at its {seatId} door");
                     yield return rig.WalkTo(OutsideNow, 0.6f, 20f);
-                    yield return rig.Tap(Key.F);
+                    yield return rig.Tap(EnterKey());
                     for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && !(s.CarEntry.State == CarEntry.Phase.OnFoot && s.CarEntry.Message == CarEntry.InTheWayMessage && Time.time > until - 19f) && Time.time < until;) yield return null;
                 }
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }

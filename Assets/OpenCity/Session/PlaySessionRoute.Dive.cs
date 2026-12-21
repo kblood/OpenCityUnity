@@ -95,7 +95,7 @@ namespace OpenCity.Session
                 }
                 Vector3 from = car.Model.position;
                 int dives = s.CarEntry.DiveCount;
-                yield return rig.Tap(Key.F);
+                yield return rig.Tap(EnterKey());
                 if (s.CarEntry.DiveCount == dives)
                 {
                     Fail(FormattableString.Invariant($"dive: F at {v * 3.6f:0} km/h did not dive ({s.CarEntry.State}, '{s.CarEntry.Message}')"));
@@ -249,7 +249,7 @@ namespace OpenCity.Session
                         }
                         double speedAtF = s.Runner.Traffic.Get(aim.Id)?.Speed ?? -1;
                         int runs = s.Jack.Chases;
-                        rig.Set(Key.F, true);
+                        rig.Set(EnterKey(), true);
                         bool shotRun = false;
                         for (float until = Time.time + CarJack.ChaseSeconds + 1f; Time.time < until && s.Jack.Steals == steals;)
                         {
@@ -258,7 +258,7 @@ namespace OpenCity.Session
                             if (!s.Jack.Chasing && s.Jack.Chases > runs) break;
                             if (!shotRun && s.Jack.Chasing && s.Motor.PlanarSpeed > 2f) { shotRun = true; yield return Shot("94-jackrun-run"); }
                         }
-                        rig.Set(Key.F, false);
+                        rig.Set(EnterKey(), false);
                         if (s.Jack.Steals == steals)
                         {
                             Say(FormattableString.Invariant($"jackrun: holding F at {speedAtF * 3.6:0} km/h took nothing ({(s.Jack.Chases > runs ? "the run ended: " + s.Jack.LastChaseEnd : "no run began")}), next"));
@@ -284,7 +284,7 @@ namespace OpenCity.Session
                 finally
                 {
                     s.Jack.Force = forced;
-                    rig.Set(Key.F, false);
+                    rig.Set(EnterKey(), false);
                     if (halted != null) s.Runner.Traffic.Halt(halted, 0);
                 }
                 if (!taken) Say("jackrun: no car was taken on the move with F held in eight tries");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameSystems.Bindings;
 using GameSystems.Soundscape;
 using OpenCity.Audio;
 using OpenCity.Hud;
@@ -135,9 +136,9 @@ namespace OpenCity.Session
     }
 
     /// <summary>
-    /// The pause menu: Esc, P or the gamepad's Start opens and closes it, and it opens by itself when the game's window loses the focus. While
+    /// The pause menu: Esc, P or the gamepad's Start (the pause binding, BACKLOG 76) opens and closes it, and it opens by itself when the game's window loses the focus. While
     /// it is up time stands still (physics, traffic, people, missions) and nothing but the menu reads the devices. Resume, the quality
-    /// tier, Settings, Controls (the controls sheet, BACKLOG 65), quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
+    /// tier, Settings, Controls (the rebind page, <see cref="ControlsPage"/>; F1 in the menu opens the read-only controls sheet, BACKLOG 65), quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
     /// level bar per bus of the mix (<see cref="AudioMix"/>: master, music and radio, effects, vehicles, city ambience, voices), mute all,
     /// look sensitivity, invert Y and the field of view (<see cref="ViewSettings"/>), kept in PlayerPrefs in a person's session; Esc, B or
     /// Back return to the first page. It reads the Input System's devices itself, so it needs no event system in the scene. Save game
@@ -170,8 +171,10 @@ namespace OpenCity.Session
         public Action Quit;
         /// <summary>The Save game and Load game pages.</summary>
         public SlotMenu Slots { get; private set; }
-        /// <summary>The controls sheet (BACKLOG 65): the Controls row and F1 in the menu open it over the menu; F1 in play opens it alone.</summary>
+        /// <summary>The controls sheet (BACKLOG 65): F1 in the menu opens it over the menu; F1 in play opens it alone.</summary>
         public ControlsSheet Controls { get; private set; }
+        /// <summary>The rebind page (BACKLOG 76): the Controls row opens it over the menu.</summary>
+        public ControlsPage Rebind { get; private set; }
 
         string[] Items => page == 0 ? MainItems : SettingsItems;
 
@@ -183,8 +186,9 @@ namespace OpenCity.Session
         readonly Label[][] values = { new Label[MainItems.Length], new Label[SettingsItems.Length] };
         readonly VisualElement[][] fills = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
         readonly VisualElement[][] bars = { new VisualElement[MainItems.Length], new VisualElement[SettingsItems.Length] };
-        int selected, page;
+        int selected, page, hintVersion = -1;
         Vector2 pointer;
+        Label hint;
 
         public static PauseMenu Create(PlaySession session)
         {
@@ -211,8 +215,9 @@ namespace OpenCity.Session
             rule.style.marginBottom = 16;
             rule.style.backgroundColor = Page.Rule;
             boxes[0].Add(rule);
-            // the keys live on the controls sheet now (one table, BACKLOG 65), not in this box
-            Page.Text(boxes[0], "pause-hint", "Controls, or F1 at any time in play: every key and pad button.", 15, Page.Caption);
+            // the keys live on the controls sheet now (one table, BACKLOG 65), not in this box; the hint names the current F1 (BACKLOG 76)
+            hint = Page.Text(boxes[0], "pause-hint", "", 15, Page.Caption);
+            Hint();
             boxes[1] = Box("settings", "SETTINGS", 1, 6f);
             var note = Page.Text(boxes[1], "settings-note", "Left and right change a setting; it is kept for the next game.", 14, Page.Caption);
             note.style.marginTop = 10;
@@ -223,6 +228,7 @@ namespace OpenCity.Session
             // session on start in the IL2CPP build (smoke jmxtqc1clca78).
             Slots = SlotMenu.Create(transform.parent, session);
             Controls = ControlsSheet.Create(transform.parent, session);
+            Rebind = ControlsPage.Create(transform.parent, this);
             Mark();
         }
 
@@ -278,6 +284,14 @@ namespace OpenCity.Session
                 values[which][i] = value;
             }
             return box;
+        }
+
+        /// <summary>The first page's hint with the current controls-sheet key (drawn again only after a binding changed).</summary>
+        void Hint()
+        {
+            if (hint == null || hintVersion == KeyBindings.Version) return;
+            hintVersion = KeyBindings.Version;
+            hint.text = KeyBindings.Text("Controls: change any key or pad button. {controls} at any time in play: the controls sheet.");
         }
 
         static void Section(VisualElement box, string text, bool show)
@@ -365,6 +379,7 @@ namespace OpenCity.Session
             Open = on;
             if (!on) Slots.Hide();
             if (!on) Controls.Hide();
+            if (!on) Rebind.Hide();
             if (!on) ClosedFrame = Time.frameCount;
             selected = 0;
             page = 0;
@@ -402,24 +417,33 @@ namespace OpenCity.Session
             if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
             if (!Open && ShopBusy) return;
             if (!Open && SheetBusy) return;
+            // BACKLOG 76: the pause binding (P, Esc beside it, Start) and the sheet's (F1) are the player's; the menu's own keys are not
+            bool shut = KeyBindings.PressedBound(BindingSide.Keys, Act.Pause) || KeyBindings.PressedOn(BindingSide.Pad, Act.Pause); // P or Start, not Esc
+            if (Open && (Rebind.Shown || ControlsPage.ClosedFrame == Time.frameCount))
+            {
+                // the rebind page has the keys (it ticks before the menu): P or Start shut the menu, but not the press a capture took
+                // (Esc cancels a capture and nothing else); the Esc or B that shut the page this frame does nothing here
+                if (Rebind.Shown && !Rebind.Swallowing && shut) Show(false);
+                return;
+            }
             if (Open && Slots.Open)
             {
                 // a slot page: P or Start shut the menu; Esc or B go back to it (the page's own keys)
-                if (Hit(kb?.pKey) || Hit(pad?.startButton)) Show(false);
+                if (shut) Show(false);
                 else if (Slots.Tick() is string load) { Show(false); session.Saves.LoadFrom(load); }
                 return;
             }
             if (Open && Controls.Open)
             {
                 // the controls sheet: P or Start shut the menu; F1, Esc, Backspace or B go back to it
-                if (Hit(kb?.pKey) || Hit(pad?.startButton)) Show(false);
+                if (shut) Show(false);
                 else Controls.Tick();
                 return;
             }
-            if (Open && !OnSettings && Hit(kb?.f1Key)) { Controls.Show(true); return; }
-            bool back = Hit(kb?.escapeKey) || Hit(pad?.startButton) || (Open && Hit(pad?.buttonEast));
+            if (Open && !OnSettings && KeyBindings.Pressed(Act.Controls)) { Controls.Show(true); return; }
+            bool back = Hit(kb?.escapeKey) || KeyBindings.PressedOn(BindingSide.Pad, Act.Pause) || (Open && Hit(pad?.buttonEast));
             if (Open && OnSettings && (back || Hit(kb?.backspaceKey))) { ShowSettings(false); return; }
-            if (back || Hit(kb?.pKey)) { Show(!Open); return; }
+            if (back || KeyBindings.Pressed(Act.Pause)) { Show(!Open); return; }
             if (!Open) return;
             if (Hit(kb?.downArrowKey) || Hit(kb?.sKey) || Hit(pad?.dpad.down) || Hit(pad?.leftStick.down)) Move(1);
             if (Hit(kb?.upArrowKey) || Hit(kb?.wKey) || Hit(pad?.dpad.up) || Hit(pad?.leftStick.up)) Move(-1);
@@ -458,7 +482,8 @@ namespace OpenCity.Session
         // play-session 03d/03e); after the frame's input and the route's coroutines, so a page opened or shut this frame counts.
         void LateUpdate()
         {
-            if (boxes[0] != null) boxes[0].style.visibility = Open && (Slots.Open || Controls.Open) ? Visibility.Hidden : Visibility.Visible;
+            if (boxes[0] != null) boxes[0].style.visibility = Open && (Slots.Open || Controls.Open || Rebind.Shown) ? Visibility.Hidden : Visibility.Visible;
+            if (Open) Hint();
         }
 
         void Move(int by)
@@ -494,7 +519,7 @@ namespace OpenCity.Session
             {
                 case ResumeItem: Show(false); break;
                 case SaveItem: case LoadItem: Slots.Show(Selected == SaveItem); break;
-                case ControlsItem: Controls.Show(true); break;
+                case ControlsItem: Rebind.Show(); break;
                 case SettingsItem: ShowSettings(true); break;
                 case BackItem: ShowSettings(false); break;
                 case QuitItem:

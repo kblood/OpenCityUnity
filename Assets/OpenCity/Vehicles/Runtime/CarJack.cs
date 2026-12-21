@@ -28,7 +28,6 @@ using GameSystems.Traffic;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -47,10 +46,27 @@ namespace OpenCity.Vehicles
         /// <summary>Added to the car's entryRange for a traffic car's door (m): it may be moving, and a car stopped in the next lane is
         /// as far as the kerb lets him come.</summary>
         public const float ReachExtra = 1f;
-        public const string StealPrompt = "F  Steal car";
+        /// <summary>"F  Steal car" with the player's own key.</summary>
+        public static string StealPrompt => KeyBindings.Prompt(Act.Enter, "Steal car");
         /// <summary>Lane car-dive: a car faster than <see cref="MaxSpeed"/> is jacked on the move up to this speed (m/s, 25 km/h), F held.</summary>
         public static readonly float HoldMaxSpeed = (float)CarjackOdds.HoldMaxMps;
-        public const string HoldPrompt = "Hold F  Jack car";
+        /// <summary>"Hold F  Jack car" with the player's own key.</summary>
+        public static string HoldPrompt
+        {
+            get
+            {
+                if (holdPrompt == null || holdVersion != KeyBindings.Version || !ReferenceEquals(holdSet, KeyBindings.Set))
+                {
+                    holdVersion = KeyBindings.Version;
+                    holdSet = KeyBindings.Set;
+                    holdPrompt = "Hold " + KeyBindings.Prompt(Act.Enter, "Jack car");
+                }
+                return holdPrompt;
+            }
+        }
+        static string holdPrompt;
+        static int holdVersion;
+        static object holdSet;
         /// <summary>A moving car's door is offered from this far (m), and the run ends when it gets this far away (m), or after this long (s).</summary>
         public const float ChaseReach = 6f, ChaseLoseM = 12f, ChaseSeconds = 6f;
         /// <summary>The run alongside goes at up to this speed (m/s; a sprint burst, faster than the on-foot sprint), and the walk to the
@@ -233,19 +249,11 @@ namespace OpenCity.Vehicles
             if (id != null) Debug.Log($"[carjack] prompt -> {id}");
         }
 
-        static bool FootHeld()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.isPressed) || (pad != null && pad.buttonWest.isPressed && !PadRules.AimHeld(pad));
-        }
+        // get-in held on foot (F or the pad's X as bound), not while LT + X reloads
+        static bool FootHeld() => KeyBindings.Held(Act.Enter, Ctx.Foot) && !KeyBindings.Held(Act.Reload, Ctx.Foot);
 
-        static bool FootPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
-        }
+        // F or Shift+F, pad X or LB + X; LT held: X reloads (LT + X yields)
+        static bool FootPressed() => KeyBindings.EnterOnFoot();
 
         /// <summary>The nearest traffic car slow enough whose driver's door is in reach, and how far that door is from the feet (m).</summary>
         public bool Candidate(out TrafficCar best, out float bestMetres) => Candidate(out best, out bestMetres, out _);

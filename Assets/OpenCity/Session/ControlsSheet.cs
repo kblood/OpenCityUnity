@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenCity.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -10,6 +11,8 @@ namespace OpenCity.Session
     /// columns. F1 opens it over the game (paused, like the map); the pause menu's Controls row opens it over the menu (Start or a
     /// pad: there is no free pad button for a sheet of its own). F1, Esc, Backspace or B go back (to the game, or to the menu); P or
     /// Start from the menu shut the menu. Its own panel, a sibling of the pause menu's (<see cref="Page.Panel"/>).
+    /// <para>BACKLOG 76: the rows name the player's own bindings (<see cref="KeyBindings.Text"/>), redrawn when they change; F1 and
+    /// P are the controls and pause bindings, Esc, Backspace and B stay the menus' own keys.</para>
     /// </summary>
     public sealed class ControlsSheet : MonoBehaviour
     {
@@ -35,7 +38,9 @@ namespace OpenCity.Session
         PanelSettings settings;
         VisualElement root, box;
         readonly List<Label> labels = new List<Label>();
-        int shownFrame = -1;
+        // the labels that name bindings, with their templates, redrawn on a new KeyBindings.Version
+        readonly List<(Label label, string template, bool pad)> bound = new List<(Label, string, bool)>();
+        int shownFrame = -1, drawn = -1;
 
         public static readonly Color Pad = new Color32(0x9f, 0xc6, 0xd8, 255);
         const float KeysWidth = 178f, PadWidth = 150f, Gap = 34f;
@@ -106,6 +111,7 @@ namespace OpenCity.Session
             columns.style.alignItems = Align.FlexStart;
             box.Add(columns);
             var weights = new List<float>();
+            drawn = KeyBindings.Version;
             foreach (var s in Table.Sections) weights.Add(2.2f + s.Rows.Count + Wraps(s) + (string.IsNullOrEmpty(s.Note) ? 0f : 1.4f));
             int[] starts = ControlsTable.Split(weights, Columns);
             for (int c = 0; c < starts.Length; c++)
@@ -125,8 +131,8 @@ namespace OpenCity.Session
             foot.style.paddingTop = 10;
             foot.style.borderTopWidth = 1; foot.style.borderTopColor = Page.Rule;
             box.Add(foot);
-            Text(foot, "controls-back", "F1, Esc or B: back", 15, Page.Caption);
-            Text(foot, "controls-pad", "On a gamepad: Start, then Controls", 15, Page.Caption);
+            Bound(Text(foot, "controls-back", "", 15, Page.Caption), "{controls}, Esc or B: back");
+            Bound(Text(foot, "controls-pad", "", 15, Page.Caption), "On a gamepad: {pad:pause}, Controls, then Y");
 
             root.style.display = DisplayStyle.None;
             root.RegisterCallback<GeometryChangedEvent>(_ => FitToPanel());
@@ -137,7 +143,7 @@ namespace OpenCity.Session
         static float Wraps(ControlsTable.Section s)
         {
             float extra = 0f;
-            foreach (var r in s.Rows) extra += Mathf.Max(0, Mathf.Ceil(r.What.Length / 30f) - 1, Mathf.Ceil(r.Keys.Length / 19f) - 1);
+            foreach (var r in s.Rows) extra += Mathf.Max(0, Mathf.Ceil(r.WhatText.Length / 30f) - 1, Mathf.Ceil(r.KeysText.Length / 19f) - 1);
             return extra;
         }
 
@@ -156,20 +162,47 @@ namespace OpenCity.Session
                 row.style.alignItems = Align.FlexStart;
                 row.style.paddingTop = row.style.paddingBottom = 2.5f;
                 column.Add(row);
-                var keys = Text(row, row.name + "-keys", r.Keys, 16, Page.Ink, true);
+                var keys = Bound(Text(row, row.name + "-keys", "", 16, Page.Ink, true), r.Keys);
                 keys.style.width = KeysWidth; keys.style.flexShrink = 0; keys.style.whiteSpace = WhiteSpace.Normal; keys.style.paddingRight = 8;
-                var pad = Text(row, row.name + "-pad", r.Pad.Length > 0 ? r.Pad : "–", 15, r.Pad.Length > 0 ? Pad : Page.Rule, r.Pad.Length > 0);
+                var pad = Bound(Text(row, row.name + "-pad", "", 15, Pad, true), r.Pad, true);
                 pad.style.width = PadWidth; pad.style.flexShrink = 0; pad.style.whiteSpace = WhiteSpace.Normal; pad.style.paddingRight = 8;
-                var what = Text(row, row.name + "-what", r.What, 15, Page.Caption);
+                var what = Bound(Text(row, row.name + "-what", "", 15, Page.Caption), r.What);
                 what.style.flexGrow = 1; what.style.flexShrink = 1; what.style.whiteSpace = WhiteSpace.Normal;
             }
             if (!string.IsNullOrEmpty(s.Note))
             {
-                var note = Text(column, "controls-" + s.Id + "-note", s.Note, 14, Page.Caption);
+                var note = Bound(Text(column, "controls-" + s.Id + "-note", "", 14, Page.Caption), s.Note);
                 note.style.whiteSpace = WhiteSpace.Normal;
                 note.style.marginTop = 4;
                 note.style.unityFontStyleAndWeight = FontStyle.Italic;
             }
+        }
+
+        /// <summary>Draws <paramref name="label"/> from <paramref name="template"/> now and on every new binding.</summary>
+        Label Bound(Label label, string template, bool pad = false)
+        {
+            bound.Add((label, template ?? "", pad));
+            Draw(label, template ?? "", pad);
+            return label;
+        }
+
+        /// <summary>A pad cell with nothing to press ("" or an unbound action) shows a dim dash.</summary>
+        static void Draw(Label label, string template, bool pad)
+        {
+            string text = KeyBindings.Text(template);
+            if (!pad) { label.text = text; return; }
+            bool none = text.Length == 0 || text == KeyBindings.Unbound;
+            label.text = none ? KeyBindings.Unbound : text;
+            label.style.color = none ? Page.Rule : Pad;
+            label.style.unityFontStyleAndWeight = none ? FontStyle.Normal : FontStyle.Bold;
+        }
+
+        /// <summary>The bindings' text again when they changed since it was drawn (a rebind on the pause menu's Controls page).</summary>
+        public void Redraw()
+        {
+            if (drawn == KeyBindings.Version) return;
+            drawn = KeyBindings.Version;
+            foreach (var (label, template, pad) in bound) Draw(label, template, pad);
         }
 
         /// <summary>Shrinks the sheet to the panel where the panel is shorter than the sheet (a wide screen's panel is under 1080 high).</summary>
@@ -198,6 +231,7 @@ namespace OpenCity.Session
             Open = true;
             FromMenu = fromMenu;
             shownFrame = Time.frameCount;
+            Redraw();
             if (!fromMenu)
             {
                 session.Hold(true);
@@ -230,23 +264,25 @@ namespace OpenCity.Session
         public bool Tick()
         {
             if (!Open || shownFrame == Time.frameCount) return false; // the Enter that opened it
-            var kb = Keyboard.current;
-            if (MenuKeys.Read().Back || Hit(kb?.f1Key)) { Hide(); return true; }
+            Redraw();
+            if (MenuKeys.Read().Back || KeyBindings.Pressed(Act.Controls)) { Hide(); return true; }
             return false;
         }
 
         void Update()
         {
             if (FromMenu) return; // the menu drives it
-            var kb = Keyboard.current;
             if (!Open)
             {
-                if (Hit(kb?.f1Key)) Show(false);
+                if (KeyBindings.Pressed(Act.Controls)) Show(false);
                 return;
             }
             if (shownFrame == Time.frameCount) return;
+            Redraw();
+            var kb = Keyboard.current;
             var pad = Gamepad.current;
-            if (Hit(kb?.f1Key) || Hit(kb?.escapeKey) || Hit(kb?.backspaceKey) || Hit(kb?.pKey) || Hit(pad?.buttonEast) || Hit(pad?.startButton)) Hide();
+            // the pause binding (P, Esc, Start) shuts it too; Esc, Backspace and B stay the menus' own back keys
+            if (KeyBindings.Pressed(Act.Controls) || KeyBindings.Pressed(Act.Pause) || Hit(kb?.escapeKey) || Hit(kb?.backspaceKey) || Hit(pad?.buttonEast) || Hit(pad?.startButton)) Hide();
         }
 
         void OnDestroy()

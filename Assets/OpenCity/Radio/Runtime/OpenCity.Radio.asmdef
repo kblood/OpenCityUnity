@@ -2,6 +2,7 @@
     "name": "OpenCity.Radio",
     "rootNamespace": "OpenCity.Radio",
     "references": [
+        "GameSystems.Bindings",
         "GameSystems.Soundscape",
         "GameSystems.Radio",
         "OpenCity.CityData",

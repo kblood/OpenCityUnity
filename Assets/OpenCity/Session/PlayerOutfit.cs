@@ -2,8 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using GameSystems.PlayerState;
+using OpenCity.Player;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Session
 {
@@ -21,7 +21,8 @@ namespace OpenCity.Session
         /// <summary>The prompt shows within this of a wardrobe point (m, flat).</summary>
         public const float Reach = 2.6f;
         public const float FadeOut = 0.3f, FadeHold = 0.35f, FadeIn = 0.35f;
-        public const string Prompt = "E  Change clothes  $40";
+        /// <summary>The wardrobe's prompt with the use key ("E  Change clothes  $40").</summary>
+        public static string Prompt => KeyBindings.Prompt(Act.Use, "Change clothes  $40");
         public const string NoCash = "Not enough cash";
 
         /// <summary>One look: its id (the description's), its name, the jacket's and the trousers' tint.</summary>
@@ -60,7 +61,7 @@ namespace OpenCity.Session
         public Wallet Wallet;
         /// <summary>The player may use the wardrobe now (on foot, in play); null: always.</summary>
         public Func<bool> CanUse;
-        /// <summary>The key pressed this frame (null: E or the pad's B).</summary>
+        /// <summary>The key pressed this frame (null: the use binding on foot, E or the pad's B).</summary>
         public Func<bool> Pressed;
         /// <summary>Another prompt has E now (stopping a call): the wardrobe waits.</summary>
         public Func<bool> Busy;
@@ -134,12 +135,7 @@ namespace OpenCity.Session
             StartCoroutine(Change((Current + 1) % Variants.Length));
         }
 
-        static bool KeyPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return kb != null && kb.eKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame;
-        }
+        static bool KeyPressed() => KeyBindings.Pressed(Act.Use, Ctx.Foot);
 
         /// <summary>Behind a short fade, the next outfit (paid already).</summary>
         IEnumerator Change(int to)

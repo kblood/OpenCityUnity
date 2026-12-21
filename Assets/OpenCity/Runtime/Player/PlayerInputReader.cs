@@ -1,3 +1,4 @@
+using GameSystems.Bindings;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -24,6 +25,8 @@ namespace OpenCity.Player
     /// Space jumps, the mouse looks. Caps Lock toggles jog (a key the browser build leaves free; jog is the Unity client's third
     /// gait). Gamepad: left stick moves (half tilt walks, full tilt jogs), left stick press sprints, south button jumps, right
     /// stick looks. The smoke route drives the same devices with queued Input System state events.
+    /// <para>BACKLOG 76: the keys and buttons are the player's bindings (<see cref="KeyBindings"/>, on foot, with any fixed
+    /// alternate of the table); the sticks and the mouse are read as they are.</para>
     /// </summary>
     public sealed class PlayerInputReader
     {
@@ -37,21 +40,18 @@ namespace OpenCity.Player
         public PlayerIntent Read(float dt)
         {
             var intent = new PlayerIntent();
-            var kb = Keyboard.current;
             var mouse = Mouse.current;
             var pad = Gamepad.current;
             Vector2 move = Vector2.zero;
             bool sprint = false, jump = false;
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed) move.y += 1f;
-                if (kb.sKey.isPressed) move.y -= 1f;
-                if (kb.dKey.isPressed) move.x += 1f;
-                if (kb.aKey.isPressed) move.x -= 1f;
-                sprint |= kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                jump |= kb.spaceKey.wasPressedThisFrame;
-                if (kb.capsLockKey.wasPressedThisFrame) JogToggled = !JogToggled;
-            }
+            const BindingSide keys = BindingSide.Keys;
+            if (KeyBindings.HeldOn(keys, Act.WalkForward, Ctx.Foot)) move.y += 1f;
+            if (KeyBindings.HeldOn(keys, Act.WalkBack, Ctx.Foot)) move.y -= 1f;
+            if (KeyBindings.HeldOn(keys, Act.WalkRight, Ctx.Foot)) move.x += 1f;
+            if (KeyBindings.HeldOn(keys, Act.WalkLeft, Ctx.Foot)) move.x -= 1f;
+            sprint |= KeyBindings.HeldOn(keys, Act.Sprint, Ctx.Foot);
+            jump |= KeyBindings.PressedOn(keys, Act.Jump, Ctx.Foot);
+            if (KeyBindings.Pressed(Act.Jog, Ctx.Foot)) JogToggled = !JogToggled;
             if (move.sqrMagnitude > 1f) move.Normalize();
             float speed = move.sqrMagnitude > 0f ? (sprint ? SprintSpeed : JogToggled ? JogSpeed : WalkSpeed) : 0f;
             if (pad != null)
@@ -60,12 +60,12 @@ namespace OpenCity.Player
                 float m = Mathf.Clamp01(stick.magnitude);
                 if (m > 0.15f && m > move.magnitude)
                 {
-                    bool padSprint = pad.leftStickButton.isPressed;
+                    bool padSprint = KeyBindings.HeldOn(BindingSide.Pad, Act.Sprint, Ctx.Foot);
                     move = stick / Mathf.Max(m, 1e-4f) * m;
                     speed = padSprint ? SprintSpeed : m < 0.6f ? WalkSpeed * Mathf.InverseLerp(0.15f, 0.6f, m) : Mathf.Lerp(WalkSpeed, JogSpeed, Mathf.InverseLerp(0.6f, 1f, m));
                     sprint |= padSprint;
                 }
-                jump |= pad.buttonSouth.wasPressedThisFrame;
+                jump |= KeyBindings.PressedOn(BindingSide.Pad, Act.Jump, Ctx.Foot);
                 intent.Look += pad.rightStick.ReadValue() * new Vector2(1f, 1f) * StickLookPixelsPerSecond * dt;
             }
             if (mouse != null) intent.Look += mouse.delta.ReadValue();

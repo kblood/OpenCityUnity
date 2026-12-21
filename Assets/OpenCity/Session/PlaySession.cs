@@ -278,6 +278,7 @@ namespace OpenCity.Session
             // the player's mix and view settings; an unattended session (a test, a smoke) runs at the defaults and saves nothing
             OpenCity.Audio.AudioMix.Begin(gameObject, !Setup.Unattended);
             ViewSettings.Begin(!Setup.Unattended);
+            KeyBindings.Begin(!Setup.Unattended); // BACKLOG 76: the player's keys and buttons from the settings file
             if (!Setup.Unattended)
             {
                 string tier = PlayerPrefs.GetString(TierKey, "");
@@ -606,16 +607,11 @@ namespace OpenCity.Session
             Cash?.Shift(delta);
         }
 
-        /// <summary>The struggle against the cuffs: F, or the pad's south button, pressed this frame (read while the controls are
-        /// held: the police hold them while they cuff).</summary>
+        /// <summary>The struggle against the cuffs: F, or the pad's south button (the struggle binding), pressed this frame (read
+        /// while the controls are held: the police hold them while they cuff).</summary>
         StrugglePresses struggle;
 
-        static bool StruggleKey()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return kb != null && kb.fKey.wasPressedThisFrame || pad != null && pad.buttonSouth.wasPressedThisFrame;
-        }
+        static bool StruggleKey() => KeyBindings.Pressed(Act.Struggle, Ctx.Cuffed);
 
         /// <summary>Lane shooting: a gunshot is heard as far as its loudness (m): walkers flee or cower, drivers speed away; a round
         /// landing among people startles those right there too.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GameSystems.Saves;
+using OpenCity.Player;
 using UnityEngine;
 
 namespace OpenCity.Session
@@ -10,21 +11,32 @@ namespace OpenCity.Session
     /// page draw and that <c>tools/controls-sheet.mjs</c> writes into the README. Sections in order, rows of the keyboard and mouse
     /// keys, the gamepad's (Xbox names; empty: none) and what they do. Built from the input code, not from memory: a lane that adds
     /// or moves a key changes the JSON and reruns the tool.
+    /// <para>BACKLOG 76 (v2): the cells are templates, {id} the keys bound to an action and {pad:id} its pad button
+    /// (<see cref="KeyBindings.Text"/>), so the sheet shows the player's own bindings; the file's actions are
+    /// <see cref="KeyBindings"/>' catalog.</para>
     /// </summary>
     public sealed class ControlsTable
     {
         public const string Resource = "OpenCityControls";
-        public const string Schema = "opencity.controls.v1";
+        public const string Schema = "opencity.controls.v2";
 
+        /// <summary>A row's cells as templates ("{ride}", "{pad:ride}, {pad:enter} (hold)").</summary>
         public sealed class Row
         {
             public string Keys, Pad, What;
+
+            /// <summary>The cells with the current bindings in ("Shift+F", "LB + X, X (hold)").</summary>
+            public string KeysText => KeyBindings.Text(Keys);
+            public string PadText => KeyBindings.Text(Pad);
+            public string WhatText => KeyBindings.Text(What);
         }
 
         public sealed class Section
         {
             public string Id, Title, Note;
             public readonly List<Row> Rows = new List<Row>();
+
+            public string NoteText => string.IsNullOrEmpty(Note) ? "" : KeyBindings.Text(Note);
         }
 
         public readonly List<Section> Sections = new List<Section>();

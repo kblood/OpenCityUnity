@@ -77,6 +77,48 @@ namespace OpenCity.Tests
         static string[] Cars() => CarCatalog.Slice;
 
         /// <summary>
+        /// The Linden's and Skarv's boot-lid tail lamps (Lamp_TailLid_L/R) light with the tail lamps, and their daytime running
+        /// strips (Lamp_DRL_L/R) with the engine (GameSystems vehicles 0.10.0): before, CarkitVisual held both dark.
+        /// </summary>
+        [TestCase("linden_saloon")]
+        [TestCase("skarv_gt")]
+        public void TailLidAndDaytimeLampsLight(string id)
+        {
+            var model = Object.Instantiate(CarCatalog.Model(id));
+            try
+            {
+                var visual = new CarkitVisual(model.transform);
+                Assert.IsTrue(visual.LampNodes.ContainsKey("taillid"), "Lamp_TailLid_* nodes");
+                Assert.IsTrue(visual.LampNodes.ContainsKey("drl"), "Lamp_DRL_* nodes");
+                var block = new MaterialPropertyBlock();
+                int emissionId = Shader.PropertyToID("_EmissionColor");
+                float Glow(string kind)
+                {
+                    float most = 0f;
+                    foreach (Transform node in visual.LampNodes[kind])
+                        foreach (var r in node.GetComponentsInChildren<Renderer>(true))
+                            for (int m = 0; m < r.sharedMaterials.Length; m++)
+                            {
+                                if (r.sharedMaterials[m] == null || !r.sharedMaterials[m].name.StartsWith("Lamp_")) continue;
+                                r.GetPropertyBlock(block, m);
+                                most = Mathf.Max(most, block.GetColor(emissionId).maxColorComponent);
+                            }
+                    return most;
+                }
+                visual.SetLamps(default);
+                Assert.AreEqual(0f, Glow("taillid"), "dark with the lights off");
+                Assert.AreEqual(0f, Glow("drl"), "dark with the engine off");
+                visual.SetLamps(LampChannels.From(true, 0, 1, false, false, 0));
+                Assert.Greater(Glow("taillid"), 0.5f, "the boot-lid lamps light with the tail lamps");
+                Assert.AreEqual(0f, Glow("drl"), "the running lamps follow the engine, not the light switch");
+                visual.SetLamps(LampChannels.From(false, 0, 1, false, false, 0, true));
+                Assert.Greater(Glow("drl"), 0.5f, "the running lamps light while the engine runs");
+                Assert.AreEqual(0f, Glow("taillid"));
+            }
+            finally { Object.DestroyImmediate(model); }
+        }
+
+        /// <summary>
         /// BACKLOG 24: the places the car-entry route and CarEntrySkinTests press F from (CarEntryRoute.StartAt) are in the
         /// 2.45 m reach of every slice car's front doors, and the Mote, Vireo and Halden keep the fixed starts they were drawn on.
         /// </summary>

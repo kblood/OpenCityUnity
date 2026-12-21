@@ -8,6 +8,7 @@
   python tools/character/vehicle-clearance/finish.py tolvan       the last pass: hands on them, the whole skin out of the car
   python tools/character/vehicle-clearance/skin.py                checks them: the real skin against the car's triangles
   python tools/character/vehicle-clearance/write.py               writes the game's files
+  python tools/character/vehicle-clearance/push_height.py         then: the Tolvan's door is shut with the elbow down
 
 The takes of the first three cars (mote, vireo, halden) are in the game as they were solved: do not solve them again.
 

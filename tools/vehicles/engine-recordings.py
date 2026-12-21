@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engine loops from real CC0 recordings (BigSoundBank: Joseph Sardin, and DenisChardonnet for 0290/0291; CC0 1.0), for the cars and the motorcycle.
+"""Engine loops from real CC0 recordings (BigSoundBank: Joseph Sardin, and DenisChardonnet for 0290/0291; CC0 1.0), for the cars, the box truck's idle and the motorcycle.
 
   python tools/vehicles/engine-recordings.py            # fetch (cached, sha256-checked), cut, write the loops + tables
   python tools/vehicles/engine-recordings.py --plots D  # also write per-layer diagnostic spectrograms to folder D
@@ -54,6 +54,10 @@ SOURCES = {
                  title='75 cm3 Motorcycle Acceleration', sha256='8f4e365afd25258bd32e19f269e2b6125020da7f4cf54e1eda1a56b47299d468'),
     '0884': dict(page='https://bigsoundbank.com/starting-a-motorcycle-s0884.html', file='https://bigsoundbank.com/UPLOAD/bwf-en/0884.wav',
                  title='Starting a motorcycle', sha256='1531f26805bd726075944e39e68032bd250d4fcedfd26ad45b857a5b945ece35'),
+    # lane night-manifest (2026-12-21): a parked truck's diesel at idle ("moteur de camion a l'arret": the truck stands, the engine
+    # runs), steady over its 14.6 s; its comb is 28.6 Hz (lines 57 and 86 Hz are orders 2 and 3)
+    '1442': dict(page='https://bigsoundbank.com/truck-engine-1-s1442.html', file='https://bigsoundbank.com/UPLOAD/bwf-en/1442.wav',
+                 title='Truck engine #1', sha256='0a4d978f7daa370eb89f96161dd1577592416e98b938ee33f38be9f57ec2631d'),
 }
 AUTHOR = 'Joseph Sardin (BigSoundBank / LaSonotheque)'
 AUTHORS = {'0290': 'DenisChardonnet (BigSoundBank / LaSonotheque)', '0291': 'DenisChardonnet (BigSoundBank / LaSonotheque)'}  # per the sound pages
@@ -77,6 +81,8 @@ LAYERS = [
          note='neutral idle of a 1.1 l 4-cylinder petrol hatchback, 22.0-28.0 s of the recording'),
     dict(name='car_idle_b', out='car', kind='idle', src='0674', ramps=[[[19.0, 181], [27.0, 180]]], perHz=6, native=1080, maxLen=3.0,
          note='idle of a petrol car with a holed silencer (throaty), 19-27 s; line 180 Hz is order 10 of a 36 Hz firing rate'),
+    dict(name='truck_idle', out='car', kind='idle', src='1442', ramps=None, cut=[1.0, 13.0], native=858, maxLen=3.0,
+         note='idle of a parked truck diesel, 1-13 s; steady (28.6 Hz comb, taken as a 4-cylinder firing rate: 858 rpm), cut on its own 720-degree cycle, not flattened'),
     dict(name='car_on_low', out='car', kind='on', src=['0291', '0291', '0290'], ramps=[R0291_A, R0291_B, R0290_A], perHz=15, native=2500, maxLen=1.2, window=0.2),
     dict(name='car_on_mid', out='car', kind='on', src=['0291', '0291', '0290'], ramps=[R0291_A, R0291_B, R0290_A], perHz=15, native=3500, maxLen=1.2),
     dict(name='car_on_high', out='car', kind='on', src=['0291', '0290', '0291'], ramps=[R0291_B, R0290_A, R0291_A], perHz=15, native=4800, maxLen=1.2, window=0.2),
@@ -106,12 +112,16 @@ CAR_PROFILES = {
     # (catalog.js: linden_saloon 0.55) is not in this table: it comes with the car data (CarData engineGain, PlayerCar.EngineGain).
     'linden_saloon': dict(idle='car_idle_a', pitchScale=0.9),  # the luxury saloon: smooth and low, like the SUV
     'skarv_gt': dict(idle='car_idle_b', pitchScale=1.1),       # the mid-engine GT: the throaty idle, revved a tone higher
-    'tolvan_box': dict(idle='car_idle_a', pitchScale=0.8),     # the box truck: deepest (pitchClamp's 0.77 floor bounds it)
+    # the box truck (lane night-manifest): its own CC0 diesel idle (truck_idle, 858 rpm native: the sim's 650 rpm idle x 1.3 plays it as
+    # recorded); its 650-2250 rpm range lands between the car loops' low and mid layers, which it borrows a transposition lower
+    # (pitch 0.85: CarEngineAudio applies it to the borrowed on/off loops and the starter and shutdown, not to its own idle)
+    'tolvan_box': dict(idle='truck_idle', pitchScale=1.3, pitch=0.85),
 }
 
 
 def runtime_table(layers):
-    def chain(kind): return [dict(clip=l['name'], nativeRpm=l['native']) for l in sorted((l for l in layers if l['kind'] == kind and l['out'] == 'car'), key=lambda l: l['native'])]
+    # the car idles first (Idle[0] is the fallback of a car with no profile), then the truck's
+    def chain(kind): return [dict(clip=l['name'], nativeRpm=l['native']) for l in sorted((l for l in layers if l['kind'] == kind and l['out'] == 'car'), key=lambda l: (l['name'].startswith('truck'), l['native']))]
     return {'schema': 'opencity-unity.car-engine.v1', 'note': 'written by tools/vehicles/engine-recordings.py; CC0 recordings, see asset-ledger.json',
             'pitchClamp': PITCH_CLAMP, 'idle': chain('idle'), 'on': chain('on'), 'off': chain('off'),
             'starter': 'car_starter', 'shutdown': 'car_shutdown', 'starterCatchS': 0.55, 'cars': CAR_PROFILES}

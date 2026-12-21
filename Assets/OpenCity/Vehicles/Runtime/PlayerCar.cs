@@ -530,7 +530,8 @@ namespace OpenCity.Vehicles
                 bool side = Running || Indicators.Hazards;
                 // the carkit's *_L / *_FL lamp nodes sit at glTF -x, which with +z forward is the car's right (Unity +x after the
                 // import), so CarkitVisual's Left channel lights the right-hand lamps: the left indicator drives its Right channel
-                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, side && Indicators.RightLit, side && Indicators.LeftLit, 0);
+                // the daytime running lamps (the Linden's and Skarv's Lamp_DRL_* strips) glow while the engine runs
+                var lamps = LampChannels.From(Lights, Controls.Brake, Controls.Gear, side && Indicators.RightLit, side && Indicators.LeftLit, 0, Running);
                 if (!Running) lamps.Brake = lamps.Reverse = false; // the engine off: the held brake lights nothing (a parked car)
                 if (Flash) { lamps.Head = lamps.Tail = lamps.Left = lamps.Right = true; }
                 Visual.SetLamps(lamps);
@@ -697,7 +698,8 @@ namespace OpenCity.Vehicles
             if (c.Gear != previousGear && c.Gear > 0 && previousGear > 0) shiftUntil = Time.time + 0.12f;
             previousGear = c.Gear;
             bool on = Running && c.Rpm > 0;
-            float load = Mathf.Clamp01((float)(System.Math.Abs(c.DriveN) / 10000.0));
+            // the browser's load (sound/city.js): a heavy vehicle (over 2400 kg, the Tolvan) pulls 22 kN at full load, a car 10 kN
+            float load = Mathf.Clamp01((float)(System.Math.Abs(c.DriveN) / (Data.Tuning != null && Data.Tuning.MassKg > 2400 ? 22000.0 : 10000.0)));
             EngineGain = on ? (0.23f + load * 0.27f) * (Time.time < shiftUntil ? 0.44f : 1f) * (float)Data.EngineGain : 0f;
             // the horn needs a fresh press once the player is in: L3 still held from sprinting on foot does not honk on getting in
             if (!AcceptInput) hornArmed = false;

@@ -16,7 +16,13 @@ namespace OpenCity.Vehicles
     public sealed class CarEngineAudio
     {
         public sealed class Layer { public string Clip; public float NativeRpm; }
-        public sealed class Profile { public string Idle; public float PitchScale = 1f; }
+        /// <summary>
+        /// A car's voice: its idle loop, the scale from its engine speed to the recordings' (where its rpm range falls in the
+        /// chain), and a transposition after the clamp of the loops it borrows (<see cref="Pitch"/>: 1 as recorded): the Tolvan box
+        /// truck idles on a truck diesel recording of its own (truck_idle) and plays the car loops' on and off load layers, the
+        /// starter and the shutdown lower; its own idle stays at its recorded pitch.
+        /// </summary>
+        public sealed class Profile { public string Idle; public float PitchScale = 1f; public float Pitch = 1f; }
 
         public sealed class Table
         {
@@ -56,7 +62,7 @@ namespace OpenCity.Vehicles
             foreach (var kv in Jn.Obj(root, "cars"))
             {
                 var d = Jn.Obj(kv.Value, kv.Key);
-                t.Cars[kv.Key] = new Profile { Idle = Jn.Str(d, "idle"), PitchScale = (float)Jn.Num(d, "pitchScale", 1) };
+                t.Cars[kv.Key] = new Profile { Idle = Jn.Str(d, "idle"), PitchScale = (float)Jn.Num(d, "pitchScale", 1), Pitch = (float)Jn.Num(d, "pitch", 1) };
             }
             return t;
         }
@@ -116,6 +122,8 @@ namespace OpenCity.Vehicles
         }
 
         public float PitchScale => profile.PitchScale;
+        /// <summary>The car's transposition (<see cref="Profile.Pitch"/>), applied to the on and off load loops and the one-shots after the clamp.</summary>
+        public float PitchShift => profile.Pitch;
         public string IdleClip => layers[0].Clip;
         /// <summary>The loudest layer's clip, its rank by rpm (0 idle, 1 low, 2 mid, 3 high) and its pitch.</summary>
         public string LayerClip { get; private set; }
@@ -156,7 +164,12 @@ namespace OpenCity.Vehicles
             sources = new AudioSource[layers.Length];
             for (int i = 0; i < layers.Length; i++) sources[i] = Source(Clip(layers[i].Clip), true);
             oneShot = Source(null, false);
+            oneShot.pitch = profile.Pitch; // the starter and the shutdown in the car's own key
         }
+
+        /// <summary>Layer <paramref name="i"/>'s pitch at chain rpm <paramref name="r"/>: clamped, and the borrowed loops (every
+        /// layer but the car's own idle, 0) transposed by <see cref="Profile.Pitch"/>.</summary>
+        float LayerPitch(int i, float r) => Mathf.Clamp(r / layers[i].NativeRpm, data.PitchMin, data.PitchMax) * (i == 0 ? 1f : profile.Pitch);
 
         /// <summary>
         /// One frame: <paramref name="gain"/> is the engine's gain (0 = silent, every loop stopped), rpm the chassis' engine speed,
@@ -186,7 +199,7 @@ namespace OpenCity.Vehicles
             for (int i = 0; i < weights.Length; i++) { weights[i] *= norm; if (weights[i] > weights[top]) top = i; }
             LayerRank = top == 0 ? 0 : 1 + (top - 1) % n;
             LayerClip = layers[top].Clip;
-            Pitch = Mathf.Clamp(r / layers[top].NativeRpm, data.PitchMin, data.PitchMax);
+            Pitch = LayerPitch(top, r);
 
             // under the starter the loops come in once the engine has caught
             float catchUp = Mathf.Clamp01((time - startedAt - data.StarterCatchS) / 0.6f);
@@ -205,7 +218,7 @@ namespace OpenCity.Vehicles
                 var s = sources[i];
                 float v = master * weights[i];
                 s.volume = v;
-                s.pitch = Mathf.Clamp(r / layers[i].NativeRpm, data.PitchMin, data.PitchMax);
+                s.pitch = LayerPitch(i, r);
                 if (v > 0.002f && !s.isPlaying && s.clip != null)
                 {
                     s.timeSamples = UnityEngine.Random.Range(0, Math.Max(1, s.clip.samples - 1)); // loops of one car never start in phase

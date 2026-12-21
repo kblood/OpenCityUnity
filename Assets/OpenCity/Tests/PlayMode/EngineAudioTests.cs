@@ -59,7 +59,9 @@ namespace OpenCity.Tests
             foreach (var id in CarCatalog.Slice) Assert.IsTrue(t.Cars.ContainsKey(id), id);
             Assert.Less(t.For("halden_suv").PitchScale, t.For("mote_hatch").PitchScale, "the SUV a tone lower");
             Assert.AreNotEqual(t.For("vireo_coupe").Idle, t.For("mote_hatch").Idle, "the coupe has its own idle");
-            Assert.Less(t.For("tolvan_box").PitchScale, t.For("halden_suv").PitchScale, "the box truck deepest");
+            Assert.AreEqual("truck_idle", t.For("tolvan_box").Idle, "the box truck has the truck recording for its idle");
+            Assert.Less(t.For("tolvan_box").Pitch, 1f, "and the car recordings above it pitched down");
+            Assert.AreEqual(1f, t.For("halden_suv").Pitch, "the cars' as recorded");
             Assert.Greater(t.For("skarv_gt").PitchScale, t.For("mote_hatch").PitchScale, "the GT revs higher");
             Assert.IsNull(Resources.Load<AudioClip>("CarAudio/engine-loop"), "the synthesised loop is gone");
         }

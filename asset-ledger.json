@@ -184,9 +184,9 @@
       "author": "GameSystems contributors (keyed vehicle actions); MakeHuman community (skeleton, CC0)",
       "source": "keyed car entry, seated and exit actions of GameSystems extensions/anim-graph/vehicle-actions.js (MIT, https://github.com/kblood/GameSystems at the commits OpenCity vendor.lock.json pins: anim-graph 166e2273, vehicle dc9367fa, humanoid d37f851a), played on the seat anchors of export/vehicles/<car>.anchors.json at the vehicles.lock.json commit d2b2c2fe for the player body; the browser build plays the same clips",
       "notes": "Original keyed poses, no captured or third-party motion. 30 takes: per car (mote_hatch, vireo_coupe, halden_suv, linden_saloon, skarv_gt, tolvan_box; the two-seaters' passenger takes use their one front passenger door) driver-door enter, passenger-door enter, seated drive idle, driver-door exit and passenger-door exit.",
-      "processing": "tools/character/bake-vehicle-clips.mjs (the GameSystems action runner at the HIGH tier: root warp to the car anchors, hand and foot contact IK, look-at, grips; 60 fps; mirrored passenger-door clips with their marker x mirrored) -> tools/character/vehicle-clearance (moves the body, the root and the hands out of the car's panels, the browser's takes cut 8 to 14 cm into them, and puts the fingers on the handles and levers) -> the bones' turns from rest as 16-bit quaternions in Unity axes, played by VehiclePose; the car-frame root, hips and hand tracks in Resources/player-vehicles.json",
+      "processing": "tools/character/bake-vehicle-clips.mjs (the GameSystems action runner at the HIGH tier: root warp to the car anchors, hand and foot contact IK, look-at, grips; 60 fps; mirrored passenger-door clips with their marker x mirrored) -> tools/character/vehicle-clearance (moves the body, the root and the hands out of the car's panels, the browser's takes cut 8 to 14 cm into them, and puts the fingers on the handles and levers) -> tools/character/vehicle-clearance/push_height.py (the Tolvan's exits: the arm that shuts the door lowered to chest height, solved here, no other source) -> the bones' turns from rest as 16-bit quaternions in Unity axes, played by VehiclePose; the car-frame root, hips and hand tracks in Resources/player-vehicles.json",
       "sha256": {
-        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "49a1c3b03b91f498d7c1294e96e4f44daab6b36ec5bc658c1b3d2cac4fd4559d"
+        "Assets/OpenCity/Characters/Player/Resources/player-vehicles-pose.bytes": "2a18ec0ddfd08e01ac7ad40836adc0b731fb8a08ad41f517a2c926faa1fdc5db"
       }
     },
     {
@@ -456,11 +456,12 @@
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_mid.ogg",
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_high.ogg",
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_starter.ogg",
-        "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg"
+        "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg",
+        "Assets/OpenCity/Vehicles/Resources/CarAudio/truck_idle.ogg"
       ],
       "licence": "CC0-1.0",
-      "author": "Joseph Sardin (0187, 0189, 0674, 0966) and DenisChardonnet (0290, 0291), BigSoundBank / LaSonotheque",
-      "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-16: 0187 Car (Arrival, Stop, Departure) <https://bigsoundbank.com/car-arrival-stop-departure-s0187.html>, 0189 Car, Starting and Departure <https://bigsoundbank.com/car-starting-and-departure-s0189.html>, 0290 Motor car #1 <https://bigsoundbank.com/motor-car-1-s0290.html>, 0291 Car Engine #2 <https://bigsoundbank.com/car-engine-2-s0291.html>, 0674 Damaged muffler #2 (parked car) <https://bigsoundbank.com/damaged-muffler-2-parked-car-s0674.html>, 0966 Small gasoline engine <https://bigsoundbank.com/small-gasoline-engine-s0966.html>",
+      "author": "Joseph Sardin (0187, 0189, 0674, 0966, 1442) and DenisChardonnet (0290, 0291), BigSoundBank / LaSonotheque",
+      "source": "BigSoundBank (bigsoundbank.com), CC0 1.0 public-domain dedication stated on each sound page, downloaded over plain HTTPS without an account on 2026-12-16: 0187 Car (Arrival, Stop, Departure) <https://bigsoundbank.com/car-arrival-stop-departure-s0187.html>, 0189 Car, Starting and Departure <https://bigsoundbank.com/car-starting-and-departure-s0189.html>, 0290 Motor car #1 <https://bigsoundbank.com/motor-car-1-s0290.html>, 0291 Car Engine #2 <https://bigsoundbank.com/car-engine-2-s0291.html>, 0674 Damaged muffler #2 (parked car) <https://bigsoundbank.com/damaged-muffler-2-parked-car-s0674.html>, 0966 Small gasoline engine <https://bigsoundbank.com/small-gasoline-engine-s0966.html>; and on 2026-12-21 (lane night-manifest, the Tolvan box truck's idle, truck_idle.ogg): 1442 Truck engine #1 <https://bigsoundbank.com/truck-engine-1-s1442.html>",
       "fetched": "2026-12-16",
       "originals": [
         {
@@ -522,9 +523,19 @@
           "sha256": "93abcde1285d3d255d1cec28006b6735d0bc3d7dc536a1400360b3be130577fe",
           "licenceOnPage": "CC0 (public domain): Free and royalty-free",
           "fetched": "2026-12-16"
+        },
+        {
+          "id": "1442",
+          "title": "Truck engine #1",
+          "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+          "page": "https://bigsoundbank.com/truck-engine-1-s1442.html",
+          "file": "https://bigsoundbank.com/UPLOAD/bwf-en/1442.wav",
+          "sha256": "0a4d978f7daa370eb89f96161dd1577592416e98b938ee33f38be9f57ec2631d",
+          "licenceOnPage": "CC0 (public domain): Free and royalty-free",
+          "fetched": "2026-12-21"
         }
       ],
-      "notes": "Car engine layers for CarEngineAudio.cs (Resources/CarAudio/car-engine.json): two idles, three on-load and three off-load loops crossfaded by rpm, a starter and a shutdown one-shot. Recordings of small 4-cylinder petrol hatchbacks (and one 3-cylinder for the shutdown).",
+      "notes": "Car engine layers for CarEngineAudio.cs (Resources/CarAudio/car-engine.json): two car idles and a truck idle (the Tolvan box truck's, a parked truck diesel, since lane night-manifest), three on-load and three off-load loops crossfaded by rpm, a starter and a shutdown one-shot. Recordings of small 4-cylinder petrol hatchbacks (and one 3-cylinder for the shutdown).",
       "processing": "tools/vehicles/engine-recordings.py (re-runnable; fetches the originals by sha256 into a cache): a harmonic line is tracked through each rev ramp, the ramp near the loop rpm is time-warped to a steady speed, grains joined with correlation-aligned crossfades, cut to whole 720-degree engine cycles with a crossfaded seam, loudness swell evened, 25 Hz high-pass, 16 kHz low-pass, mono 48 kHz, -14 dBFS RMS, peak <= -1 dBFS, Ogg Vorbis. Cuts: car_idle_a: 0187 22.0-28.0 s -> 820 rpm; car_idle_b: 0674 19.0-27.0 s -> 1080 rpm; car_on_low: 0291 0.6-1.6 s, 0291 2.75-3.76 s, 0290 0.3-1.6 s -> 2500 rpm; car_on_mid: 0291 0.6-1.6 s, 0291 2.75-3.76 s, 0290 0.3-1.6 s -> 3500 rpm; car_on_high: 0291 2.75-3.76 s, 0290 0.3-1.6 s, 0291 0.6-1.6 s -> 4800 rpm; car_off_low: 0291 3.9-5.1 s -> 2700 rpm; car_off_mid: 0291 3.9-5.1 s -> 3600 rpm; car_off_high: 0291 3.9-5.1 s -> 4500 rpm; car_starter: 0189 0.0-1.55 s; car_shutdown: 0966 47.7-50.6 s. Per-layer numbers in tools/vehicles/engine-recordings.out.json. Files renamed (no brand or model name in the shipped file names).",
       "sha256": {
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_idle_a.ogg": "4e87466404019bdf6e268cff1e6f02276eb4523a006b2a3abef907b58a7aad8e",
@@ -536,7 +547,8 @@
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_mid.ogg": "f1ab78b2756d66ebf483cde83916ecf1d5c39c2900ed37587e3f08dcfefac28d",
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_off_high.ogg": "095cb8e21ff823cf2a88bfe8cf123b183bdf0f4d82eb42c41476cc3e54d3d47e",
         "Assets/OpenCity/Vehicles/Resources/CarAudio/car_starter.ogg": "8018b7b2c62be1c4b9ec77145093699f7678912a9dc144bb34e50b37ff0efc82",
-        "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg": "c91950714824d96a62f210bffe1c9f616ddf801aefb13c05bdc3ac37d6b5fdd6"
+        "Assets/OpenCity/Vehicles/Resources/CarAudio/car_shutdown.ogg": "c91950714824d96a62f210bffe1c9f616ddf801aefb13c05bdc3ac37d6b5fdd6",
+        "Assets/OpenCity/Vehicles/Resources/CarAudio/truck_idle.ogg": "ea98d0af2f4142065ea2d0b8ffd6e803ad2f2b7e7355ec8de29f6f27c0df2fe1"
       }
     },
     {

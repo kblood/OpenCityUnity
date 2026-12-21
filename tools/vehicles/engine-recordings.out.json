@@ -66,6 +66,14 @@
       "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
       "licence": "CC0-1.0",
       "sha256": "1531f26805bd726075944e39e68032bd250d4fcedfd26ad45b857a5b945ece35"
+    },
+    "1442": {
+      "page": "https://bigsoundbank.com/truck-engine-1-s1442.html",
+      "file": "https://bigsoundbank.com/UPLOAD/bwf-en/1442.wav",
+      "title": "Truck engine #1",
+      "author": "Joseph Sardin (BigSoundBank / LaSonotheque)",
+      "licence": "CC0-1.0",
+      "sha256": "0a4d978f7daa370eb89f96161dd1577592416e98b938ee33f38be9f57ec2631d"
     }
   },
   "layers": [
@@ -112,6 +120,23 @@
         ]
       ],
       "cycles": 27
+    },
+    {
+      "name": "truck_idle",
+      "kind": "idle",
+      "source": [
+        "1442"
+      ],
+      "file": "Assets/OpenCity/Vehicles/Resources/CarAudio/truck_idle.ogg",
+      "nativeRpm": 858,
+      "note": "idle of a parked truck diesel, 1-13 s; steady (28.6 Hz comb, taken as a 4-cylinder firing rate: 858 rpm), cut on its own 720-degree cycle, not flattened",
+      "sha256": "ea98d0af2f4142065ea2d0b8ffd6e803ad2f2b7e7355ec8de29f6f27c0df2fe1",
+      "seconds": 2.93475,
+      "cut": [
+        1.0,
+        13.0
+      ],
+      "cycleMs": 139.75
     },
     {
       "name": "car_on_low",

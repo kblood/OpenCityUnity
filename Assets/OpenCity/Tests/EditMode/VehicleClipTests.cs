@@ -87,6 +87,29 @@ namespace OpenCity.Tests
             Assert.Less(Mathf.Max(left, right), 0.005f, "wrists (m)");
         }
 
+        /// <summary>Lane night-manifest: he shuts the door with the elbow under the shoulder and the wrist at the chest or lower (the
+        /// Tolvan's door ends 1.2 m up; its takes had the elbow over the shoulder and the wrist level with it).</summary>
+        [Test]
+        public void PushesTheDoorShutWithTheElbowDown([ValueSource(nameof(Cars))] string car, [Values("exit_d", "exit_p")] string way)
+        {
+            var clip = Clip($"veh_{car}_{way}");
+            var push = clip.holds.Last();
+            Assert.AreEqual("door-push", push.what);
+            bool left = push.hand == "L";
+            using var stage = new Stage();
+            float wrist = 9f, elbow = 9f;
+            for (float t = push.from; t <= push.to; t += 1f / 60f)
+            {
+                stage.Sample(clip, t);
+                float shoulder = stage.At(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm).y;
+                wrist = Mathf.Min(wrist, shoulder - stage.At(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand).y);
+                elbow = Mathf.Min(elbow, shoulder - stage.At(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm).y);
+            }
+            TestContext.WriteLine($"{clip.name}: at least {wrist * 100f:0} cm from the shoulder down to the wrist, {elbow * 100f:0} to the elbow");
+            Assert.Greater(elbow, 0.15f, "the elbow hangs under the shoulder (m)");
+            Assert.Greater(wrist, 0.1f, "the hand pushes under shoulder height (m)");
+        }
+
         [Test]
         public void EnterReachesTheSeat([ValueSource(nameof(Cars))] string car)
         {

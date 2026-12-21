@@ -25,6 +25,8 @@ namespace OpenCity.Session
             Cash.Wallet = Wallet;
             Cash.Feet = () => Motor != null ? Motor.transform.position : Vector3.zero;
             Cash.CanCollect = () => Ready && OnFootInPlay() && !Vitals.Dead && (Downed == null || !Downed.Down);
+            Cash.Js = p => City.Js(p);
+            if (Missions != null) Missions.ModelHook += Cash.Fill; // lane car-dealer: a small blip for each wad lying about
             Mugger = wanted.AddComponent<Mugger>();
             Mugger.Player = Motor.transform;
             Mugger.Victims = new CrowdVictims(() => Crowd, () => Harm, Crime);

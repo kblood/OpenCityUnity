@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GameSystems.PlayerState;
+using OpenCity.Hud;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -27,6 +28,8 @@ namespace OpenCity.Session
         public Func<Vector3> Feet;
         /// <summary>The player can pick cash up now: on foot, in play.</summary>
         public Func<bool> CanCollect;
+        /// <summary>An engine point in the JS frame (x, z), for the map's blips; none, no blips.</summary>
+        public Func<Vector3, Vector2> Js;
         /// <summary>Cash picked up: how much, from what.</summary>
         public event Action<int, string> Collected;
 
@@ -111,6 +114,20 @@ namespace OpenCity.Session
                 foreach (int id in gone) { var w = live[id]; live.Remove(id); w.Root.gameObject.SetActive(false); pool.Add(w); }
             }
             Shown = live.Count;
+        }
+
+        /// <summary>A small green dot on the map for each wad lying about (lane car-dealer, BACKLOG 53 follow-up): it goes when
+        /// the cash is picked up or runs out. A place (<see cref="MapBlip.Local"/>), so the minimap shows only the ones close by.</summary>
+        public void Fill(HudModel m)
+        {
+            if (Js == null || m == null) return;
+            var drops = Drops.Drops;
+            for (int i = 0; i < drops.Count; i++)
+            {
+                var d = drops[i];
+                Vector2 p = Js(new Vector3((float)d.X, (float)d.Y, (float)d.Z));
+                m.Blips.Add(new MapBlip { X = p.x, Z = p.y, Kind = BlipKind.Cash, Local = true });
+            }
         }
 
         Wad Take(int id)

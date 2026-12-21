@@ -53,11 +53,11 @@ namespace OpenCity.Session
         const float RideLeadS = 0.35f;
 
         /// <summary>
-        /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 7, shops 2,
+        /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 7, shops 3,
         /// each with 1-3 min of start). core: the start, the controls sheet, the rebind page (get-in on G through the car leg), costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks, then the guard, the follow, the survive, the rival and the lose-the-police of Glass Invoice and Last Address; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: a traffic car jacked on the move with F held, driver reactions, the
-        /// wreck, parked cars, doors and passengers, a dive out of the moving car, indicators, street props knocked down, a lamp solid to the player on foot, trees, trunks, bike and fallen-prop checks, a car stored in a garage and loaded back (lane garages); shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, a dive out of the moving car, indicators, street props knocked down, a lamp solid to the player on foot, trees, trunks, bike and fallen-prop checks, a car stored in a garage and loaded back (lane garages); shops: Slant Motor Works' respray and Wren Corner Market's counter, then Wren Flat Motors (a used Mote bought, a stolen SUV sold, a cash blip; lane car-dealer).
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -66,7 +66,7 @@ namespace OpenCity.Session
             ("mission", new[] { "car", "mission", "mission-save", "objectives" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
             ("vehicles", new[] { "jackrun", "drivers", "wreck", "parked", "doors", "dive", "indicators", "smash", "lampwalk", "trees", "trees-traffic", "bike-smash", "fallen-prop", "garages" }),
-            ("shops", new[] { "shops" }),
+            ("shops", new[] { "shops", "dealer" }),
         };
 
         /// <summary>The leg keys to leave out for <paramref name="groups"/> (comma list, or all; null: core) and the user's own --skip; null when a group is unknown.</summary>
@@ -276,6 +276,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("evade")) yield return Evade();
                 if (!Failed && !skip.Contains("escalate")) yield return Escalate();
                 if (!Failed && !skip.Contains("shops")) yield return Shops(); // lane respray-shop (PlaySessionRoute.Shops.cs)
+                if (!Failed && !skip.Contains("dealer")) yield return DealerLeg(); // lane car-dealer (PlaySessionRoute.Dealer.cs)
                 if (!Failed && !skip.Contains("crew")) yield return CrewDown();
                 if (!Failed && !skip.Contains("jack") && !skip.Contains("jackmove")) yield return JackMoving();
                 if (!Failed && !skip.Contains("jackrun")) yield return JackRunLeg(); // lane car-dive (PlaySessionRoute.Dive.cs)

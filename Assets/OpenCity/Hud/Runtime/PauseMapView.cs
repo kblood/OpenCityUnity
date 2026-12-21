@@ -89,7 +89,7 @@ namespace OpenCity.Hud
             LegendRow(legend, MapStyle.Name(BlipKind.Waypoint), MapStyle.Colour(BlipKind.Waypoint), Shape.Diamond);
             LegendRow(legend, "GPS route", MapStyle.WaypointRoute, Shape.Line);
             LegendRow(legend, "Mission route", MapStyle.ObjectiveRoute, Shape.Line);
-            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.MissionTarget, BlipKind.MissionEnemy, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Garage, BlipKind.OwnedCar, BlipKind.Crime })
+            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.MissionTarget, BlipKind.MissionEnemy, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Garage, BlipKind.OwnedCar, BlipKind.Dealer, BlipKind.Cash, BlipKind.Crime })
                 LegendRow(legend, MapStyle.Name(k), MapStyle.Colour(k), MapStyle.Round(k) ? Shape.Circle : MapStyle.Diamond(k) ? Shape.Diamond : Shape.Square);
             // the wanted area as the map draws it (MapStyle): red in pursuit, flashing grey and blue while the police search
             LegendRow(legend, WantedAreaName, MapStyle.WantedArea, Shape.Ring);
@@ -318,7 +318,7 @@ namespace OpenCity.Hud
                     var at = WorldToViewport(b.X, b.Z);
                     var c = MapStyle.Colour(b.Kind);
                     if (b.Kind == BlipKind.Waypoint) Pin(p, at, c);
-                    else Blip(p, at, new Color(c.r, c.g, c.b, 1f - 0.5f * pulse), MapStyle.Round(b.Kind), MapStyle.Diamond(b.Kind), (b.Local ? 5f : 6f) * (1f + pulse));
+                    else Blip(p, at, new Color(c.r, c.g, c.b, 1f - 0.5f * pulse), MapStyle.Round(b.Kind), MapStyle.Diamond(b.Kind), (b.Local ? 5f : 6f) * MapStyle.Scale(b.Kind) * (1f + pulse));
                 }
             Arrow(p, WorldToViewport(m.MapX, m.MapZ), (float)m.Heading, 1.4f);
             if (Crosshair)

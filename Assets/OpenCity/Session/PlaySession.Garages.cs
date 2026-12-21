@@ -29,7 +29,7 @@ namespace OpenCity.Session
             Garages.Police = car => StolenPolice.Contains(car);
             Garages.NotACar = car => Leg != null && Leg.Cars != null && Leg.Cars.MissionCar == car;
             Garages.Interrupted = () => Downed != null && Downed.Down || Vitals.Dead || Police != null && (Police.Busting || Police.Holding);
-            Garages.OtherPrompt = () => Crime != null && Crime.Prompt.Length > 0 || Shops != null && Shops.PromptNow.Length > 0;
+            Garages.OtherPrompt = () => Crime != null && Crime.Prompt.Length > 0 || Shops != null && Shops.PromptNow.Length > 0 || Dealer != null && Dealer.PromptNow.Length > 0;
             Garages.Paused = () => Paused || ScreenShut;
             Garages.Hold = Hold;
             Garages.Held = () => held;
@@ -55,6 +55,7 @@ namespace OpenCity.Session
             Garages.Autosave = (note, said) => Saves != null && Saves.Autosave(note, said);
             Garages.InLane = InTrafficLane;
             Garages.Counter = () => { var st = PoliceStation.Current; return new Vector2((float)st.X, (float)st.Z); };
+            Garages.StationLot = () => StationLotOf(PoliceStation.Current); // lane car-dealer: a fetched car can wait on the station's lot
             Garages.Engine = (x, y, z) => City.Engine(x, y, z);
             Garages.Js = p => City.Js(p);
             Garages.Rooted = go =>
@@ -64,6 +65,7 @@ namespace OpenCity.Session
                 if (scene.IsValid() && scene.isLoaded && scene.name != "DontDestroyOnLoad") SceneManager.MoveGameObjectToScene(go, scene);
             };
             Garages.Build();
+            PaintStationLot();
             Missions.ModelHook += Garages.Fill;
         }
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using GameSystems.Garages;
 using GameSystems.PlayerState;
 using GameSystems.Saves;
+using GameSystems.Shops;
 using OpenCity.Hud;
 using OpenCity.MissionCars;
 using OpenCity.Player;
@@ -29,7 +30,9 @@ namespace OpenCity.Session
     /// here"), as are a wreck and a car with the police after it. His cars are on the minimap and the pause map. One he drives out
     /// and leaves in the street is remembered where it stands: past <see cref="OwnedCars.DespawnRadius"/> it is put away and comes back
     /// there once he is near again, unless it blew up (gone) or was left in a traffic lane or during a chase (towed: fetched at the
-    /// police station's impound counter for <see cref="OwnedCars.ImpoundFee"/>, delivered into a free garage bay).
+    /// police station's impound counter for <see cref="OwnedCars.ImpoundFee"/>: the counter's dialog has it delivered into a free garage
+    /// bay or left waiting on the station's own lot beside the building, lane car-dealer). A car bought at the used-car lot joins
+    /// his cars where it stands (<see cref="Adopt"/>); one of his sold there is gone (<see cref="Sell"/>).
     /// Everything it needs from the session comes in as delegates, so the PlayMode tests run it without a city.
     /// </summary>
     public sealed class GarageHost : MonoBehaviour
@@ -76,6 +79,10 @@ namespace OpenCity.Session
         /// <summary>A save's "made" for the autosave after a car is stored.</summary>
         public const string ByGarage = "garage";
         public const string ImpoundWords = "Impound · fetch car $150";
+        public const string ImpoundTitle = "IMPOUND";
+        /// <summary>The impound dialog's rows: delivered into a garage bay, or waiting on the station's lot.</summary>
+        public const string DeliverId = "deliver", LotId = "lot";
+        public const string NoBayRefusal = "No free garage bay", NoLotRefusal = "The lot is closed", LotTakenRefusal = "A car stands on the lot";
 
         // ---- the session's side ----------------------------------------------------------------------------------------------------
 
@@ -106,6 +113,8 @@ namespace OpenCity.Session
         public Func<double, double, bool> InLane;
         /// <summary>The impound counter's spot (JS x, z): the police station's door.</summary>
         public Func<Vector2> Counter;
+        /// <summary>The station's own lot (JS place: where a fetched car waits, facing the street); null: delivered into a garage only.</summary>
+        public Func<SavedPlace?> StationLot;
         /// <summary>JS frame to engine and back (the floating origin); null: engine = (-x, y, z).</summary>
         public Func<double, double, double, Vector3> Engine;
         public Func<Vector3, Vector2> Js;
@@ -119,8 +128,15 @@ namespace OpenCity.Session
         public OwnedCars Owned { get; } = new OwnedCars(SpecsOf(Spots));
         public bool Working { get; private set; }
         public float Fade { get; private set; }
-        /// <summary>The store's fade and the door coming down: the pause menu and the other prompts leave the keys alone.</summary>
-        public bool Busy => Working;
+        /// <summary>The impound counter's dialog (lane car-dealer: deliver to a garage, or pick it up on the station's lot).</summary>
+        public ShopScreen Screen { get; private set; }
+        /// <summary>The store's fade and the door coming down, or the impound dialog up (or shut this frame): the pause menu and the
+        /// other prompts leave the keys alone.</summary>
+        public bool Busy => Working || Screen != null && (Screen.Open || Screen.ClosedFrame == Time.frameCount);
+        public int Adopted { get; private set; }
+        public int Sold { get; private set; }
+        /// <summary>Where the last fetched car went: a garage's id, or <see cref="LotId"/>.</summary>
+        public string LastFetchTo { get; private set; } = "";
         public int Stores { get; private set; }
         public int Refusals { get; private set; }
         public int Spawned { get; private set; }
@@ -150,7 +166,13 @@ namespace OpenCity.Session
         {
             var go = new GameObject("Garages");
             if (parent != null) go.transform.SetParent(parent, false);
-            return go.AddComponent<GarageHost>();
+            var host = go.AddComponent<GarageHost>();
+            host.Screen = ShopScreen.Create(go.transform);
+            host.Screen.Hold = on => host.Hold?.Invoke(on);
+            host.Screen.Held = () => host.Held == null || host.Held();
+            host.Screen.Paused = () => host.Paused != null && host.Paused();
+            host.Screen.Acted += host.OnImpoundActed;
+            return host;
         }
 
         // ---- where ---------------------------------------------------------------------------------------------------------------------
@@ -267,7 +289,8 @@ namespace OpenCity.Session
             if (!Working)
             {
                 Doors(Time.deltaTime);
-                if (Paused == null || !Paused())
+                if (Screen != null && Screen.Open) WatchCounter();
+                else if (Paused == null || !Paused())
                 {
                     if (Interrupted != null && Interrupted()) { still = null; stillFor = 0f; }
                     else { Watch(Time.deltaTime); Impound(); }
@@ -367,6 +390,33 @@ namespace OpenCity.Session
             for (int i = 0; i < n; i++)
                 if (mine == null || !touching[i].transform.IsChildOf(mine.transform)) return true;
             return false;
+        }
+
+        /// <summary>One of his cars is remembered on the street within <paramref name="r"/> m of JS (x, z) and is not out now (put
+        /// away far off; it comes back there as he comes near). The dealer keeps a stand empty for it.</summary>
+        public bool ParkedAt(double x, double z, double r)
+        {
+            foreach (var c in Owned.Cars)
+            {
+                if (!c.OnStreet || Live(c.Id) != null) continue;
+                double dx = c.Place.X - x, dz = c.Place.Z - z;
+                if (dx * dx + dz * dz <= r * r) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A car stands on the station lot (a body there now, or one of his remembered there).</summary>
+        bool LotTaken(SavedPlace lot)
+        {
+            if (ParkedAt(lot.X, lot.Z, 3.0)) return true;
+            Vector3 at = Here(lot.X, lot.Y, lot.Z) + Vector3.up * 0.9f;
+            return Physics.OverlapBoxNonAlloc(at, new Vector3(1.3f, 0.6f, 2.4f), touching, UnityYaw(lot.Yaw), PhysicsLayers.VehicleMask, QueryTriggerInteraction.Ignore) > 0;
+        }
+
+        string LotRefusal()
+        {
+            var lot = StationLot?.Invoke();
+            return !lot.HasValue ? NoLotRefusal : LotTaken(lot.Value) ? LotTakenRefusal : null;
         }
 
         /// <summary>Behind the fade: he gets out and stands at the door, the car goes into its bay and is his; the door comes down.</summary>
@@ -615,6 +665,7 @@ namespace OpenCity.Session
             get
             {
                 if (Busy || OnFoot != null && !OnFoot() || FirstImpounded() == null || !AtCounter()) return "";
+                if (Screen != null && Screen.ClosedFrame >= Time.frameCount - 1) return "";
                 return KeyBindings.Prompt(Act.Use, ImpoundWords);
             }
         }
@@ -624,28 +675,101 @@ namespace OpenCity.Session
         void Impound()
         {
             if (OnFoot != null && !OnFoot() || OtherPrompt != null && OtherPrompt()) return;
+            if (Screen != null && Screen.ClosedFrame >= Time.frameCount - 1) return; // the B that shut it
             if (FirstImpounded() == null || !AtCounter() || !KeyPressed()) return;
-            Fetch();
+            if (!OpenImpound()) Fetch();
+        }
+
+        /// <summary>Opens the counter's dialog about the first impounded car: delivered into a garage bay, or left on the station's lot
+        /// (lane car-dealer); false when there is nothing to fetch or no dialog.</summary>
+        public bool OpenImpound()
+        {
+            if (Screen == null || Working || Screen.Open || FirstImpounded() == null) return false;
+            Screen.Rows = ImpoundRows;
+            Screen.Cash = () => Wallet != null ? Wallet.Cash : 0;
+            Screen.Note = () => { var c = FirstImpounded(); return c != null ? "Your " + ModelName(c.Model) + " · towed" : "Nothing of yours here"; };
+            Screen.Accept = "Pay";
+            Screen.Show(new ShopDialog(ImpoundTitle, ImpoundRows(), () => Wallet != null ? Wallet.Cash : int.MaxValue, ImpoundPurchase));
+            Debug.Log($"[garages] impound counter: open, {FirstImpounded()?.Id}, cash {Wallet?.Cash}");
+            return true;
+        }
+
+        static string ModelName(string model)
+        {
+            try { var d = CarCatalog.Load(model); if (d != null && !string.IsNullOrEmpty(d.Name)) return d.Name; }
+            catch (Exception) { }
+            return model ?? "car";
+        }
+
+        /// <summary>The free garage bay nearest the station (its garage), null when every bay is full.</summary>
+        string NearestFreeGarage()
+        {
+            Vector2 at = Counter != null ? Counter() : Vector2.zero;
+            double best = double.PositiveInfinity;
+            string garage = null;
+            foreach (var g in Spots)
+            {
+                if (Owned.FreeBay(g.Id) == 0) continue;
+                double d = (g.X - at.x) * (g.X - at.x) + (g.Z - at.y) * (g.Z - at.y);
+                if (d < best) { best = d; garage = g.Id; }
+            }
+            return garage;
+        }
+
+        public IEnumerable<ShopItem> ImpoundRows()
+        {
+            string garage = NearestFreeGarage();
+            yield return new ShopItem(DeliverId, garage != null ? "Deliver to " + SpotOf(garage).Value.Name : "Deliver to a garage", OwnedCars.ImpoundFee,
+                "Parked in a free bay", garage == null ? NoBayRefusal : null);
+            yield return new ShopItem(LotId, "Pick it up here", OwnedCars.ImpoundFee, "Waits on the station lot", LotRefusal());
+        }
+
+        string ImpoundPurchase(ShopItem item)
+        {
+            if (item.Id != DeliverId && item.Id != LotId) return "Not offered";
+            string why = FetchTo(item.Id == LotId);
+            return why;
+        }
+
+        void OnImpoundActed(ShopResult result)
+        {
+            if (result == ShopResult.Refused) { Refusals++; LastRefusal = Screen.Dialog?.Message ?? ""; }
+            if (result == ShopResult.Bought) Screen.Hide();
+        }
+
+        /// <summary>While the counter's dialog is up: shut it when he is taken or walks off.</summary>
+        void WatchCounter()
+        {
+            if (Interrupted != null && Interrupted()) { Screen.Hide(release: false); return; }
+            if (Counter == null || Player == null) return;
+            Vector2 me = JsOf(Player()), at = Counter();
+            if ((me - at).magnitude > CounterReach + 1.5f || FirstImpounded() == null) Screen.Hide();
         }
 
         /// <summary>Pays the fee and has the first impounded car delivered into the free garage bay nearest the station; false (and why
         /// on the HUD) when he cannot pay or every bay is full.</summary>
-        public bool Fetch()
+        public bool Fetch() => FetchTo(false) == null;
+
+        /// <summary>Pays the fee and has the first impounded car delivered into the free garage bay nearest the station, or (when
+        /// <paramref name="lot"/>) left waiting on the station's lot; null when done, else why not (on the HUD too).</summary>
+        public string FetchTo(bool lot)
         {
             var c = FirstImpounded();
             string why = OwnedCars.FetchRefusal(c, Wallet != null ? Wallet.Cash : int.MaxValue);
             string garage = null;
+            SavedPlace? waiting = null;
             if (why == null)
             {
-                Vector2 at = Counter != null ? Counter() : Vector2.zero;
-                double best = double.PositiveInfinity;
-                foreach (var g in Spots)
+                if (lot)
                 {
-                    if (Owned.FreeBay(g.Id) == 0) continue;
-                    double d = (g.X - at.x) * (g.X - at.x) + (g.Z - at.y) * (g.Z - at.y);
-                    if (d < best) { best = d; garage = g.Id; }
+                    why = LotRefusal();
+                    if (why == null) waiting = StationLot?.Invoke();
                 }
-                if (garage == null) why = "No free garage bay";
+                else
+                {
+                    garage = NearestFreeGarage();
+                    if (garage == null) why = NoBayRefusal;
+                }
             }
             if (why == null && Wallet != null && Wallet.Spend(OwnedCars.ImpoundFee) == 0) why = "$" + OwnedCars.ImpoundFee + " to get it back";
             if (why != null)
@@ -653,15 +777,66 @@ namespace OpenCity.Session
                 Refusals++;
                 LastRefusal = why;
                 Notice?.Invoke(why, true);
-                return false;
+                return why;
+            }
+            Fetches++;
+            if (lot)
+            {
+                Owned.Fetched(c.Id, waiting.Value);
+                leftWanted.Remove(c.Id);
+                LastFetchTo = LotId;
+                Notice?.Invoke("Car waiting · station lot", false);
+                Debug.Log(FormattableString.Invariant($"[garages] {c.Id} ({c.Model}) fetched from the impound for ${OwnedCars.ImpoundFee}: on the station lot at JS ({waiting.Value.X:0.0}, {waiting.Value.Z:0.0})"));
+                Tick(); // it stands there now (he is at the counter, well within range)
+                return null;
             }
             int bay = Owned.FreeBay(garage);
             var place = BayPlace(garage, bay);
             Owned.Fetched(c.Id, place);
             Owned.Store(garage, c.Id, c.Model, c.Paint, new Dictionary<string, double>(c.Damage), place);
-            Fetches++;
+            LastFetchTo = garage;
             Notice?.Invoke("Car delivered · " + SpotOf(garage).Value.Name, false);
             Debug.Log($"[garages] {c.Id} ({c.Model}) fetched from the impound for ${OwnedCars.ImpoundFee}: in {garage} bay {bay}");
+            return null;
+        }
+
+        // ---- the used-car lot (lane car-dealer) ------------------------------------------------------------------------------------------
+
+        /// <summary>A car bought at the lot: his where it stands (registered with the car entry, on his list, saved like the others).</summary>
+        public OwnedCar Adopt(PlayerCar car)
+        {
+            if (car == null || car.Model == null || car.Data == null) return null;
+            string had = IdOf(car);
+            if (had != null) return Owned.Find(had);
+            var owned = Owned.Add(car.Data.Id, car.Paint, CarDamageRecord.Capture(car), PlaceOf(car.Model.position, car.Model.forward));
+            CarEntry.Register(car);
+            live[owned.Id] = car;
+            leftWanted.Remove(owned.Id);
+            Added?.Invoke(car);
+            Adopted++;
+            Debug.Log(FormattableString.Invariant($"[garages] {owned.Id} ({owned.Model}, {owned.Paint}) bought: on the street at JS ({owned.Place.X:0.0}, {owned.Place.Z:0.0}), {Owned.Cars.Count} owned"));
+            return owned;
+        }
+
+        /// <summary>One of his cars sold at the lot: off his list and out of the world; false when it is not his.</summary>
+        public bool Sell(PlayerCar car)
+        {
+            string id = IdOf(car);
+            if (id == null) return false;
+            Owned.Sold(id);
+            live.Remove(id);
+            leftWanted.Remove(id);
+            if (car != null)
+            {
+                CarEntry.Unregister(car);
+                Removed?.Invoke(car);
+                Destroy(car.gameObject);
+            }
+            if (driven == car) driven = null;
+            if (armed == car) armed = null;
+            if (still == car) still = null;
+            Sold++;
+            Debug.Log($"[garages] {id} sold: {Owned.Cars.Count} owned");
             return true;
         }
 

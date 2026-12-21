@@ -30,6 +30,8 @@ namespace OpenCity.Session
         public Func<int> Cash;
         /// <summary>The line under the title, read each frame (the garage: whether a respray loses the police); null keeps the dialog's subtitle.</summary>
         public Func<string> Note;
+        /// <summary>What Enter does, in the hint line: "Buy" (a shop), "Sell" (the dealer's bay), "Pay" (the impound).</summary>
+        public string Accept = "Buy";
         /// <summary>The player's controls off and on (the session's Hold); whether they are off; whether a game screen pauses the game over it.</summary>
         public Action<bool> Hold;
         public Func<bool> Held, Paused;
@@ -105,6 +107,7 @@ namespace OpenCity.Session
             openedFrame = Time.frameCount;
             pointer = new Vector2(float.NaN, float.NaN);
             title.text = dialog.Title;
+            hint.text = "W S or d-pad  Choose     Enter or A  " + (string.IsNullOrEmpty(Accept) ? "Buy" : Accept) + "     Esc or B  Leave";
             Hold?.Invoke(true);
             root.style.display = DisplayStyle.Flex;
             Draw();

@@ -105,7 +105,8 @@ namespace OpenCity.Session
             into.Add(ControlsTip);
             if (onFoot && (prompt.StartsWith(CarEntry.EnterPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarJack.HoldPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarBreakIn.BreakPrompt, StringComparison.Ordinal)))
                 into.Add(CarsTip);
-            if (prompt.StartsWith(ShopHost.CounterPrompt, StringComparison.Ordinal) || prompt.StartsWith(ShopHost.GaragePrompt, StringComparison.Ordinal) || prompt.StartsWith(PlayerOutfit.Prompt, StringComparison.Ordinal))
+            if (prompt.StartsWith(ShopHost.CounterPrompt, StringComparison.Ordinal) || prompt.StartsWith(ShopHost.GaragePrompt, StringComparison.Ordinal) || prompt.StartsWith(PlayerOutfit.Prompt, StringComparison.Ordinal)
+                || prompt.StartsWith(CarDealerHost.BuyPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarDealerHost.SellPrompt, StringComparison.Ordinal))
                 into.Add(ShopsTip);
             if (wantedLevel) return; // the rest waits for a calm moment
             if (onFoot && played >= WeaponsAfter) into.Add(WeaponsTip);
@@ -117,6 +118,7 @@ namespace OpenCity.Session
             || s.Downed != null && s.Downed.Down
             || s.Shops != null && s.Shops.Busy
             || s.Garages != null && s.Garages.Busy
+            || s.Dealer != null && s.Dealer.Busy
             || s.Saves != null && s.Saves.Loading
             || !string.IsNullOrEmpty(m.Report);
 
@@ -132,7 +134,7 @@ namespace OpenCity.Session
             if (seated) Book.Done(CarsTip);
             if (s.Weapons != null && s.Weapons.Shown) Book.Done(WeaponsTip);
             if (s.Map != null && s.Map.Open) Book.Done(MapTip);
-            if (s.Shops != null && s.Shops.Busy) Book.Done(ShopsTip);
+            if (s.Shops != null && s.Shops.Busy || s.Dealer != null && s.Dealer.Busy) Book.Done(ShopsTip);
             if (onFoot) played += dt;
             if (seated || s.Bike != null) drove += dt;
             Wanted(wanted, m.VehiclePrompt, onFoot, m.WantedStars > 0 || m.WantedReporting, played, drove);

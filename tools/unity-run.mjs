@@ -48,6 +48,15 @@
 //                          240 when that build also starts on a cold Library, 60 for other jobs, 120 on a cold Library).
 //                          A build after an OpenCityLook.hlsl change recompiles all 106 shaders and needed more than
 //                          60 min on a warm slot, so the old 60-min default killed it (U5 follow-up, 2026-12-12).
+//   --full                 also the tests of [Category("Full")] (whole grids, soaks: owner builds, tools/version-run.mjs). A
+//                          test job without it leaves them out (-testCategory !Full, unless you give a -testCategory).
+//   --again[=REASON]       run even when the same files already passed this job on this machine. Without it such a job
+//                          starts no editor: a pass is kept 14 days under <slots root>/.passed (tools/lib/test-records.mjs),
+//                          whichever lane made it; a pass of the whole suite covers every -testFilter; docs do not count
+//                          as a change; a build is taken over by copying its zip. A --job of the farm always runs.
+//                          A test job that failed may run once more on the same files, to tell a flake from a fault: only the failed
+//                          tests run. Failed twice, it is refused until the code changes. Every test's result and seconds, with the
+//                          commit: <slots root>/.passed/runs/<job>.json.
 //   --measure-library      also record the slot's Library size (slow on a big Library)
 //   --dry-run              check the argv and the guard, print the command, run nothing
 //
@@ -57,17 +66,20 @@
 //                          holds, only when no job is waiting in the queue, and refuses when the copy would leave less
 //                          than the free-space guard. Temp/, Logs/, Builds/ and test-results/ are not copied.
 // Exit code: Unity's (0 pass; for -runTests 2 = test failures) or dotnet's, 2 = refused (allow-list, guard), 3 = slot/git
-// failure.
+// failure, 4 = the tests passed but no test matched, or a PlayMode test without [Category("Full")] took over twice its 20 s on a
+// PC that was not loaded.
+// Tests over 20 s are listed after every PlayMode run.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, cpus, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { syncLocked } from './locked-content.mjs';
+import { FULL_CATEGORY, LOADED, PassLedger, TEST_BUDGET_FAIL, TEST_BUDGET_S, filterFor, gateKey, overBudget, sourceHash, testTimes } from './lib/test-records.mjs';
 import { LAUNCHER_VERSION, checkLauncher, slotGuardHook } from './launcher-version.mjs';
 
 const UNITY_VERSION_FALLBACK = '6000.3.27f1';
@@ -237,7 +249,7 @@ export function normalizeUnityArgs(argv) {
         break;
       }
       case '-testFilter': case '-testCategory': case '-assemblyNames': {
-        const value = takeValue(i, word, v => /^[\w.;:|*+-]{1,200}$/.test(v));
+        const value = takeValue(i, word, v => (word === '-testCategory' ? /^!?[\w.;:|*+-]{1,200}$/ : /^[\w.;:|*+-]{1,600}$/).test(v));
         out.unity.push(word, value);
         i += 1;
         break;
@@ -266,6 +278,54 @@ export function normalizeUnityArgs(argv) {
   for (const arg of methodArgs) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
   return out;
   function fail(message) { throw new Error(message); }
+}
+
+/** A test job without --full leaves the Full category out, unless the argv names a category itself. */
+export function leaveOutFull(job, full) {
+  if (job.kind === 'tests' && !full && !job.unity.includes('-testCategory')) job.unity.push('-testCategory', `!${FULL_CATEGORY}`);
+  return job;
+}
+
+/**
+ * The argvs whose pass proves this job too, itself first: the same without its -testFilter, and the whole suite. Null for a
+ * job that is never skipped (an import, a profile). A build is only covered by the same build.
+ */
+export function coveredBy(job) {
+  if (job.kind === 'method') return /\.Build[A-Za-z]*$/.test(job.method) ? [[...job.unity, '--', ...job.methodArgs]] : null;
+  if (job.kind !== 'tests') return null;
+  const without = (argv, name) => { const i = argv.indexOf(name); return i < 0 ? argv : [...argv.slice(0, i), ...argv.slice(i + 2)]; };
+  const unfiltered = without(job.unity, '-testFilter');
+  const list = [job.unity, unfiltered, without(unfiltered, '-testCategory')];
+  return list.filter((argv, i) => list.findIndex(a => a.join(' ') === argv.join(' ')) === i);
+}
+
+/** The share of processor time in use between two os.cpus() readings. */
+export function busyShare(before, after) {
+  const sum = (cpus, f) => cpus.reduce((a, c) => a + f(c.times), 0);
+  const all = t => t.user + t.nice + t.sys + t.idle + t.irq;
+  const total = sum(after, all) - sum(before, all);
+  return total > 0 ? 1 - (sum(after, t => t.idle) - sum(before, t => t.idle)) / total : 0;
+}
+
+/**
+ * What a test job may do after `failure` (PassLedger.failure) on the same files: null when it never failed; { refuse } after the
+ * second time; else { rerun: the job with only the failed tests }.
+ */
+export function afterFailure(job, failure) {
+  if (!failure) return null;
+  if (failure.runs >= 2) return { refuse: `failed twice on these files, so it is a fault and no flake (${failure.failed.slice(0, 5).join(', ')}${failure.failed.length > 5 ? `, ${failure.failed.length - 5} more` : ''}; job ${failure.job}): change the code, or --again=REASON` };
+  const filter = filterFor(failure.failed);
+  if (!filter) return { rerun: job };
+  const i = job.unity.indexOf('-testFilter');
+  return { rerun: { ...job, unity: i < 0 ? [...job.unity, '-testFilter', filter] : job.unity.with(i + 1, filter) } };
+}
+
+/** What a finished test run says beyond Unity's exit code: no test matched, or tests past the budget. */
+export function judgeTests({ platform, tests, busy = 0 }) {
+  if (!tests.length) return { problem: 'no test matched: check the -testFilter (a test of the Full category needs --full)', slow: [] };
+  if (platform !== 'PlayMode') return { problem: null, slow: [] };
+  const { slow, fail } = overBudget(tests);
+  return { slow, problem: fail && busy < LOADED ? `a PlayMode test took over ${TEST_BUDGET_S * TEST_BUDGET_FAIL} s (the budget is ${TEST_BUDGET_S} s): make it faster, or mark it [Category("${FULL_CATEGORY}")] with the reason and leave a fast case` : null };
 }
 
 /** The free space at `dir` in GB, or `simulated` when given. */
@@ -806,7 +866,7 @@ export async function externalUnityRun({ project, root, slotsRoot, slots, job, i
 
 export async function unityRun(command, { root, options = {} }) {
   let job;
-  try { job = normalizeUnityArgs(command); }
+  try { job = leaveOutFull(normalizeUnityArgs(command), options.full || options.project !== undefined); }
   catch (error) { say(`refused: ${error.message}`); return 2; }
   const slotsRoot = resolve(options['slots-root'] ?? process.env.UNITY_SLOTS_ROOT ?? (process.platform === 'win32' ? 'C:/UnitySlots' : join(process.env.HOME, 'UnitySlots')));
   if (options.project !== undefined && (unc(String(options.project)) || unc(slotsRoot))) {
@@ -862,6 +922,37 @@ export async function unityRun(command, { root, options = {} }) {
   const what = job.kind === 'tests' ? `${job.platform} tests` : job.kind === 'dotnet' ? `dotnet test ${job.project}` : job.method;
   say(`job ${id}: ${what} at ${snap.sha.slice(0, 10)}${snap.dirty ? ' (snapshot of uncommitted work)' : ''}`);
 
+  const passed = new PassLedger(join(slotsRoot, '.passed'));
+  const covers = coveredBy(job);
+  const source = covers ? sourceHash(root, snap.sha) : null;
+  const keyOf = argv => gateKey({ source, platform: job.platform ?? 'build', argv });
+  if (covers && !options.again && !options.job) {
+    const pass = covers.map(argv => passed.find(keyOf(argv))).find(Boolean);
+    if (pass) {
+      const own = pass.build ? join(root, 'Builds', pass.build.name) : null;
+      say(`already passed on these files: job ${pass.job} (lane ${pass.lane}, ${new Date(pass.time).toISOString().slice(0, 16)}, ${pass.editorS} s)${own ? `; build ${own}` : `; ${pass.command.join(' ')}`}. Nothing started; --again runs it anyway`);
+      if (!options['dry-run']) {
+        if (own && !existsSync(own)) { mkdirSync(dirname(own), { recursive: true }); cpSync(pass.build.zip, own); }
+        Object.assign(record, { exitCode: 0, editorS: 0, totalS: 0, passedBy: pass.job, ...(own ? { build: { ...pass.build, zip: own } } : {}) });
+        writeRecord();
+      }
+      git(root, ['update-ref', '-d', snap.ref]);
+      return 0;
+    }
+  }
+
+  const failure = job.kind === 'tests' && !options.again && !options.job ? passed.failure(keyOf(covers[0])) : null;
+  const next = afterFailure(job, failure);
+  if (next?.refuse) {
+    say(`refused: ${next.refuse}`);
+    git(root, ['update-ref', '-d', snap.ref]);
+    return 2;
+  }
+  if (next) {
+    job = next.rerun;
+    say(`the one flake rerun after job ${failure.job}: only the ${failure.failed.length} failed test(s)`);
+  }
+
   if (options['dry-run']) {
     say(job.kind === 'dotnet' ? `dry run: would run dotnet ${job.dotnet.join(' ')} in a checkout under ${join(slotsRoot, 'dotnet')}`
       : `dry run: would run ${exe} ${job.unity.join(' ')}${job.methodArgs.length ? ` -- ${job.methodArgs.join(' ')}` : ''} in a slot under ${slotsRoot}`);
@@ -871,7 +962,10 @@ export async function unityRun(command, { root, options = {} }) {
   if (job.kind === 'dotnet') return dotnetJob({ job, id, root, slotsRoot, snap, record, writeRecord, timeoutMin: Number(options['timeout-min'] ?? 20) });
 
   const requested = Date.now();
-  const prefer = options['prefer-slot'] === undefined ? null : Number(options['prefer-slot']);
+  // The slot this checkout ran in last, when it is free: its files are nearly these, so little is imported again.
+  const lastFile = n => join(lockDir, `last-s${n}.json`);
+  const mine = Array.from({ length: slots }, (_, i) => i + 1).filter(n => readJson(lastFile(n))?.root === root).sort((a, b) => readJson(lastFile(b)).time - readJson(lastFile(a)).time)[0] ?? null;
+  const prefer = options['prefer-slot'] === undefined ? mine : Number(options['prefer-slot']);
   const slot = await sem.acquire(id, { prefer, onWait: () => say(`waiting for one of ${slots} Unity slots (FIFO)`) });
   const slotDir = join(slotsRoot, `s${slot}`);
   let child = null;
@@ -883,6 +977,7 @@ export async function unityRun(command, { root, options = {} }) {
     record.slot = `s${slot}`;
     record.waitedS = Math.round((Date.now() - requested) / 1000);
     say(`slot s${slot} (${slotDir})`);
+    writeFileSync(lastFile(slot), JSON.stringify({ root, lane, time: Date.now() }));
     // 3. The slot checkout.
     const prepStart = Date.now();
     if (!existsSync(join(slotDir, '.git'))) {
@@ -918,6 +1013,7 @@ export async function unityRun(command, { root, options = {} }) {
     if (job.methodArgs.length) args.push('--', ...job.methodArgs);
     const pidFile = join(tmpdir(), `unity-run-${id}.pid`);
     const upmRetries = Math.max(0, Number(options['upm-retries'] ?? process.env.UNITY_RUN_UPM_RETRIES ?? 1));
+    const cpusBefore = cpus();
     let started = Date.now();
     let readyAt = null;
     for (let attempt = 1; ; attempt += 1) {
@@ -975,6 +1071,7 @@ export async function unityRun(command, { root, options = {} }) {
       break;
     }
     record.exitCode = code;
+    record.busy = Math.round(busyShare(cpusBefore, cpus()) * 100) / 100;
     record.editorS = Math.round((Date.now() - started) / 100) / 10;
     record.readyS = readyAt ? Math.round((readyAt - started) / 100) / 10 : null;
     record.requestToReadyS = readyAt ? Math.round((readyAt - requested) / 100) / 10 : null;
@@ -986,6 +1083,24 @@ export async function unityRun(command, { root, options = {} }) {
       if (tail.length) console.error(tail.map(line => `  | ${line}`).join('\n'));
     } catch { /* no log */ }
     if (options['measure-library']) record.libraryBytes = dirBytes(join(slotDir, 'Library'));
+    if (job.kind === 'tests' && existsSync(join(out, 'results.xml'))) {
+      const tests = testTimes(readFileSync(join(out, 'results.xml'), 'utf8'));
+      const failed = tests.filter(t => t.result === 'Failed').map(t => t.name);
+      passed.record(id, { lane, sha: snap.sha, source, platform: job.platform, command, busy: record.busy, flakeRerunOf: failure?.job, tests: tests.map(t => [t.name, t.result, t.seconds]) });
+      if (failed.length) {
+        passed.add(keyOf(covers[0]), { job: id, lane, sha: snap.sha, failed, runs: (failure?.runs ?? 0) + 1 });
+        for (const name of failed.slice(0, 20)) console.error(`  | failed: ${name}`);
+      } else if (failure && code === 0) say(`flaky, no fault: passed on the rerun: ${failure.failed.join(', ')}. Report it once; do not run it again`);
+    }
+    if (job.kind === 'tests' && code === 0) {
+      const { problem, slow } = judgeTests({ platform: job.platform, tests: testTimes(readFileSync(join(out, 'results.xml'), 'utf8')), busy: record.busy });
+      if (slow.length) {
+        say(`${slow.length} PlayMode test(s) over the ${TEST_BUDGET_S} s budget (processor ${Math.round(record.busy * 100)}% busy):`);
+        for (const t of slow.slice(0, 20)) console.error(`  | ${t.seconds.toFixed(1)} s  ${t.name}`);
+        record.overBudget = slow.map(t => ({ name: t.name, seconds: Math.round(t.seconds * 10) / 10 }));
+      }
+      if (problem) { say(`FAILED: ${problem}`); record.problem = problem; code = record.exitCode = 4; }
+    }
     // 5. Results home.
     const slotResults = join(slotDir, 'test-results');
     const stale = new Set(held.map(rel => join(slotDir, 'test-results', rel)));
@@ -1004,6 +1119,9 @@ export async function unityRun(command, { root, options = {} }) {
         say(`build ${buildRel}: player ${(tar.playerBytes / 1048576).toFixed(1)} MB (folder with the IL2CPP backup `
           + `${(record.build.folderBytes / 1048576).toFixed(1)} MB), zipped to ${zip} (${(record.build.zipBytes / 1048576).toFixed(1)} MB)`);
       } else say(`could not zip the build (tar exit ${tar.status})`);
+    }
+    if (code === 0 && covers && (job.kind === 'tests' || record.build)) {
+      passed.add(keyOf(covers[0]), { job: id, lane, root, command, sha: snap.sha, editorS: record.editorS, build: record.build ?? null, needs: record.build?.zip ?? null });
     }
   } catch (error) {
     say(`failed: ${error.message.split('\n')[0]}`);

@@ -24,7 +24,7 @@ namespace OpenCity.Look
     /// its spot light near the camera and by its pools past it, never by both. MINIMAL and LOW have no lamp lights, like the
     /// browser.
     /// </summary>
-    public sealed class CityLight
+    public sealed partial class CityLight
     {
         const float SkyNight = 0.2f, SkyExposureNight = 0.04f, ReflectionNight = 0.1f;
         /// <summary>The moon against the sun under <paramref name="cover"/> cloud (sky core.js skyLighting, 'realistic': moon 0.45 less
@@ -99,7 +99,7 @@ namespace OpenCity.Look
         public int LampCount => lamps.Count;
         public int LampsOn { get; private set; }
         /// <summary>The sky's colour over the clouds (linear): the glass skyline band's zenith, day to night.</summary>
-        public Color CloudSky => Color.Lerp(Color.Lerp(DayZenith, OvercastZenith, gloom), NightZenith, Mathf.Max(night, 0f));
+        public Color CloudSky => Live ? liveZenith : Color.Lerp(Color.Lerp(DayZenith, OvercastZenith, gloom), NightZenith, Mathf.Max(night, 0f));
         /// <summary>The weather's gloom the day light follows (0 clear .. 1 rain; <see cref="SetWeather"/>).</summary>
         public float Gloom => gloom;
         /// <summary>The street lamps' level from the weather (0..1, GameSystems LampSwitch): lit by day under overcast and rain.</summary>
@@ -227,6 +227,7 @@ namespace OpenCity.Look
         /// <summary>Sets the current night level again (after <see cref="LookGlobals.Load"/> reset the look's sky globals).</summary>
         public void Reapply(System.Action refreshSky)
         {
+            if (Live) { shown = Vector3.zero; renderedLevel = -1f; return; } // set again at the clock's next step
             float k = Mathf.Max(night, 0f);
             night = -1f;
             SetNight(k, refreshSky);
@@ -235,6 +236,7 @@ namespace OpenCity.Look
         /// <summary>Sets the light for night 0 (the scene's day) .. 1; re-renders the sky probe through <paramref name="refreshSky"/>.</summary>
         public void SetNight(float k, System.Action refreshSky)
         {
+            if (Live) return; // the clock has the light (CityLight.Clock.cs)
             k = Mathf.Clamp01(k);
             if (Mathf.Approximately(k, night)) return;
             night = k;
@@ -276,6 +278,7 @@ namespace OpenCity.Look
         public void SetDaySkylight(int tier, System.Action refreshSky)
         {
             LookEnvironment.DaySkylight(tier, out ambientSky, out ambientEquator, out ambientGround);
+            if (Live) { renderedLevel = -1f; return; }
             float k = Mathf.Max(night, 0f);
             night = -1f;
             SetNight(k, refreshSky);
@@ -285,6 +288,7 @@ namespace OpenCity.Look
         public void SetCover(float value, System.Action refreshSky)
         {
             value = Mathf.Clamp01(value);
+            if (Live) { cover = value; return; }
             if (Mathf.Abs(value - cover) < 0.01f) return;
             cover = value;
             if (night > 0.001f) Reapply(refreshSky);
@@ -326,7 +330,8 @@ namespace OpenCity.Look
         public void SetWeather(float dayGloom, float sun, float lamps, System.Action refreshSky)
         {
             weatherLamps = Mathf.Clamp01(lamps);
-            if (Mathf.Abs(weatherLamps - appliedLamps) > 0.004f) { appliedLamps = weatherLamps; lastCamera = new Vector3(float.MaxValue, 0f, 0f); }
+            if (Mathf.Abs(weatherLamps - appliedLamps) > (Live && weatherLamps > 0f && weatherLamps < 1f ? 0.015f : 0.004f)) { appliedLamps = weatherLamps; lastCamera = new Vector3(float.MaxValue, 0f, 0f); }
+            if (Live) { gloom = Mathf.Clamp01(dayGloom); sunShare = Mathf.Clamp01(sun); return; } // smooth: the next step shows it
             float g = Mathf.Round(Mathf.Clamp01(dayGloom) / GloomStep) * GloomStep;
             float s = Mathf.Round(Mathf.Clamp(sun, 0f, 1f) / GloomStep) * GloomStep;
             if (Mathf.Approximately(g, gloom) && Mathf.Approximately(s, sunShare)) return;
@@ -342,7 +347,10 @@ namespace OpenCity.Look
             if ((camera - lastCamera).sqrMagnitude < 1f) return;
             lastCamera = camera;
             float radius = RadiusAt(tier);
-            float level = Mathf.Max(night <= 0.001f ? 0f : night, weatherLamps);
+            // With the clock running the lamps have a switch of their own, and each its moment of it (LampSpread; the shaders' OCLampAt).
+            float level = Live ? weatherLamps : Mathf.Max(night <= 0.001f ? 0f : night, weatherLamps);
+            bool spread = Live && level > 0f && level < 1f;
+            var origin = LookGlobals.Origin;
             int on = 0;
             lamps.RemoveAll(l => l == null);
             for (int i = 0; i < lamps.Count; i++)
@@ -351,9 +359,15 @@ namespace OpenCity.Look
                 d.y = 0f;
                 float fade = level > 0f && radius > 0f ? Mathf.Clamp01((radius - d.magnitude) / (radius * 0.2f)) : 0f;
                 var light = lamps[i];
-                bool lit = fade > 0f;
+                float own = level;
+                if (spread && fade > 0f)
+                {
+                    var at = light.transform.position;
+                    own = (float)GameSystems.Weather.LampSpread.Level(level, GameSystems.Weather.LampSpread.Phase(-(at.x + origin.x), at.z + origin.y));
+                }
+                bool lit = fade * own > 0f;
                 if (light.enabled != lit) light.enabled = lit;
-                if (lit) { light.intensity = LampIntensity * LampGain * level * fade; on++; }
+                if (lit) { light.intensity = LampIntensity * LampGain * own * fade; on++; }
             }
             LampsOn = on;
         }
@@ -408,7 +422,9 @@ namespace OpenCity.Look
                 beams.Add(light);
             }
             beamOrder.Clear();
-            bool dark = night > 0.001f;
+            // A beam in the light of a low sun is barely seen: with the clock running it grows with the dark instead of coming on at once.
+            float beam = Live ? Smooth(night, 0.12f, 0.6f) : night > 0.001f ? 1f : 0f;
+            bool dark = beam > 0.001f;
             if (dark)
             {
                 BeamSources.RemoveAll(s => s == null || s is Object o && o == null);
@@ -430,11 +446,11 @@ namespace OpenCity.Look
                 var s = beamOrder[i].s;
                 Vector3 at = s.BeamPoint, target = at + s.BeamForward * BeamAheadM + Vector3.down * BeamDropM;
                 light.transform.SetPositionAndRotation(at, Quaternion.LookRotation(target - at));
-                light.intensity = BeamIntensity;
+                light.intensity = BeamIntensity * beam;
                 on++;
             }
             BeamsOn = on;
-            UpdatePools(camera, dark);
+            UpdatePools(camera, beam);
         }
 
         // ---- Car headlight pools (beams.js 'Vehicle headlight pools') ----
@@ -468,8 +484,9 @@ namespace OpenCity.Look
         readonly List<Color> poolColours = new List<Color>();
         readonly List<int> poolIndices = new List<int>();
 
-        void UpdatePools(Vector3 camera, bool dark)
+        void UpdatePools(Vector3 camera, float beam)
         {
+            bool dark = beam > 0.001f;
             int count = 0;
             poolPositions.Clear(); poolNormals.Clear(); poolTangents.Clear(); poolUv0.Clear(); poolUv2.Clear(); poolColours.Clear(); poolIndices.Clear();
             if (dark && PoolMaterial != null)
@@ -495,7 +512,7 @@ namespace OpenCity.Look
                         poolNormals.Add(Vector3.up);
                         poolTangents.Add(new Vector4(r.x, r.y, r.z, -1f));
                         poolUv0.Add(new Vector4(u * PoolWidthM, v * PoolLengthM, PoolWidthM, PoolLengthM));
-                        poolUv2.Add(new Vector4(0f, PoolOpacity * PoolGain, 2f, 0f));
+                        poolUv2.Add(new Vector4(0f, PoolOpacity * PoolGain * beam, 2f, 0f));
                         poolColours.Add(PoolDisplayColour);
                     }
                     // clockwise seen from above (Unity's front face)

@@ -51,6 +51,8 @@ namespace OpenCity.Session
             public string Weather = "clear";
             public double WeatherSeed = double.NaN;
             public bool? WeatherScheduled;
+            /// <summary>Lane day-cycle: the day/night clock runs from <see cref="Hour"/> (null: in a game, not in a smoke, which stands at its pinned hour and night).</summary>
+            public bool? Clock;
             /// <summary>Tiles load within this of the player (m; the smoke's --load-radius makes the streamer work on the ride).</summary>
             public float LoadRadius = PlaySession.LoadRadius;
             /// <summary>A save to start from (the title screen's Continue and Load), or null for a new game.</summary>
@@ -178,6 +180,8 @@ namespace OpenCity.Session
         public CarRadio Radio { get; private set; }
         /// <summary>The weather changing during play, the wet grip and the auto lamps (lane weather); Y cycles it.</summary>
         public SessionWeather Weather { get; private set; }
+        /// <summary>The time of day (lane day-cycle): the one clock everything reads.</summary>
+        public SessionClock Clock { get; private set; }
         /// <summary>The city's background: traffic hum, birds, insects, rain and thunder (lane audio-mix).</summary>
         public CityAmbience Ambience { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
@@ -276,6 +280,7 @@ namespace OpenCity.Session
             // the player's mix and view settings; an unattended session (a test, a smoke) runs at the defaults and saves nothing
             OpenCity.Audio.AudioMix.Begin(gameObject, !Setup.Unattended);
             ViewSettings.Begin(!Setup.Unattended);
+            ClockSettings.Begin(!Setup.Unattended);
             KeyBindings.Begin(!Setup.Unattended); // BACKLOG 76: the player's keys and buttons from the settings file
             if (!Setup.Unattended)
             {
@@ -372,6 +377,8 @@ namespace OpenCity.Session
             Radio.Paused = () => Paused;
             Weather = SessionWeather.Create(this, double.IsNaN(Setup.WeatherSeed) && Setup.Unattended ? 1704 : Setup.WeatherSeed, Setup.Weather,
                 Setup.WeatherScheduled ?? !Setup.Unattended);
+            Clock = SessionClock.Create(this, run: Setup.Clock ?? !Setup.Unattended); // lane day-cycle: the time of day
+            Clock.ApplyWeather(0);
             Ambience = CityAmbience.Create(this);
             Missions.PadBusy = () => Radio != null && Radio.InCar; // d-pad right turns the dial in a car; J still starts a mission
             if (Weapons != null) Weapons.DpadRightTaken = Missions.ClaimsDpadRight; // on foot at a ring d-pad right starts it, no gun step
@@ -459,7 +466,7 @@ namespace OpenCity.Session
             Perception.Crime = Crime;
             Perception.Motor = Motor;
             Perception.Tier = QualityTiers.Current;
-            Perception.Night = () => Setup.Night;
+            Perception.Night = () => City.Look != null ? City.Look.Night : Setup.Night;
             Police.Perception = Perception;
             Helicopter = wanted.AddComponent<PoliceHelicopter>();
             Helicopter.Police = Police;
@@ -474,6 +481,7 @@ namespace OpenCity.Session
             Missions.ModelHook += PoliceHud;
             Missions.ModelHook += WitnessHud;
             Missions.ModelHook += DownHud;
+            Missions.ModelHook += m => m.Clock = Clock.Label;
             City.Origin.Shifted += OnShifted;
             StartWrecks(); // lane car-damage: cars that burn and blow up (PlaySession.Wrecks.cs)
             StartSmash(); // lane smash-props: street furniture a car knocks down (PlaySession.Smash.cs)
@@ -549,6 +557,7 @@ namespace OpenCity.Session
             var go = new GameObject("Crowd");
             Crowd = go.AddComponent<CrowdDirector>();
             Crowd.focus = Motor.transform;
+            Crowd.Eyes = City.Cam; // people come and go where he does not look
             Harm = go.AddComponent<OpenCity.Combat.CrowdDamage>();
             Harm.CollectCars = TrafficNear;
             Harm.Halt = (id, seconds) => Runner?.Traffic?.Halt(id, seconds);

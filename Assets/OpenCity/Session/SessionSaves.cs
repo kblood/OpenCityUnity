@@ -156,6 +156,7 @@ namespace OpenCity.Session
                 Health = s.Vitals.Health,
                 Armour = s.Vitals.Armour,
                 Cash = s.Wallet.Cash,
+                Hour = s.Clock != null && s.Clock.Following ? s.Clock.Hour : (double?)null,
             };
             // where he stands: on foot his feet; in a car or on a bike the street beside it (a load puts him there on foot)
             Transform me = s.Motor.transform;
@@ -316,6 +317,8 @@ namespace OpenCity.Session
             s.Missions?.Director?.Abandon();
             if (s.Police != null) s.Police.StandDown();
             else s.Crime?.ClearWanted();
+
+            if (save.Hour is double hour) s.Clock?.SetHour(hour); // the time he saved at (none in an older save: the clock goes on)
 
             // the city round the place first: the player waits there, frozen, until its tiles are in
             Vector3 rough = s.City.Engine(save.Player.X, save.Player.Y, save.Player.Z);

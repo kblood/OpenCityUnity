@@ -49,7 +49,7 @@ namespace OpenCity.Tests
                 // A cold atlas, as in a fresh player: none of the prompt's glyphs, nor their kerning, are loaded yet.
                 font.ClearFontAssetData(true);
                 Assert.AreEqual(0, font.characterTable.Count, "the font atlas did not clear");
-                m = new HudModel { Fps = 599, Quality = "medium", Position = "310.1 / 0.2 / 270.2", District = "Downtown", MissionText = Prompt, Report = "Mission passed · Corner Courier · $250" };
+                m = new HudModel { Fps = 599, Quality = "medium", Clock = "18:48", Position = "310.1 / 0.2 / 270.2", District = "Downtown", MissionText = Prompt, Report = "Mission passed · Corner Courier · $250" };
                 panel.View.Apply(m);
                 for (int i = 0; i < 4; i++) yield return null;
 
@@ -57,7 +57,7 @@ namespace OpenCity.Tests
                 {
                     ("mission-hud", prompt), ("mission-report", root.Q("mission-report").Q<Label>()), ("district-label", root.Q<Label>("district-label")),
                     ("telemetry-fps", (TextElement)root.Q("telemetry-fps")[1]), ("telemetry-quality", (TextElement)root.Q("telemetry-quality")[1]),
-                    ("telemetry-position", (TextElement)root.Q("telemetry-position")[1]),
+                    ("telemetry-clock", (TextElement)root.Q("telemetry-clock")[1]), ("telemetry-position", (TextElement)root.Q("telemetry-position")[1]),
                 };
                 float scale = root.panel.scaledPixelsPerPoint;
                 var failures = new List<string>();

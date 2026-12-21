@@ -140,7 +140,7 @@ namespace OpenCity.Session
     /// it is up time stands still (physics, traffic, people, missions) and nothing but the menu reads the devices. Resume, the quality
     /// tier, Settings, Controls (the rebind page, <see cref="ControlsPage"/>; F1 in the menu opens the read-only controls sheet, BACKLOG 65), quit; the arrow keys or the d-pad and Enter or A, or the mouse. Settings (lane audio-mix) is a second page: a
     /// level bar per bus of the mix (<see cref="AudioMix"/>: master, music and radio, effects, vehicles, city ambience, voices), mute all,
-    /// look sensitivity, invert Y and the field of view (<see cref="ViewSettings"/>), kept in PlayerPrefs in a person's session; Esc, B or
+    /// look sensitivity, invert Y and the field of view (<see cref="ViewSettings"/>), the day's length and the weather (<see cref="ClockSettings"/>), kept in PlayerPrefs in a person's session; Esc, B or
     /// Back return to the first page. It reads the Input System's devices itself, so it needs no event system in the scene. Save game
     /// and Load game open the slot pages (<see cref="SlotMenu"/>, lane saves-title).
     /// </summary>
@@ -149,6 +149,7 @@ namespace OpenCity.Session
         public const string ResumeItem = "resume", TierItem = "tier", SettingsItem = "settings", QuitItem = "quit";
         public const string SaveItem = "save", LoadItem = "load", ControlsItem = "controls";
         public const string MuteItem = "mute", SensitivityItem = "sensitivity", InvertItem = "invertY", FovItem = "fov", BackItem = "back";
+        public const string DayItem = "dayLength", WeatherItem = "weather";
         /// <summary>The settings row of a bus of the mix ("bus-Music").</summary>
         public static string BusItem(string bus) => "bus-" + bus;
         static readonly string[] MainItems = { ResumeItem, SaveItem, LoadItem, TierItem, SettingsItem, ControlsItem, QuitItem };
@@ -158,7 +159,7 @@ namespace OpenCity.Session
         {
             var list = new List<string>();
             foreach (string bus in MixBus.All) list.Add(BusItem(bus));
-            list.AddRange(new[] { MuteItem, SensitivityItem, InvertItem, FovItem, BackItem });
+            list.AddRange(new[] { MuteItem, SensitivityItem, InvertItem, FovItem, DayItem, WeatherItem, BackItem });
             return list.ToArray();
         }
 
@@ -247,6 +248,7 @@ namespace OpenCity.Session
             {
                 if (which == 1 && i == 0) Section(box, "Sound", true);
                 if (which == 1 && items[i] == SensitivityItem) Section(box, "View and controls", true);
+                if (which == 1 && items[i] == DayItem) Section(box, "Time and weather", true);
                 var row = new VisualElement { name = "pause-" + items[i] };
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.justifyContent = Justify.SpaceBetween;
@@ -310,6 +312,7 @@ namespace OpenCity.Session
             {
                 ResumeItem => "Resume", SaveItem => "Save game", LoadItem => "Load game", TierItem => "Quality", SettingsItem => "Settings", ControlsItem => "Controls", QuitItem => "Quit to desktop",
                 MuteItem => "Mute all sound", SensitivityItem => "Look sensitivity", InvertItem => "Invert look Y", FovItem => "Field of view",
+                DayItem => "Day length", WeatherItem => "Weather",
                 _ => "Back",
             };
         }
@@ -337,6 +340,7 @@ namespace OpenCity.Session
                 SensitivityItem => ViewSettings.Sensitivity.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " x",
                 InvertItem => ViewSettings.InvertY ? "On" : "Off",
                 FovItem => Mathf.RoundToInt(ViewSettings.Fov) + "°",
+                DayItem => ClockSettings.DayText, WeatherItem => ClockSettings.WeatherText,
                 _ => "",
             };
         }
@@ -503,6 +507,8 @@ namespace OpenCity.Session
             else if (item == SensitivityItem) ViewSettings.Sensitivity += by * ViewSettings.SensitivityStep;
             else if (item == InvertItem) ViewSettings.InvertY = !ViewSettings.InvertY;
             else if (item == FovItem) ViewSettings.Fov += by * ViewSettings.FovStep;
+            else if (item == DayItem) ClockSettings.StepDay(by);
+            else if (item == WeatherItem) ClockSettings.StepWeather(by);
             else if (item == TierItem)
             {
                 int at = Mathf.Max(0, Array.IndexOf(QualityTiers.Names, QualityTiers.Current));

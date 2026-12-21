@@ -32,6 +32,8 @@ namespace OpenCity.Hud
     {
         public int Fps;
         public string Quality = "";
+        /// <summary>The time of day, "HH:MM"; empty: the cell is not shown (no clock in this scene).</summary>
+        public string Clock = "";
         /// <summary>The player's position text, "x / y / z" in the JS frame.</summary>
         public string Position = "";
 

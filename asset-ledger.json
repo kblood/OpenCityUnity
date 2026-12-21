@@ -13,6 +13,15 @@
     },
     {
       "paths": [
+        "Assets/OpenCity/Look/Resources/OpenCityLook/Shaders/ClockSky.shader"
+      ],
+      "licence": "MIT",
+      "author": "OpenCityUnity contributors; the scattering is Unity Technologies' (MIT)",
+      "source": "written by hand (lane day-cycle) after Unity's built-in shader source, DefaultResourcesExtra/Skybox-Procedural.shader, Copyright (c) 2016 Unity Technologies, MIT licence",
+      "notes": "Skybox/Procedural drawn for the day's sun and the night's light at once, for the running day/night clock; at noon and at midnight it is that sky."
+    },
+    {
+      "paths": [
         "Assets/OpenCity/Look/Shaders/"
       ],
       "licence": "MIT",

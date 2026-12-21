@@ -35,9 +35,9 @@ namespace OpenCity.Hud
         public readonly Minimap Minimap = new Minimap();
         /// <summary>The wanted stars under the vitals (hidden while nobody is after the player).</summary>
         public readonly WantedStars Wanted = new WantedStars();
-        readonly Label fps, quality, position, speed, gear, mission, report, district, vehicle;
+        readonly Label fps, quality, clock, position, speed, gear, mission, report, district, vehicle;
         readonly Label cash, cashDelta, healthValue, armourValue, carHealth, engine;
-        readonly VisualElement telemetry, drive, missionBox, reportBox, vehicleBox;
+        readonly VisualElement telemetry, clockCell, drive, missionBox, reportBox, vehicleBox;
         readonly VisualElement topRight, walletRow, vitals, healthRow, armourRow, healthFill, armourFill, carCell, engineCell, tyreCell;
         readonly VisualElement[] tyres = new VisualElement[4];
         /// <summary>The witness call under the stars: caption, bar and seconds left (lane witness-stop).</summary>
@@ -67,7 +67,7 @@ namespace OpenCity.Hud
             root.style.position = Position.Absolute;
             root.style.left = 0; root.style.top = 0; root.style.right = 0; root.style.bottom = 0;
 
-            // Top right, one column: FPS, Quality, Position; the cash; health and armour; the wanted stars.
+            // Top right, one column: FPS, Quality, Time, Position; the cash; health and armour; the wanted stars.
             topRight = new VisualElement { name = "top-right", pickingMode = PickingMode.Ignore };
             topRight.style.position = Position.Absolute;
             topRight.style.top = Inset; topRight.style.right = Inset;
@@ -78,6 +78,9 @@ namespace OpenCity.Hud
             fps = Cell(telemetry, "telemetry-fps", "FPS", 62f, out _);
             quality = Cell(telemetry, "telemetry-quality", "Quality", 62f, out _);
             quality.style.color = Accent;
+            clock = Cell(telemetry, "telemetry-clock", "Time", 62f, out _);
+            clockCell = clock.parent;
+            clockCell.style.display = DisplayStyle.None;
             position = Cell(telemetry, "telemetry-position", "Position", 134f, out _);
             topRight.Add(telemetry);
 
@@ -303,6 +306,8 @@ namespace OpenCity.Hud
         {
             SetText(fps, m.Fps.ToString());
             SetText(quality, m.Quality.ToUpperInvariant());
+            Show(clockCell, !string.IsNullOrEmpty(m.Clock));
+            SetText(clock, m.Clock);
             SetText(position, m.Position);
             Show(drive, m.Driving);
             SetText(speed, m.SpeedKmh.ToString());

@@ -164,7 +164,28 @@ namespace OpenCity.Look
         /// The floating origin (Unity frame, metres: world = engine position + origin). The shaders add it before hashing
         /// positions, so window rooms, paving and wear stay on the same walls and slabs across a rebase. 0 without one.
         /// </summary>
-        public static void SetOrigin(double x, double z) => Shader.SetGlobalVector(OriginId, new Vector4((float)x, 0f, (float)z, 0f));
+        public static void SetOrigin(double x, double z)
+        {
+            Origin = new Vector2((float)x, (float)z);
+            Shader.SetGlobalVector(OriginId, new Vector4((float)x, 0f, (float)z, 0f));
+        }
+
+        /// <summary>The origin (x, z) last set (<see cref="SetOrigin"/>).</summary>
+        public static Vector2 Origin { get; private set; }
+
+        /// <summary>
+        /// The day/night clock runs (lane day-cycle; _OC_Lamps.w): street lamps, windows and car lamps each switch at their own moment
+        /// of the dusk (OCLampAt, OCSpread). Off, all follow the night level together, as every pinned look, test and smoke has them;
+        /// by full day and full night the two are the same.
+        /// </summary>
+        public static bool Spread { get; private set; }
+
+        public static void SetSpread(bool on)
+        {
+            if (on == Spread) return;
+            Spread = on;
+            Shader.SetGlobalVector(LampsId, new Vector4(lampPools.x, lampPools.y, lampLevel, Spread ? 1f : 0f));
+        }
 
         public static void SetWet(float wetness, float puddles) => Shader.SetGlobalVector(WetId, new Vector4(wetness, puddles, 0f, 0f));
 
@@ -213,7 +234,7 @@ namespace OpenCity.Look
         public static void SetLamps(float poolLevel, float spotRadius = 0f, float nearShare = -1f)
         {
             lampPools = new Vector2(poolLevel, spotRadius);
-            Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, lampLevel, 0f));
+            Shader.SetGlobalVector(LampsId, new Vector4(poolLevel, spotRadius, lampLevel, Spread ? 1f : 0f));
             Shader.SetGlobalVector(LampTintId, StreetPoolColour);
             nearPoolShare = nearShare;
             Shader.SetGlobalVector(Tune2Id, ShownTune2);
@@ -233,7 +254,7 @@ namespace OpenCity.Look
             level = Mathf.Clamp01(level);
             if (Mathf.Approximately(level, lampLevel)) return;
             lampLevel = level;
-            Shader.SetGlobalVector(LampsId, new Vector4(lampPools.x, lampPools.y, lampLevel, 0f));
+            Shader.SetGlobalVector(LampsId, new Vector4(lampPools.x, lampPools.y, lampLevel, Spread ? 1f : 0f));
         }
 
         /// <summary><see cref="Tune2"/> as the shaders get it: y is the tier's near pool share when it lights no lamps.</summary>

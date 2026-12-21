@@ -42,7 +42,9 @@ void OCCar_float(float4 Part, out float3 BaseColor, out float Metallic, out floa
     int part = (int)round(Part.r * 255.0 / 25.0);
     float night = saturate((_OC_Light.x - 0.3) * 3.0);
     // a parked car's lamps are off; a driven car's are on after dark, or by day when the weather switched the lamps on (_OC_Lamps.z)
-    float lampNight = ((data >> 9) & 1u) != 0u ? 0.0 : max(night, _OC_Lamps.z);
+    float lampNight = ((data >> 9) & 1u) != 0u ? 0.0
+        : _OC_Lamps.w > 0.5 ? OCSpread(_OC_Lamps.z, frac((float)(data & 127u) * 0.618034), 0.75) // with the clock running each driver at his own moment
+        : max(night, _OC_Lamps.z);
     BaseColor = float3(0.5, 0.5, 0.5);
     Metallic = 0.0;
     Smoothness = 0.5;

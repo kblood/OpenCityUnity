@@ -486,7 +486,9 @@ namespace OpenCity.Crowd
                 Observer(out double x, out double y, out double z);
                 bool onFoot = PlayerState(out double px, out double pz, out double pvx, out double pvz);
                 var vehicle = Vehicle;
-                ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz, vehicle));
+                double share = Share, hurry = Hurry;
+                var sight = Sight.Of(this, Eyes);
+                ticking = Task.Run(() => Step(now, x, y, z, onFoot, px, pz, pvx, pvz, vehicle, share, hurry, sight));
             }
             MainMs = clock.Elapsed.TotalMilliseconds;
             long ik = FootIK.MainTicks, ikPass = FootIK.IkTicks, ikMeasure = FootIK.MeasureTicks;
@@ -1048,7 +1050,46 @@ namespace OpenCity.Crowd
             }
         }
 
-        void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz, StreetVehicle vehicle)
+        // ---- the city's rhythm (lane day-cycle) ----
+
+        /// <summary>The share of the tier's crowd that is out (0..1; by the hour and the weather, the session's clock).</summary>
+        public double Share = 1;
+        /// <summary>How the rain hurries the walkers (0 dry .. 1 rain: 18 % faster).</summary>
+        public double Hurry;
+        /// <summary>The camera people are watched with: walkers come and go only outside its sight (null: anywhere the kit's own distances allow).</summary>
+        public Camera Eyes;
+
+        Sight sight; // the worker's own copy
+        Func<double, double, double, bool> inSight;
+
+        /// <summary>What the camera sees of the street, flat, in the browser's frame: a wedge a little wider than the screen, and a ring round the camera.</summary>
+        readonly struct Sight
+        {
+            const double Near = 8, Margin = 0.23; // m; rad past the screen's edge (a figure is wider than its feet, and a turn begins)
+            public readonly bool Valid;
+            readonly double x, z, dx, dz, cos;
+
+            Sight(double x, double z, double dx, double dz, double cos) { Valid = true; this.x = x; this.z = z; this.dx = dx; this.dz = dz; this.cos = cos; }
+
+            public static Sight Of(CrowdDirector crowd, Camera eyes)
+            {
+                if (eyes == null) return default;
+                crowd.Browser(eyes.transform.position, out double x, out double z);
+                Vector3 f = eyes.transform.forward;
+                double length = Math.Sqrt(f.x * f.x + f.z * f.z);
+                if (length < 0.2) return new Sight(x, z, 0, 1, -1); // straight down or up: all round
+                double half = Math.Atan(Math.Tan(eyes.fieldOfView * Mathf.Deg2Rad / 2) * eyes.aspect) + Margin;
+                return new Sight(x, z, -f.x / length, f.z / length, Math.Cos(Math.Min(Math.PI, half)));
+            }
+
+            public bool Sees(double px, double pz)
+            {
+                double ox = px - x, oz = pz - z, d2 = ox * ox + oz * oz;
+                return d2 < Near * Near || ox * dx + oz * dz >= cos * Math.Sqrt(d2);
+            }
+        }
+
+        void Step(double now, double x, double y, double z, bool onFoot, double px, double pz, double pvx, double pvz, StreetVehicle vehicle, double share, double hurry, Sight sight)
         {
             var clock = Stopwatch.StartNew();
             while (callers.TryDequeue(out var caller)) Call(caller, now);
@@ -1068,7 +1109,9 @@ namespace OpenCity.Crowd
                 City.Signals.Update(now, x, z, Tier.DrawRadius + 60);
                 nextSignals = now + 0.1;
             }
-            Sim.Tick(now, x, y, z, true);
+            this.sight = sight;
+            Sim.Options.InView = sight.Valid ? inSight ??= (ax, ay, az) => this.sight.Sees(ax, az) : null;
+            Sim.Tick(now, x, y, z, true, share, hurry);
             City.TurnBackJams(Sim);
             if (vehicle.Active) ClearTheWay(vehicle, now);
             var visible = Sim.Visible;

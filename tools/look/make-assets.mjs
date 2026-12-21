@@ -535,6 +535,7 @@ function metaFor(p) {
   if (p.endsWith('.cs')) emit(`${p}.meta`, scriptMeta(p));
   else if (p.endsWith('.asmdef')) emit(`${p}.meta`, simpleMeta(p, 'AssemblyDefinitionImporter'));
   else if (p.endsWith('.bytes') || p.endsWith('.json') || p.endsWith('.txt') || p.endsWith('.md')) emit(`${p}.meta`, simpleMeta(p, 'TextScriptImporter'));
+  else if (p.endsWith('.shader')) emit(`${p}.meta`, simpleMeta(p, 'ShaderImporter')); // the running clock's sky, written by hand
   else if (p.endsWith('.unity')) emit(`${p}.meta`, simpleMeta(p, 'DefaultImporter'));
   else if (p.endsWith('.hlsl') || p.endsWith('.shadergraph') || p.endsWith('.mat') || p.endsWith('.jpg') || p.endsWith('.png')) { /* written above */ }
   else problems.push(`${p}: no meta rule`);

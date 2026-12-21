@@ -30,7 +30,7 @@ namespace OpenCity.Look
     /// mesh shows until then). <see cref="DressPending"/> dresses at once.
     /// Off with <see cref="CityDressing"/> (U1's city-* routes, --no-look); a baked tile then shows its flat mesh.
     /// </summary>
-    public sealed class CityLook : MonoBehaviour
+    public sealed partial class CityLook : MonoBehaviour
     {
         [Tooltip("The look's sky material (the city importer sets Look/Settings/Sky.mat).")]
         public Material sky;
@@ -137,6 +137,7 @@ namespace OpenCity.Look
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (origin != null) origin.Shifted -= OnShifted;
+            LookGlobals.SetSpread(false);
             CityWeather.Reset(); // no city, no weather: dry, clear, unlit
         }
 
@@ -426,8 +427,10 @@ namespace OpenCity.Look
         public void RefreshSky()
         {
             SkyRefreshes++;
+            Lights?.SkyRendered();
             DynamicGI.UpdateEnvironment();
             if (probe == null) return;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
             // The night sky is shown brighter than it lights (CityLight.NightSkyDisplay): the probe gives it back at its level.
             probe.intensity = 1f / (Lights != null ? Lights.SkyDisplay : 1f);
             probe.RenderProbe();
@@ -496,7 +499,7 @@ namespace OpenCity.Look
             float step = Mathf.Min(Time.deltaTime, 1f); // a hitch never becomes a jump in the weather
             Clouds.Weather.Step(step);
             StepWeather(step);
-            Clouds.Update(cam, tierIndex, Night, ClockHour, Time.time, zenith, RenderSettings.fogColor.linear);
+            Clouds.Update(cam, tierIndex, Night, (float)Hour, Time.time, zenith, RenderSettings.fogColor.linear);
             if (Rain != null)
             {
                 Rain.Gain = RainGain;
@@ -568,13 +571,15 @@ namespace OpenCity.Look
                 var cam = Camera.main;
                 foreach (var t in tiles) UseTier(t, cam);
             }
-            if (!Mathf.Approximately(Night, appliedNight))
+            if (FollowClock) StepClock();
+            else if (!Mathf.Approximately(Night, appliedNight))
             {
                 appliedNight = Night;
                 LookGlobals.SetLight(Night);
                 Lights?.SetNight(Night, RefreshSky);
             }
-            Groups?.Update(Night, ClockHour);
+            if (FollowClock) Groups?.Follow(Night, ClockHour);
+            else Groups?.Update(Night, ClockHour);
             if (!Mathf.Approximately(Wetness, appliedWet) || !Mathf.Approximately(Puddles, appliedPuddles))
             {
                 appliedWet = Wetness;
@@ -585,7 +590,9 @@ namespace OpenCity.Look
             float spot = CityLight.RadiusAt(tierIndex);
             // The pools follow the lamps' own level (the night, or the weather's gloom by day), as the spot lights do, so the
             // spot-to-pool handoff at the spot radius matches and MINIMAL/LOW light the street in the gloom too.
-            float poolDark = Mathf.Max(Night, Lights != null ? Lights.WeatherLamps : 0f);
+            // With the clock running each lamp has its own share of the switch (the shader's OCLampAt): the level is a lit lamp's.
+            float weatherLamps = Lights != null ? Lights.WeatherLamps : 0f;
+            float poolDark = FollowClock ? (weatherLamps > 0f ? 1f : 0f) : Mathf.Max(Night, weatherLamps);
             var pools = new Vector2(LookGlobals.StreetPoolLevel(poolDark, Wetness, tierIndex),
                 Lights != null && Lights.LampCount > 0 ? (spot > 0f ? spot : LookGlobals.UnlitPoolRadius) : 0f);
             if (pools != appliedPools)

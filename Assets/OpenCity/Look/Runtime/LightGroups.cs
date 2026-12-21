@@ -77,6 +77,42 @@ namespace OpenCity.Look
         /// <summary>The current level of group <paramref name="i"/> (index from 0; -1 before the first update).</summary>
         public float LevelOf(int i) => levels[i];
 
+        /// <summary>With the clock running: the groups looked at a frame are one in this many, and an upload comes at most every few frames.</summary>
+        public const int Slices = 32, UploadEvery = 4;
+        /// <summary>How far a business's hours, and a light's moment of the dusk, differ from the next one's (hours; share of the dusk).</summary>
+        public const float HourSpread = 1f / 3f, DuskSpread = 0.6f;
+        int slice, sinceUpload;
+        bool dirty;
+
+        /// <summary>A group's own place in the spread, 0..1.</summary>
+        public static float Phase(int i) => Mathf.Repeat((i + 1) * 0.618034f, 1f);
+
+        /// <summary>
+        /// The groups on a running clock (lane day-cycle): a slice of them a frame, each with its own small shift of the hours and of
+        /// the dusk, so a street's shops and flats light and shut one after the other and no frame looks at all of them. By full day
+        /// and full night the levels are <see cref="Update"/>'s, but for a shop within ten minutes of its hours.
+        /// </summary>
+        public void Follow(float dark, float hour)
+        {
+            appliedDark = appliedHour = -1f; // a pinned update after this looks at every group again
+            for (int i = slice; i < levels.Length; i += Slices)
+            {
+                float phase = Phase(i), own = Mathf.Clamp01((dark - DuskSpread * phase) / (1f - DuskSpread));
+                float level = Level(kinds[kind[i]], own, Trading(i, hour + (phase - 0.5f) * HourSpread));
+                if (levels[i] >= 0f && Mathf.Abs(level - levels[i]) <= (level == 0f || level == 1f ? 0f : Step)) continue;
+                levels[i] = level;
+                pixels[i] = new Color(level, 0f, 0f, 0f);
+                dirty = true;
+            }
+            slice = (slice + 1) % Slices;
+            if (++sinceUpload < UploadEvery || !dirty) return;
+            sinceUpload = 0;
+            dirty = false;
+            Texture.SetPixels(pixels);
+            Texture.Apply(false, false);
+            Uploads++;
+        }
+
         /// <summary>Re-evaluates every group for darkness and the clock; uploads when a level moved. True when it uploaded.</summary>
         public bool Update(float dark, float hour, bool force = false)
         {
@@ -93,6 +129,7 @@ namespace OpenCity.Look
                 changed = true;
             }
             if (!changed) return false;
+            dirty = false;
             Texture.SetPixels(pixels);
             Texture.Apply(false, false);
             Uploads++;

@@ -28,7 +28,8 @@
 //   _OC_Wet        wetness 0..1, puddle share 0..1, unused, unused
 //   _OC_Lamps      street lamp pool level (view.js R7-7b: dark x (0.25 + rain x 0.22) x 1.7 or 3), the lamp spot lights'
 //                  radius round the camera (0: none; CityLight.LampRadius), the weather's lamp level (lamps on by day under
-//                  overcast and rain: lamp lenses and car lamps glow at the larger of it and the night), unused
+//                  overcast and rain: lamp lenses and car lamps glow at the larger of it and the night), 1 while the day/night
+//                  clock runs (lamps, windows and cars switch one after the other: OCLampAt, OCSpread; z is then the lamp switch)
 //   _OC_LampTint   the street pools' colour as the browser's frame shows it (display-encoded 0..1: #ffce80 through its ACES)
 //   _OC_Tune       calibration against the browser's frames: lit room night level, lit room night grey share, lit panel
 //                  glow, street pool gain (LookGlobals.DefaultTune)
@@ -310,6 +311,21 @@ void OCWall_float(float4 Face, float4 Mat, float4 Info, float4 Tint, float3 PosW
     Emission = float3(0.0, 0.0, 0.0);
 }
 
+// ---- the dusk's lamps (lane day-cycle) ---------------------------------------------------------------------------------------
+// One switch, many lamps (GameSystems LampSpread): `level` 0..1 is the switch's fade, `phase` 0..1 a lamp's place in it; all are
+// off at 0 and lit at 1. Pinned looks (_OC_Lamps.w 0) have no spread.
+float OCSpread(float level, float phase, float spread)
+{
+    return _OC_Lamps.w > 0.5 ? saturate((level - spread * phase) / (1.0 - spread)) : level;
+}
+
+// A street lamp at xz in the browser's frame: how lit it is. The same sum as LampSpread.Phase, which times the lamp's spot light.
+float OCLampAt(float2 xz)
+{
+    float phase = 0.5 + 0.25 * sin(xz.x * 0.013 + xz.y * 0.007) + 0.25 * sin(xz.y * 0.017 - xz.x * 0.005 + 1.3);
+    return _OC_Lamps.w > 0.5 ? OCSpread(_OC_Lamps.z, phase, 0.75) : max(_OC_Light.x, _OC_Lamps.z);
+}
+
 // ---- glass panes with rooms behind (scheme 5) ---------------------------------------------------------------------------
 // What a viewer sees through one window: the room card (parallax interior on MEDIUM/HIGH, a flat picture on LOW and MINIMAL),
 // blinds or curtains, and the night light. The reflection itself is URP's (specular workflow, the reflection probe); this
@@ -330,6 +346,8 @@ void OCRoom(float2 p, float3 room, float kind, float3 cell, float2 glassUV, floa
     float rh = OCHash(run), rFar = max(farRun, farY);
     float lit = lerp(step(h2, litProb), lerp(step(rh, litProb), litProb, rFar), fa);
     float hc = frac(h3 * 41.7);
+    // With the clock running every lit room comes on at its own moment of the dusk; far panes blend to their run's, then to the mean.
+    night = lerp(night, OCSpread(night, lerp(frac(h1 * 57.3), lerp(frac(rh * 57.3), 0.5, rFar), fa), 0.6), lit);
     bool office = kind > 1.5 && kind < 2.5, shop = kind > 3.5 && kind < 4.5;
     float3 lamp = hc < 0.38 ? float3(1.0, 0.68, 0.4) : hc < 0.62 ? float3(1.0, 0.8, 0.56) : hc < 0.78 ? float3(1.0, 0.9, 0.76)
         : hc < 0.92 ? float3(0.84, 0.92, 1.0) : float3(0.46, 0.58, 1.0);
@@ -602,9 +620,10 @@ void OCPool_float(float4 Face, float4 Light, float4 Tint, float3 PosWS, out floa
         float glow = saturate(1.0 - length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0);
         float radius = _OC_Lamps.y;
         float far = radius > 0.0 ? saturate((length((PosWS - _WorldSpaceCameraPos).xz) - 0.8 * radius) / (0.2 * radius)) : 1.0;
+        float lamp = _OC_Lamps.w > 0.5 ? OCLampAt(OC_WORLD(PosWS).xz) : 1.0; // pinned: the level x carries it
         // The browser draws every lamp's pool and lights the nearest bulbs as well: inside the spot radius a share stays.
         // The share scales the browser's alpha (display), not the scene light: near white a scene share barely dims.
-        Emission = OCStreetPool(min(glow * _OC_Lamps.x, 1.0) * lerp(_OC_Tune2.y, 1.0, far), _OC_LampTint.rgb, _OC_Tune3.w) * _OC_Tune.w;
+        Emission = OCStreetPool(min(glow * _OC_Lamps.x * lamp, 1.0) * lerp(_OC_Tune2.y, 1.0, far), _OC_LampTint.rgb, _OC_Tune3.w) * _OC_Tune.w;
         return;
     }
     float r = saturate(length(Face.xy / max(Face.zw, 1e-4) - 0.5) * 2.0) * 5.0;
@@ -686,7 +705,7 @@ void OCPainted_float(float4 Mat, float4 Light, float4 Tint, float3 PosWS, float3
     Smoothness = 1.0 - rough;
     float level = OCGroup(Light.x);
     // A lamp lens lights after dark, or by day when the weather has switched the lamps on (_OC_Lamps.z, lane weather).
-    float glow = Light.x > 0.5 ? level : max(_OC_Light.x, _OC_Lamps.z);
+    float glow = Light.x > 0.5 ? level : OCLampAt(P.xz);
     float3 panel = Tint.rgb * Mat.z * Mat.w * glow * (Light.x > 0.5 ? _OC_Tune.z : 1.0);
     // Water reads through the browser's screen cage and its sheen as a pale, dim blue-grey, not a cyan lamp; a canopy's
     // fascia and downlights at the browser's level as its wide frame shows them.
@@ -894,7 +913,8 @@ void OCFarMass_float(float4 Face, float4 Grid, float4 Win, float4 Info, float4 T
         alb = lerp(alb, float3(0.045, 0.055, 0.066), window);
         Smoothness = lerp(Smoothness, 0.82, window);
         float3 lamp = lerp(float3(1.0, 0.74, 0.44), float3(0.95, 0.9, 0.8), step(0.7, frac(seed * 13.7)));
-        Emission = lamp * window * litShare * _OC_Light.x * _OC_FarTune.x;
+        float when = lerp(0.5, frac(OCHash(float3(floor(cell), seed * 97.0 + 3.1)) * 57.3), fine);
+        Emission = lamp * window * litShare * OCSpread(_OC_Light.x, when, 0.6) * _OC_FarTune.x;
     }
     BaseColor = alb;
 }

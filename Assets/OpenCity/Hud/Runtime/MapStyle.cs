@@ -92,7 +92,7 @@ namespace OpenCity.Hud
             || kind == BlipKind.MissionTarget || kind == BlipKind.MissionEnemy || kind == BlipKind.Dealer || kind == BlipKind.Cash;
 
         /// <summary>A blip's size against the others (1): cash on the ground is a small dot, so a mugging's wads do not crowd the map.</summary>
-        public static float Scale(BlipKind kind) => kind == BlipKind.Cash ? 0.5f : 1f;
+        public static float Scale(BlipKind kind) => kind == BlipKind.Cash ? 0.65f : 1f;
 
         /// <summary>Diamonds (a square turned 45 degrees): the waypoint on the minimap, and a crime reported.</summary>
         public static bool Diamond(BlipKind kind) => kind == BlipKind.Waypoint || kind == BlipKind.Crime;

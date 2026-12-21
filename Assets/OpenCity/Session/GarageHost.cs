@@ -688,6 +688,7 @@ namespace OpenCity.Session
             Screen.Rows = ImpoundRows;
             Screen.Cash = () => Wallet != null ? Wallet.Cash : 0;
             Screen.Note = () => { var c = FirstImpounded(); return c != null ? "Your " + ModelName(c.Model) + " · towed" : "Nothing of yours here"; };
+            Screen.Accept = "Pay";
             Screen.Show(new ShopDialog(ImpoundTitle, ImpoundRows(), () => Wallet != null ? Wallet.Cash : int.MaxValue, ImpoundPurchase));
             Debug.Log($"[garages] impound counter: open, {FirstImpounded()?.Id}, cash {Wallet?.Cash}");
             return true;

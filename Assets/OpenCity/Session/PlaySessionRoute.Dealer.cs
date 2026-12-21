@@ -171,7 +171,9 @@ namespace OpenCity.Session
                 // cash on the pavement: a small green blip on the minimap while it lies there
                 var cashDrops = s.Cash;
                 if (cashDrops == null) { Fail("dealer: no cash pickups in the session"); yield break; }
-                Vector3 drop = s.Motor.transform.position + s.Motor.transform.forward * 3.5f;
+                // 14 m ahead on the lot, so its dot stands clear of the player's arrow on the minimap
+                Vector2 dropJs = s.City.Js(s.Motor.transform.position + s.Motor.transform.forward * 14f);
+                Vector3 drop = s.City.Ground(dropJs.x, dropJs.y);
                 int id = cashDrops.Drop(35, drop, "smoke");
                 yield return rig.Seconds(0.6f);
                 int blips = s.Missions.Model.Blips.Count(b => b.Kind == BlipKind.Cash);

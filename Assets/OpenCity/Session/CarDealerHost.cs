@@ -393,6 +393,7 @@ namespace OpenCity.Session
             Screen.Rows = BuyRows;
             Screen.Cash = () => Wallet != null ? Wallet.Cash : 0;
             Screen.Note = () => WantedNow ? DealerRules.WantedRefusal : "Used cars · drive yours into the bay to sell";
+            Screen.Accept = "Buy";
             Screen.Show(new ShopDialog(Name.ToUpperInvariant(), BuyRows(), () => Wallet != null ? Wallet.Cash : int.MaxValue, BuyPurchase));
             Debug.Log(FormattableString.Invariant($"[dealer] booth: open, {stands.Count} stands, cash {Wallet?.Cash}, wanted {WantedNow}"));
             return true;
@@ -437,7 +438,7 @@ namespace OpenCity.Session
             LastBoughtCar = car;
             Debug.Log(FormattableString.Invariant($"[dealer] sold the used {s.Model} on {s.Id} to him for ${price}: cash {Wallet?.Cash}"));
             Say("BOUGHT · Used " + NameOf(s.Model) + " · on the lot");
-            if (Autosave != null) Autosave("Car bought: " + NameOf(s.Model), "BOUGHT · Used " + NameOf(s.Model));
+            if (Autosave != null) Autosave("Car bought: " + NameOf(s.Model), "Game saved"); // the banner says what was bought
         }
 
         // ---- selling -------------------------------------------------------------------------------------------------------------------
@@ -478,6 +479,7 @@ namespace OpenCity.Session
             Screen.Rows = SaleRows;
             Screen.Cash = () => Wallet != null ? Wallet.Cash : 0;
             Screen.Note = () => WantedNow ? DealerRules.WantedRefusal : "We buy cars · cash, no questions";
+            Screen.Accept = "Sell";
             Screen.Show(new ShopDialog(Name.ToUpperInvariant(), SaleRows(), () => Wallet != null ? Wallet.Cash : int.MaxValue, SalePurchase));
             var f = FactsOf(car);
             Debug.Log(FormattableString.Invariant($"[dealer] bay: {car.Data?.Id} in, owned {f.Owned}, police {f.Police}, wanted {f.Wanted}, wear {f.Wear:0.00}"));
@@ -560,7 +562,7 @@ namespace OpenCity.Session
             Fade = 0f;
             Working = false;
             if (Interrupted == null || !Interrupted()) Hold?.Invoke(false);
-            if (owned && Autosave != null) Autosave("Car sold", "SOLD · +" + ShopDialog.Dollars(paid));
+            if (owned && Autosave != null) Autosave("Car sold", "Game saved");
         }
 
         void KeepHeld()

@@ -1,0 +1,138 @@
+{
+  "schema": "opencity-unity.car-data.v1",
+  "note": "Written by tools/fetch-vehicles.mjs --update from GameSystems export/vehicles (MIT): dynamics is dynamicsTuning(vehicle.json.dynamics).",
+  "id": "linden_saloon",
+  "name": "Linden Saloon",
+  "source": {
+    "repo": "https://github.com/kblood/GameSystems.git",
+    "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+    "vehicle": "export/vehicles/linden_saloon.vehicle.json",
+    "model": "export/vehicles/linden_saloon.glb",
+    "sha256": "5373737d3ec77f889cac5822988791fbfd2c93cf8ed52a709c4773271d4329ea"
+  },
+  "dimensionsM": [
+    2.153,
+    1.487,
+    5.427
+  ],
+  "wheelRadiusM": 0.3688,
+  "wheelbaseM": 3.2,
+  "engineGain": 0.55,
+  "dynamics": {
+    "massKg": 2250,
+    "wheelbaseM": 3.2,
+    "trackM": 1.66,
+    "radiusM": 0.3688,
+    "centerM": [
+      0,
+      0.52,
+      0.02
+    ],
+    "chassisSizeM": [
+      1.993,
+      0.92,
+      5.307
+    ],
+    "chassisOffsetM": [
+      0,
+      0.7,
+      -0.094
+    ],
+    "chassisClearance": 0.55,
+    "chassisBelly": 0.24,
+    "chassisBellyLength": 0.5,
+    "restM": 0.26,
+    "compressionM": 0.15,
+    "droopM": 0.17,
+    "springNPerM": 42000,
+    "damperNsPerM": 6200,
+    "antiRollNPerM": 14000,
+    "grip": 1.02,
+    "longitudinalStiffnessN": 72000,
+    "corneringStiffnessN": 46000,
+    "wheelInertia": 1.5,
+    "brakeN": 8200,
+    "handbrakeN": 6200,
+    "rollingN": 30,
+    "handbrakeGrip": 0.5,
+    "staticGripScale": 1.1,
+    "maxSteerRad": 0.52,
+    "drag": 0.28,
+    "downforce": 0.02,
+    "rearDrive": 0,
+    "finalDrive": 2.82,
+    "reverseRatio": 3.3,
+    "efficiency": 0.9,
+    "reverseLimitMps": 10,
+    "ratios": [
+      4.7,
+      3.1,
+      2.1,
+      1.67,
+      1.29,
+      1,
+      0.84,
+      0.67
+    ],
+    "torqueCurve": [
+      [
+        650,
+        360
+      ],
+      [
+        1300,
+        640
+      ],
+      [
+        2000,
+        700
+      ],
+      [
+        4300,
+        700
+      ],
+      [
+        5600,
+        610
+      ],
+      [
+        6400,
+        0
+      ]
+    ],
+    "idleRpm": 650,
+    "launchRpm": 1500,
+    "shiftUpRpm": 5200,
+    "shiftDownRpm": 2000,
+    "tireDamage": {
+      "punctureAmount": 0.25,
+      "rimAmount": 0.9,
+      "deflateSeconds": 4,
+      "flatDriveSeconds": 12,
+      "wearSpeedMps": 2,
+      "impactSpeedMps": 0,
+      "impactRadiusScale": 1.75,
+      "minimalPullPerM": 0.009,
+      "flat": {
+        "radiusScale": 0.78,
+        "grip": 0.26,
+        "longitudinalStiffness": 0.38,
+        "corneringStiffness": 0.32,
+        "extraRollingN": 570,
+        "minimalSpeedLimitMps": 18
+      },
+      "rim": {
+        "radiusScale": 0.61,
+        "grip": 0.08,
+        "longitudinalStiffness": 0.13,
+        "corneringStiffness": 0.12,
+        "extraRollingN": 1040,
+        "minimalSpeedLimitMps": 9
+      }
+    },
+    "crushThresholdMps": 4,
+    "crushKneeMps": 1,
+    "crushCoefficient": 0.0024,
+    "crushStrength": 1
+  }
+}

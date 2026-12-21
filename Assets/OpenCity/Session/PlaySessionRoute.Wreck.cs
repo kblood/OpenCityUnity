@@ -74,12 +74,56 @@ namespace OpenCity.Session
                 Vector3 Tank() => car != null ? CarWrecks.TankAim(car, Side()) : Vector3.zero;
                 Vector3 Side() => Vector3.ProjectOnPlane(s.Motor.transform.position - car.Model.position, Vector3.up).normalized;
                 float started = Time.time;
-                int fired = 0, hits0 = wrecks.Hits, blasts0 = wrecks.Explosions;
+                int fired = 0, hits0 = wrecks.Hits, blasts0 = wrecks.Explosions, own0 = car.Burn.Hits;
+                string Took() => $"{car.Burn.Hits - own0} of {wrecks.Hits - hits0} hits on it";
+
+                // A passing car stopped in the line of fire (its driver bailed out at the gunfire, or it was shot dead and halted), took the
+                // rounds meant for the hatch, burned and blew up there, and its wreck took the rest (vehicles HIGH vehi9, vehiB). So the
+                // civilian traffic near the line goes off the street before each round, and no round is fired while another car stands in
+                // the line: the leg waits for it, then fails naming it.
+                Vector3 Mid() => (s.Motor.transform.position + car.Model.position) * 0.5f;
+                // what the round would meet first on its way from the player's chest to the aim point, when that is another car (a
+                // session car's collider, or the proxy of a traffic car standing there): null when it meets the hatch, or no car first
+                string Blocker(Vector3 aim)
+                {
+                    Vector3 chest = s.Motor.transform.position + Vector3.up * 1.4f, d = aim - chest;
+                    float reach = d.magnitude;
+                    if (reach < 0.5f) return null;
+                    var hits = Physics.RaycastAll(chest, d / reach, reach + 0.3f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+                    Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
+                    foreach (var h in hits)
+                    {
+                        if (h.collider.transform.IsChildOf(s.Motor.transform)) continue;
+                        Vector2 j = s.City.Js(h.point);
+                        string spot = FormattableString.Invariant($"JS ({j.x:0.0}, {j.y:0.0}), {h.distance:0.0} m out");
+                        var other = h.collider.GetComponentInParent<PlayerCar>();
+                        if (other == car) return null;
+                        if (other != null) return $"the {other.Data.Id}{(other.Wrecked ? " wreck" : "")} at {spot}";
+                        var runner = s.Runner;
+                        if (runner != null && runner.Traffic != null)
+                            foreach (var c in runner.Traffic.Cars)
+                            {
+                                runner.EnginePose(c, out Vector3 p, out _);
+                                if (Flat(p, h.point) < 3.5f) return $"traffic car {c.Id} ({c.ModelId}, {c.Role}) at {spot}";
+                            }
+                        return null;
+                    }
+                    return null;
+                }
 
                 IEnumerator Fire(Func<Vector3> at)
                 {
                     KeepAliveAll();
+                    TreeClearTraffic(Mid(), "smoke-wreck");
+                    string what = Blocker(at());
+                    for (float until = Time.time + 6f; what != null && Time.time < until; what = Blocker(at()))
+                    {
+                        TreeClearTraffic(Mid(), "smoke-wreck");
+                        yield return null;
+                    }
+                    if (what != null) { Buttons(); Fail($"{what} stands in the line of fire to the {car.Data.Id} after {fired} shots ({car.Burn.Stage}, {Took()})"); yield break; }
                     yield return AimAt(at, 5);
+                    TreeClearTraffic(Mid(), "smoke-wreck");
                     Buttons(right: true, left: true);
                     yield return null;
                     yield return null;
@@ -90,10 +134,11 @@ namespace OpenCity.Session
                 }
 
                 // the engine bay until it smokes black
-                while (car.Burn.Stage < EngineStage.Dark && fired < 30) yield return Fire(Bonnet);
+                while (car.Burn.Stage < EngineStage.Dark && fired < 30 && !Failed) yield return Fire(Bonnet);
                 Buttons();
+                if (Failed) yield break;
                 float dark = Time.time - started;
-                if (car.Burn.Stage < EngineStage.Dark) { Fail(FormattableString.Invariant($"30 shots and the car does not smoke black ({car.Burn.Stage}, health {car.Burn.State.Health:0.00}, engine {car.Burn.State.Engine:0.00}, {wrecks.Hits - hits0} hits)")); yield break; }
+                if (car.Burn.Stage < EngineStage.Dark) { Fail(FormattableString.Invariant($"30 shots and the car does not smoke black ({car.Burn.Stage}, health {car.Burn.State.Health:0.00}, engine {car.Burn.State.Engine:0.00}, {Took()})")); yield break; }
                 bool fireFirst = car.Burn.Burning;
                 yield return rig.Seconds(1.6f);
                 Vector3 c0 = car.Model.position;
@@ -105,9 +150,10 @@ namespace OpenCity.Session
 
                 // the tank: a leak, then fire
                 int leaks0 = wrecks.Leaks;
-                while (!car.Burn.Burning && fired < 50) yield return Fire(Tank);
+                while (!car.Burn.Burning && fired < 50 && !Failed) yield return Fire(Tank);
                 Buttons();
-                if (!car.Burn.Burning) { Fail(FormattableString.Invariant($"the car does not catch fire ({car.Burn.Stage}, tank hits {car.Burn.TankHits}, leaking {car.Burn.Leaking})")); yield break; }
+                if (Failed) yield break;
+                if (!car.Burn.Burning) { Fail(FormattableString.Invariant($"the car does not catch fire ({car.Burn.Stage}, tank hits {car.Burn.TankHits}, leaking {car.Burn.Leaking}, {Took()})")); yield break; }
                 float burning = Time.time - started;
                 bool tankFire = !fireFirst && wrecks.Leaks > leaks0;
                 yield return rig.Seconds(1.4f);
@@ -150,7 +196,7 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.5f);
                 bool offered = s.CarEntry.Candidate(out var best, out _, out _) && best == car;
                 if (offered) Fail("the wreck offers a seat");
-                Say(FormattableString.Invariant($"wreck: black smoke at {dark:0.0} s, fire at {burning:0.0} s ({(tankFire ? "the tank: a leak, then a second round" : fireFirst ? "the engine bay" : "the engine")}), blew up at {blew:0.0} s after {fired} shots ({wrecks.Hits - hits0} hits); the blast: player took {took:0.0}, {people} people hurt, {cars} cars reached; wreck power {car.Power}, seat offered {offered}; {wrecks.Explosions - blasts0} explosion(s), {wrecks.Ignitions} fire(s) in all"));
+                Say(FormattableString.Invariant($"wreck: black smoke at {dark:0.0} s, fire at {burning:0.0} s ({(tankFire ? "the tank: a leak, then a second round" : fireFirst ? "the engine bay" : "the engine")}), blew up at {blew:0.0} s after {fired} shots ({Took()}); the blast: player took {took:0.0}, {people} people hurt, {cars} cars reached; wreck power {car.Power}, seat offered {offered}; {wrecks.Explosions - blasts0} explosion(s), {wrecks.Ignitions} fire(s) in all"));
                 if (wrecks.Explosions - blasts0 != 1) Fail($"{wrecks.Explosions - blasts0} explosions, one expected");
                 var police = s.Police;
                 Say($"wreck: police rounds that cars took this session {(police != null ? police.CarRounds : 0)} ({wrecks.OtherHits} into session cars)");

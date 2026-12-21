@@ -58,6 +58,18 @@
     "vireo_coupe": {
       "idle": "car_idle_b",
       "pitchScale": 1.0
+    },
+    "linden_saloon": {
+      "idle": "car_idle_a",
+      "pitchScale": 0.9
+    },
+    "skarv_gt": {
+      "idle": "car_idle_b",
+      "pitchScale": 1.1
+    },
+    "tolvan_box": {
+      "idle": "car_idle_a",
+      "pitchScale": 0.8
     }
   }
 }

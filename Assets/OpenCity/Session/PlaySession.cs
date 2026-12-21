@@ -586,11 +586,12 @@ namespace OpenCity.Session
                 if (Math.Abs(car.Speed) < GameSystems.HitReact.CarImpact.KnockSpeed || car.Kind == "player" || car.Kind == "player-car" || car.Kind == "pedestrian") continue;
                 double dx = car.Pose.X - px, dz = car.Pose.Z - pz;
                 if (dx * dx + dz * dz > 70 * 70) continue;
-                double length = double.IsNaN(car.Length) ? TrafficRunner.CarLengthM : car.Length;
+                TrafficRunner.Footprint(car, out double boxX, out double boxZ, out double boxLength, out double boxWidth); // the truck's box is 0.3 m back
+                double length = double.IsNaN(car.Length) ? boxLength : car.Length;
                 into.Add(new OpenCity.Combat.CrowdDamage.Car
                 {
-                    Id = car.Id, X = car.Pose.X, Z = car.Pose.Z, Yaw = car.Pose.Yaw, Speed = car.Speed,
-                    HalfLength = length * 0.5, HalfWidth = TrafficRunner.CarWidthM * 0.5,
+                    Id = car.Id, X = boxX, Z = boxZ, Yaw = car.Pose.Yaw, Speed = car.Speed,
+                    HalfLength = length * 0.5, HalfWidth = boxWidth * 0.5,
                 });
             }
         }

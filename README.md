@@ -175,7 +175,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | a traffic car jacked on the move (F held), driver reactions, the wreck, parked cars, doors and passengers, a dive out of a moving car, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out | 12 min |
+| `vehicles` | a traffic car jacked on the move (F held), driver reactions, the wreck, parked cars, doors and passengers, a dive out of a moving car, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 16 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
@@ -209,7 +209,7 @@ tools/
   check-asset-store.mjs  pre-commit + CI: no Asset Store content or references, no file over 5 MB
   fetch-kits.mjs      fetch the GameSystems kits pinned in kits.lock.json into Packages/
   fetch-opencity.mjs  fetch the OpenCity city export pinned in opencity.lock.json
-  fetch-vehicles.mjs  fetch the GameSystems carkit cars (Mote, Vireo, Halden GLBs) pinned in vehicles.lock.json
+  fetch-vehicles.mjs  fetch the GameSystems carkit cars (Mote, Vireo, Halden, Linden, Skarv, Tolvan GLBs) pinned in vehicles.lock.json
   vehicles/           U5: car-lap.mjs (the drive smoke's lap from the browser's lane graph), browser-lap.mjs (the
                       browser reference), engine-recordings.py (the CC0 engine recordings cut into rpm loops),
                       engine-audio-compare.py (offline old-vs-new spectra), engine-audio.mjs (WAV writer, retired synth)

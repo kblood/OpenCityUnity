@@ -19,9 +19,10 @@ namespace OpenCity.Session
     /// Lane police-escalation (BACKLOG 56): from three stars the police close the road ahead of where they believe he is heading. The
     /// planner (GameSystems.Police <see cref="RoadblockPlanner"/>) walks the lane graph from the wanted level's last-seen position along its
     /// believed heading (never his true place) and picks a narrow stretch 95-165 m on; two police SUVs park across it, turned 68 degrees
-    /// off the road (three at four stars, the middle one a heavy box van), officers posted behind them, and a spike strip lies 14 m before
-    /// them across his lanes. The cars are traffic cars of role "roadblock": they stand, close their lanes to routing (traffic goes round)
-    /// and get the traffic's collision proxies. The posted officers hold their post facing the road until he is near or stopped, then
+    /// off the road (three at four stars, the middle one the Tolvan box truck in police paint, BACKLOG 24, as the browser's
+    /// police-response.js spawns tolvan_box), officers posted behind them, and a spike strip lies 14 m before them across his lanes. The
+    /// cars are traffic cars of role "roadblock": they stand, close their lanes to routing (traffic goes round), wear the police paint and
+    /// a flashing bar, and get the traffic's collision proxies (the truck's its own 7.6 m box). The posted officers hold their post facing the road until he is near or stopped, then
     /// act by the stars like any other officer (aim and fire from cover at three). A wheel on the strip bursts its tyre (<see cref="CarTyres"/>).
     /// The block comes down once he is believed past it, the stars drop under three, or it was never reached in two minutes, each only
     /// out of his sight (80 m off); the next may follow 20 s later.
@@ -44,7 +45,7 @@ namespace OpenCity.Session
             public readonly List<string> Cars = new List<string>();
             public string HeavyId;
             public readonly List<Officer> Posts = new List<Officer>();
-            public GameObject Spikes, Van;
+            public GameObject Spikes;
             /// <summary>The lanes this block closed to routing (every lane across the road that was open), opened again when it comes down.</summary>
             public readonly List<string> Closed = new List<string>();
             public float At;
@@ -61,6 +62,16 @@ namespace OpenCity.Session
         public const float BlockNotWithin = 45f;
         /// <summary>A posted officer this close to the player when the block comes down stays on as an ordinary officer.</summary>
         public const float PostKeptWithin = 60f;
+        /// <summary>The heavy spot's model: the Tolvan box truck (catalog.js police-response heavy unit).</summary>
+        public const string HeavyModel = "tolvan_box";
+        /// <summary>
+        /// The truck stands at least this far on past the block's line (m), behind the SUVs: the planner spaces its spots for 4.6 m cars
+        /// (RoadblockPlanner: 4.4 m across a car turned 68 degrees, a second row 3.8 m on), and the 7.62 x 2.47 m truck turned the same way
+        /// reaches 8 m across and 5.1 m along. 5 m on clears both SUVs by 0.5 m or more on every road the planner takes, 6 to 16 m wide.
+        /// </summary>
+        public const double HeavyRow = 5.0;
+        /// <summary>The truck's box ends at least this far short of either end of its lane (m), out of the junction.</summary>
+        public const double HeavyEndClear = 2.0;
 
         public Roadblock Block { get; private set; }
         public int Roadblocks { get; private set; }
@@ -81,7 +92,6 @@ namespace OpenCity.Session
             }
             var b = Block;
             SpikeStep();
-            Flash(b);
             if (!b.Done)
             {
                 if (stars < RoadblockRules.FromStars) { b.Done = true; b.Why = "stars"; }
@@ -106,22 +116,28 @@ namespace OpenCity.Session
             var traffic = Runner.Traffic;
             var plan = RoadblockPlanner.Plan(traffic.Network, seen.X, seen.Z, Crime.Level.Heading.Value, stars, aheadMin, aheadMax);
             if (plan == null) return null;
+            for (int i = 0; i < plan.Cars.Count; i++)
+                if (plan.Cars[i].Heavy && !MoveHeavy(traffic.Network, plan, i))
+                {
+                    // as the browser, no block at four stars without room for the truck (police-response.js: fewer than three vehicles)
+                    Debug.Log(FormattableString.Invariant($"[police] roadblock site at ({plan.X:0.0}, {plan.Z:0.0}): no room for the truck, not raised"));
+                    return null;
+                }
             // the police chose the site from what they believe; where it may go up is a matter of what he can see: not on top of him, not in
-            // frame (the cars, a van collider and officers appearing out of nothing, or a van box spawned through his car)
+            // frame (the cars and officers appearing out of nothing, or the truck spawned through his car)
             if (!inSight && Motor != null && !Unseen(plan))
             {
                 Debug.Log(FormattableString.Invariant($"[police] roadblock site at ({plan.X:0.0}, {plan.Z:0.0}) in his sight, not raised"));
                 return null;
             }
             var b = new Roadblock { Id = ++blocks, Plan = plan, At = Time.time };
-            Runner.Hidden ??= c => Block != null && c.Id == Block.HeavyId;
             // the civilians standing where the cars and the strip go drive on elsewhere
             var clear = new List<string>();
             foreach (var c in traffic.Cars)
             {
                 if (c.Role != "civilian") continue;
                 bool near = Near(c.Pose.X, c.Pose.Z, plan.X, plan.Z, 14) || plan.HasSpikes && Near(c.Pose.X, c.Pose.Z, plan.Spikes.X, plan.Spikes.Z, 8);
-                foreach (var spot in plan.Cars) near |= Near(c.Pose.X, c.Pose.Z, spot.X, spot.Z, 7);
+                foreach (var spot in plan.Cars) near |= Near(c.Pose.X, c.Pose.Z, spot.X, spot.Z, spot.Heavy ? 9 : 7);
                 if (near) clear.Add(c.Id);
             }
             foreach (string id in clear) traffic.Remove(id, "roadblock");
@@ -130,14 +146,16 @@ namespace OpenCity.Session
             {
                 var spot = plan.Cars[i];
                 string id = spot.Heavy ? $"roadblock-heavy-{b.Id}" : $"roadblock-{b.Id}-{i}";
-                // the lanes are closed below, once every car stands: a car spawned on a closed lane is refused, and two cars often share one
+                // the lanes are closed below, once every car stands: a car spawned on a closed lane is refused, and two cars often share one;
+                // the truck's ModelId wins over the police role (CarCatalog.ModelOf), its paint is the police's (CarCatalog.PaintOf)
                 var c = traffic.Spawn(spot.Lane, spot.S, new SpawnOptions
                 {
-                    Role = "roadblock", Id = id, ModelId = model, Lateral = spot.Lateral, YawOffset = spot.YawOffset, CloseLane = false, Speed = 0,
+                    Role = "roadblock", Id = id, ModelId = spot.Heavy ? HeavyModel : model, Lateral = spot.Lateral, YawOffset = spot.YawOffset,
+                    CloseLane = false, Speed = 0,
                 });
                 if (c == null) continue;
                 b.Cars.Add(c.Id);
-                if (spot.Heavy) { b.HeavyId = c.Id; b.Van = BoxVan(c); }
+                if (spot.Heavy) b.HeavyId = c.Id;
             }
             // every lane across the road closed to routing, not only those the cars stand on (they cover it all)
             foreach (string lane in plan.Lanes)
@@ -161,6 +179,40 @@ namespace OpenCity.Session
 
         static bool Near(double ax, double az, double bx, double bz, double r) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz) < r * r;
 
+        /// <summary>
+        /// The heavy spot <paramref name="i"/> moved on along its lane to <see cref="HeavyRow"/> m past the block's line (its post with it),
+        /// so the truck clears the SUVs either side. False when its box (CarCatalog.LaneReach, turned as it stands) would not then end
+        /// <see cref="HeavyEndClear"/> m short of either end of the lane: the planner keeps its spots 5.4 m from a lane's end for 4.6 m
+        /// cars, and moved on 5 m the 7.6 m truck would reach into the junction (the browser wants 17 m of lane past a truck's site,
+        /// placement.js).
+        /// </summary>
+        static bool MoveHeavy(TrafficGraph network, RoadblockPlan plan, int i)
+        {
+            var spot = plan.Cars[i];
+            var edge = network.Edge(spot.Lane);
+            if (edge == null) return false;
+            double fx = Math.Sin(plan.Yaw), fz = Math.Cos(plan.Yaw);
+            double extra = Math.Max(0, HeavyRow - ((spot.X - plan.X) * fx + (spot.Z - plan.Z) * fz));
+            // a lane against the site's direction runs the other way: on past the line is back along it
+            bool same = Math.Cos(TrafficGraph.SampleArc(edge, spot.S).Yaw - plan.Yaw) >= 0;
+            double s = spot.S + (same ? extra : -extra);
+            CarCatalog.LaneReach(CarCatalog.Tolvan, spot.YawOffset, out double ahead, out double behind);
+            if (s - behind < HeavyEndClear || s + ahead > edge.Length - HeavyEndClear) return false;
+            if (extra <= 0) return true;
+            spot.S = s;
+            spot.X += fx * extra;
+            spot.Z += fz * extra;
+            plan.Cars[i] = spot;
+            if (i < plan.Posts.Count)
+            {
+                var post = plan.Posts[i];
+                post.X += fx * extra;
+                post.Z += fz * extra;
+                plan.Posts[i] = post;
+            }
+            return true;
+        }
+
         /// <summary>None of the block's spots (cars, strip, posts) is within <see cref="BlockNotWithin"/> m of him or in the camera's frame.</summary>
         bool Unseen(RoadblockPlan plan)
         {
@@ -172,7 +224,7 @@ namespace OpenCity.Session
             return !plan.HasSpikes || Clear(plan.Spikes.X, plan.Spikes.Z);
         }
 
-        /// <summary>The block taken down at once: its cars, strip, van and posted officers gone, the lanes open again.</summary>
+        /// <summary>The block taken down at once: its cars, strip and posted officers gone, the lanes open again.</summary>
         public void ClearRoadblock(string why = "cleared")
         {
             var b = Block;
@@ -205,7 +257,6 @@ namespace OpenCity.Session
                 if (filter != null && filter.sharedMesh != null) Destroy(filter.sharedMesh);
                 Destroy(b.Spikes);
             }
-            if (b.Van != null) Destroy(b.Van);
             Debug.Log($"[police] roadblock {b.Id} down ({why})");
         }
 
@@ -259,14 +310,14 @@ namespace OpenCity.Session
             if (o.Anim != null) o.Anim.SetFloat(SpeedId, dt > 0f ? moved / dt : 0f);
         }
 
-        /// <summary>The floating origin moved: the posts with it (the strip and the van are scene roots, which FloatingOrigin moves itself).</summary>
+        /// <summary>The floating origin moved: the posts with it (the strip is a scene root, which FloatingOrigin moves itself).</summary>
         void ShiftBlock(Vector3 delta)
         {
             if (Block == null) return;
             foreach (var o in Block.Posts) o.PostAt += delta;
         }
 
-        // ---- the strip and the van ------------------------------------------------------------------------------------------------
+        // ---- the strip ----------------------------------------------------------------------------------------------------------
 
         /// <summary>The strip: a yellow band with two rows of steel teeth, lying across the lanes (no shadow, one draw per material).</summary>
         GameObject SpikeStripObject(SpikeStrip strip)
@@ -337,82 +388,6 @@ namespace OpenCity.Session
         {
             Tri(v, t, a, b, c);
             Tri(v, t, a, c, d);
-        }
-
-        /// <summary>
-        /// The heavy vehicle of a four-star block: no truck model exists, so a box van (5.6 m, navy with a white band and a light bar; generic
-        /// markings) stands where its traffic car is, which the runner does not draw. A kinematic box on the vehicle layer stops cars.
-        /// </summary>
-        GameObject BoxVan(TrafficCar c)
-        {
-            var root = new GameObject("Roadblock van " + c.Id) { layer = PhysicsLayers.Vehicle };
-            var pose = c.Pose;
-            Vector3 at = Grounded(Engine(pose.X, pose.Z, pose.HasY ? pose.Y : (double?)null));
-            root.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, CityPlacement.YawDegrees(pose.Yaw), 0f));
-            var box = root.AddComponent<BoxCollider>();
-            box.size = new Vector3(2.2f, 2.7f, 5.7f);
-            box.center = new Vector3(0f, 1.35f, 0f);
-            var body = root.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            Color navy = new Color(0.10f, 0.15f, 0.25f), white = new Color(0.92f, 0.93f, 0.95f), glass = new Color(0.06f, 0.08f, 0.1f), tyre = new Color(0.05f, 0.05f, 0.05f);
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 1.6f, -0.7f), new Vector3(2.16f, 2.2f, 4.1f), navy, 0.35f);      // the box
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 1.25f, 2.05f), new Vector3(2.04f, 1.5f, 1.5f), navy, 0.45f);      // the cab
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 1.45f, -0.7f), new Vector3(2.18f, 0.32f, 4.12f), white, 0.4f);    // the band
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 1.6f, 2.0f), new Vector3(2.06f, 0.18f, 1.42f), white, 0.4f);      // the cab band
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 1.72f, 2.79f), new Vector3(1.86f, 0.62f, 0.04f), glass, 0.9f);    // the windscreen
-            Part(root, PrimitiveType.Cube, new Vector3(0f, 0.42f, 0.6f), new Vector3(1.9f, 0.3f, 5.4f), glass, 0.2f);        // the chassis
-            foreach (var w in new[] { new Vector3(0.93f, 0.42f, 1.85f), new Vector3(-0.93f, 0.42f, 1.85f), new Vector3(0.93f, 0.42f, -1.75f), new Vector3(-0.93f, 0.42f, -1.75f) })
-            {
-                var wheel = Part(root, PrimitiveType.Cylinder, w, new Vector3(0.84f, 0.14f, 0.84f), tyre, 0.1f);
-                wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            }
-            var red = Part(root, PrimitiveType.Cube, new Vector3(0.36f, 2.06f, 2.0f), new Vector3(0.62f, 0.13f, 0.28f), new Color(0.9f, 0.08f, 0.06f), 0.6f);
-            var blue = Part(root, PrimitiveType.Cube, new Vector3(-0.36f, 2.06f, 2.0f), new Vector3(0.62f, 0.13f, 0.28f), new Color(0.08f, 0.22f, 0.95f), 0.6f);
-            red.name = "Bar red";
-            blue.name = "Bar blue";
-            return root;
-        }
-
-        static GameObject Part(GameObject root, PrimitiveType shape, Vector3 at, Vector3 size, Color color, float smooth)
-        {
-            var part = GameObject.CreatePrimitive(shape);
-            Destroy(part.GetComponent<Collider>());
-            part.layer = PhysicsLayers.Vehicle;
-            part.transform.SetParent(root.transform, false);
-            part.transform.localPosition = at;
-            part.transform.localScale = size;
-            var r = part.GetComponent<MeshRenderer>();
-            r.sharedMaterial = Paint(color, smooth);
-            r.lightProbeUsage = LightProbeUsage.Off;
-            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            return part;
-        }
-
-        /// <summary>The van's light bar flashes red and blue (the lit half bright, the other dim), as the cars' bars do.</summary>
-        void Flash(Roadblock b)
-        {
-            if (b.Van == null) return;
-            bool phase = Mathf.Repeat(Time.time * 2.6f, 1f) < 0.5f;
-            var red = b.Van.transform.Find("Bar red");
-            var blue = b.Van.transform.Find("Bar blue");
-            if (red != null) red.localScale = new Vector3(0.62f, phase ? 0.16f : 0.1f, 0.28f);
-            if (blue != null) blue.localScale = new Vector3(0.62f, phase ? 0.1f : 0.16f, 0.28f);
-            SetLit(red, phase);
-            SetLit(blue, !phase);
-        }
-
-        static MaterialPropertyBlock barBlock; // made on first use: Unity objects may not be made in a MonoBehaviour's type initializer
-        static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
-
-        static void SetLit(Transform part, bool lit)
-        {
-            if (part == null) return;
-            var r = part.GetComponent<Renderer>();
-            var c = r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : Color.white;
-            barBlock ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(barBlock);
-            barBlock.SetColor(EmissionId, lit ? c * 4f : Color.black);
-            r.SetPropertyBlock(barBlock);
         }
 
         /// <summary>A lit paint (the ammo box's URP Lit material, which every build carries), one per colour.</summary>

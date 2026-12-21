@@ -65,7 +65,7 @@ namespace OpenCity.Tests
 
         // the wall clock only: 200 frames a second with the probe on takes minutes on a busy processor
         [UnityTest, Timeout(900000)]
-        public IEnumerator InAndOut([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId,
+        public IEnumerator InAndOut([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId,
             [Values(20, 60, 200)] int fps)
         {
             Time.captureDeltaTime = 1f / fps;
@@ -136,7 +136,7 @@ namespace OpenCity.Tests
         /// a busy PC (16 to 60 ms a frame, every eighth 100 to 250 ms). The smoke's one "live" walk met the bad part of the step only
         /// now and then: the foot in the air jumped ahead as he stopped, the thigh up to 4 cm into the Mote's side.</summary>
         [UnityTest, Timeout(900000)]
-        public IEnumerator WalkToTheDoorFromAnyStep([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id)
+        public IEnumerator WalkToTheDoorFromAnyStep([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id)
         {
             const int walks = 60;
             Time.captureDeltaTime = 1f / 60f;

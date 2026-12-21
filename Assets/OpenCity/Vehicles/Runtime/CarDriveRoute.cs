@@ -34,11 +34,12 @@ namespace OpenCity.Vehicles
     /// car from the lap's start, screenshots on the last only; "repeat" in the JSON pools every PhysX step of all N (wall time,
     /// the main thread's and the process's CPU time, the contact reports after the step) with the host's priority and job
     /// object CPU cap, and lists each lap's worst step.
-    /// Options after "--": --car ID (mote_hatch, vireo_coupe, halden_suv), --lap NAME, --night 0..1 (lamps on from 0.5),
+    /// Options after "--": --car ID (a CarCatalog.Slice id: mote_hatch, vireo_coupe, halden_suv, linden_saloon, skarv_gt,
+    /// tolvan_box), --lap NAME, --night 0..1 (lamps on from 0.5),
     /// --hour H, --no-wall, --laps N, --prop-replay (the wall run takes the browser reference's street-prop hit first, from the
     /// lap's wall.props, through PlayerCar.PropImpact: the Unity city's props have no physics yet), --interactive (no script:
-    /// the player drives with keyboard or gamepad until Esc; F puts the car back on its wheels where it is, 1/2/3 switch to
-    /// Mote/Vireo/Halden, L toggles the lamps).
+    /// the player drives with keyboard or gamepad until Esc; F puts the car back on its wheels where it is, 1 to 6 switch to
+    /// Mote/Vireo/Halden/Linden/Skarv/Tolvan (CarCatalog.Slice in order), L toggles the lamps).
     /// </summary>
     public static class CarDriveRoute
     {
@@ -530,7 +531,7 @@ namespace OpenCity.Vehicles
             IEnumerator Interactive()
             {
                 car.AcceptInput = true;
-                Debug.Log("car-drive: interactive. Drive with W/A/S/D or a gamepad; F puts the car back on its wheels, 1/2/3 switch cars, L lamps, Esc ends.");
+                Debug.Log("car-drive: interactive. Drive with W/A/S/D or a gamepad; F puts the car back on its wheels, 1-6 switch cars, L lamps, Esc ends.");
                 while (true)
                 {
                     yield return null;
@@ -542,6 +543,9 @@ namespace OpenCity.Vehicles
                         if (kb.digit1Key.wasPressedThisFrame) next = CarCatalog.Slice[0];
                         if (kb.digit2Key.wasPressedThisFrame) next = CarCatalog.Slice[1];
                         if (kb.digit3Key.wasPressedThisFrame) next = CarCatalog.Slice[2];
+                        if (kb.digit4Key.wasPressedThisFrame) next = CarCatalog.Slice[3];
+                        if (kb.digit5Key.wasPressedThisFrame) next = CarCatalog.Slice[4];
+                        if (kb.digit6Key.wasPressedThisFrame) next = CarCatalog.Slice[5];
                     }
                     Vector3 here = car.Model.position;
                     Quaternion upright = Quaternion.Euler(0f, car.Model.eulerAngles.y, 0f);

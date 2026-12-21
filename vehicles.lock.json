@@ -6,6 +6,9 @@
   "files": {
     "mote_hatch.glb": "b1e66d3798bba2702aaa12e89f7c7f0864b8a6871b097c262252264119720552",
     "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
-    "halden_suv.glb": "d4d315fca64830b7717dd9d4f62ef6aabbca5e5397ad2fc0151c9a7352069c82"
+    "halden_suv.glb": "d4d315fca64830b7717dd9d4f62ef6aabbca5e5397ad2fc0151c9a7352069c82",
+    "linden_saloon.glb": "42d2f70246a4f649c56e07e4cfa546aa44dea6e07a1edfe45b0e23b0fb4817a4",
+    "skarv_gt.glb": "6a277715b6aa2579e282768105ba8b7e265b1de86c5fb13f358fff0c67119bab",
+    "tolvan_box.glb": "ec43debf0ce7f45f80c580da3834eed0fd11088259483f22fe3b6be24f491659"
   }
 }

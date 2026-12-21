@@ -7,14 +7,15 @@ using UnityEngine;
 namespace OpenCity.Vehicles
 {
     /// <summary>
-    /// The slice's cars (lane U5): Mote, Vireo and Halden from GameSystems export/vehicles. Their data
+    /// The drivable cars from GameSystems export/vehicles: Mote, Vireo and Halden (lane U5), then the Linden saloon, the Skarv GT
+    /// and the Tolvan box truck (BACKLOG 24; appended, so Slice[0..2] and their indices stay as they were). Their data
     /// (Resources/CarData/ID.json, written by tools/fetch-vehicles.mjs --update) carries the resolved dynamics tuning
     /// (dynamicsTuning(vehicle.json.dynamics), the same numbers the browser build drives with); the models are the GLBs
     /// (Imported/Vehicles/Resources/CarModels/ID.glb, fetched by sha256, imported by the editor's GlbImporter).
     /// </summary>
     public static class CarCatalog
     {
-        public static readonly string[] Slice = { "mote_hatch", "vireo_coupe", "halden_suv" };
+        public static readonly string[] Slice = { "mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box" };
 
         public sealed class CarData
         {

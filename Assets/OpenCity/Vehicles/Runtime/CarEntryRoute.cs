@@ -19,16 +19,17 @@ using UnityEngine.SceneManagement;
 namespace OpenCity.Vehicles
 {
     /// <summary>
-    /// Smoke route car-entry (lane U5e): the player gets into and out of the three slice cars on U1's imported city with U2's
-    /// look, with real Input System keyboard events only. The three cars stand in the lane at the driving smoke's lap start (the
-    /// browser reference's spot); each in turn is the one under test. Per car:
+    /// Smoke route car-entry (lane U5e): the player gets into and out of the slice cars (CarCatalog.Slice, or --cars) on U1's imported
+    /// city with U2's look, with real Input System keyboard events only. The cars stand in the lane at the driving smoke's lap start (the
+    /// browser reference's spot), 11 m apart; each in turn is the one under test. Per car:
     ///  - "driver": walk up with W, F at the driver door, the clip, drive off with W, F while moving (refused: "Stop the vehicle to
     ///    exit."), stop with S and Space, F, out at the driver door, walk away;
     ///  - "passenger": F at the passenger door (claims the driver seat), the driver door blocked by the second car and the
     ///    passenger's by the third: F is refused ("Both exits are blocked.") and the player stays seated; the third car taken
     ///    away, F goes out at the passenger door;
     ///  - "starts": F from ahead of the door, behind it, at it and out in the lane (car-local x 1.35/1.35/1.4/2.5, z 2.0/-1.7/0.6/1.8
-    ///    m) on the driver's side, and from ahead and behind on the passenger's; in, and out again;
+    ///    m) on the driver's side, and from ahead and behind on the passenger's; in, and out again (a door far from the one these
+    ///    are drawn round, the Tolvan's cab door, takes them moved with it: <see cref="StartAt"/>);
     ///  - "live": the driver entry and exit again at the machine's own frame rate, with nothing captured.
     /// All but the last run at a fixed 1/60 s of game time a frame. A side camera where the browser reference
     /// (tools/vehicles/browser-entry-frames.mjs) has its own records stills at the same clip times (cmp-CAR-enter-K.jpg) and 45
@@ -38,7 +39,8 @@ namespace OpenCity.Vehicles
     /// hold, the take starting more than 5 degrees off the car, a foot sliding more than 5 cm on the walk to the door, a held hand more than 2 cm off its
     /// target, the hips more than 3 cm off the seat, a camera hand-over that jumps. The numbers go to results.json ("route") and
     /// car-entry.json.
-    /// Options after "--": --cars mote_hatch,vireo_coupe,halden_suv, --passes driver,passenger,starts,live, --no-seq (stills only),
+    /// Options after "--": --cars ID,ID,... (default every CarCatalog.Slice car: mote_hatch, vireo_coupe, halden_suv, linden_saloon,
+    /// skarv_gt, tolvan_box; the passenger pass needs at least three), --passes driver,passenger,starts,live, --no-seq (stills only),
     /// --night 0..1, --interactive (no script: walk with W/A/S/D and the mouse, F gets in and out, Esc ends).
     /// </summary>
     public static class CarEntryRoute
@@ -56,6 +58,25 @@ namespace OpenCity.Vehicles
         {
             ("ahead", 1.35f, 2.0f, 180f), ("behind", 1.35f, -1.7f, 0f), ("beside", 1.4f, 0.6f, 90f), ("lane", 2.5f, 1.8f, 135f),
         };
+        /// <summary>The front door <see cref="Starts"/> are drawn round: car-local |x| and z (m) of its entry point (the Mote's
+        /// seats.json entry; the Vireo's, Halden's, Linden's and Skarv's lie within 0.6 m of it), how far off a door may lie and
+        /// still take them as they are, and how far out from the car's outer width a moved start stands.</summary>
+        public const float StartDoorX = 1.4f, StartDoorZ = 0.3f, StartDoorSlackM = 1f, StartClearM = 0.45f;
+
+        /// <summary>
+        /// Car-local x (out from the middle, on the door's side) and z (m) of <paramref name="start"/> for a car whose front door's
+        /// entry point is <paramref name="door"/> (car-local, either side) and whose outer width is <paramref name="widthM"/>. A door
+        /// within <see cref="StartDoorSlackM"/> of the one the starts are drawn round takes them as they are. Another takes them
+        /// moved with it, at least <see cref="StartClearM"/> out from the outer width: the Tolvan's cab door (entry (1.55, 2.52),
+        /// box 2.5 m wide, mirrors 3.1 m) would leave "behind" 4.2 m from the door (out of the 2.45 m reach) and stand "ahead" and
+        /// "beside" inside the cab.
+        /// </summary>
+        public static Vector2 StartAt((string name, float x, float z, float yaw) start, Vector3 door, float widthM)
+        {
+            float dx = Mathf.Abs(door.x) - StartDoorX, dz = door.z - StartDoorZ;
+            if (Mathf.Abs(dx) <= StartDoorSlackM && Mathf.Abs(dz) <= StartDoorSlackM) return new Vector2(start.x, start.z);
+            return new Vector2(Mathf.Max(start.x + dx, widthM * 0.5f + StartClearM), start.z + dz);
+        }
         /// <summary>The camera in a hand-over: at most this fast (a cut moves metres in one frame: hundreds of m/s).</summary>
         public const float CameraMpsLimit = 25f, CameraDegPerSLimit = 400f;
         public const int SequenceFrames = 45;
@@ -281,7 +302,8 @@ namespace OpenCity.Vehicles
                         int stances = feet.ContactDrift.Stances.Count;
                         watch.ResetMax();
                         float out_ = seat == CarEntry.Driver ? 1f : -1f;
-                        Vector3 at = Floor(car.Model.TransformPoint(new Vector3(out_ * start.x, 0f, start.z)), car.Model.position.y);
+                        Vector2 local = StartAt(start, CarFrame.Point(CarEntryData.Car(car.Data.Id).Seat(seat).entry), car.Data.DimensionsM.x);
+                        Vector3 at = Floor(car.Model.TransformPoint(new Vector3(out_ * local.x, 0f, local.y)), car.Model.position.y);
                         motor.Teleport(at + Vector3.up * 0.02f, car.Model.eulerAngles.y - out_ * start.yaw);
                         feet.ResetFeet();
                         follow.Snap();

@@ -80,6 +80,12 @@ namespace OpenCity.Vehicles
 
         public CarCatalog.CarData Data { get; private set; }
         public VehicleRig Rig { get; private set; }
+        /// <summary>
+        /// The width of the car's body (its chassis collider), without the mirrors: what other road users must keep clear of. The box
+        /// truck's mirrors stand 0.33 m out each side of a 2.44 m body (<see cref="CarCatalog.CarData.DimensionsM"/> is 3.11 m), above a
+        /// passing car's roof, so the traffic kit seeing them put the truck parked at the kerb into the lane beside it.
+        /// </summary>
+        public float BodyWidthM => Rig != null && Rig.Tuning != null ? (float)Rig.Tuning.ChassisSizeM.X : Data.DimensionsM.x;
         public Transform Model { get; private set; }
         public CarkitVisual Visual { get; private set; }
         public DentBinding Dents { get; private set; }

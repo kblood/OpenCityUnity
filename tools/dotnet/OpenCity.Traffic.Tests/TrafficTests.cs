@@ -95,10 +95,12 @@ namespace OpenCity.Traffic.Tests
                 var near = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".near.bytes")));
                 var far = CarMeshData.Parse(File.ReadAllBytes(Path.Combine(dir, model + ".far.bytes")));
                 TestContext.Progress.WriteLine($"{model}: near {near.Triangles} tris {near.Vertices} verts, far {far.Triangles} tris; {near.Length:0.00} x {near.Width:0.00} x {near.Height:0.00}");
-                Assert.That(near.Triangles, Is.InRange(6000, 12060)); // the budgets of tools/traffic/car-parts.json
-                Assert.That(far.Triangles, Is.InRange(1200, 2060));
-                Assert.That(near.Length, Is.InRange(3.5, 5.5));
-                Assert.That(near.Width, Is.InRange(1.5, 2.4));
+                bool truck = model == "tolvan_box";
+                Assert.That(near.Triangles, Is.InRange(6000, 12060)); // the budgets of tools/traffic/car-parts.json (the truck's far: 3000)
+                Assert.That(far.Triangles, Is.InRange(1200, truck ? 3060 : 2060));
+                Assert.That(near.Length, truck ? Is.InRange(7.0, 8.0) : Is.InRange(3.5, 5.6));
+                Assert.That(near.Width, truck ? Is.InRange(2.4, 3.2) : Is.InRange(1.5, 2.4)); // over the mirrors: the truck's stand 0.3 m out
+                Assert.That(near.Height, truck ? Is.InRange(3.0, 3.6) : Is.InRange(1.0, 2.0));
                 // paint, trim, glass, head lamps, tail lamps, bright metal: a car without red tail lamps (the old Vireo) fails here
                 foreach (var mesh in new[] { near, far })
                 {
@@ -118,19 +120,22 @@ namespace OpenCity.Traffic.Tests
         /// <summary>No panel is missing from any traffic car at any level: what the mesh shows with its back faces culled, from the four
         /// sides, above and the four raised quarters, is what the full GameSystems model shows there (CarCoverage).</summary>
         [Test]
-        public void NoCarLostAPanel([Values("mote_hatch", "vireo_coupe", "halden_suv")] string model, [Values("near", "far")] string lod)
+        public void NoCarLostAPanel([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string model,
+            [Values("near", "far")] string lod)
         {
             Assert.That(CarCatalog.Models, Does.Contain(model));
-            Assert.That(CarCatalog.Models.Length, Is.EqualTo(3), "a new traffic car needs its own case here");
+            Assert.That(CarCatalog.Models.Length, Is.EqualTo(6), "a new traffic car needs its own case here");
             var m = CarMeshData.Parse(File.ReadAllBytes(CarFile(model + "." + lod)));
             var full = Full(model);
             Assert.That(full.Views, Is.EqualTo(9));
             var results = full.Judge(m.Position, Indices(m), m.Part);
             foreach (var r in results) TestContext.Progress.WriteLine($"{model}.{lod} {r}");
             var worst = CarCoverage.Worst(results);
-            // the limits of tools/traffic/car-parts.json: the far mesh has 2,000 triangles, so a shut line or a lamp's edge may move by more
+            // the limits of tools/traffic/car-parts.json: the far mesh has 2,000 triangles, so a shut line or a lamp's edge may move by more;
+            // the truck's own (its side is 2.4 times a car's: the cab's sill line 252 cm2 near, 152 cm2 at its 3,000-triangle far)
+            bool truck = model == "tolvan_box";
             Assert.That(worst.LostPct, Is.LessThan(1.0));
-            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 100.0));
+            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? (truck ? 300.0 : 60.0) : (truck ? 200.0 : 100.0)));
             Assert.That(worst.ThroughCm2, Is.LessThan(120.0));
         }
 
@@ -235,9 +240,12 @@ namespace OpenCity.Traffic.Tests
         [Test]
         public void CatalogIsDeterministicAndCoversTheModels()
         {
-            var counts = new int[3];
-            for (int i = 0; i < 3000; i++) counts[CarCatalog.ModelOf("traffic-" + i)]++;
-            Assert.That(counts.All(c => c > 400), Is.True, string.Join(",", counts));
+            // the city-wide mix (catalog.js TRAFFIC: mote 46, vireo 27, halden 16, tolvan 6, linden 5, skarv 3 of 103)
+            var counts = new int[CarCatalog.Models.Length];
+            for (int i = 0; i < 10000; i++) counts[CarCatalog.ModelOf("traffic-" + i)]++;
+            double[] share = { 46, 27, 16, 5, 3, 6 };
+            for (int m = 0; m < counts.Length; m++)
+                Assert.That(counts[m] / 10000.0, Is.EqualTo(share[m] / 103).Within(0.015), CarCatalog.Models[m] + ": " + string.Join(",", counts));
             Assert.That(CarCatalog.ModelOf("traffic-17"), Is.EqualTo(CarCatalog.ModelOf("traffic-17")));
             Assert.That(CarCatalog.PaintOf(0.999), Is.EqualTo(7));
             Assert.That(CarCatalog.PaintOf(0), Is.EqualTo(0));
@@ -246,6 +254,133 @@ namespace OpenCity.Traffic.Tests
             Assert.That(CarCatalog.PackLamp(SignalLamp.Amber), Is.EqualTo(2u));
             Assert.That(CarCatalog.PackLamp(SignalLamp.Red), Is.EqualTo(1u));
             Assert.That(CarCatalog.PackLamp(SignalLamp.Left), Is.EqualTo(8u));
+        }
+
+        /// <summary>BACKLOG 24: the old three keep their indices; every model has its meshes' tables (indicators, proxy box).</summary>
+        [Test]
+        public void TheSixModelsKeepTheirIndices()
+        {
+            Assert.That(CarCatalog.Models, Is.EqualTo(new[] { "mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box" }));
+            Assert.That(CarCatalog.Models[CarCatalog.PoliceModel], Is.EqualTo("halden_suv"), "the police drive the Halden");
+            Assert.That(CarCatalog.IndicatorBoxes.Length, Is.EqualTo(CarCatalog.Models.Length));
+            Assert.That(CarCatalog.ProxyBoxes.Length, Is.EqualTo(CarCatalog.Models.Length));
+            for (int m = 0; m < 3; m++) Assert.That(CarCatalog.ProxyBoxes[m], Is.EqualTo(new[] { 1.9f, 1.45f, 4.5f, 0f }), "the old three keep the one car box");
+            for (int m = 0; m < 3; m++) Assert.That(CarCatalog.ProfileOf(m), Is.Null, "the old three drive the default");
+            Assert.That(CarCatalog.IndexOf("tolvan_box"), Is.EqualTo(CarCatalog.Tolvan));
+            Assert.That(CarCatalog.IndexOf("bus"), Is.EqualTo(-1));
+        }
+
+        /// <summary>A new car's proxy box is its near mesh's body (the mirrors may stand out a little), so the truck is not driven through.</summary>
+        [Test]
+        public void TheProxyBoxesFitTheNewCars([Values(3, 4, 5)] int model)
+        {
+            var near = CarMeshData.Parse(File.ReadAllBytes(CarFile(CarCatalog.Models[model] + ".near")));
+            var b = CarCatalog.ProxyBoxes[model];
+            TestContext.Progress.WriteLine($"{CarCatalog.Models[model]}: mesh {near.Length:0.00} x {near.Width:0.00} x {near.Height:0.00}, box {b[2]} x {b[0]} x {b[1]}");
+            Assert.That(b[2], Is.EqualTo(near.Length).Within(0.15), "length");
+            Assert.That(b[0], Is.InRange(near.Width - (model == CarCatalog.Tolvan ? 0.7 : 0.35), near.Width + 0.05), "width (without the mirrors)");
+            Assert.That(b[1], Is.EqualTo(near.Height).Within(0.15), "height");
+        }
+
+        /// <summary>How far a box reaches along its lane (the roadblock keeps its truck off the junction with it): straight, its half
+        /// length moved by the box's centre; square across, its half width; turned 68 degrees (RoadblockRules.CarAngle), the truck 2.7 m.</summary>
+        [Test]
+        public void ABoxReachesAlongItsLaneAsItStands()
+        {
+            CarCatalog.LaneReach(CarCatalog.Tolvan, 0, out double ahead, out double behind);
+            Assert.That(ahead, Is.EqualTo(3.81 - 0.30).Within(1e-4));
+            Assert.That(behind, Is.EqualTo(3.81 + 0.30).Within(1e-4));
+            CarCatalog.LaneReach(CarCatalog.Tolvan, Math.PI, out ahead, out behind);
+            Assert.That(ahead, Is.EqualTo(3.81 + 0.30).Within(1e-4), "turned round, its long back is ahead");
+            CarCatalog.LaneReach(CarCatalog.Tolvan, Math.PI / 2, out ahead, out behind);
+            Assert.That(ahead, Is.EqualTo(1.235).Within(1e-4));
+            Assert.That(behind, Is.EqualTo(1.235).Within(1e-4));
+            CarCatalog.LaneReach(CarCatalog.Tolvan, 68 * Math.PI / 180, out ahead, out behind);
+            Assert.That(ahead, Is.InRange(2.4, 2.6));
+            Assert.That(behind, Is.InRange(2.6, 2.8));
+            CarCatalog.LaneReach(CarCatalog.Halden, 0, out ahead, out behind);
+            Assert.That(ahead, Is.EqualTo(2.25).Within(1e-4));
+            Assert.That(behind, Is.EqualTo(2.25).Within(1e-4));
+        }
+
+        /// <summary>The district mixes (catalog.js DISTRICT_TRAFFIC): the docks run on trucks, downtown has the most saloons and sports cars,
+        /// a district the browser has no table for takes the city-wide one.</summary>
+        [Test]
+        public void TheDistrictMixesFollowTheBrowser()
+        {
+            int[] Count(string district)
+            {
+                var counts = new int[CarCatalog.Models.Length];
+                for (int i = 0; i < 10000; i++) counts[CarCatalog.CivilianModel("traffic-" + i, district)]++;
+                return counts;
+            }
+            var downtown = Count("downtown");
+            Assert.That(downtown[CarCatalog.Linden] / 10000.0, Is.EqualTo(12 / 106.0).Within(0.015));
+            Assert.That(downtown[CarCatalog.Skarv] / 10000.0, Is.EqualTo(6 / 106.0).Within(0.015));
+            var docks = Count("docks");
+            Assert.That(docks[CarCatalog.Tolvan] / 10000.0, Is.EqualTo(56 / 102.0).Within(0.02));
+            Assert.That(docks[CarCatalog.Skarv], Is.Zero, "no sports cars at the docks");
+            Assert.That(Count("industrial")[CarCatalog.Linden], Is.Zero, "no saloons in industry");
+            Assert.That(Count("midrise"), Is.EqualTo(Count(null)), "the real city's midrise takes the city-wide mix, as in the browser");
+            Assert.That(Count("suburb"), Is.EqualTo(Count(null)), "'suburb' (real city) is not the browser's 'suburbs'");
+            // the roll walks the table in the browser's order: serial 3 rolls 0.854, x 102 = 87.1 in the docks' list, past tolvan 56 and
+            // halden 22 into mote 14 (in the models' own order it would land on the truck)
+            Assert.That(CarCatalog.CivilianModel("traffic-3", "docks"), Is.EqualTo(CarCatalog.Mote));
+        }
+
+        /// <summary>catalog.js trafficModel: the car's own model first (a unit, the roadblock's truck, a parked car pulled out), then
+        /// the police's car, then the district's roll, kept on the car.</summary>
+        [Test]
+        public void ACarsModelIdComesFirst()
+        {
+            var truck = new TrafficCar { Id = "roadblock-heavy-1", Role = "roadblock", ModelId = "tolvan_box" };
+            Assert.That(CarCatalog.ModelOf(truck), Is.EqualTo(CarCatalog.Tolvan));
+            Assert.That(CarCatalog.PaintOf(0.1, truck.Role), Is.EqualTo(CarCatalog.PolicePaint), "in police paint");
+            var unit = new TrafficCar { Id = "traffic-5", Role = "patrol" };
+            Assert.That(CarCatalog.ModelOf(unit), Is.EqualTo(CarCatalog.PoliceModel));
+            var civilian = new TrafficCar { Id = "traffic-3", Role = "civilian", District = "docks" };
+            int model = CarCatalog.ModelOf(civilian);
+            Assert.That(model, Is.EqualTo(CarCatalog.CivilianModel("traffic-3", "docks")));
+            Assert.That(civilian.ModelId, Is.EqualTo(CarCatalog.Models[model]), "the pick is kept");
+            civilian.District = "downtown";
+            Assert.That(CarCatalog.ModelOf(civilian), Is.EqualTo(model), "and holds on another district's lane");
+            var unknown = new TrafficCar { Id = "traffic-3", Role = "civilian", ModelId = "city_bus" };
+            Assert.That(CarCatalog.ModelOf(unknown), Is.EqualTo(CarCatalog.ModelOf("traffic-3")), "a model the traffic has no mesh for: the roll");
+            Assert.That(unknown.ModelId, Is.EqualTo("city_bus"), "and its id is kept");
+        }
+
+        /// <summary>The traffic profiles (catalog.js TRAFFIC_PROFILES): the truck is long and slow, the sports car quick.</summary>
+        [Test]
+        public void TheNewCarsDriveTheirOwnWay()
+        {
+            var truck = CarCatalog.ProfileOf(CarCatalog.Tolvan);
+            Assert.That(truck.Length, Is.EqualTo(7.75));
+            Assert.That(truck.Wheelbase, Is.EqualTo(4.2));
+            Assert.That(truck.Idm.MinGap, Is.EqualTo(2.6));
+            Assert.That(truck.PaceScale, Is.EqualTo(0.9));
+            var gt = CarCatalog.ProfileOf(CarCatalog.Skarv);
+            Assert.That(gt.Length, Is.EqualTo(TrafficModel.CarLength), "the browser leaves the sports car's length at the default");
+            Assert.That(gt.Idm.Acceleration, Is.EqualTo(2.9));
+            Assert.That(gt.PaceScale, Is.EqualTo(1.1));
+            var saloon = CarCatalog.ProfileOf(CarCatalog.Linden);
+            Assert.That(saloon.Length, Is.EqualTo(5.43));
+            Assert.That(saloon.Idm.TimeGap, Is.EqualTo(1.35));
+        }
+
+        /// <summary>The parked cars (catalog.js parkingWeights, the truck filtered out as vehicles/index.js parkingPick does): the kit's one
+        /// uniform draw over ParkingBuckets maps to the district's weights exactly.</summary>
+        [Test]
+        public void ParkedCarsFollowTheDistrictWeights([Values("downtown", "suburb", "midrise", null)] string district)
+        {
+            var counts = new int[CarCatalog.Models.Length];
+            for (int b = 0; b < CarCatalog.ParkingBuckets; b++) counts[CarCatalog.ParkedModel(district, b)]++;
+            int[] weights = district == "downtown" ? new[] { 38, 24, 19, 10, 8, 0 } : new[] { 46, 23, 20, 8, 1, 0 };
+            int total = weights.Sum();
+            for (int m = 0; m < counts.Length; m++)
+                Assert.That(counts[m], Is.EqualTo(weights[m] * CarCatalog.ParkingBuckets / total), CarCatalog.Models[m]);
+            Assert.That(counts[CarCatalog.Tolvan], Is.Zero, "no truck at the kerb");
+            Assert.That(CarCatalog.ParkedModel(district, -5), Is.EqualTo(CarCatalog.Mote), "clamped");
+            Assert.That(CarCatalog.ParkedModel(district, CarCatalog.ParkingBuckets + 5), Is.EqualTo(CarCatalog.Skarv), "clamped");
         }
 
         [Test]

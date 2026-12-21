@@ -59,7 +59,7 @@ namespace OpenCity.Session
                     }
                     if (aim == null) { Say(pullAway ? "jack-moving: no civilian car standing in its lane within 200 m for 40 s" : "jack-moving: no civilian car going 1.2-4.5 m/s on a straight within 200 m for 40 s"); continue; }
                     tried.Add(aim.Id);
-                    string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(aim.Id, aim.Role)];
+                    string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(aim)];
                     var seat = CarEntryData.Car(model)?.Seat(CarEntry.Passenger);
                     if (seat?.entry == null) { Say($"jack-moving: {aim.Id} ({model}) has no passenger door entry, next"); continue; }
                     s.Runner.EnginePose(aim, out Vector3 at, out Quaternion rot);

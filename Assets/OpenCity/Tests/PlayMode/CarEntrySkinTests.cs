@@ -20,6 +20,8 @@ namespace OpenCity.Tests
     {
         /// <summary>The hand's skin from the handle's bar while it holds it (m).</summary>
         const float FingerLimitM = 0.01f;
+        /// <summary>No skin is this far from every bone (m): a body further than that from the car cannot be in it.</summary>
+        const float BodyReachM = 0.5f;
 
         sealed class Skin
         {
@@ -28,7 +30,9 @@ namespace OpenCity.Tests
             public readonly List<Vector3> At = new List<Vector3>();
             public int[] Pick;
             public string[] Bone;
-            public Transform[] From, To;
+            public Transform[] Bones;
+            public Matrix4x4[] Pose;
+            public int[] From, To; // into Bones; To -1: a bone without a child
             public float[] Along;
             public Vector3[] Offset;
         }
@@ -46,6 +50,9 @@ namespace OpenCity.Tests
             public float FingerMax = -1f, FingerSum;
             public string FingerAt = "";
             public int FingerFrames;
+            // per group: where its sheets are (a point's line that passes no marked cell needs no ray) and their box
+            SheetGrid[] sheets;
+            Bounds[] boxes;
             Scene scene;
             PhysicsScene physics;
             int n;
@@ -81,7 +88,7 @@ namespace OpenCity.Tests
                     var pick = Enumerable.Range(0, v.Length).Where(i => i % step == 0 || Hand(bones[weights[i].boneIndex0].name)).ToArray();
                     var s = new Skin
                     {
-                        Renderer = r, Pick = pick, Bone = new string[pick.Length], From = new Transform[pick.Length], To = new Transform[pick.Length],
+                        Renderer = r, Pick = pick, Bone = new string[pick.Length], Bones = bones, Pose = new Matrix4x4[bones.Length], From = new int[pick.Length], To = new int[pick.Length],
                         Along = new float[pick.Length], Offset = new Vector3[pick.Length],
                     };
                     for (int k = 0; k < pick.Length; k++)
@@ -89,16 +96,17 @@ namespace OpenCity.Tests
                         int b = weights[pick[k]].boneIndex0;
                         Vector3 p = v[pick[k]];
                         s.Bone[k] = bones[b].name;
-                        s.From[k] = bones[b];
+                        s.From[k] = b;
+                        s.To[k] = -1;
                         float best = float.MaxValue;
                         foreach (int c in kids[b])
                         {
                             Vector3 d = rest[c] - rest[b];
                             if (d.sqrMagnitude < 1e-5f) continue;
                             float t = Mathf.Clamp01(Vector3.Dot(p - rest[b], d) / d.sqrMagnitude), dist = Vector3.Distance(p, rest[b] + d * t);
-                            if (dist < best) { best = dist; s.To[k] = bones[c]; s.Along[k] = t; }
+                            if (dist < best) { best = dist; s.To[k] = c; s.Along[k] = t; }
                         }
-                        if (s.To[k] == null) s.Offset[k] = bind[b].MultiplyPoint3x4(middle[b]);
+                        if (s.To[k] < 0) s.Offset[k] = bind[b].MultiplyPoint3x4(middle[b]);
                     }
                     skins.Add(s);
                 }
@@ -109,6 +117,8 @@ namespace OpenCity.Tests
                 groups.Add((model, Matrix4x4.identity));
                 foreach (var d in model.GetComponentsInChildren<Transform>(true))
                     if (d.name.Length == 7 && d.name.StartsWith("Door_")) groups.Add((d, model.worldToLocalMatrix * d.localToWorldMatrix));
+                var points = groups.Select(_ => new List<Vector3>()).ToArray();
+                var corners = groups.Select(_ => new List<int>()).ToArray();
                 foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
                 {
                     var renderer = filter.GetComponent<MeshRenderer>();
@@ -117,6 +127,8 @@ namespace OpenCity.Tests
                     int g = Mathf.Max(0, groups.FindLastIndex(x => x.node != model && filter.transform.IsChildOf(x.node)));
                     var to = groups[g].node.worldToLocalMatrix * filter.transform.localToWorldMatrix;
                     var vertices = filter.sharedMesh.vertices.Select(x => to.MultiplyPoint3x4(x)).ToArray();
+                    int first = points[g].Count;
+                    points[g].AddRange(vertices);
                     for (int s = 0; s < filter.sharedMesh.subMeshCount; s++)
                     {
                         string material = renderer.sharedMaterials[Mathf.Min(s, renderer.sharedMaterials.Length - 1)].name;
@@ -130,8 +142,18 @@ namespace OpenCity.Tests
                         var collider = go.AddComponent<MeshCollider>();
                         collider.sharedMesh = mesh;
                         names[collider] = filter.name + "/" + material;
+                        foreach (int i in triangles) corners[g].Add(first + i);
                     }
                 }
+                sheets = groups.Select((_, g) => new SheetGrid(points[g].ToArray(), corners[g].ToArray())).ToArray();
+                boxes = groups.Select((_, g) =>
+                {
+                    if (corners[g].Count == 0) return new Bounds(Vector3.one * 1e6f, Vector3.zero);
+                    var box = new Bounds(points[g][corners[g][0]], Vector3.zero);
+                    foreach (int i in corners[g]) box.Encapsulate(points[g][i]);
+                    box.Expand(0.01f);
+                    return box;
+                }).ToArray();
                 Assert.Greater(names.Count, 10, "car sheets");
                 Assert.Greater(skins.Sum(s => s.Pick.Length), 3000, "skin points");
             }
@@ -146,18 +168,24 @@ namespace OpenCity.Tests
                 Physics.queriesHitBackfaces = true;
                 var into = groups.Select(g => g.node.worldToLocalMatrix).ToArray();
                 float deepest = 0f;
-                foreach (var s in skins)
+                bool near = skins.Any(s => s.Bones.Any(b => b != null && Enumerable.Range(0, groups.Count).Any(g => boxes[g].SqrDistance(into[g].MultiplyPoint3x4(b.position)) < BodyReachM * BodyReachM)));
+                if (near) foreach (var s in skins)
                 {
                     s.Renderer.BakeMesh(s.Baked, true);
                     s.Baked.GetVertices(s.At);
                     var world = s.Renderer.transform.localToWorldMatrix;
                     for (int i = 0; i < s.At.Count; i++) s.At[i] = world.MultiplyPoint3x4(s.At[i]);
-                    for (int k = 0; k < s.Pick.Length; k++)
+                    for (int i = 0; i < s.Bones.Length; i++) if (s.Bones[i] != null) s.Pose[i] = s.Bones[i].localToWorldMatrix;
+                    for (int g = 0; g < groups.Count; g++)
                     {
-                        Vector3 v = s.At[s.Pick[k]], a = s.To[k] != null ? Vector3.Lerp(s.From[k].position, s.To[k].position, s.Along[k]) : s.From[k].TransformPoint(s.Offset[k]);
-                        for (int g = 0; g < groups.Count; g++)
+                        var m = into[g];
+                        for (int k = 0; k < s.Pick.Length; k++)
                         {
-                            Vector3 la = into[g].MultiplyPoint3x4(a), d = into[g].MultiplyPoint3x4(v) - la;
+                            ref var from = ref s.Pose[s.From[k]];
+                            Vector3 v = s.At[s.Pick[k]], a = s.To[k] >= 0 ? Vector3.Lerp(from.GetColumn(3), s.Pose[s.To[k]].GetColumn(3), s.Along[k]) : from.MultiplyPoint3x4(s.Offset[k]);
+                            Vector3 la = m.MultiplyPoint3x4(a), lv = m.MultiplyPoint3x4(v);
+                            if (!sheets[g].MayTouch(la, lv, 0f)) continue;
+                            Vector3 d = lv - la;
                             float length = d.magnitude;
                             if (length < 1e-4f || !physics.Raycast(la, d / length, out var hit, length, 1 << (8 + g))) continue;
                             float deep = (length - hit.distance) * Mathf.Abs(Vector3.Dot(hit.normal, d / length));

@@ -15,7 +15,9 @@ namespace OpenCity.Vehicles
     /// Interior_Plastic, Fabric_Seat, Leather, Gauge_Face, Display, Engine_Metal, Reservoir*, Metal_Bare or __ helpers), the
     /// vertices in the node's unscaled frame so the node's live pose places them (doors follow their node).
     /// All of it lives in its own local physics scene, so nothing touches gameplay physics; <see cref="Sample"/> passes the
-    /// live bone and node poses to Physics.ComputePenetration (capsule first, mesh second) after a bounds broad phase.
+    /// live bone and node poses to Physics.ComputePenetration (capsule first, mesh second) after a bounds broad phase and a
+    /// <see cref="SheetGrid"/>, which drops the pairs that cannot touch: a sample was nearly all questions about panels the limb was
+    /// nowhere near. What is measured, and so every number, is the same with and without it (<see cref="WronglyDropped"/>).
     /// </summary>
     public sealed class CarOverlapProbe : IDisposable
     {
@@ -61,6 +63,7 @@ namespace OpenCity.Vehicles
             public float Reach;             // half length + radius (bounds)
             public Vector3 End;             // the far end's centre, in the bone's rotation-only frame
             public float Radius;
+            public Vector3 A, B;            // the ends of its middle line, in the bone's rotation-only frame
         }
 
         sealed class Part
@@ -69,6 +72,12 @@ namespace OpenCity.Vehicles
             public Transform Node;
             public MeshCollider Collider;
             public Bounds Local;
+            public SheetGrid Grid;
+            // this sample's pose
+            public bool Active;
+            public Vector3 At;
+            public Quaternion Turn, Back;
+            public Bounds World;
         }
 
         readonly List<Capsule> capsules = new List<Capsule>();
@@ -121,19 +130,18 @@ namespace OpenCity.Vehicles
         {
             if (disposed || into == null) return;
             into.Frames++;
+            PoseParts();
             foreach (var c in capsules)
             {
                 if (c.Node == null) continue;
-                Vector3 cp = c.Node.position + c.Node.rotation * c.Centre;
-                Quaternion cr = c.Node.rotation * c.Axis;
+                Vector3 at = c.Node.position;
+                Quaternion turn = c.Node.rotation, cr = turn * c.Axis;
+                Vector3 cp = at + turn * c.Centre, a = at + turn * c.A, b = at + turn * c.B;
                 var cb = new Bounds(cp, Vector3.one * (2f * c.Reach));
                 foreach (var p in parts)
                 {
-                    if (p.Node == null || !p.Node.gameObject.activeInHierarchy) continue;
-                    Vector3 pp = p.Node.position;
-                    Quaternion pr = p.Node.rotation;
-                    if (!WorldBounds(p.Local, pp, pr).Intersects(cb)) continue;
-                    if (!Physics.ComputePenetration(c.Collider, cp, cr, p.Collider, pp, pr, out _, out float depth)) continue;
+                    if (!p.Active || !p.World.Intersects(cb) || !MayTouch(c, p, a, b)) continue;
+                    if (!Physics.ComputePenetration(c.Collider, cp, cr, p.Collider, p.At, p.Turn, out _, out float depth)) continue;
                     if (depth > into.MaxM)
                     {
                         into.MaxM = depth;
@@ -143,6 +151,47 @@ namespace OpenCity.Vehicles
                     }
                 }
             }
+        }
+
+        void PoseParts()
+        {
+            foreach (var p in parts)
+            {
+                p.Active = p.Node != null && p.Node.gameObject.activeInHierarchy;
+                if (!p.Active) continue;
+                p.At = p.Node.position;
+                p.Turn = p.Node.rotation;
+                p.Back = Quaternion.Inverse(p.Turn);
+                p.World = WorldBounds(p.Local, p.At, p.Turn);
+            }
+        }
+
+        // PhysX looks for triangles with the capsule blown up by 15 %
+        static bool MayTouch(Capsule c, Part p, Vector3 a, Vector3 b) => p.Grid.MayTouch(p.Back * (a - p.At), p.Back * (b - p.At), c.Radius * 1.15f);
+
+        /// <summary>The check on the grid: in the current pose, every pair it drops is measured after all. Returns how many of them
+        /// overlap (must be 0); <paramref name="asked"/> and <paramref name="dropped"/> count the pairs.</summary>
+        public int WronglyDropped(ref int asked, ref int dropped, out string first)
+        {
+            first = "";
+            int wrong = 0;
+            PoseParts();
+            foreach (var c in capsules)
+            {
+                if (c.Node == null) continue;
+                Vector3 at = c.Node.position;
+                Quaternion turn = c.Node.rotation;
+                var cb = new Bounds(at + turn * c.Centre, Vector3.one * (2f * c.Reach));
+                foreach (var p in parts)
+                {
+                    if (!p.Active || !p.World.Intersects(cb)) continue;
+                    if (MayTouch(c, p, at + turn * c.A, at + turn * c.B)) { asked++; continue; }
+                    dropped++;
+                    if (!Physics.ComputePenetration(c.Collider, at + turn * c.Centre, turn * c.Axis, p.Collider, p.At, p.Turn, out _, out float depth)) continue;
+                    if (wrong++ == 0) first = $"{c.Label} in {p.Name}: {depth * 100f:0.00} cm";
+                }
+            }
+            return wrong;
         }
 
         static readonly string[] TipBones = { "index_03", "middle_03", "ring_03", "pinky_03" };
@@ -215,7 +264,7 @@ namespace OpenCity.Vehicles
             {
                 Label = label, Node = node, Collider = col, Centre = (a + b) * 0.5f,
                 Axis = span < 1e-4f ? Quaternion.identity : Quaternion.FromToRotation(Vector3.forward, (b - a) / span),
-                Reach = col.height * 0.5f, End = b, Radius = radius,
+                Reach = col.height * 0.5f, End = b, Radius = radius, A = a, B = b,
             });
         }
 
@@ -273,7 +322,7 @@ namespace OpenCity.Vehicles
             var col = go.AddComponent<MeshCollider>();
             col.convex = false;
             col.sharedMesh = mesh;
-            parts.Add(new Part { Name = name, Node = node, Collider = col, Local = mesh.bounds });
+            parts.Add(new Part { Name = name, Node = node, Collider = col, Local = mesh.bounds, Grid = new SheetGrid(verts.ToArray(), tris) });
         }
 
         public void Dispose()

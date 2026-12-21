@@ -358,7 +358,10 @@ namespace OpenCity.Vehicles
                     bool plain = Candidate(out var car, out var data, out var seat, out float metres);
                     bool rides = RideCandidate(out var rideCar, out var rideData, out var rideSeat, out float rideMetres);
                     if (!plain && !rides) break;
-                    EntryClaims.Offer(this, Mathf.Min(plain ? metres : float.MaxValue, rides ? rideMetres : float.MaxValue));
+                    // lane polish-4: the nearer of the two, scored with the way the player faces (EntryClaims.Score)
+                    bool byDoor = plain && (!rides || metres <= rideMetres);
+                    var offered = byDoor ? car : rideCar;
+                    EntryClaims.Offer(this, EntryClaims.Score(byDoor ? metres : rideMetres, transform.position, transform.forward, offered.Model.position));
                     if (!EntryClaims.Wins(this)) break;
                     Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
                     var pad = readKeys ? Gamepad.current : null;

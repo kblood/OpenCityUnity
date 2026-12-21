@@ -152,7 +152,7 @@ namespace OpenCity.TwoWheel.Ride
             if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) return;
             if (!Motor.enabled || !Motor.Grounded) return;
             var best = Nearest(out float metres);
-            if (best != null) EntryClaims.Offer(this, metres);
+            if (best != null) EntryClaims.Offer(this, EntryClaims.Score(metres, transform.position, transform.forward, best.transform.position, EntryClaims.BikeYield));
             if (!f) return;
             if (best == null) return;
             if (!EntryClaims.Wins(this) || !EntryClaims.Engage(this)) { Problem = "another vehicle is nearer"; return; }

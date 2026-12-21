@@ -126,5 +126,43 @@ namespace OpenCity.Tests
             Assert.IsFalse(centre, "the centre alone is seen");
             Assert.AreEqual(seen, corner, string.Join(" ", at.Select(p => $"({p.x:0.00}, {p.y:0.00})")));
         }
+
+        /// <summary>
+        /// Lane polish-4: the session meter's "cars ahead" of a standing traffic car counts the parked cars in its way too. A car 20 m
+        /// along a 50 m lane heading +z; a car standing in the lane ahead, half out of it, or on the connector it takes next counts; one
+        /// behind it, one drawn at the kerb (its side 1.8 m off the line), one in the next lane, or one past the junction with no
+        /// connector given does not.
+        /// </summary>
+        [TestCase(0.0, 30.0, 0.95, true)]   // left in the lane, 10 m ahead
+        [TestCase(1.9, 30.0, 0.95, true)]   // half out of the lane: the kit's drivers stop for its centre (2.05 m)
+        [TestCase(2.0, 30.0, 1.16, true)]   // an SUV out from the kerb, its mirror 0.84 m off the line
+        [TestCase(0.0, 10.0, 0.95, false)]  // behind it
+        [TestCase(2.75, 30.0, 0.95, false)] // at the kerb beside the lane
+        [TestCase(-3.5, 30.0, 0.95, false)] // in the next lane
+        public void ParkedCarsInTheLaneAheadAreCounted(double x, double z, double halfWidth, bool counted)
+        {
+            var lane = Straight("lane", "lane", 0, 0, 0, 50);
+            Assert.AreEqual(counted, SessionMeter.InTheWay(lane, 20, null, x, z, halfWidth));
+        }
+
+        [Test]
+        public void AParkedCarInTheJunctionIsAheadOfTheCarAtItsLine()
+        {
+            var lane = Straight("lane", "lane", 0, 0, 0, 50);
+            var across = Straight("across", "connector", 0, 50, 0, 62);
+            Assert.IsFalse(SessionMeter.InTheWay(lane, 46, null, 0, 56, 0.95), "past the lane's end, no connector given");
+            Assert.IsTrue(SessionMeter.InTheWay(lane, 46, across, 0, 56, 0.95), "in the box on its way across");
+            Assert.IsFalse(SessionMeter.InTheWay(lane, 46, across, 6, 56, 0.95), "beside the box");
+        }
+
+        static GameSystems.Traffic.TrafficEdge Straight(string id, string kind, double x0, double z0, double x1, double z1)
+        {
+            var a = new GameSystems.Traffic.GraphPoint(x0, z0);
+            var b = new GameSystems.Traffic.GraphPoint(x1, z1);
+            double size = Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+            var edge = new GameSystems.Traffic.TrafficEdge { Id = id, Kind = kind, A = a, B = b, Length = size };
+            edge.Segments.Add(new GameSystems.Traffic.ArcSegment { A = a, B = b, Start = 0, Size = size, Yaw = Math.Atan2(x1 - x0, z1 - z0) });
+            return edge;
+        }
 }
 }

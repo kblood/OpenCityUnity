@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,trees,trees-traffic,bike-smash,fallen-prop,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,lampwalk,trees,trees-traffic,bike-smash,fallen-prop,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -57,7 +57,7 @@ namespace OpenCity.Session
         /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, trees, trunks, bike and fallen-prop checks; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot, trees, trunks, bike and fallen-prop checks; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -65,7 +65,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "trees", "trees-traffic", "bike-smash", "fallen-prop" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk", "trees", "trees-traffic", "bike-smash", "fallen-prop" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -280,6 +280,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("smash")) yield return SmashLeg(); // lane smash-props (PlaySessionRoute.Smash.cs)
+                if (!Failed && !skip.Contains("lampwalk")) yield return LampWalkLeg(); // lane polish-4 (PlaySessionRoute.LampWalk.cs)
                 if (!Failed && !skip.Contains("trees")) yield return TreesLeg(); // lane tree-colliders (PlaySessionRoute.Trees.cs)
                 if (!Failed && !skip.Contains("trees-traffic")) yield return TreesTrafficLeg();
                 if (!Failed && !skip.Contains("bike-smash")) yield return BikeSmashLeg();

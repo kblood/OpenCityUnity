@@ -23,6 +23,7 @@
     { "id": "ride", "name": "Ride as a passenger", "contexts": ["foot"], "keys": "Shift+F", "pad": "LeftShoulder+West" },
     { "id": "use", "name": "Use: a door, a shop, a witness's call", "contexts": ["foot", "car"], "keys": "E", "pad": "East" },
     { "id": "struggle", "name": "Struggle out of the cuffs (mash)", "contexts": ["cuffed"], "keys": "F", "pad": "South" },
+    { "id": "hands-up", "name": "Hands up (give up)", "contexts": ["foot"], "keys": "H", "pad": "DpadUp" },
     { "id": "throttle", "name": "Throttle (bike: pedal)", "contexts": ["car", "bike"], "keys": "W", "keysAlt": "UpArrow", "pad": "RightTrigger" },
     { "id": "brake", "name": "Brake, then reverse", "contexts": ["car", "bike"], "keys": "S", "keysAlt": "DownArrow", "pad": "LeftTrigger" },
     { "id": "steer-left", "name": "Steer or lean left", "contexts": ["car", "bike"], "keys": "A", "keysAlt": "LeftArrow", "pad": "", "padFixed": true, "padNote": "left stick" },
@@ -138,6 +139,7 @@
       "rows": [
         ["{use} (within 4 m)", "{pad:use}", "stop a witness calling the police"],
         ["aim at the caller", "{pad:aim}", "that stops the call too (a smaller crime)"],
+        ["{hands-up}", "{pad:hands-up}", "hands up: the police hold their fire and cuff you (again, move off or draw: break off)"],
         ["{struggle} (mash)", "{pad:struggle} (mash)", "struggle out of the cuffs"]
       ],
       "note": "Out of sight and out of the circle on the minimap the stars cool; new clothes or a respray break the description."

@@ -845,5 +845,66 @@ namespace OpenCity.Tests
             Assert.AreEqual(CuffResult.Busted, police.LastCuff);
             Assert.AreEqual(0, police.BrokeFree);
         }
+
+        /// <summary>
+        /// Lane street-reactions: hands up at three stars, two armed officers near: nobody fires while they are up, one walks up and cuffs
+        /// him, and he is arrested unhurt. The same officers do fire at him when he has not given up (the control before it).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator GivingUpAtThreeStarsHoldsTheirFireUntilHeIsCuffed()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => false;
+            var hands = player.AddComponent<HandsUp>();
+            hands.Motor = motor;
+            hands.CanGiveUp = () => !police.Holding && !police.Busting;
+            police.Surrendering = () => hands.Up;
+            yield return Stars(3);
+            OfficerAhead(14f);
+            OfficerAhead(18f);
+            yield return Until(() => police.PoliceShots > 0, 15f, () => "they fire at him at three stars: " + Where);
+            Assert.IsTrue(hands.Raise());
+            yield return Seconds(0.1f);
+            int shots = police.PoliceShots;
+            double whole = vitals.Health + vitals.Armour;
+            float from = Time.time;
+            yield return Until(() => police.Cuffing != null, 20f, () => "an officer comes to cuff him: " + Where);
+            Line($"cuffed {Time.time - from:0.0} s after giving up, {police.PoliceShots - shots} shots since, hands {hands.Weight:0.0}; {Where}");
+            Assert.AreEqual(shots, police.PoliceShots, "not one shot while his hands are up");
+            Assert.AreEqual(whole, vitals.Health + vitals.Armour, 1e-6, "unhurt");
+            yield return Until(() => police.Busts > 0, 6f, () => "arrested: " + Where);
+            Assert.AreEqual(shots, police.PoliceShots);
+        }
+
+        /// <summary>Lane street-reactions: moving off ends giving up, so does drawing a gun or the key; the officers fire again.</summary>
+        [UnityTest]
+        public IEnumerator MovingOffEndsGivingUp()
+        {
+            var vitals = new Vitals();
+            police.Vitals = vitals;
+            police.Armed = () => false;
+            var hands = player.AddComponent<HandsUp>();
+            hands.Motor = motor;
+            police.Surrendering = () => hands.Up;
+            police.Floored = () => true; // nobody cuffs him in this one
+            yield return Stars(3);
+            OfficerAhead(16f);
+            Assert.IsTrue(hands.Raise());
+            yield return Seconds(4f);
+            Assert.IsTrue(hands.Up, "they stay up while he stands: " + hands.Ended);
+            Assert.AreEqual(1f, hands.Weight);
+            var head = motor.Animator.GetBoneTransform(HumanBodyBones.Head).position;
+            foreach (var b in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                Assert.Greater(motor.Animator.GetBoneTransform(b).position.y, head.y - 0.12f, b + " by his head");
+            Assert.AreEqual(0, police.PoliceShots, "no shot: " + Where);
+            motor.Intent.Move = new Vector2(0f, -1f);
+            yield return Seconds(0.3f);
+            Assert.IsFalse(hands.Up);
+            Assert.AreEqual("moved", hands.Ended);
+            yield return Until(() => police.PoliceShots > 0, 15f, () => "they fire again: " + Where);
+            motor.Intent.Move = Vector2.zero;
+            hands.enabled = false;
+        }
     }
 }

@@ -77,6 +77,8 @@ namespace OpenCity.Traffic
         /// <summary>Per-frame times go to <see cref="FrameMs"/> and <see cref="TickMs"/>; off in a game that runs for hours.</summary>
         public bool Record = true;
         public int Honks;
+        /// <summary>A driver blocked by something honks (lane street-reactions makes the horn heard).</summary>
+        public event Action<TrafficCar> Honked;
         /// <summary>A traffic car left the traffic (its id is free for another car): the id.</summary>
         public event Action<string> Despawned;
         /// <summary>The nearest traffic car's centre distance to the player car this frame (m), infinity when none is near.</summary>
@@ -124,7 +126,7 @@ namespace OpenCity.Traffic
             public override void Emit(string name, TrafficCar car, string reason = null)
             {
                 if (Owner == null) return;
-                if (name == "traffic:honk") Owner.Honks++;
+                if (name == "traffic:honk") { Owner.Honks++; if (car != null) Owner.Honked?.Invoke(car); }
                 else if (name == "traffic:despawned" && car != null) Owner.Despawned?.Invoke(car.Id);
             }
             /// <summary>BACKLOG 82: a parked car pulls out into traffic (the GameSystems hook, HIGH and MEDIUM, at most every 80 s).</summary>

@@ -325,7 +325,7 @@ namespace OpenCity.Vehicles
                 var shown = new Driver { Id = c.Id, Reaction = what, Stage = Stage.Gone, Cause = cause };
                 Last = shown;
                 if (aimed) Street.Report(Menacing, c.Position, VictimId(c.Id), null);
-                else if (what == Reaction.DriveOff) Street.Report(Vandalism, c.Position, VictimId(c.Id), null);
+                else if (what == Reaction.DriveOff && cause == "rammed") Street.Report(Vandalism, c.Position, VictimId(c.Id), null);
                 Debug.Log(FormattableString.Invariant($"[drivers] {c.Id} ({c.Model}) {cause}: {(floor ? "floors it" : "honks and drives off")}"));
                 Reacting?.Invoke(shown);
                 return what;
@@ -345,7 +345,7 @@ namespace OpenCity.Vehicles
             else if (what == Reaction.BailOut) Bailed++;
             else if (what == Reaction.Angry) { Angered++; Honk(taken.Position, 2); }
             if (aimed) { Street.Report(Menacing, taken.Position, VictimId(c.Id), car); d.Reported = true; }
-            else if (what == Reaction.Angry) { Street.Report(Vandalism, taken.Position, VictimId(c.Id), car); d.Reported = true; }
+            else if (what == Reaction.Angry && cause == "rammed") { Street.Report(Vandalism, taken.Position, VictimId(c.Id), car); d.Reported = true; }
             Debug.Log(FormattableString.Invariant($"[drivers] {c.Id} ({taken.Model}) {cause} at {taken.Speed:0.0} m/s: {what}{(d.Body == null ? " (no driver body)" : "")}"));
             Reacting?.Invoke(d);
             return what;

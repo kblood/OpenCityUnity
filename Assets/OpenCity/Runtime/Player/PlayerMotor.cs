@@ -117,6 +117,11 @@ namespace OpenCity.Player
         public CharacterController Controller { get; private set; }
         public readonly PlayerInputReader Input = new PlayerInputReader();
 
+        /// <summary>He came down on something after being in the air, at this many m/s (lane street-reactions; a hop off a kerb is none:
+        /// from <see cref="LandedFrom"/>).</summary>
+        public event System.Action<float> Landed;
+        public const float LandedFrom = 4f;
+
         float sinceGrounded, jumpBuffered = -1f, turnTarget;
         bool jumped;
         static readonly int SpeedId = Animator.StringToHash("Speed"), RateId = Animator.StringToHash("LocoRate"), GroundedId = Animator.StringToHash("Grounded");
@@ -149,6 +154,9 @@ namespace OpenCity.Player
             Velocity = WalkVelocity = Vector3.zero;
             TurningInPlace = false;
         }
+
+        /// <summary>No velocity of his own (his body is taken over: knocked down).</summary>
+        public void Still() => Velocity = WalkVelocity = Vector3.zero;
 
         void Update()
         {
@@ -248,8 +256,10 @@ namespace OpenCity.Player
             Controller.Move(move);
             bool hitGround = Controller.isGrounded;
             if (!hitGround && Grounded && !jumped && vy <= 0f) hitGround = Snap();
+            float landed = 0f;
             if (hitGround)
             {
+                if (vy < -LandedFrom && !Grounded) landed = -vy;
                 if (vy < 0f) vy = 0f;
                 sinceGrounded = 0f;
                 jumped = false;
@@ -298,6 +308,7 @@ namespace OpenCity.Player
                 Animator.SetFloat(RateId, LocoRate);
                 Animator.SetBool(GroundedId, Grounded);
             }
+            if (landed > 0f) Landed?.Invoke(landed); // last: a listener may take the body over (a hard fall)
         }
 
         /// <summary>How much of the stair gait applies at <paramref name="root"/> going along <paramref name="way"/>.</summary>

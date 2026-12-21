@@ -86,6 +86,7 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | **Police and crime** | | |
 | E (within 4 m) | B | stop a witness calling the police |
 | aim at the caller | LT | that stops the call too (a smaller crime) |
+| H | d-pad up | hands up: the police hold their fire and cuff you (again, move off or draw: break off) |
 | F (mash) | A (mash) | struggle out of the cuffs |
 | | | *Out of sight and out of the circle on the minimap the stars cool; new clothes or a respray break the description.* |
 | **Shops and services** | | |

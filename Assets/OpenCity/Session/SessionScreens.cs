@@ -148,7 +148,7 @@ namespace OpenCity.Session
     {
         public const string ResumeItem = "resume", TierItem = "tier", SettingsItem = "settings", QuitItem = "quit";
         public const string SaveItem = "save", LoadItem = "load", ControlsItem = "controls";
-        public const string MuteItem = "mute", SensitivityItem = "sensitivity", InvertItem = "invertY", FovItem = "fov", BackItem = "back";
+        public const string MuteItem = "mute", SensitivityItem = "sensitivity", InvertItem = "invertY", FovItem = "fov", RumbleItem = "rumble", MotionItem = "reducedMotion", BackItem = "back";
         /// <summary>The settings row of a bus of the mix ("bus-Music").</summary>
         public static string BusItem(string bus) => "bus-" + bus;
         static readonly string[] MainItems = { ResumeItem, SaveItem, LoadItem, TierItem, SettingsItem, ControlsItem, QuitItem };
@@ -158,7 +158,7 @@ namespace OpenCity.Session
         {
             var list = new List<string>();
             foreach (string bus in MixBus.All) list.Add(BusItem(bus));
-            list.AddRange(new[] { MuteItem, SensitivityItem, InvertItem, FovItem, BackItem });
+            list.AddRange(new[] { MuteItem, SensitivityItem, InvertItem, FovItem, RumbleItem, MotionItem, BackItem });
             return list.ToArray();
         }
 
@@ -310,6 +310,7 @@ namespace OpenCity.Session
             {
                 ResumeItem => "Resume", SaveItem => "Save game", LoadItem => "Load game", TierItem => "Quality", SettingsItem => "Settings", ControlsItem => "Controls", QuitItem => "Quit to desktop",
                 MuteItem => "Mute all sound", SensitivityItem => "Look sensitivity", InvertItem => "Invert look Y", FovItem => "Field of view",
+                RumbleItem => "Gamepad rumble", MotionItem => "Reduced motion",
                 _ => "Back",
             };
         }
@@ -337,6 +338,8 @@ namespace OpenCity.Session
                 SensitivityItem => ViewSettings.Sensitivity.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " x",
                 InvertItem => ViewSettings.InvertY ? "On" : "Off",
                 FovItem => Mathf.RoundToInt(ViewSettings.Fov) + "°",
+                RumbleItem => RumbleSettings.On ? "On" : "Off",
+                MotionItem => ReducedMotion.On ? "On" : "Off",
                 _ => "",
             };
         }
@@ -503,6 +506,8 @@ namespace OpenCity.Session
             else if (item == SensitivityItem) ViewSettings.Sensitivity += by * ViewSettings.SensitivityStep;
             else if (item == InvertItem) ViewSettings.InvertY = !ViewSettings.InvertY;
             else if (item == FovItem) ViewSettings.Fov += by * ViewSettings.FovStep;
+            else if (item == RumbleItem) RumbleSettings.Set(!RumbleSettings.On);
+            else if (item == MotionItem) ReducedMotion.Set(!ReducedMotion.On);
             else if (item == TierItem)
             {
                 int at = Mathf.Max(0, Array.IndexOf(QualityTiers.Names, QualityTiers.Current));

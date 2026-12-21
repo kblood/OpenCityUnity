@@ -41,7 +41,7 @@ namespace OpenCity.Tests
         public void TheShippedTableLoadsWithoutConflicts()
         {
             var set = KeyBindings.Set;
-            Assert.AreEqual(46, set.Actions.Count);
+            Assert.AreEqual(47, set.Actions.Count);
             foreach (var a in set.Actions)
             {
                 Assert.IsFalse(string.IsNullOrWhiteSpace(a.Name), $"{a.Id} has no name");

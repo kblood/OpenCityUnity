@@ -40,7 +40,8 @@
         "GameSystems.Shops",
         "GameSystems.Smashables",
         "GameSystems.Saves",
-        "GameSystems.Garages"
+        "GameSystems.Garages",
+        "GameSystems.Reactions"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

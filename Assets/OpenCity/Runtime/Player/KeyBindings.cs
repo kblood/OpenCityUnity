@@ -18,7 +18,7 @@ namespace OpenCity.Player
         public const string Sprint = "sprint", Jog = "jog", Jump = "jump", Upright = "upright";
         public const string Fire = "fire", Aim = "aim", Reload = "reload", Shoulder = "shoulder";
         public const string Pistol = "pistol", Shotgun = "shotgun", Rifle = "rifle", GunPrev = "gun-prev", GunNext = "gun-next";
-        public const string Enter = "enter", Ride = "ride", Use = "use", Struggle = "struggle";
+        public const string Enter = "enter", Ride = "ride", Use = "use", Struggle = "struggle", HandsUp = "hands-up";
         public const string Throttle = "throttle", Brake = "brake", SteerLeft = "steer-left", SteerRight = "steer-right";
         public const string Reverse = "reverse", Handbrake = "handbrake", Horn = "horn", LookBack = "look-back";
         public const string RadioPrev = "radio-prev", RadioNext = "radio-next", IndicateLeft = "indicate-left", IndicateRight = "indicate-right";

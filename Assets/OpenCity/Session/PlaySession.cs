@@ -477,6 +477,7 @@ namespace OpenCity.Session
             City.Origin.Shifted += OnShifted;
             StartWrecks(); // lane car-damage: cars that burn and blow up (PlaySession.Wrecks.cs)
             StartSmash(); // lane smash-props: street furniture a car knocks down (PlaySession.Smash.cs)
+            StartReactions(); // lane street-reactions: knocked down, impacts, horns, giving up (PlaySession.Reactions.cs)
 
             // ---- until the street is peopled and the cars have settled ----
             for (float until = Time.realtimeSinceStartup + 20f, least = Time.realtimeSinceStartup + 1.5f; ;)
@@ -599,6 +600,7 @@ namespace OpenCity.Session
             if (Police != null) Police.Shift(delta);
             Cash?.Shift(delta);
             if (Dealer != null) Dealer.Shift(delta);
+            if (Impact != null) Impact.Shift(delta);
         }
 
         /// <summary>The struggle against the cuffs: F, or the pad's south button (the struggle binding), pressed this frame (read
@@ -911,7 +913,7 @@ namespace OpenCity.Session
         {
             if (Motor == null) return;
             DeathPose = OpenCity.Combat.PlayerDeathPose.For(Motor);
-            if (DeathPose.Down) return;
+            if (DeathPose.Down || DiedKnocked()) return;
             // walking to a door under the entry's control: he stops there and falls where he is
             if (CarEntry != null && CarEntry.State == CarEntry.Phase.Approach) CarEntry.Cancel();
             // lane polish-3: on a bike he is thrown off it limp and the bike goes on without him; walking to one he stops and falls on
@@ -970,6 +972,7 @@ namespace OpenCity.Session
                     Js = p => City.Js(p), Ground = (x, z) => City.Ground(x, z),
                 };
             StandUp();
+            Impact?.Clear();
             Hospital.Arrive();
             if (Hospital.LeftCar != null && Hospital.LeftCar == heldCar) heldCar = null;
             LastHospital = Hospital.Last;
@@ -982,7 +985,7 @@ namespace OpenCity.Session
             // the traffic car he hit: its driver honks, gets out angry or drives off (not a street prop's crash: those count down from -1)
             if (Drivers != null && injuring != null && crash >= 0) Drivers.Rammed(injuring, deltaV);
             double hurt = Injury.Report(crash, deltaV);
-            if (hurt > 0) Vitals.Damage(hurt, "crash");
+            if (hurt > 0) { Impact?.Hit(GameSystems.Reactions.ImpactCause.Crash, hurt); Vitals.Damage(hurt, "crash"); }
             // a crash is heard by the police near (lane police-perception)
             if (Perception != null && Motor != null) Perception.Crash(Motor.transform.position, deltaV);
         }
@@ -1005,6 +1008,7 @@ namespace OpenCity.Session
         /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>
         bool OnFootInPlay() =>
             CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
+            && !KnockedDown
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
             && (Menu == null || Menu.Controls == null || !Menu.Controls.Open && Menu.Controls.ClosedFrame != Time.frameCount)
             && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)

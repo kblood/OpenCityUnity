@@ -41,7 +41,8 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
         "GameSystems.Smashables",
-        "GameSystems.Garages"
+        "GameSystems.Garages",
+        "GameSystems.Reactions"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

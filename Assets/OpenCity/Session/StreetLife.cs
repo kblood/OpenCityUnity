@@ -288,6 +288,8 @@ namespace OpenCity.Session
                 else { double a = along < 0 ? -outAlong : outAlong; jx = sin * a; jz = cos * a; }
                 motor.Controller.Move(new Vector3((float)-jx, 0f, (float)jz));
                 FootPushes++;
+                double reach = Math.Sqrt(jx * jx + jz * jz);
+                if (Session.Knock != null && reach > 0) Session.Knock.Met(car, jx / reach, jz / reach); // lane street-reactions
                 return;
             }
         }

@@ -19,7 +19,7 @@ namespace OpenCity.TwoWheel
     /// it hands back to the Animator, CharacterController, FootIK and PlayerMotor with a short blend.
     /// </summary>
     [DefaultExecutionOrder(100)]
-    public sealed class BikeRider : MonoBehaviour
+    public sealed partial class BikeRider : MonoBehaviour
     {
         public enum Phase { OnFoot, Mounting, Riding, Dismounting, Crashing, Lying, GettingUp, HandingBack }
 
@@ -115,20 +115,7 @@ namespace OpenCity.TwoWheel
             Problem = null;
             if (Current != Phase.OnFoot) { Problem = $"cannot change bikes while {Current}"; return false; }
             if (bike == null || spec == null) { Problem = "a bike and spec are required"; return false; }
-            motor = GetComponent<PlayerMotor>();
-            controller = GetComponent<CharacterController>();
-            animator = GetComponentInChildren<Animator>();
-            footIK = animator != null ? animator.GetComponent<FootIK>() : null;
-            if (Skeleton == null)
-            {
-                Skeleton = RiderSkeleton.Bind(animator, out string why);
-                if (Skeleton == null) { Problem = "skeleton: " + why; return false; }
-                jumpBones.Clear();
-                jumpBones.AddRange(Skeleton.Bones);
-                prevPos = new Vector3[jumpBones.Count];
-                prevPrevPos = new Vector3[jumpBones.Count];
-                Note("skeleton " + Skeleton.Report);
-            }
+            if (!BindBody()) return false;
             var seat = Find(bike, "HP_Seat");
             var gripL = Find(bike, "HP_Grip_L");
             var gripR = Find(bike, "HP_Grip_R");
@@ -154,6 +141,24 @@ namespace OpenCity.TwoWheel
             hpFootDown = footDown;
             crank = Find(bike, "Crank");
             Jumps.Clear();
+            return true;
+        }
+
+        /// <summary>The player's own parts and his skeleton (bound once); false with <see cref="Problem"/> set when there is none.</summary>
+        bool BindBody()
+        {
+            motor = GetComponent<PlayerMotor>();
+            controller = GetComponent<CharacterController>();
+            animator = GetComponentInChildren<Animator>();
+            footIK = animator != null ? animator.GetComponent<FootIK>() : null;
+            if (Skeleton != null) return true;
+            Skeleton = RiderSkeleton.Bind(animator, out string why);
+            if (Skeleton == null) { Problem = "skeleton: " + why; return false; }
+            jumpBones.Clear();
+            jumpBones.AddRange(Skeleton.Bones);
+            prevPos = new Vector3[jumpBones.Count];
+            prevPrevPos = new Vector3[jumpBones.Count];
+            Note("skeleton " + Skeleton.Report);
             return true;
         }
 
@@ -254,6 +259,7 @@ namespace OpenCity.TwoWheel
         public void LetGo()
         {
             if (Current == Phase.OnFoot) return;
+            Knocked = false;
             haveLast = false;
             SetPhase(Phase.OnFoot);
         }
@@ -267,6 +273,7 @@ namespace OpenCity.TwoWheel
             bodyPos += delta;
             stillAt += delta;
             lieOrigin += delta;
+            rootFrom += delta;
             footGroundY += delta.y;
             last.HipMid += delta;
             last.FootL.Point += delta;
@@ -301,6 +308,7 @@ namespace OpenCity.TwoWheel
                     if (PhaseTime >= HandOverSeconds)
                     {
                         if (motor != null) motor.enabled = true;
+                        Knocked = false;
                         SetPhase(Phase.OnFoot);
                         Recovered?.Invoke(this);
                     }
@@ -810,6 +818,7 @@ namespace OpenCity.TwoWheel
                     var from = ToWorld(crashFromLocal, bodyPos, bodyRot);
                     var t = PoseTargets.Lerp(from, ToWorld(tumble, bodyPos, bodyRot), w);
                     ApplyClamped(t, dt);
+                    BlendFromFeet();
                     bool grounded = OnGround();
                     if (grounded && bodyVel.magnitude < 0.45f) settleTimer += dt; else settleTimer = 0f;
                     // hung up on the bike (it never reaches the ground): not left there head down, he rolls off it
@@ -835,6 +844,7 @@ namespace OpenCity.TwoWheel
                 case Phase.GettingUp:
                 {
                     float u = Mathf.Clamp01(PhaseTime / GetUpSeconds);
+                    RootToFeet(u);
                     var t = GetUpPose(u);
                     ApplyClamped(t, dt);
                     if (u >= 1f)

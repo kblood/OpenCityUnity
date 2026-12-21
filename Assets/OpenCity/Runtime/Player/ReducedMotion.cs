@@ -29,6 +29,7 @@ namespace OpenCity.Player
 
         public static void Set(bool on)
         {
+            if (OpenCity.Audio.AutomationMute.Active) { Override = on; return; } // a test or smoke never writes a person's settings
             PlayerPrefs.SetInt(Key, on ? 1 : 0);
             PlayerPrefs.Save();
         }

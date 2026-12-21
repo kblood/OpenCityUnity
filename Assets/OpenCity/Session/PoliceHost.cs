@@ -303,6 +303,7 @@ namespace OpenCity.Session
             bool armed = Armed != null && Armed();
             Ray? aim = Aim?.Invoke();
             bool fighting = Time.time - lastPlayerShot < OfficerRules.FightingGrace;
+            bool givingUp = !driving && Surrendering != null && Surrendering(), floored = Floored != null && Floored();
             AimedAtPolice(aim, me, stars);
             // a snapshot: a dismissal (or a bust's first frame) may change the list while it is gone through
             chasing.Clear();
@@ -325,6 +326,7 @@ namespace OpenCity.Session
                 var intent = default(OfficerIntent);
                 // one officer holding the player (pulling him out of a car, or cuffing him): the others hold their fire and stand
                 bool holding = Cuffing != null || Cuffer != null;
+                bool takesHim = givingUp && d <= HandsUp.Reach;
                 if (!held && !Busting && !holding && !down && stars > 0)
                 {
                     var sense = new OfficerSense
@@ -333,6 +335,7 @@ namespace OpenCity.Session
                         // at a car's door he is as near as he gets to a seated player
                         Distance = driving ? Mathf.Max(0f, d - 0.6f) : d,
                         Armed = armed, Aiming = aim.HasValue, Fighting = fighting, Driving = driving, Speed = speed,
+                        Surrendering = takesHim,
                     };
                     intent = o.Brain.Think(sense);
                     // no line of fire (his own car, a corner, a wall between): he does not fire into it but comes round it
@@ -361,7 +364,7 @@ namespace OpenCity.Session
                 else if (intent.Cover && CoverFor(o, me, out Vector3 cover)) { goal = cover; stop = 0.25f; }
                 else if (intent.StopAt > 0) stop = Mathf.Max(stop, (float)intent.StopAt);
                 // posted at a roadblock: he keeps behind the cars while the player is still coming (PoliceHost.Roadblock.cs)
-                if (o.Post && (d > PostHold || driving && speed > PostLeaveSpeed)) { goal = o.PostAt; stop = 0.3f; }
+                if (o.Post && !takesHim && (d > PostHold || driving && speed > PostLeaveSpeed)) { goal = o.PostAt; stop = 0.3f; }
                 Vector3 toGoal = goal - o.At;
                 toGoal.y = 0f;
                 float gap = toGoal.magnitude;
@@ -386,7 +389,7 @@ namespace OpenCity.Session
                 Place(o);
                 if (o.Anim != null) o.Anim.SetFloat(SpeedId, dt > 0f ? moved / dt : 0f);
                 if (intent.Fire) FireAt(o, me, driving, car, speed);
-                if (intent.Grab && !Busting && Cuffing == null && Cuffer == null && Time.time >= regrabAfter) StartCoroutine(Cuff(o));
+                if (intent.Grab && !Busting && Cuffing == null && Cuffer == null && !floored && Time.time >= regrabAfter) StartCoroutine(Cuff(o));
             }
         }
 

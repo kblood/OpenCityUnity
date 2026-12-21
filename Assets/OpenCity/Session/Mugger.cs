@@ -67,6 +67,8 @@ namespace OpenCity.Session
         public event Action<Vector3, string, bool> Reported;
         /// <summary>A punch landed on the player (damage before the armour's share).</summary>
         public event Action<float> Punched;
+        /// <summary>The same punch with where it came from (lane street-reactions: the impact's arc); before <see cref="Punched"/>.</summary>
+        public event Action<Vector3, float> PunchedFrom;
         /// <summary>The encounter's events as they happen (the route and tests watch them).</summary>
         public event Action<MugEvent, string> Happened;
 
@@ -178,7 +180,9 @@ namespace OpenCity.Session
                     Note("They fight back!");
                     break;
                 case MugEvent.Punch:
-                    if (Flat(feet, me) <= MuggingRules.PunchReach) Punched?.Invoke((float)MuggingRules.PunchDamage);
+                    if (Flat(feet, me) > MuggingRules.PunchReach) break;
+                    PunchedFrom?.Invoke(feet, (float)MuggingRules.PunchDamage);
+                    Punched?.Invoke((float)MuggingRules.PunchDamage);
                     break;
                 case MugEvent.FightOver:
                     RunOff(id, me);

@@ -166,6 +166,23 @@ namespace OpenCity.Session
         /// <summary>The dead officers lying.</summary>
         public IReadOnlyList<Officer> Fallen => bodies;
         public PoliceNavMesh NavMesh { get; private set; }
+        /// <summary>A police round hit the player (from this muzzle, for so much; lane street-reactions).</summary>
+        public event Action<Vector3, double> Shot;
+        /// <summary>Lane street-reactions: his hands are up (<see cref="OpenCity.Session.HandsUp"/>): the officers near hold their fire and come to cuff him.</summary>
+        public Func<bool> Surrendering;
+        /// <summary>Lane street-reactions: he lies on the ground: no officer grabs him until he is up.</summary>
+        public Func<bool> Floored;
+
+        /// <summary>An officer within <paramref name="metres"/> who sees the player has his gun out.</summary>
+        public bool GunOnPlayer(float metres)
+        {
+            if (Motor == null || Busting || Crime == null || Crime.Stars == 0) return false;
+            Vector3 me = Motor.transform.position;
+            foreach (var o in Officers)
+                if (!o.Dead && o.Intent.Drawn && o.Saw && (o.At - me).sqrMagnitude < metres * metres) return true;
+            return false;
+        }
+
         /// <summary>A police gun fired (muzzle, heard within m): for the crowd and the drivers.</summary>
         public event Action<Vector3, float> Gunfire;
 
@@ -285,6 +302,7 @@ namespace OpenCity.Session
                 if (meets)
                 {
                     double damage = (stats != null ? stats.DamageAt(t) : 38) * OfficerRules.PlayerShare * (driving ? 0.7 : 1);
+                    Shot?.Invoke(muzzle, damage);
                     Vitals.Damage(damage, "police");
                     PlayerDamage += damage;
                     hitPlayer = true;

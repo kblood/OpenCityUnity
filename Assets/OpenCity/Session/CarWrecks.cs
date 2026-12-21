@@ -520,6 +520,9 @@ namespace OpenCity.Session
             Blast(centre, null, id, s.Fx.ByPlayer);
         }
 
+        /// <summary>An explosion hurt the player: where it was, how much (lane street-reactions).</summary>
+        public event Action<Vector3, double> Blasted;
+
         /// <summary>The blast of a car at <paramref name="at"/> (<paramref name="self"/> or traffic car <paramref name="selfId"/>): the
         /// fireball, light, sound and shake, then the damage by distance to the player, the people, the cars and loose bodies.</summary>
         void Blast(Vector3 at, PlayerCar self, string selfId, bool byPlayer)
@@ -549,6 +552,7 @@ namespace OpenCity.Session
                 {
                     bool inCar = Entry != null && Entry.State == CarEntry.Phase.Seated && Entry.Car != self;
                     LastPlayerDamage = PlayerBlastDamage * falloff * (inCar ? 0.5 : 1);
+                    Blasted?.Invoke(at, LastPlayerDamage);
                     Vitals.Damage(LastPlayerDamage, "blast");
                 }
             }

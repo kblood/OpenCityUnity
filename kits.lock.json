@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c8e242825c19c6c815191e07ad3bb2b89d30da32",
+  "commit": "01027f16b69bd3848cab413cf0a490cc9368424b",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,8 +25,8 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.3.15",
-      "tag": "com.gamesystems.crowd/v0.3.15",
+      "version": "0.3.16",
+      "tag": "com.gamesystems.crowd/v0.3.16",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
@@ -36,9 +36,9 @@
         "Runtime/Core/Bodies.cs.meta": "ff6cf9cac5344b540bd17c0262adf77b450d0d37bd7452e250376ed39bb12ae7",
         "Runtime/Core/Conversations.cs": "31947dd5069d7b2206b05a1e4c3bf88b80975ea38b760f8493a6a5aa5e572479",
         "Runtime/Core/Conversations.cs.meta": "6e15876b28fd6a04361ba0c977458a6c097006c06cf60b489e032aa26f754be9",
-        "Runtime/Core/CrowdActor.cs": "3d76b33026428be8abe3ae1eaa644f3dd10db16f22eece7218cc85dcd66f29bd",
+        "Runtime/Core/CrowdActor.cs": "307e39b2b1f78bf9077e725b79dcf1cd255db524bcac01e4e11a425dd3ccf018",
         "Runtime/Core/CrowdActor.cs.meta": "d5dd28cfadb5d408ae933da8cf1d4fcbc99528754b40cb22e9f3a29d3cb0ea90",
-        "Runtime/Core/CrowdSim.cs": "b514ff9e58b32f688ef9f42ecaa241f06d8a91481080bc799f7db43f2e7f30cf",
+        "Runtime/Core/CrowdSim.cs": "5982cdc5a8afabdf3247fe0be0cfaa4857801b1f1d8b6ebeaf4257d7f74d75c1",
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
@@ -64,7 +64,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "e67c340c92a0c2fbae3b6e661c1a4f17ab70cb6f3ff3743fcf41d25201001c04",
+        "package.json": "bacae7c8c56a13167d084ab3567932395cd17abe9518fbeb72aff7e0d10390a8",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },
@@ -167,8 +167,8 @@
       }
     },
     "com.gamesystems.police": {
-      "version": "0.7.3",
-      "tag": "com.gamesystems.police/v0.7.3",
+      "version": "0.8.0",
+      "tag": "com.gamesystems.police/v0.8.0",
       "files": {
         "LICENSE-NOTES.md": "2bdb52e1bfaadef6c510ac0128878ba5011de0039389b256674f697caac971b9",
         "LICENSE-NOTES.md.meta": "aede6ab8ab30ed483d6eede1333626be41724771175517e970f751014db856e8",
@@ -178,7 +178,7 @@
         "Runtime/Core/GameSystems.Police.asmdef.meta": "4fee148629d1dde530a4b8021e156d3d27da3a51af756a9583244c540900f2d1",
         "Runtime/Core/Helicopter.cs": "d52996d91a2bc594c168f3b95ed2b3431b8597177a93d19d0b943cb486269482",
         "Runtime/Core/Helicopter.cs.meta": "c915eee6d7229c24db67ee5b46731da6bec2788a75053b64dfb0e9ef61e076f2",
-        "Runtime/Core/OfficerTactics.cs": "fe1a8292a86a8c7ba4a5524c720c13a9db7a850e075a957b3d094dcf1294a571",
+        "Runtime/Core/OfficerTactics.cs": "e39d1d0d3ff441ee0b19820bbd27f60a2160a56add75129586e63f554f70fb9a",
         "Runtime/Core/OfficerTactics.cs.meta": "28b2e8c8516615814a223f35ea3b6756ccb57db828cb2133761d2c40aa07f629",
         "Runtime/Core/Perception.cs": "172d2cdaef9bfec150baf72bccaddd484d19260c2c5f3faf64acdf6bc2563d6f",
         "Runtime/Core/Perception.cs.meta": "befdc54a05ca9074e0effaa6f9e3c78bb11112165095a32808416c70bc3d9e6f",
@@ -192,7 +192,7 @@
         "Runtime/Core/RoadPaths.cs.meta": "10ef5c1d16b880676f2f8fa6787d27d2c643f79aa84f842871fa9e4fa765a8f7",
         "Runtime/Core/Roadblock.cs": "fe9d890375023ccd04f9816ec622544815b60f8b2e66ba38fa260403a7dd0b01",
         "Runtime/Core/Roadblock.cs.meta": "b474f8976c1c04a615573d8a5cd6e3e6fbf773d9a11ca4697db1eea655410afa",
-        "package.json": "e0a2eb7811f29e9d5ecf5f19d597cea0cfe40eb743b5cf3037d88222fc80aaf4",
+        "package.json": "f367289c01e58bf3b15087f5464fc27d68737dc0b3fb719d89d8af67546ce72d",
         "package.json.meta": "575b6301881cd22bc7badd096de8933c6bbc10d5f4b041a74759df777f6d86ab"
       }
     },
@@ -213,8 +213,8 @@
       }
     },
     "com.gamesystems.saves": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.saves/v0.3.0",
+      "version": "0.3.1",
+      "tag": "com.gamesystems.saves/v0.3.1",
       "files": {
         "LICENSE-NOTES.md": "2ba258fe97a8bcaa5f3eb72af44a84311cc1eab4159f16f4373357eb771c1e71",
         "LICENSE-NOTES.md.meta": "ea59f9e0d3010b96dae3f9f3a807630f13d5b329dd6c73717345cb06b65fe295",
@@ -224,7 +224,7 @@
         "Runtime/Core/FirstRunTips.cs.meta": "bdf9cd834a8293ab0c0408f5bcddfe174c1ba56da9b3aa417f1be0f480626fd1",
         "Runtime/Core/GameSystems.Saves.asmdef": "f061c999a03d03bf2062e1ef4b594a3b59bc0ee77953c96c4febc98d95f631eb",
         "Runtime/Core/GameSystems.Saves.asmdef.meta": "6fc4b94817c506f713449a8b59723c4ae133f1db6dd711fabc94f91824b3d08b",
-        "Runtime/Core/SaveGame.cs": "397bc7689da4a7b2b14e609e12e5d9519cc7f785a71943416db6719dd58cd51d",
+        "Runtime/Core/SaveGame.cs": "5925b9a63c6cf6cf0e0d1abbcb024904833fd9e0c4fe391ff90cdf548186c2fd",
         "Runtime/Core/SaveGame.cs.meta": "9f56615db1884f17b53031ce0ac8b36fa1535e723975756fc20a821372375851",
         "Runtime/Core/SaveJson.cs": "17f95ccf6f4226dfeb502aa2670888317d61f383c75d99dfa38c832bd5b5f353",
         "Runtime/Core/SaveJson.cs.meta": "abbe7f40886f52f9d3fb092d393e9f76301e67df481707b71d4826447477bd94",
@@ -232,7 +232,7 @@
         "Runtime/Core/SaveRules.cs.meta": "799ce51559cb4229f448b60935ad3bc94ff0a43202bb1039e8d3a330b58baa80",
         "Runtime/Core/SaveStore.cs": "3e334c8802554d715ac1f9bb1b1dc8bbcfabb0d476315966e5bd7f3de2f7e04c",
         "Runtime/Core/SaveStore.cs.meta": "11a641998ad7329dbef7129fad3a3abd1acb89e68add44ee81c1c46ccec45a09",
-        "package.json": "60c0eb7bb4aecbbab04bb35477154153d507bbf406138d1c76b5764b516c8008",
+        "package.json": "9884b77d5541411b613392a89f08748f6e0422493ffe84ed2a07bccc4717a860",
         "package.json.meta": "8ca4e8fab374cc70af32bdd03f80c93f910136de99da47cab100fc840c8f1d0f"
       }
     },
@@ -368,10 +368,10 @@
       }
     },
     "com.gamesystems.vehicles": {
-      "version": "0.9.0",
-      "tag": "com.gamesystems.vehicles/v0.9.0",
+      "version": "0.10.0",
+      "tag": "com.gamesystems.vehicles/v0.10.0",
       "files": {
-        "LICENSE-NOTES.md": "013e070204958621e7e8160d4720cd4c7fe6f10b7b5e193ad943a2595437f057",
+        "LICENSE-NOTES.md": "1697e8220942858306bc955f3c80f0cfcd0ef88a2bbbb72ba534017561b76587",
         "LICENSE-NOTES.md.meta": "d3d62f2a7af29fccdb81f7989f664138fd6d0b935971cf354cfdb93548d7a3eb",
         "Runtime.meta": "e2f3bb3d6d461f3c8b9691bb01e2640afb7791e8f3832eff238b96e4ff404feb",
         "Runtime/Core.meta": "f43009a9064cd97a7b630467ed3696bf291dbc9dfc44bf7f4534df186f84c6b9",
@@ -424,7 +424,7 @@
         "Runtime/Unity.meta": "6a228976376af08f1e632d9c3dfd815256ed7e95d750aac54cf5f3b90043064a",
         "Runtime/Unity/BreakPaint.cs": "e23abc6de72636e8f9a3c7fbbc4123d6b9fd5f576db9ab6413eb5176e9cc93bc",
         "Runtime/Unity/BreakPaint.cs.meta": "fcd43fcc4a76402384bf5892d46ad76aa3f594ef3df0bc7d514b2b72b9fb1579",
-        "Runtime/Unity/CarkitVisual.cs": "58b8d7c6cf523ed85c624dc707509799bd71bbf388a211bb65e87c60377c05c0",
+        "Runtime/Unity/CarkitVisual.cs": "dda79d9b10c2c5ef2b4aa0dbb25ee1ac94a51b04f10bbb266bed92dd2a25f7bd",
         "Runtime/Unity/CarkitVisual.cs.meta": "9a123d94cd1e8cd45620404357c1f36754ea4fde2eaf3a19cc51963f050ff61f",
         "Runtime/Unity/DamagePartsBinding.cs": "3013ddac6adb652f58ca064205a0a6f93724b59b15b4de4ac4c44a9a4e333cb6",
         "Runtime/Unity/DamagePartsBinding.cs.meta": "5b4ecd44299f7d8fb455f7245b2fb0ab3cb3db0ce524084966bcb3e34b6fecdc",
@@ -438,7 +438,7 @@
         "Runtime/Unity/PhysxVehiclePhysics.cs.meta": "e3113bb75a7fa0d5e1040b5a44fbcffce56219aa78d3e96c3551abe1b4d9572a",
         "Runtime/Unity/VehicleRig.cs": "f662b5d7fa447553b95807cf22c78db742f55b8cd5fae24777a79922d66115e1",
         "Runtime/Unity/VehicleRig.cs.meta": "715cbef2f4985c77334755a898e579574ad02b742e73c2a2b28b8bd8bc0e5945",
-        "package.json": "3b6b6140ad706a23c8e49e30802b3cbb58602828f3a1d54116b65b00773e2259",
+        "package.json": "3ae34fa18b2125375b089a06afeaa5374b88e34a89e4f7b1cd0deb859121d805",
         "package.json.meta": "7453c05ecd45df9422de8a4829dcaddce7646a07e50a386f616e847871be9745"
       }
     },
@@ -493,13 +493,15 @@
       }
     },
     "com.gamesystems.weather": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.weather/v0.3.0",
+      "version": "0.4.0",
+      "tag": "com.gamesystems.weather/v0.4.0",
       "files": {
         "LICENSE-NOTES.md": "a82267354348d8434d9d7d618691e37f041e37eba195a15dde5731ef667fb1e4",
         "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
         "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
         "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
+        "Runtime/Core/CityRhythm.cs": "d96884f714f19002ffe509e89d8db91c11434b407944d71b677e5100f6eae8d0",
+        "Runtime/Core/CityRhythm.cs.meta": "113da0fcd1a73b713603fdcb4d349049fae5096c085be0074aa0a1c4112a1537",
         "Runtime/Core/GameSystems.Weather.asmdef": "c371db6af3f45f79e1823aaf78224794854ccc3188ec53eff63b4309ffcf2859",
         "Runtime/Core/GameSystems.Weather.asmdef.meta": "347e10eb8de7250b1d5c6e6eaef58f1fd605a3cd7cb336c27523dab9cafebe82",
         "Runtime/Core/PlayWeather.cs": "1ee407d6f4276e599a92fed8eb375fdf2748965c900e8bc1079f71fdbf05fa6e",
@@ -526,7 +528,7 @@
         "Runtime/Unity/Shaders/GSPrecipitation.hlsl.meta": "574805074a896c2db2bb11877d77a376a0da10e03fa6dbfcbc1f8b38d1f1dd21",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph": "9176f6ef6f470c49bc0e91f325ad6e76bcdd3a6350ed7da3ea090ada8705ddb5",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
-        "package.json": "ede3b5902d014e81ead9af821277834898634ecc1d6e96201a2b65d938ae79f1",
+        "package.json": "50491c8f5f13184b0a4a4bc824ba1359d46511fe8dedad0078d0585958c0efb6",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
     },
@@ -588,6 +590,28 @@
         "Runtime/Core/OwnedCars.cs.meta": "e11cb5dde1bafe4be5ecff2fdd6384a59b69b33470901a79e065bb69c123bf3f",
         "package.json": "f47ca6c9c095026387859e7901f6a568247b822878331e4590e429e2014c5b2d",
         "package.json.meta": "48c179e540cccbaa4053fdc5ffb487bbdd2c05cffbf7f556c24a5c869656a3a4"
+      }
+    },
+    "com.gamesystems.reactions": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.reactions/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "dad54d9adf88aceb05a2bbe5a2a3adf545e59060296f5f8c511de2371d660cb4",
+        "LICENSE-NOTES.md.meta": "2b853cb3cfba46ab663b3a7d930527f98682e0daad6e4375bf32761de4164a51",
+        "Runtime.meta": "1a8c437f429e59d53018098356a9831b1a3fc6ae642b47746ac29c5d88369731",
+        "Runtime/Core.meta": "8ba19d5fae4eb06243f52f5970219f1e78ec63023237885449b13f4af20142d4",
+        "Runtime/Core/BodyKnock.cs": "0daae378f1426f8e7290f4499925b5792563a05daa17ada884c349a6e6c55058",
+        "Runtime/Core/BodyKnock.cs.meta": "4f07643a9fb779c490006d419b671a8e395f5372938dfc717a09381057aea19e",
+        "Runtime/Core/GameSystems.Reactions.asmdef": "12e8506660679770fb064bc52151e85e604fbfc6c839ecd92cec8f5d0491eacf",
+        "Runtime/Core/GameSystems.Reactions.asmdef.meta": "3cf03690056c726275cb5f94828f11a510f8220ac51b187aabdc4dee0b1d14b3",
+        "Runtime/Core/HornVoices.cs": "8e666a8423e79c49af275b3f9ff1fcdaa3e763555a3dacdfe95899727551d801",
+        "Runtime/Core/HornVoices.cs.meta": "5f40f092ddea9fa23ec54e031779ad3771a532014d17948123a27752d4559f79",
+        "Runtime/Core/ImpactFeel.cs": "855a1ec4bd41f50adf20174fe3b57586ad4668918dc5032528b80fefe964bab5",
+        "Runtime/Core/ImpactFeel.cs.meta": "c52c87c73a84c9f6fd6c136bd6d2c8584e38ef0fe0f73708ccab9deeba1f298b",
+        "Runtime/Core/ReactionTable.cs": "db98c3b5cdda05b99bcd456bd39792cfe53738f7fc298c81d69bea4bc647eb0d",
+        "Runtime/Core/ReactionTable.cs.meta": "587b6fc0036292f4813f2c78110d9ed4563a2f06e6656350446b2842638bbab8",
+        "package.json": "4fed7e8c1ac9dfe7d130898f7d5d186a58476a40e171b8edd4080758cf13d2d7",
+        "package.json.meta": "0c52d2b588600a8aa8b2391b5b8aacd7619e8e46b7c042cd2d034d5737f2e352"
       }
     }
   }

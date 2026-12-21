@@ -1,4 +1,5 @@
 using GameSystems.Phone;
+using GameSystems.Saves;
 using OpenCity.Vehicles;
 using OpenCity.TwoWheel.Ride;
 using UnityEngine;
@@ -21,8 +22,8 @@ namespace OpenCity.Session
             Phone.Facts = PhoneFactsNow;
             Phone.SaveRefusal = () => SaveRules.SaveRefusal(Saves.Facts());
             Phone.QuickSave = () => Saves.QuickSave();
-            Phone.ShowMap = () => Map.Show(true);
-            Phone.ShowSettings = () => Menu.ShowSettings(true);
+            Phone.ShowMap = () => afterPhone = () => Map.Show(true);
+            Phone.ShowSettings = () => afterPhone = () => { Menu.Show(true); Menu.ShowSettings(true); };
             Phone.ClearWaypoint = () => Map.Gps.ClearWaypoint();
             Phone.Holster = () => { if (Weapons != null && Weapons.IsOnFoot && !Weapons.Slots.Holstered) Weapons.Slots.Holster(); };
             Phone.Hour = () => City.Look != null ? City.Look.ClockHour : 12;
@@ -35,9 +36,13 @@ namespace OpenCity.Session
             Phone.Begin();
         }
 
+        /// <summary>The page the phone opens, at the end of the frame: the key that chose it does nothing on that page.</summary>
+        System.Action afterPhone;
+
         /// <summary>The phone in the character's left hand, on foot (<see cref="OpenCity.Weapons.PlayerWeapons.PhoneOut"/>).</summary>
         void LateUpdate()
         {
+            if (afterPhone != null) { var open = afterPhone; afterPhone = null; open(); }
             if (Weapons != null) Weapons.PhoneOut = Phone != null && Phone.Open && OnFootInPlay();
         }
 

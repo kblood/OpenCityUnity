@@ -64,7 +64,9 @@ namespace OpenCity.Session
         public int Opened { get; private set; }
 
         int openedFrame = -1, escapeFrame = -1;
-        float chipUntil;
+        float chipUntil, drawAt;
+        /// <summary>The page is built again this often while nothing is pressed (distances, the clock), not every frame (s).</summary>
+        const float DrawEvery = 0.1f;
         bool arrowsDrive, loading, hurt;
         JobStep told;
 
@@ -150,7 +152,7 @@ namespace OpenCity.Session
                 string why = hurt ? "hurt" : Blocked(false);
                 if (why != null) Hide(why);
                 else if (Time.frameCount != openedFrame) Read();
-                if (Open) Draw();
+                if (Open && Time.unscaledTime >= drawAt) Draw();
             }
             else if (KeyBindings.Pressed(Act.Phone, Ctx.Global)) Show();
             hurt = false;
@@ -189,6 +191,7 @@ namespace OpenCity.Session
 
         void Draw()
         {
+            drawAt = Time.unscaledTime + DrawEvery;
             Menu.Refresh();
             View.Draw(Menu, Clock(), District?.Invoke() ?? "", Keys.KeyHint, Keys.PadHint + "   " + KeyBindings.Label(Act.Phone, GameSystems.Bindings.BindingSide.Pad) + ": close", KeyBindings.Label(Act.Phone));
             View.Show(true);

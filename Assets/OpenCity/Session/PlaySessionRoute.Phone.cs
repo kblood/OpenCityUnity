@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using OpenCity.Look;
 using OpenCity.Player;
 using OpenCity.Vehicles;
 using UnityEngine;

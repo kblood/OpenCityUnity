@@ -132,6 +132,12 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
   the wanted level cleared, guns kept).
 - **Shops.** Wren Corner Market (first aid $25, a vest $60), wardrobes (new clothes $40), Slant Motor Works in Ledger
   Heights (repair $90, respray $120, which loses the police when no officer sees it).
+- **Garages and your cars.** Three lock-ups by the start (Seagrape Lock-ups with two bays, Seagrape End and Cinder Row
+  Garage with one each; magenta squares on the map). Drive a car in and stop: the door comes down and the car is yours, with its
+  colour and damage, and the game autosaves. Not a stolen police car ("They'd find it here"), a burning wreck or with the
+  police after you. Your cars are blue on the minimap and the map. One you leave in the street waits where you left it and
+  comes back as you come near; left in a traffic lane or during a chase it is towed, and the police station's impound
+  delivers it into a free garage bay for $150. A car that blows up is gone.
 - **Map, GPS and missions.** M opens the city map; a waypoint draws a GPS line on the minimap (else to the mission
   objective). Missions start at their rings with J.
 - **Weather.** A seeded cycle of clear, overcast and rain, each change blended in over about a minute (Y brings the next).
@@ -146,7 +152,8 @@ minimap; prompts (F Enter, E Shop, ...) above the centre of the bottom edge.
 
 Saves: JSON files in `%USERPROFILE%\AppData\LocalLow\<company>\<product>\saves`: `auto.json` (F5 and every mission passed
 write it) and `slot1-3.json` (the pause menu's Save game). A save keeps where the player stands, cash, health, armour, guns
-and ammunition, the missions passed, the car he drove last and where it stands, and the tips already shown; not the traffic, the
+and ammunition, the missions passed, the car he drove last and where it stands, the cars he owns (in their garages, in the
+street or impounded, with colour and damage), and the tips already shown; not the traffic, the
 people or a running mission. A save is refused while wanted or on a mission. Automated runs never touch these files.
 
 A smoke that plays the same start with real input: `--smoke play-session` (F1's sheet, walk, car, past traffic, motorcycle
@@ -162,7 +169,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | a traffic car jacked on the move (F held), driver reactions, the wreck, parked cars, doors and passengers, a dive out of a moving car, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp | 12 min |
+| `vehicles` | a traffic car jacked on the move (F held), driver reactions, the wreck, parked cars, doors and passengers, a dive out of a moving car, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out | 12 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter | 2 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one

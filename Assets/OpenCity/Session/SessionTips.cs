@@ -116,6 +116,7 @@ namespace OpenCity.Session
             !s.Ready || s.Paused || s.Held || s.ScreenShut // the Backspace that shut the sheet hides no tip
             || s.Downed != null && s.Downed.Down
             || s.Shops != null && s.Shops.Busy
+            || s.Garages != null && s.Garages.Busy
             || s.Saves != null && s.Saves.Loading
             || !string.IsNullOrEmpty(m.Report);
 

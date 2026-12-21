@@ -340,7 +340,7 @@ namespace OpenCity.Session
             Jack.CarStolen += car =>
             {
                 Cars.Add(car);
-                if (street.TookPolice) StreetJack.FitLightBar(car); // a stolen police car keeps its light bar
+                if (street.TookPolice) { StreetJack.FitLightBar(car); StolenPolice.Add(car); } // a stolen police car keeps its light bar
             };
             Jack.readKeys = !held;
             BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
@@ -503,6 +503,7 @@ namespace OpenCity.Session
                 Loading.Progress(0.92f + 0.08f * Mathf.Clamp01(Crowd.PeopleCap > 0 ? Crowd.Visible / (Crowd.PeopleCap * 0.5f) : 0f), "Waking the street");
                 yield return null;
             }
+            StartGarages(); // lane garages: the lock-ups and his cars, before a save at the start puts them back (PlaySession.Garages.cs)
             Saves = new SessionSaves(this, GameSaves.FolderFor(Setup.SaveFolder, Setup.Unattended));
             if (Setup.Load != null)
             {
@@ -759,6 +760,7 @@ namespace OpenCity.Session
             foreach (var (dx, dz) in AmmoBoxes) Parked.Reserved.Add(new Vector3((float)(Starts[0].X + dx), (float)(Starts[0].Z + dz), 4f));
             for (float z = ReservedFromZ; z <= ReservedToZ; z += 8f) Parked.Reserved.Add(new Vector3(ReservedX, z, 7f));
             Parked.Reserved.AddRange(ShopHost.ParkingReserved()); // lane respray-shop: Slant Motor Works' kerb
+            Parked.Reserved.AddRange(GarageHost.ParkingReserved()); // lane garages: the kerb in front of each lock-up
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
             // BACKLOG 82: now and then a kerb car pulls out into the traffic (GameSystems' hook: HIGH and MEDIUM)
@@ -838,7 +840,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f));
+                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f), Garages != null ? Garages.Fade : 0f));
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -1000,6 +1002,8 @@ namespace OpenCity.Session
             if (call.Length > 0) return call;
             string shop = Shops != null ? Shops.PromptNow : "";
             if (shop.Length > 0) return shop;
+            string impound = Garages != null ? Garages.PromptNow : ""; // lane garages: the impound counter at the station
+            if (impound.Length > 0) return impound;
             return Outfit != null ? Outfit.PromptNow : "";
         }
 
@@ -1009,7 +1013,8 @@ namespace OpenCity.Session
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
             && (Menu == null || Menu.Controls == null || !Menu.Controls.Open && Menu.Controls.ClosedFrame != Time.frameCount)
             && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)
-            && (Shops == null || !Shops.Busy);
+            && (Shops == null || !Shops.Busy)
+            && (Garages == null || !Garages.Busy);
 
         string EdgeNotice()
         {

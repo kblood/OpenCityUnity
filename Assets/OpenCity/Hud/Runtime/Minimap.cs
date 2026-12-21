@@ -184,7 +184,7 @@ namespace OpenCity.Hud
                 if (len > limit) v *= limit / len;
                 var e = Blip(count++);
                 e.style.display = DisplayStyle.Flex;
-                float size = b.Local ? 0.75f : 1f;
+                float size = (b.Local ? 0.75f : 1f) * MapStyle.Scale(b.Kind);
                 e.style.left = half + v.x - BlipHalf; e.style.top = half + v.y - BlipHalf;
                 e.style.backgroundColor = Colour(b.Kind);
                 float pulse = Mathf.Clamp01(b.Pulse);

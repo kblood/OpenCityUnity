@@ -503,6 +503,7 @@ namespace OpenCity.Session
             Menu = PauseMenu.Create(this);
             Map = MapScreen.Create(this);
             StartShops(); // lane respray-shop: Slant Motor Works and Wren Corner Market (PlaySession.Shops.cs)
+            StartDealer(); // lane car-dealer: Wren Flat Motors, the used-car lot by the start (PlaySession.Dealer.cs)
             Tips = new SessionTips(this, Saves.Flags, enabled: !SessionTips.Automated(this));
             Missions.ModelHook += Tips.Fill; // last, after the hooks that blank the prompt (down, shops)
         }
@@ -596,6 +597,7 @@ namespace OpenCity.Session
             OriginShifts++;
             if (Police != null) Police.Shift(delta);
             Cash?.Shift(delta);
+            if (Dealer != null) Dealer.Shift(delta);
         }
 
         /// <summary>The struggle against the cuffs: F, or the pad's south button (the struggle binding), pressed this frame (read
@@ -751,6 +753,8 @@ namespace OpenCity.Session
             for (float z = ReservedFromZ; z <= ReservedToZ; z += 8f) Parked.Reserved.Add(new Vector3(ReservedX, z, 7f));
             Parked.Reserved.AddRange(ShopHost.ParkingReserved()); // lane respray-shop: Slant Motor Works' kerb
             Parked.Reserved.AddRange(GarageHost.ParkingReserved()); // lane garages: the kerb in front of each lock-up
+            Parked.Reserved.AddRange(CarDealerHost.ParkingReserved()); // lane car-dealer: the kerb in front of the lot's sell bay
+            Parked.Reserved.Add(StationLotReserved()); // lane car-dealer: the kerb a car fetched to the station lot drives out over
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
             // BACKLOG 82: now and then a kerb car pulls out into the traffic (GameSystems' hook: HIGH and MEDIUM)
@@ -830,7 +834,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f), Garages != null ? Garages.Fade : 0f));
+                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f), Mathf.Max(Garages != null ? Garages.Fade : 0f, Dealer != null ? Dealer.Fade : 0f)));
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;
@@ -990,6 +994,8 @@ namespace OpenCity.Session
             if (call.Length > 0) return call;
             string shop = Shops != null ? Shops.PromptNow : "";
             if (shop.Length > 0) return shop;
+            string dealer = Dealer != null ? Dealer.PromptNow : ""; // lane car-dealer: the lot's booth and its sell bay
+            if (dealer.Length > 0) return dealer;
             string impound = Garages != null ? Garages.PromptNow : ""; // lane garages: the impound counter at the station
             if (impound.Length > 0) return impound;
             return Outfit != null ? Outfit.PromptNow : "";
@@ -1002,7 +1008,8 @@ namespace OpenCity.Session
             && (Menu == null || Menu.Controls == null || !Menu.Controls.Open && Menu.Controls.ClosedFrame != Time.frameCount)
             && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)
             && (Shops == null || !Shops.Busy)
-            && (Garages == null || !Garages.Busy);
+            && (Garages == null || !Garages.Busy)
+            && (Dealer == null || !Dealer.Busy);
 
         string EdgeNotice()
         {

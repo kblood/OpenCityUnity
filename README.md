@@ -92,8 +92,6 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | E at Wren Corner Market | B | the counter: first aid $25, vest $60 (not while wanted) |
 | E at a wardrobe | B | change clothes, $40 |
 | drive into Slant's bay | - | Slant Motor Works: repair $90, respray $120 (E / B: again) |
-| drive into a garage and stop | - | your lock-up: the car is stored as yours and the game autosaves |
-| E at the police station's door | B | the impound: a towed car of yours back into a garage, $150 |
 | arrows or W S, Enter or Space, Esc or Backspace | d-pad, A, B | in a shop: choose, buy, leave |
 | **Map and GPS** | | |
 | M | Back | the city map (the game pauses); M, Esc, B or Start shut it |
@@ -139,7 +137,13 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
   colour and damage, and the game autosaves. Not a stolen police car ("They'd find it here"), a burning wreck or with the
   police after you. Your cars are blue on the minimap and the map. One you leave in the street waits where you left it and
   comes back as you come near; left in a traffic lane or during a chase it is towed, and the police station's impound
-  delivers it into a free garage bay for $150. A car that blows up is gone.
+  delivers it into a free garage bay or leaves it on the station lot for $150 (E at the station's door). A car that blows up is gone.
+- **Wren Flat Motors.** A used-car lot by the start (an orange dot on the map). At the booth buy a used Mote for $240,
+  a Vireo for $560 or a Halden for $720; the car on the stand is yours and the game autosaves. Drive a car onto the amber
+  bay and stop to sell it: 60% of the list price less wear and damage, half that for a stolen car with no papers. Never a
+  police car, a wreck, or while the police want you.
+- **Cash on the street.** Dropped cash (a mugging, a dead pedestrian's wallet) shows as a small green dot on the minimap
+  until it is picked up or gone.
 - **Map, GPS and missions.** M opens the city map; a waypoint draws a GPS line on the minimap (else to the mission
   objective). Missions start at their rings with J.
 - **Weather.** A seeded cycle of clear, overcast and rain, each change blended in over about a minute (Y brings the next).
@@ -172,7 +176,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
 | `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out | 10 min |
-| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter | 2 min |
+| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
 job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.

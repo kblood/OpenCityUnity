@@ -65,7 +65,8 @@ namespace OpenCity.Session
                 if (Failed) yield break;
 
                 // 45 m back from the market on the plaza: MINIMAL has dropped its lettering, the other tiers draw it
-                yield return OwnStart("signs", market.Board.X, market.Board.Z - 45, 0);
+                // he stands a step to the side: the shot is taken from where he would stand, not from inside his head
+                yield return OwnStart("signs", market.Board.X + 2.5, market.Board.Z - 45, 0);
                 if (Failed) yield break;
                 Vector3 far = s.City.Engine(market.Board.X, s.City.Ground(market.Board.X, market.Board.Z - 45).y + 1.7, market.Board.Z - 45);
                 yield return rig.Seconds(0.5f); // two culling passes from the camera behind him

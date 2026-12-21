@@ -134,11 +134,21 @@ namespace OpenCity.Session
                     Say(FormattableString.Invariant($"objectives: the rival {cast.Rival.Id} {JsPoint.Distance(MeJs, rival):0} m off ({(cast.Rival.Closing ? "closing" : "on its lane")}, {cast.Rival.Respawns} respawns): \"{Line2(s.Missions.Model.MissionText)}\", minimap ring {s.Missions.Panel.View.Minimap.RingShown}"));
                     yield return Shot("46-escape-rival");
                 }
+                // the smoke's police stay home, so the survive's stars cool off during the escape; with none left the
+                // lose-the-police passes the moment it starts (stars seen, now 0: right for the player). For its HUD shot
+                // the alarm goes again before the escape point.
+                if (s.Crime.Stars == 0)
+                {
+                    cast.Alarm(MissionDirector.AlarmStars);
+                    Say($"objectives: the stars cooled off during the escape; the alarm again: {s.Crime.Stars} star(s)");
+                }
                 // the SUV put at the escape point, the rival left where it is
                 var point = content.Place("last-address/4");
                 yield return PutCar(suv, point.X, point.Z + 6);
                 for (float until = Time.time + 5f; director.Objective?.Type == ObjectiveTypes.Escape && !director.Failed && Time.time < until;) yield return null;
-                if (director.Objective?.Type != ObjectiveTypes.LoseWanted) { Fail($"objectives: at the escape point the objective is {director.Objective?.Type} ({director.FailureReason}; rival {JsPoint.Distance(MeJs, director.Facts.Car.Position):0} m off)"); yield break; }
+                if (director.Objective?.Type == ObjectiveTypes.Deliver && s.Crime.Stars == 0)
+                    Say("objectives: escaped; the lose-the-police passed at once (no stars left)");
+                else if (director.Objective?.Type != ObjectiveTypes.LoseWanted) { Fail($"objectives: at the escape point the objective is {director.Objective?.Type} ({director.FailureReason}; rival {JsPoint.Distance(MeJs, director.Facts.Car.Position):0} m off)"); yield break; }
 
                 // ---- lose the police ----
                 yield return rig.Seconds(1f);

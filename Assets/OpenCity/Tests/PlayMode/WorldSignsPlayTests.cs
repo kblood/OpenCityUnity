@@ -54,6 +54,7 @@ namespace OpenCity.Tests
             Assert.That(market.Transform.forward.z, Is.EqualTo(-1f).Within(1e-3f));
             Assert.That(signs.Shown, Is.EqualTo(0), "far away nothing is drawn");
 
+            Assert.That(signs.OffGrd, Is.GreaterThanOrEqualTo(signs.Signs.Count), "every sign kept out of the GPU Resident Drawer");
             Vector3 at = market.Transform.position, front = market.Transform.forward;
             int minimal = SignCulling.TierIndex("MINIMAL"), high = SignCulling.TierIndex("HIGH");
             signs.Cull(at + front * 12f + Vector3.up * -3f, minimal);

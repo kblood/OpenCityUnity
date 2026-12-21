@@ -1,0 +1,8 @@
+<linker>
+  <!-- WorldSigns.KeepOffGrd sets this internal switch by reflection (lane world-signs): keep it in IL2CPP builds -->
+  <assembly fullname="UnityEngine.CoreModule">
+    <type fullname="UnityEngine.MeshRenderer">
+      <property name="allowGPUDrivenRendering" />
+    </type>
+  </assembly>
+</linker>

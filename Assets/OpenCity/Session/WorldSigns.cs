@@ -15,7 +15,7 @@ namespace OpenCity.Session
     /// tools/signs/sign_atlas.py into SignAtlas.bytes and SignFont.json), drawn with one of two shared URP Lit materials (light or
     /// dark ink, alpha-clipped at the outline), no shadows, no probes. GameSystems.Signage places the lettering on the board's
     /// street face, fits it and gives each sign a draw range per tier (a fascia 40 m on MINIMAL, 160 m on HIGH); five times a second
-    /// the renderers past their range are switched off. Nothing per frame otherwise.
+    /// the signs past their range are deactivated. Signs are kept out of the GPU Resident Drawer (<see cref="KeepOffGrd"/>). Nothing per frame otherwise.
     /// </summary>
     public sealed class WorldSigns : MonoBehaviour
     {
@@ -56,6 +56,32 @@ namespace OpenCity.Session
         public int Shown { get; private set; }
         /// <summary>The tier index (SignCulling.Tiers) of the last culling pass.</summary>
         public int TierIndex { get; private set; } = -1;
+        /// <summary>Signs kept out of the GPU Resident Drawer (all of them when the engine's switch is there; see <see cref="KeepOffGrd"/>).</summary>
+        public int OffGrd { get; private set; }
+
+        static System.Reflection.PropertyInfo grdSwitch;
+        static bool grdLooked;
+
+        /// <summary>
+        /// Keeps a sign out of the GPU Resident Drawer, as URP's own DisallowGPUDrivenRendering does (MeshRenderer.allowGPUDrivenRendering
+        /// is internal, so by reflection; link.xml beside this file keeps it in IL2CPP builds). With the drawer the MINIMAL far shot showed
+        /// the four plaza fascias lettered 45 m away with every sign's object inactive (lane world-signs, shops smoke 2026-12-21): the
+        /// drawer kept drawing lettering culled after it had been drawn. Signs are few and share two materials: the SRP Batcher draws
+        /// them as cheaply. False when the switch is not there.
+        /// </summary>
+        public static bool KeepOffGrd(MeshRenderer r)
+        {
+            if (!grdLooked)
+            {
+                grdLooked = true;
+                try { grdSwitch = typeof(MeshRenderer).GetProperty("allowGPUDrivenRendering", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); }
+                catch (Exception) { grdSwitch = null; }
+                if (grdSwitch == null || !grdSwitch.CanWrite) { grdSwitch = null; Debug.LogWarning("[signs] MeshRenderer.allowGPUDrivenRendering is not there: signs stay with the GPU Resident Drawer"); }
+            }
+            if (grdSwitch == null || r == null) return false;
+            try { grdSwitch.SetValue(r, false); return !(bool)grdSwitch.GetValue(r); }
+            catch (Exception) { return false; }
+        }
 
         readonly List<GameObject> roots = new List<GameObject>();
         readonly List<Mesh> meshes = new List<Mesh>();
@@ -197,6 +223,7 @@ namespace OpenCity.Session
             meshes.Add(mesh);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
+            if (KeepOffGrd(r)) OffGrd++;
             r.sharedMaterial = darkInk ? dark : light;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = true;

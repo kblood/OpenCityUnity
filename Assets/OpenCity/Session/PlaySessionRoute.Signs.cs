@@ -24,6 +24,9 @@ namespace OpenCity.Session
                 if (signs == null) { Fail("signs: no world signs in the session"); yield break; }
                 Say($"signs: {signs.Signs.Count} lettered faces ({string.Join(", ", signs.Signs.Select(g => g.Text).Distinct())}), tier {QualityTiers.Current}");
                 if (signs.Signs.Count < 15) { Fail($"signs: only {signs.Signs.Count} lettered faces"); yield break; }
+                // the GPU Resident Drawer kept drawing culled lettering (the MINIMAL far shot): every sign is kept out of it
+                Say($"signs: {signs.OffGrd} of {signs.Signs.Count} kept out of the GPU Resident Drawer");
+                if (signs.OffGrd < signs.Signs.Count) { Fail($"signs: only {signs.OffGrd} of {signs.Signs.Count} kept out of the GPU Resident Drawer"); yield break; }
 
                 // stands at (x, z) facing +z (south) or -z, shoots the board at (bx, by over the ground, bz)
                 IEnumerator Look(string shot, string id, double x, double z, double yaw, double bx, double by, double bz, float fov)

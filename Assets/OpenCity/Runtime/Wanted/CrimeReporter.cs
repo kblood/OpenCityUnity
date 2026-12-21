@@ -442,8 +442,14 @@ namespace OpenCity.Wanted
         {
             if (witnessId == null) return false;
             bool any = Level.Cancel(witnessId, why);
+            // a cancel tells OnStopped, which drops the victim from the map: its keys are taken first (a shotgun pellet into a mugged
+            // victim on the phone threw 'Collection was modified' and lost the rest of the shot; lane tree-colliders)
+            List<string> keys = null;
             foreach (var kv in victims)
-                if (kv.Value.Id == witnessId && Level.Cancel(kv.Key, why)) any = true;
+                if (kv.Value.Id == witnessId) (keys ??= new List<string>()).Add(kv.Key);
+            if (keys != null)
+                foreach (var key in keys)
+                    if (Level.Cancel(key, why)) any = true;
             return any;
         }
 

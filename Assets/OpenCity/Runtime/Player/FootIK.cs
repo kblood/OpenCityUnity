@@ -40,7 +40,7 @@ namespace OpenCity.Player
         public Quality quality = Quality.High;
         public bool ik = true;
         public bool lockFeet = true;
-        public LayerMask groundMask = ~(1 << 2); // everything but Ignore Raycast (the player's own layer)
+        public LayerMask groundMask = ~(1 << 2) & ~Tiers.PhysicsLayers.StreetSolidMask; // everything but Ignore Raycast (the player's own layer)
         public float rayUp = 0.6f, rayDown = 1.0f;
         [Tooltip("A pinned foot lets go when the animation wants it farther than this from the pin (m).")]
         public float releaseDistance = 0.3f;

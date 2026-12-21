@@ -177,7 +177,7 @@ namespace OpenCity.TwoWheel.Ride
                 float d = Mathf.Min(body, Flat(bike.EntryWorld() - p).magnitude);
                 if (d >= metres) continue;
                 Vector3 chest = p + Vector3.up * 1.1f, to = bike.transform.position + Vector3.up * 0.6f;
-                if (Physics.Linecast(chest, to, PlayerBike.GroundMask, QueryTriggerInteraction.Ignore)) continue; // a wall between
+                if (Physics.Linecast(chest, to, PlayerBike.SolidMask, QueryTriggerInteraction.Ignore)) continue; // a wall between
                 metres = d;
                 best = bike;
             }

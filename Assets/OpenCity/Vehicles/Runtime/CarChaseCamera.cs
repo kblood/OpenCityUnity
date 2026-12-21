@@ -115,7 +115,7 @@ namespace OpenCity.Vehicles
             float full = offset.magnitude;
             Vector3 dir = offset / full;
             safe = full;
-            if (Physics.Raycast(pivot, dir, out RaycastHit hit, full, Physics.DefaultRaycastLayers & ~(1 << PlayerCar.Layer), QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(pivot, dir, out RaycastHit hit, full, Physics.DefaultRaycastLayers & ~(1 << PlayerCar.Layer) & ~Tiers.PhysicsLayers.StreetSolidMask, QueryTriggerInteraction.Ignore))
                 safe = Mathf.Max(0.12f, hit.distance - 0.025f);
             Obstructed = safe < full - 0.08f;
             if (reset || distance > safe) distance = safe;

@@ -71,15 +71,22 @@ namespace OpenCity.Session
                     for (float until = Time.time + 6f; stopped.Speed > 0.2 && Time.time < until;) yield return null;
                     yield return rig.Seconds(0.4f);
                     var shown = runner.Showing(stopped.Id);
-                    Say($"indicators: {stopped.Id} halted for good shows {shown}");
-                    if (shown != TurnSignal.Hazard) Fail($"a traffic car stopped for good shows {shown}, not its hazards");
-                    runner.EnginePose(stopped, out Vector3 at, out Quaternion rot);
-                    Vector3 side = rot * Vector3.right, fwd = rot * Vector3.forward;
-                    yield return Until(() => Lit(stopped));
-                    yield return WorldShot("71-ai-hazards", at - fwd * 7f + side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
-                    yield return Until(() => Lit(stopped));
-                    yield return WorldShot("71b-ai-hazards", at + fwd * 7f - side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
-                    traffic.Halt(stopped.Id, 0);
+                    // Showing is None while the car's view is not drawn this frame (past the tier's draw radius, gone): the sim's
+                    // signal is what the view shows once drawn, so it is the one judged (vehicles on MINIMAL, lane tree-colliders)
+                    bool still = traffic.Get(stopped.Id) != null;
+                    var meant = still ? TurnSignals.Of(traffic, stopped) : TurnSignal.None;
+                    Say(FormattableString.Invariant($"indicators: {stopped.Id} halted for good shows {shown} (its signal {meant}; {(still ? $"{Gap(stopped):0} m off" : "gone from the traffic")})"));
+                    if (still && meant != TurnSignal.Hazard) Fail($"a traffic car stopped for good shows {meant}, not its hazards");
+                    if (still)
+                    {
+                        runner.EnginePose(stopped, out Vector3 at, out Quaternion rot);
+                        Vector3 side = rot * Vector3.right, fwd = rot * Vector3.forward;
+                        yield return Until(() => Lit(stopped));
+                        yield return WorldShot("71-ai-hazards", at - fwd * 7f + side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
+                        yield return Until(() => Lit(stopped));
+                        yield return WorldShot("71b-ai-hazards", at + fwd * 7f - side * 3f + Vector3.up * 2.4f, at + Vector3.up * 0.8f, 50f);
+                        traffic.Halt(stopped.Id, 0);
+                    }
                 }
 
                 // a parked car pulls out from the kerb, blinking towards the road (only where the tier lets parked cars join; the

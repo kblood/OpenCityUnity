@@ -7,6 +7,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "OpenCity.Runtime",
+        "OpenCity.Look",
         "OpenCity.Session",
         "OpenCity.CityData",
         "OpenCity.MissionCars",

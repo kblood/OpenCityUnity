@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=rebind,walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=rebind,walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,lampwalk,trees,trees-traffic,bike-smash,fallen-prop,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -57,7 +57,7 @@ namespace OpenCity.Session
         /// each with 1-3 min of start). core: the start, the controls sheet, the rebind page (get-in on G through the car leg), costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks, then the guard, the follow, the survive, the rival and the lose-the-police of Glass Invoice and Last Address; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot, trees, trunks, bike and fallen-prop checks; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -65,7 +65,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save", "objectives" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk", "trees", "trees-traffic", "bike-smash", "fallen-prop" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -285,6 +285,10 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("smash")) yield return SmashLeg(); // lane smash-props (PlaySessionRoute.Smash.cs)
                 if (!Failed && !skip.Contains("lampwalk")) yield return LampWalkLeg(); // lane polish-4 (PlaySessionRoute.LampWalk.cs)
+                if (!Failed && !skip.Contains("trees")) yield return TreesLeg(); // lane tree-colliders (PlaySessionRoute.Trees.cs)
+                if (!Failed && !skip.Contains("trees-traffic")) yield return TreesTrafficLeg();
+                if (!Failed && !skip.Contains("bike-smash")) yield return BikeSmashLeg();
+                if (!Failed && !skip.Contains("fallen-prop")) yield return FallenPropLeg();
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();
@@ -768,8 +772,38 @@ namespace OpenCity.Session
             IEnumerator GetOut()
             {
                 yield return rig.Tap(EnterKey());
+                // traffic queued tight on both sides (a car left in the road at a red light) blocks both exits for a while: the player
+                // waits and presses F again, up to 25 s (vehicles on MINIMAL, lane tree-colliders)
+                for (float wait = Time.time + 25f, tries = 1; Time.time < wait;)
+                {
+                    yield return rig.Seconds(0.5f);
+                    if (s.CarEntry.State == CarEntry.Phase.Seated && s.CarEntry.Message == CarEntry.StopMessage && s.CarEntry.Car != null && s.CarEntry.Car.Rig != null)
+                    {
+                        // still rolling (or rocking): the handbrake until it is still, then F again
+                        var body = s.CarEntry.Car.Rig.Body;
+                        Say(FormattableString.Invariant($"get out: the car still moves ({body.linearVelocity.magnitude:0.00} m/s, spin {body.angularVelocity.magnitude:0.00} rad/s); handbrake, F again"));
+                        rig.Keys(Key.Space);
+                        for (float still = Time.time + 6f; Time.time < still && !CarEntry.Stopped(s.CarEntry.Car);) yield return null;
+                        yield return rig.Seconds(0.3f);
+                        rig.Keys();
+                        tries++;
+                        yield return rig.Tap(EnterKey());
+                        continue;
+                    }
+                    if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Message != CarEntry.BlockedMessage) break;
+                    yield return rig.Seconds(2f);
+                    tries++;
+                    Say(FormattableString.Invariant($"get out: both exits blocked, F again ({tries:0})"));
+                    yield return rig.Tap(EnterKey());
+                }
                 for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot)
+                {
+                    var held = s.CarEntry.Car != null && s.CarEntry.Car.Rig != null ? s.CarEntry.Car.Rig.Body : null;
+                    string moving = held != null ? FormattableString.Invariant($"; the car at {held.linearVelocity.magnitude:0.00} m/s, spin {held.angularVelocity.magnitude:0.00} rad/s") : "";
+                    Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message}{moving})");
+                    yield break;
+                }
                 yield return rig.Seconds(0.8f);
             }
 
@@ -1065,7 +1099,7 @@ namespace OpenCity.Session
                 yield return rig.WalkTo(Js(309.6, 278.2), 0.6f, 30f);
                 yield return rig.WalkTo(Js(303.2, 277.6), 0.6f, 15f);
                 yield return Shot("08-crossing");
-                yield return rig.WalkTo(Js(296.2, 277), 0.6f, 20f);
+                yield return rig.WalkTo(Js(295.4, 277), 0.6f, 20f); // inside the tree line: the trunk at (296.5, 273.2) is solid
                 yield return rig.WalkTo(Js(295.9, 271), 0.7f, 25f);
             }
 
@@ -2434,7 +2468,8 @@ namespace OpenCity.Session
                 }
                 rig.Set(steer, false);
                 Vector3 goal = start + road * 3.0f + ahead0 * (Vector3.Dot(car.Model.position - start, ahead0) + 12f);
-                float pulled = Time.time, top = 0f, trackAt = 0f, stood = 0f;
+                float pulled = Time.time, top = 0f, trackAt = 0f, stood = 0f, slowSince = -1f;
+                int backs = 0;
                 string ended = "6 s";
                 var track = new System.Text.StringBuilder();
                 for (float until = Time.time + 6f, cap = Time.time + 40f; Time.time < until;)
@@ -2445,13 +2480,42 @@ namespace OpenCity.Session
                     top = Mathf.Max(top, (float)Math.Abs(car.Rig.SignedSpeed));
                     if (Time.time >= trackAt) { trackAt = Time.time + 1f; Vector2 js = s.City.Js(car.Model.position); track.Append(FormattableString.Invariant($" ({js.x:0.0}, {js.y:0.0}) {car.Rig.SignedSpeed * 3.6:0} km/h;")); }
                     if (to.magnitude < 3f) { ended = "at the lane point"; break; }
+                    // a car standing in the lane in front (the queue at the lights): stop behind it and wait for it to move off, the 6 s on
+                    // hold (at most 40 s in all), as a driver does, not push into its bumper
+                    bool queued = Queued(car.Model.position, f.normalized);
+                    // wedged on the car in front (MINIMAL's real parked cars are solid, and one held the nose at full throttle for 4 s):
+                    // a driver backs off a metre with the wheel the other way, then out at full lock again (lane tree-colliders); not
+                    // while it waits behind the queue on purpose
+                    if (!queued && Math.Abs(car.Rig.SignedSpeed) < 0.5) { if (slowSince < 0f) slowSince = Time.time; } else slowSince = -1f;
+                    if (backs < 2 && slowSince >= 0f && Time.time - slowSince > 0.8f && Time.time - pulled > 1f)
+                    {
+                        backs++;
+                        track.Append(" wedged, backed off;");
+                        Key away = steer == Key.D ? Key.A : Key.D;
+                        rig.Set(Key.W, false);
+                        rig.Set(Key.D, false);
+                        rig.Set(Key.A, false);
+                        rig.Set(Key.S, true);
+                        rig.Set(away, true);
+                        Vector3 b0 = car.Model.position;
+                        for (float backUntil = Time.time + 1.4f; Time.time < backUntil && Flat(car.Model.position, b0) < 1.2f;) yield return null;
+                        rig.Set(Key.S, false);
+                        rig.Set(away, false);
+                        rig.Set(Key.Space, true);
+                        yield return rig.Seconds(0.4f);
+                        rig.Set(Key.Space, false);
+                        rig.Set(steer, true);
+                        rig.Set(Key.W, true);
+                        yield return rig.Seconds(0.8f);
+                        rig.Set(steer, false);
+                        slowSince = -1f;
+                        until += 3f;
+                        continue;
+                    }
                     if (Vector3.Dot(to, ahead0) < 0f) { ended = "past the lane point"; break; }
                     float angle = Vector3.SignedAngle(f, to, Vector3.up);
                     rig.Set(Key.D, angle > 4f);
                     rig.Set(Key.A, angle < -4f);
-                    // a car standing in the lane in front (the queue at the lights): stop behind it and wait for it to move off, the 6 s on
-                    // hold (at most 40 s in all), as a driver does, not push into its bumper
-                    bool queued = Queued(car.Model.position, f.normalized);
                     if (queued) { until = Mathf.Min(until + Time.deltaTime, cap); stood += Time.deltaTime; }
                     rig.Set(Key.W, !queued && car.Rig.SignedSpeed < 4.0); // about 14 km/h: off a kerb, not into the queue at the lights
                     rig.Set(Key.S, queued && car.Rig.SignedSpeed > 0.3);

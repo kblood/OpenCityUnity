@@ -498,6 +498,10 @@ namespace OpenCity.Vehicles
             if (ledger != null && slot < ledger.Pieces) ledger.Rest(slot);
             var piece = slot < pieces.Length ? pieces[slot] : null;
             if (piece == null || piece.Body == null) return;
+            // a woken piece starts its lean grace afresh (lane flakes-2 review: no instant 0.25 m jump off a car)
+            piece.HeldAt = -1f;
+            piece.Leaning = 0f;
+            piece.NudgeAt = 0f;
             if (!piece.Body.isKinematic)
             {
                 piece.Body.linearVelocity = Vector3.zero;

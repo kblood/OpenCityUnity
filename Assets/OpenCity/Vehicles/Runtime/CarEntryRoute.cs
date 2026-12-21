@@ -252,14 +252,15 @@ namespace OpenCity.Vehicles
                 // ---- drive ----
                 Vector3 from = car.Model.position;
                 Keys(Key.W);
-                yield return Wait(1.6f);
+                // under the dive speed (15 km/h, lane car-dive): F there still says to stop, faster it dives out
+                for (float until = Time.time + 1.6f; Time.time < until && car.Rig.SignedSpeed < 3.2; ) yield return null;
                 float speed = (float)car.Rig.SignedSpeed;
-                yield return TapF(Key.W);
+                yield return TapF();
                 Check(entry.State == CarEntry.Phase.Seated && entry.Message == CarEntry.StopMessage, FormattableString.Invariant($"{tag} {pass}: F at {speed:0.0} m/s did not say '{CarEntry.StopMessage}' ({entry.State}, {entry.Message})"));
                 if (!live) yield return Shot($"{tag}-driving");
                 yield return Stop(car);
                 float driven = Vector3.Distance(from, car.Model.position);
-                Check(driven > 2f, FormattableString.Invariant($"{tag} {pass}: W drove the car {driven:0.0} m"));
+                Check(driven > 1f, FormattableString.Invariant($"{tag} {pass}: W drove the car {driven:0.0} m"));
 
                 yield return GetOut(car, CarEntry.Driver, tag, pass, !live, "exit");
                 yield return WalkOff(tag, pass);

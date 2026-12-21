@@ -49,10 +49,10 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | R | LT + X | reload (while aiming, the pad's X only reloads, never a car door) |
 | Q | R3 | swap the aiming shoulder |
 | **Cars: in, out, doors** | | |
-| F | X | get in at a door; get out (stopped); climb out of a tipped car |
+| F | X | get in at a door; get out (fast: dive and roll out); climb out of a tipped car |
 | Shift+F | X (hold) | ride as a passenger (front or back seat) |
 | F at a locked car | X | break the window, then get in (a crime; may sound the alarm) |
-| F at slow traffic | X | pull the driver out and take the car (a crime) |
+| F at slow traffic | X / X (hold) | pull the driver out and take it (a crime); hold to chase one under 25 km/h |
 | E | B | open or shut a door, the hood, the trunk or the fuel flap |
 | **Driving** | | |
 | W / Up | RT | throttle |
@@ -154,7 +154,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot | 6 min |
+| `vehicles` | a traffic car jacked on the move (F held), driver reactions, the wreck, parked cars, doors and passengers, a dive out of a moving car, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot | 8 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter | 2 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one

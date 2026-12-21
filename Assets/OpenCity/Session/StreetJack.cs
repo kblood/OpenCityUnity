@@ -13,7 +13,7 @@ namespace OpenCity.Session
     /// and paint as the traffic draws them), and the crowd, which lends a rig of one of its casts to play the driver and takes him
     /// in as a walker who runs (<see cref="CrowdDirector.Join"/>), in the same look.
     /// </summary>
-    public sealed class StreetJack : CarJack.IStreet
+    public sealed class StreetJack : CarJack.IStreet, CarJack.IReacts
     {
         /// <summary>The pulled-out body stays this long after its walker is asked for (s): the crowd draws him from the next tick.</summary>
         public const float HandOverSeconds = 0.12f;
@@ -127,6 +127,12 @@ namespace OpenCity.Session
             TookPolice = TrafficCatalog.IsPolice(car.Role);
             return true;
         }
+
+        /// <summary>Lane car-dive: a moving car's driver who gives in brakes to a stop (the traffic's halt) as the player reaches his door.</summary>
+        public void Brake(string id, float seconds) => session.Runner?.Traffic?.Halt(id, seconds);
+
+        /// <summary>Lane car-dive: a moving car's driver who sees the player coming floors it (DriverReactions, honking).</summary>
+        public void Flee(CarJack.TrafficCar car) => session.Drivers?.React(car, DriverReactions.Reaction.FloorIt, "carjack attempt");
 
         public GameObject Driver(out object who)
         {

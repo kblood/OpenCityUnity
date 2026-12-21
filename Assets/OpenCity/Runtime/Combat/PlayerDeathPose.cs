@@ -17,13 +17,16 @@ namespace OpenCity.Combat
     /// the follow camera keeps to his hips.</item>
     /// <item><see cref="Restore"/> (the screen black, before the hospital): the physics gone at once, the animated rig, the motor and
     /// the feet back as they were (thrown off a bike: on his own feet).</item>
+    /// <item>Lane car-dive (BACKLOG 46): <see cref="Dive"/>, alive out of a moving car, a ragdoll as <see cref="Throw"/>; once he lies
+    /// still <see cref="GetUp"/> stands him up where he lies: the animated rig back at once, turned about his feet from lying to upright
+    /// over <see cref="RiseSeconds"/> (as the crowd's people get up), then the motor, the capsule and the feet, facing the way he rose.</item>
     /// </list>
     /// After the Animator, the car entry's take (-50), the weapons (0) and the feet in LateUpdate.
     /// </summary>
     [DefaultExecutionOrder(470)]
     public sealed class PlayerDeathPose : MonoBehaviour
     {
-        public enum Kind { None, Ragdoll, Slump }
+        public enum Kind { None, Ragdoll, Slump, Rising }
 
         /// <summary>How long the slump takes (s) and how far each bone bends forward (degrees, spine to head) and the head rolls.</summary>
         public const float SlumpSeconds = 0.9f, HeadRoll = 16f;
@@ -42,6 +45,24 @@ namespace OpenCity.Combat
         public int Restores { get; private set; }
         /// <summary>Times he was thrown off a bike limp (<see cref="Throw"/>).</summary>
         public int Throws { get; private set; }
+        /// <summary>Times he dived out of a moving car (<see cref="Dive"/>) and got up again by himself (<see cref="GetUp"/>).</summary>
+        public int Dives { get; private set; }
+        public int Rises { get; private set; }
+        /// <summary>The ragdoll is a dive's (alive: he gets up), not a death's.</summary>
+        public bool Dived { get; private set; }
+        /// <summary>Getting up: from lying (86 degrees over) to upright this long (s).</summary>
+        public const float RiseSeconds = 0.75f, RiseTilt = 86f;
+        /// <summary>Lying, his back this far over the street at the start of the rise (m): the rig turned about the feet lies along the street.</summary>
+        public const float RiseLift = 0.13f;
+        public const float StandHipsM = 0.92f;
+        /// <summary>How far (0 lying, 1 up) the rise is.</summary>
+        public float Risen => Mode == Kind.Rising ? Mathf.Clamp01(Since / RiseSeconds) : Mode == Kind.None ? 1f : 0f;
+        /// <summary>Where he stands up (his feet) and the yaw he faces then (degrees).</summary>
+        public Vector3 RiseAt { get; private set; }
+        public float RiseYaw { get; private set; }
+        Quaternion riseUpright;
+        Vector3 riseAxis;
+
         /// <summary>Why the last <see cref="Fall"/> made no ragdoll ("" when it did).</summary>
         public string Problem { get; private set; } = "";
 
@@ -90,13 +111,14 @@ namespace OpenCity.Combat
             {
                 if (Mode == Kind.None) return 0f;
                 if (Mode == Kind.Slump) return Mathf.Clamp01(Since / SlumpSeconds);
+                if (Mode == Kind.Rising) return 1f - Risen;
                 float span = Mathf.Max(0.1f, standHips - LyingHips);
                 return Mathf.Clamp01((standHips - (Hips.y - ground)) / span);
             }
         }
 
         /// <summary>Every limb has (nearly) stopped (true once slumped, or when no ragdoll simulates).</summary>
-        public bool Resting => Mode == Kind.Slump ? Since >= SlumpSeconds : Ragdoll == null || Ragdoll.Frozen || Ragdoll.Still();
+        public bool Resting => Mode == Kind.Slump ? Since >= SlumpSeconds : Mode == Kind.Rising || Ragdoll == null || Ragdoll.Frozen || Ragdoll.Still();
 
         /// <summary>How near (m) a car or wall in the way of the push turns the fall away from it.</summary>
         public const float WallReach = 1.0f;
@@ -264,6 +286,117 @@ namespace OpenCity.Combat
             return true;
         }
 
+        /// <summary>
+        /// Lane car-dive: alive out of a moving car, limp as <see cref="Throw"/> (the same velocity, spin, seat and camera), but he gets
+        /// up again (<see cref="GetUp"/>) instead of waiting for the hospital. False (and <see cref="Problem"/>) when no ragdoll was made.
+        /// </summary>
+        public bool Dive(Vector3 velocity, Vector3 spin, IEnumerable<Collider> seat, PlayerCamera follow)
+        {
+            if (Mode != Kind.None) return false;
+            if (!Throw(velocity, spin, seat, follow)) return false;
+            Throws--;
+            Dives++;
+            Dived = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Lane car-dive: up again from a dive's ragdoll where he lies, over <see cref="RiseSeconds"/>. The rig's animation comes back at
+        /// once, laid along the street the way his body lies (head where his head is, on his back or front as he lies), and turns up
+        /// about his feet; then the capsule, the motor and the feet are his again, facing the way he rose. False when he is not lying
+        /// in a ragdoll. <paramref name="ground"/>: the street's height under a point (NaN: none).
+        /// </summary>
+        public bool GetUp(System.Func<Vector3, float> ground)
+        {
+            if (Mode != Kind.Ragdoll || Ragdoll == null || anim == null) return false;
+            var hipsBody = Ragdoll.Hips;
+            Vector3 hipsAt = hipsBody != null ? hipsBody.worldCenterOfMass : Hips;
+            Vector3 head = Bone(HumanBodyBones.Head, hipsAt + transform.up);
+            Vector3 legL = Bone(HumanBodyBones.LeftUpperLeg, hipsAt - transform.right * 0.1f), legR = Bone(HumanBodyBones.RightUpperLeg, hipsAt + transform.right * 0.1f);
+            Vector3 along = Vector3.ProjectOnPlane(head - hipsAt, Vector3.up);
+            Vector3 f = along.sqrMagnitude > 1e-4f ? along.normalized : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            if (f.sqrMagnitude < 0.5f) f = Vector3.forward;
+            // his front: right x body-up (Unity's left-handed cross); lying on his back it points up
+            Vector3 front = Vector3.Cross(legR - legL, head - hipsAt);
+            bool onBack = front.y >= 0f;
+            float hipsUp = StandHipsM; // the seat he was thrown from measured no standing height
+            Vector3 feet = hipsAt - f * hipsUp;
+            float y = ground != null ? ground(feet) : float.NaN;
+            if (float.IsNaN(y)) y = ground != null ? ground(hipsAt) : float.NaN;
+            if (float.IsNaN(y)) y = hipsAt.y - 0.15f;
+            feet.y = y;
+            Vector3 facing = onBack ? -f : f;
+            riseUpright = Quaternion.LookRotation(facing, Vector3.up);
+            riseAxis = Vector3.Cross(Vector3.up, f).normalized;
+            RiseAt = feet;
+            RiseYaw = riseUpright.eulerAngles.y;
+            Ragdoll.Restore();
+            Ragdoll = null;
+            apart.Clear();
+            Mode = Kind.Rising;
+            started = Time.time;
+            PoseRise(0f);
+            return true;
+        }
+
+        Vector3 Bone(HumanBodyBones b, Vector3 fallback)
+        {
+            var t = anim != null && anim.isHuman ? anim.GetBoneTransform(b) : null;
+            return t != null ? t.position : fallback;
+        }
+
+        void PoseRise(float u)
+        {
+            float k = 1f - u * u * (3f - 2f * u);
+            transform.SetPositionAndRotation(RiseAt + Vector3.up * (RiseLift * k), Quaternion.AngleAxis(RiseTilt * k, riseAxis) * riseUpright);
+        }
+
+        /// <summary>The rise ends now: upright at <see cref="RiseAt"/>, the capsule, the motor and the feet his again.</summary>
+        public void FinishRise()
+        {
+            if (Mode != Kind.Rising) return;
+            transform.SetPositionAndRotation(RiseAt, riseUpright);
+            if (motor != null)
+            {
+                if (motor.Controller != null) motor.Controller.enabled = true;
+                motor.enabled = true;
+                motor.Teleport(RiseAt, RiseYaw);
+                motor.Intent = default;
+            }
+            if (feet != null)
+            {
+                feet.enabled = feetWas;
+                if (feetWas) feet.ResetFeet();
+            }
+            UnFollow();
+            thrown = false;
+            Dived = false;
+            Mode = Kind.None;
+            started = -1f;
+            Rises++;
+        }
+
+        void Update()
+        {
+            if (Mode != Kind.Rising) return;
+            float u = Mathf.Clamp01(Since / RiseSeconds);
+            PoseRise(u);
+            if (u >= 1f) FinishRise();
+        }
+
+        void UnFollow()
+        {
+            if (followed == null) return;
+            if (followed.followPoint == followHips)
+            {
+                followed.followPoint = followPointWas;
+                followed.followPointHeight = followHeightWas;
+                followed.Snap();
+            }
+            followed = null;
+            followHips = followPointWas = null;
+        }
+
         /// <summary>He sags in his seat (a car or a bike): <paramref name="seat"/> is the seat's frame (its right is the sag's axis).</summary>
         public void Slump(Transform seat)
         {
@@ -291,6 +424,13 @@ namespace OpenCity.Combat
         public void Restore()
         {
             if (Mode == Kind.None) return;
+            if (Mode == Kind.Rising)
+            {
+                // shot or downed as he rose: the rest of the rise at once (the hospital stands him up from there)
+                FinishRise();
+                Restores++;
+                return;
+            }
             if (Mode == Kind.Ragdoll)
             {
                 Ragdoll?.Restore();
@@ -310,17 +450,8 @@ namespace OpenCity.Combat
             }
             apart.Clear();
             thrown = false;
-            if (followed != null)
-            {
-                if (followed.followPoint == followHips)
-                {
-                    followed.followPoint = followPointWas;
-                    followed.followPointHeight = followHeightWas;
-                    followed.Snap();
-                }
-                followed = null;
-                followHips = followPointWas = null;
-            }
+            Dived = false;
+            UnFollow();
             Ragdoll = null;
             Mode = Kind.None;
             started = -1f;

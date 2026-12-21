@@ -75,6 +75,7 @@ namespace OpenCity.Vehicles
             active.Clear();
             accumulator = 0;
             steppedFrame = -1;
+            Coasted = 0;
         }
 
         public CarCatalog.CarData Data { get; private set; }
@@ -100,6 +101,17 @@ namespace OpenCity.Vehicles
         /// while the player walks to the door, climbs in or out.</summary>
         public bool Parked;
         public bool Running = true;
+        /// <summary>Lane car-dive (BACKLOG 46): nobody at the wheel of a moving car (the player dived out). It rolls on with no throttle,
+        /// a touch of drag (<see cref="CoastBrake"/>) and the wheel straight until it is slower than <see cref="CoastStop"/>, then stands
+        /// parked (<see cref="Parked"/> on, this off). Into whatever is in its way, it crashes like any car.</summary>
+        public bool Driverless;
+        /// <summary>The coasting car's brake (0..1): about 1.2 m/s^2 with the rolling and air drag, so a car left at 50 km/h rolls about 60-100 m.</summary>
+        public const double CoastBrake = 0.12;
+        /// <summary>A driverless car slower than this (m/s) has coasted to a stop.</summary>
+        public const float CoastStop = 0.3f;
+        /// <summary>Driverless cars that coasted to a stop by themselves.</summary>
+        public static int Coasted { get; private set; }
+        static readonly VehicleControls Coast = new VehicleControls(0, CoastBrake, 0, 1, false);
         public bool Lights;
         /// <summary>Lane parked-cars (BACKLOG 18): a parked car whose doors are locked. CarEntry passes it by; F at its driver's door
         /// breaks the side window (<see cref="CarBreakIn"/>), which unlocks it.</summary>
@@ -352,7 +364,13 @@ namespace OpenCity.Vehicles
                 foreach (var car in Stepping())
                 {
                     if (car == null || car.Rig == null) continue;
-                    car.Controls = car.Parked ? Held : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
+                    if (car.Driverless && !car.Parked && System.Math.Abs(car.Rig.SignedSpeed) < CoastStop)
+                    {
+                        car.Driverless = false;
+                        car.Parked = true;
+                        Coasted++;
+                    }
+                    car.Controls = car.Parked ? Held : car.Driverless ? Coast : DrivingControls.From(car.Intent, car.Rig.SignedSpeed);
                     car.offsetChangesBefore = car.Rig.ContactOffsetChanges;
                     car.Rig.RecordContacts = car.Measure;
                     // lane weather (BACKLOG 37): the wet road's grip (GameSystems WetRoad through CityWeather); the brakes stop

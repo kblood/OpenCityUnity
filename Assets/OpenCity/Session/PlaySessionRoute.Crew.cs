@@ -124,13 +124,18 @@ namespace OpenCity.Session
                     yield return rig.Seconds(0.5f);
                 }
                 // the prompt for this car (another emptied police car, or one queued behind it, may be in reach on the way)
-                bool Offered() => s.Leg.Hud().Prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) && s.Jack.CandidateId == empty.Id;
+                // lane car-dive (the crew-down follow-up from polish-4): the prompt goes to the door the player faces as well as the nearest;
+                // another emptied police car he walks up to and faces is as good a steal, and the chosen car is logged
+                bool Emptied(string id) => id != null && (id == empty.Id || p.Force.Unit(id) is { Abandoned: true });
+                bool Offered() => s.Leg.Hud().Prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) && Emptied(s.Jack.CandidateId);
                 yield return rig.WalkTo(() => door, 0.7f, 25f, Offered);
                 if (!Offered()) yield return rig.Seconds(0.3f);
-                if (!Offered()) { Fail($"crew: no steal prompt at the empty police car's door (prompt '{s.Leg.Hud().Prompt}', {Vector3.Distance(door, s.Motor.transform.position):0.0} m off)"); p.StandDown(); p.enabled = true; yield break; }
+                if (!Offered()) { Fail($"crew: no steal prompt at the empty police car's door (prompt '{s.Leg.Hud().Prompt}' on {s.Jack.CandidateId ?? "-"}, {Vector3.Distance(door, s.Motor.transform.position):0.0} m off)"); p.StandDown(); p.enabled = true; yield break; }
+                string chosen = s.Jack.CandidateId;
+                Say(FormattableString.Invariant($"crew: the steal prompt on {chosen} ({s.Jack.CandidateSeat} door){(chosen != empty.Id ? $", another emptied police car the player faces (walked to {empty.Id})" : "")}, the door {Vector3.Distance(door, s.Motor.transform.position):0.0} m off"));
                 yield return Shot("61-crew-steal-prompt");
                 yield return rig.Tap(Key.F);
-                if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != empty.Id) { Fail($"crew: F at the empty police car took {s.Jack.StolenId} ({s.Jack.Steals - steals} steal(s))"); p.StandDown(); p.enabled = true; yield break; }
+                if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != chosen) { Fail($"crew: F at the prompt on {chosen} took {s.Jack.StolenId ?? "nothing"} ({s.Jack.Steals - steals} steal(s), the prompt now on {s.Jack.CandidateId ?? "-"})"); p.StandDown(); p.enabled = true; yield break; }
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
@@ -138,7 +143,7 @@ namespace OpenCity.Session
                 float over = bar != null && bar.TryGetComponent<Renderer>(out var barLook)
                     ? s.Jack.Stolen.Model.InverseTransformPoint(new Vector3(barLook.bounds.center.x, barLook.bounds.min.y, barLook.bounds.center.z)).y - s.Jack.Stolen.Data.DimensionsM.y
                     : float.NaN;
-                Say($"crew: took the empty {empty.Id} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"{over:0.00} m over the roof") : "none")}");
+                Say($"crew: took the empty {chosen} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"{over:0.00} m over the roof") : "none")}");
                 if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); p.enabled = true; yield break; }
                 if (!(Mathf.Abs(over) < 0.15f)) { Fail(FormattableString.Invariant($"crew: the stolen police car's light bar stands {over:0.00} m over its roof")); p.StandDown(); p.enabled = true; yield break; }
                 yield return rig.Seconds(0.4f);

@@ -320,6 +320,11 @@ namespace OpenCity.Vehicles
         /// </summary>
         public bool EnterTaken(PlayerCar car, IPullOut pullOut) => EnterTaken(car, pullOut, Driver);
 
+        /// <summary>The next entry's walk to the door goes at up to this speed (m/s; 0: <see cref="WalkSpeed"/>): a carjack that ran
+        /// alongside a moving car keeps running to the door as the car brakes (lane car-dive).</summary>
+        public float NextApproachSpeed;
+        float approachMax = WalkSpeed;
+
         /// <summary>As <see cref="EnterTaken(PlayerCar, IPullOut)"/> through the door of <paramref name="seatId"/>: the front
         /// passenger's (lane playtest-fix, the kerb side) climbs over into the driver's seat once the driver is out of his own door.</summary>
         public bool EnterTaken(PlayerCar car, IPullOut pullOut, string seatId)
@@ -351,6 +356,7 @@ namespace OpenCity.Vehicles
                 case Phase.OnFoot:
                 {
                     Prompt = null;
+                    if (Diving) { StepDive(); break; } // out of a moving car: lying, then up (CarEntry.Dive.cs)
                     float heldFrom = padHeldFrom;
                     padHeldFrom = -1f; // set again below only while the hold still has a seat to go to
                     if (EntryClaims.Engaged != null && EntryClaims.Engaged != (object)this) break; // on a bike, or on the way to one
@@ -535,6 +541,8 @@ namespace OpenCity.Vehicles
                 return;
             }
             if (!EntryClaims.Engage(this)) return;
+            approachMax = NextApproachSpeed > 0f ? NextApproachSpeed : WalkSpeed;
+            NextApproachSpeed = 0f;
             Message = null;
             EndFadeOut();
             RestoreCollisions();
@@ -554,6 +562,7 @@ namespace OpenCity.Vehicles
 
             if (plan == null) car.Running = true; // a passenger does not start the engine
             car.Parked = true;
+            car.Driverless = false; // a car he dived from and gets back into while it still creeps (lane car-dive)
             car.AcceptInput = false;
             IgnoreCar(car);
 
@@ -624,7 +633,7 @@ namespace OpenCity.Vehicles
             }
             Vector3 way = Flat(WayPoint(a, f, p) - p);
             if (way.sqrMagnitude < 1e-6f) way = toA;
-            float speed = dist < ArriveRadius ? 0f : Mathf.Min(WalkSpeed, SlowPerM * dist + SlowFloor);
+            float speed = dist < ArriveRadius ? 0f : Mathf.Min(approachMax, SlowPerM * dist + SlowFloor);
             // a long frame does not carry him past the point, knees into the sill: he stops just short of it at any frame rate
             speed = Mathf.Min(speed, Mathf.Max(0f, dist - StopShort) / Mathf.Max(dt, 1e-4f));
             Vector3 local = Quaternion.Euler(0f, -motor.cameraYaw, 0f) * way.normalized; // PlayerIntent.Move is camera-relative
@@ -872,6 +881,7 @@ namespace OpenCity.Vehicles
         void TryExit()
         {
             Message = null;
+            if (TryDive()) return;
             if (!Stopped(Car)) { Refuse(StopMessage); return; }
             if (Car.Model.up.y < UprightY) { TippedExit(); return; }
             if (ride != null) { TryRideExit(); return; }

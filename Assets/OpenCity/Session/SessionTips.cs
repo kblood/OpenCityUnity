@@ -76,7 +76,7 @@ namespace OpenCity.Session
             prompt = prompt ?? "";
             if (wantedLevel) into.Add(WantedTip);
             into.Add(ControlsTip);
-            if (onFoot && (prompt.StartsWith(CarEntry.EnterPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarBreakIn.BreakPrompt, StringComparison.Ordinal)))
+            if (onFoot && (prompt.StartsWith(CarEntry.EnterPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarJack.HoldPrompt, StringComparison.Ordinal) || prompt.StartsWith(CarBreakIn.BreakPrompt, StringComparison.Ordinal)))
                 into.Add(CarsTip);
             if (prompt.StartsWith(ShopHost.CounterPrompt, StringComparison.Ordinal) || prompt.StartsWith(ShopHost.GaragePrompt, StringComparison.Ordinal) || prompt.StartsWith(PlayerOutfit.Prompt, StringComparison.Ordinal))
                 into.Add(ShopsTip);

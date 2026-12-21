@@ -180,6 +180,8 @@ namespace OpenCity.Session
         public CityAmbience Ambience { get; private set; }
         /// <summary>The player's health and armour (100 and 40). Hurt so far only by car crashes (<see cref="Injury"/>) and the debug key.</summary>
         public readonly Vitals Vitals = new Vitals();
+        /// <summary>Lane car-dive: what a carjacked driver who fights at the door costs the player (health).</summary>
+        public const double JackStruggleHurt = 4;
         /// <summary>The player's cash: $350 at the start, the missions pay into it.</summary>
         public readonly Wallet Wallet = new Wallet();
         /// <summary>The driver's injury in a crash of the car the player drives: modest, nothing below 7 m/s of delta-v.</summary>
@@ -299,9 +301,13 @@ namespace OpenCity.Session
             CarEntry = Motor.gameObject.AddComponent<CarEntry>();
             CarEntry.origin = City.Origin;
             CarEntry.follow = Follow;
+            // lane car-dive: the exit key at speed dives out of the car; the fall hurts (GameSystems BailOut, no gore), and a player
+            // who died of it or went down meanwhile stays lying for the DOWN screen and the hospital
+            CarEntry.Dived += (car, speed) => { if (Vitals != null) Vitals.Damage(GameSystems.PlayerState.BailOut.Hurt(speed), "dive"); };
+            CarEntry.StayDown = () => held || Vitals != null && Vitals.Dead || Downed != null && Downed.Down;
             CarPush = Motor.gameObject.AddComponent<CarUpright>();
             BikeEntry = BikeCity.Install(Motor, City.Cam, City.Origin, QualityTiers.Current);
-            Weapons = PlayerWeapons.Install(Motor, Follow, () => CarEntry.State == CarEntry.Phase.OnFoot && BikeEntry.State == BikeEntry.Phase.OnFoot);
+            Weapons = PlayerWeapons.Install(Motor, Follow, () => CarEntry.State == CarEntry.Phase.OnFoot && !CarEntry.Diving && BikeEntry.State == BikeEntry.Phase.OnFoot);
             Hold(true);
 
             // ---- the street: traffic, pedestrians, and what lets them see each other ----
@@ -396,6 +402,10 @@ namespace OpenCity.Session
             CallMarkers.Crime = Crime;
             Missions.Wanted = Crime.Level;
             Jack.Jacked += (car, driver) => Crime.Carjack(car.Model.position, driver ? StreetJack.VictimId(Jack.StolenId) : null, Describe(car));
+            // lane car-dive: a driver who saw the player running for his door and floored it reports the threat; one who fought at the door
+            // landed a blow or two
+            Jack.Attempted += (car, at) => Crime.Report(GameSystems.Wanted.Crimes.Menacing, at, StreetJack.VictimId(car.Id));
+            Jack.Resisted += car => Vitals.Damage(JackStruggleHurt, "struggle");
             // a window broken is seen as a break-in; an alarm going off is its own (smaller) crime, heard round the car
             BreakIn.BrokeIn += (car, at, alarm) => Crime.Report(Crimes.BreakIn, at, null, Describe(car));
             BreakIn.AlarmTripped += car => Crime.Report(Crimes.CarAlarm, car.Model.position, null, Describe(car));
@@ -783,7 +793,7 @@ namespace OpenCity.Session
         void WatchKeys()
         {
             if (Motor == null) return;
-            bool free = !held && (CarEntry == null || CarEntry.State == CarEntry.Phase.OnFoot) && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot) && (BreakIn == null || !BreakIn.Busy);
+            bool free = !held && (CarEntry == null || CarEntry.State == CarEntry.Phase.OnFoot && !CarEntry.Diving) && (Jack == null || !Jack.Chasing) && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot) && (BreakIn == null || !BreakIn.Busy);
             bool off = free && Motor.enabled && !Motor.readDevices;
             if (off == keysWereOff) return;
             keysWereOff = off;
@@ -885,6 +895,8 @@ namespace OpenCity.Session
         {
             if (Motor == null) return;
             DeathPose = OpenCity.Combat.PlayerDeathPose.For(Motor);
+            // lane car-dive: getting up from a dive, he is up at once and goes down from there; lying from one, he stays down
+            if (DeathPose.Mode == OpenCity.Combat.PlayerDeathPose.Kind.Rising) DeathPose.FinishRise();
             if (DeathPose.Down) return;
             // walking to a door under the entry's control: he stops there and falls where he is
             if (CarEntry != null && CarEntry.State == CarEntry.Phase.Approach) CarEntry.Cancel();
@@ -974,7 +986,7 @@ namespace OpenCity.Session
 
         /// <summary>The player walks the street in play: on foot (no car, no bike), the pause menu shut and not shut by this frame's key.</summary>
         bool OnFootInPlay() =>
-            CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
+            CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot && !CarEntry.Diving && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot)
             && (Menu == null || !Menu.Open && Menu.ClosedFrame != Time.frameCount)
             && (Menu == null || Menu.Controls == null || !Menu.Controls.Open && Menu.Controls.ClosedFrame != Time.frameCount)
             && (Map == null || !Map.Open && Map.ClosedFrame != Time.frameCount)

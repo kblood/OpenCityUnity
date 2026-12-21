@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,jackrun,drivers,wreck,parked,doors,dive,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -56,8 +56,8 @@ namespace OpenCity.Session
         /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 6, shops 2,
         /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
-        /// checks; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// checks; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: a traffic car jacked on the move with F held, driver reactions, the
+        /// wreck, parked cars, doors and passengers, a dive out of the moving car, indicators, street props knocked down, a lamp solid to the player on foot; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -65,7 +65,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk" }),
+            ("vehicles", new[] { "jackrun", "drivers", "wreck", "parked", "doors", "dive", "indicators", "smash", "lampwalk" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -274,10 +274,12 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("shops")) yield return Shops(); // lane respray-shop (PlaySessionRoute.Shops.cs)
                 if (!Failed && !skip.Contains("crew")) yield return CrewDown();
                 if (!Failed && !skip.Contains("jack") && !skip.Contains("jackmove")) yield return JackMoving();
+                if (!Failed && !skip.Contains("jackrun")) yield return JackRunLeg(); // lane car-dive (PlaySessionRoute.Dive.cs)
                 if (!Failed && !skip.Contains("drivers")) yield return Reactions();
                 if (!Failed && !skip.Contains("wreck")) yield return Wreck();
                 if (!Failed && !skip.Contains("parked")) yield return ParkedLeg();
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
+                if (!Failed && !skip.Contains("dive")) yield return DiveLeg(); // lane car-dive (PlaySessionRoute.Dive.cs)
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("smash")) yield return SmashLeg(); // lane smash-props (PlaySessionRoute.Smash.cs)
                 if (!Failed && !skip.Contains("lampwalk")) yield return LampWalkLeg(); // lane polish-4 (PlaySessionRoute.LampWalk.cs)
@@ -755,6 +757,9 @@ namespace OpenCity.Session
 
             IEnumerator GetOut()
             {
+                // F at speed dives out (lane car-dive): a car still rolling fast gets a moment to slow first
+                var rolling = s.CarEntry.Car;
+                for (float until = Time.time + 6f; rolling != null && rolling.Rig?.Body != null && rolling.Rig.Body.linearVelocity.magnitude >= CarEntry.DiveSpeed * 0.8f && Time.time < until;) yield return null;
                 yield return rig.Tap(Key.F);
                 for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }

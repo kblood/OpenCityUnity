@@ -30,10 +30,10 @@
       "id": "doors",
       "title": "Cars: in, out, doors",
       "rows": [
-        ["F", "X", "get in at a door; get out (stopped); climb out of a tipped car"],
+        ["F", "X", "get in at a door; get out (fast: dive and roll out); climb out of a tipped car"],
         ["Shift+F", "X (hold)", "ride as a passenger (front or back seat)"],
         ["F at a locked car", "X", "break the window, then get in (a crime; may sound the alarm)"],
-        ["F at slow traffic", "X", "pull the driver out and take the car (a crime)"],
+        ["F at slow traffic", "X / X (hold)", "pull the driver out and take it (a crime); hold to chase one under 25 km/h"],
         ["E", "B", "open or shut a door, the hood, the trunk or the fuel flap"]
       ]
     },

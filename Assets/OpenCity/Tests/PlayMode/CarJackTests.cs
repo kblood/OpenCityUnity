@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using GameSystems.Traffic;
 using NUnit.Framework;
 using OpenCity.Player;
 using OpenCity.Vehicles;
@@ -33,10 +34,15 @@ namespace OpenCity.Tests
 #endif
 
         /// <summary>One traffic car; the driver is a copy of the player's body without its behaviours.</summary>
-        sealed class Street : CarJack.IStreet
+        sealed class Street : CarJack.IStreet, CarJack.IReacts
         {
             public CarJack.TrafficCar Car;
+            /// <summary>More cars (the crew-down test's two emptied police cars), never taken.</summary>
+            public readonly List<CarJack.TrafficCar> Others = new List<CarJack.TrafficCar>();
             public bool Gone;
+            /// <summary>Lane car-dive: the driver was asked to brake (until this game time) or fled.</summary>
+            public float BrakeUntil = -1f;
+            public int Brakes, Fled;
             public string Taken;
             public int Joined;
             public Vector3 JoinedAt, JoinedFrom;
@@ -45,7 +51,12 @@ namespace OpenCity.Tests
             public void Near(Vector3 at, float radius, List<CarJack.TrafficCar> into)
             {
                 if (!Gone && (Car.Position - at).magnitude < radius) into.Add(Car);
+                foreach (var c in Others) if ((c.Position - at).magnitude < radius) into.Add(c);
             }
+
+            public void Brake(string id, float seconds) { Brakes++; BrakeUntil = Time.time + seconds; }
+
+            public void Flee(CarJack.TrafficCar car) => Fled++;
 
             public bool Take(string id, out CarJack.TrafficCar car)
             {
@@ -105,6 +116,8 @@ namespace OpenCity.Tests
             jack = player.AddComponent<CarJack>();
             street = new Street { Car = new CarJack.TrafficCar { Id = "traffic-3", Model = "mote_hatch", Paint = "#a1493d", Position = Vector3.zero, Rotation = Quaternion.identity } };
             jack.Street = street;
+            // the drivers give in unless a test says otherwise (lane car-dive: CarjackOdds would have some fight or flee)
+            jack.Force = CarjackResponse.Comply;
             yield return Seconds(1f);
         }
 
@@ -389,7 +402,7 @@ namespace OpenCity.Tests
         public IEnumerator FAtAFastCarDoesNothing()
         {
             Vector3 door = Door(out Vector3 outward);
-            const float speed = 7f; // 25 km/h, over CarJack.MaxSpeed (18 km/h)
+            const float speed = 9f; // 32 km/h, over CarJack.HoldMaxSpeed (25 km/h; lane car-dive)
             float z = -14f;
             street.Car.Position = new Vector3(0f, 0f, z);
             street.Car.Speed = speed;
@@ -418,6 +431,170 @@ namespace OpenCity.Tests
             street.Car.Position = Vector3.zero;
             yield return Seconds(0.3f);
             Assert.AreEqual(CarJack.StealPrompt, jack.Prompt, Where);
+        }
+
+        // ---------------------------------------------------------------- lane car-dive: jacking a moving car (F held)
+
+        /// <summary>
+        /// The car drives by along z at <paramref name="speed"/> (m/s), braking at 4 m/s² once the street was asked to; F is held from the
+        /// first "Hold F" prompt. Returns when the car was taken, or the run ended, or after <paramref name="seconds"/>.
+        /// </summary>
+        IEnumerator DriveBy(float speed, float startZ, float seconds, bool hold = true)
+        {
+            float z = startZ, v = speed;
+            bool holding = false;
+            for (int i = Mathf.CeilToInt(seconds * 60f); i > 0 && !street.Gone; i--)
+            {
+                street.Car.Position = new Vector3(0f, 0f, z);
+                street.Car.Speed = v;
+                if (hold && !holding && jack.Prompt == CarJack.HoldPrompt) holding = true;
+                Keys(holding ? new[] { Key.F } : new Key[0]);
+                yield return null;
+                if (holding && !jack.Chasing && jack.Chases > 0) break;
+                if (Time.time < street.BrakeUntil) v = Mathf.Max(0f, v - 4f * Time.deltaTime);
+                z += v * Time.deltaTime;
+            }
+            Keys();
+            yield return null;
+        }
+
+        /// <summary>
+        /// Lane car-dive (BACKLOG 46): a car going by at 22 km/h, too fast to take with a tap: "Hold F  Jack car"; holding F the player runs
+        /// alongside to the driver's door, the driver brakes, and he is pulled out as from a standing car; the player ends at the wheel.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HoldingFRunsAlongsideAMovingCarAndPullsTheDriverOut()
+        {
+            const float speed = 6.1f; // 22 km/h
+            Vector3 door = Door(out Vector3 outward);
+            yield return Stand(door + outward * 1.6f, -outward);
+            float promptAt = float.NaN;
+            float z = -9f;
+            // the prompt first (no key yet)
+            for (int i = 0; i < 240 && float.IsNaN(promptAt); i++, z += speed / 60f)
+            {
+                street.Car.Position = new Vector3(0f, 0f, z);
+                street.Car.Speed = speed;
+                yield return null;
+                if (jack.Prompt != null) promptAt = z;
+            }
+            Assert.AreEqual(CarJack.HoldPrompt, jack.Prompt, "a moving car's prompt: " + Where);
+            Assert.AreEqual("traffic-3", jack.CandidateId);
+            Vector3 start = motor.transform.position;
+            yield return DriveBy(speed, z, 6f);
+            Line($"prompt with the car {promptAt:0.0} m along; run {jack.LastChaseEnd}, top {jack.LastChaseTopSpeed * 3.6f:0} km/h, taken at {jack.LastTakenSpeed * 3.6f:0} km/h, brakes {street.Brakes}, player ran {(motor.transform.position - start).magnitude:0.0} m");
+            Assert.AreEqual(1, jack.Chases, "one run: " + Where);
+            Assert.AreEqual(1, jack.Steals, "the car is taken: " + Where + ", run " + jack.LastChaseEnd);
+            Assert.AreEqual("taken", jack.LastChaseEnd);
+            Assert.AreEqual(1, street.Brakes, "the driver was told to stop");
+            Assert.AreEqual(CarjackResponse.Comply, jack.LastResponse);
+            Assert.Greater(jack.LastTakenSpeed, 1f, "taken while it still rolled");
+            Assert.AreEqual(CarEntry.Driver, jack.StolenThrough);
+            Assert.IsTrue(motor.readDevices || cars.State != CarEntry.Phase.OnFoot, "the keys are not left off");
+            yield return Until(() => cars.Pulling || cars.State == CarEntry.Phase.Seated, 12f, () => "the pull: " + Where);
+            yield return Until(() => cars.State == CarEntry.Phase.Seated, 15f, () => "into the seat: " + Where);
+            yield return Until(() => street.Joined == 1, 4f, () => "the driver to the street: " + Where);
+            Assert.AreEqual(1, jack.DriversOut);
+            Assert.AreSame(jack.Stolen, cars.Car);
+        }
+
+        /// <summary>Lane car-dive: a driver who sees the player running for his door floors it: no car, the run ends, the keys are his again.</summary>
+        [UnityTest]
+        public IEnumerator ADriverWhoSeesHimComingFloorsIt()
+        {
+            jack.Force = CarjackResponse.Flee;
+            int attempts = 0;
+            jack.Attempted += (c, at) => attempts++;
+            Vector3 door = Door(out Vector3 outward);
+            yield return Stand(door + outward * 1.6f, -outward);
+            yield return DriveBy(6.1f, -9f, 6f);
+            yield return Seconds(0.3f);
+            Assert.AreEqual(1, jack.Chases, Where);
+            Assert.AreEqual("fled", jack.LastChaseEnd, Where);
+            Assert.AreEqual(1, street.Fled, "the street was told he floors it");
+            Assert.AreEqual(1, attempts, "the attempt is a crime the street may see");
+            Assert.AreEqual(0, jack.Steals);
+            Assert.IsFalse(jack.Chasing);
+            Assert.IsTrue(motor.readDevices, "his keys are back");
+            Assert.IsNull(EntryClaims.Engaged, "F is free again");
+        }
+
+        /// <summary>Lane car-dive: letting go of F ends the run at once.</summary>
+        [UnityTest]
+        public IEnumerator LettingGoOfFEndsTheRun()
+        {
+            Vector3 door = Door(out Vector3 outward);
+            yield return Stand(door + outward * 1.6f, -outward);
+            float z = -9f, speed = 6.1f;
+            for (int i = 0; i < 300 && !jack.Chasing; i++, z += speed / 60f)
+            {
+                street.Car.Position = new Vector3(0f, 0f, z);
+                street.Car.Speed = speed;
+                Keys(jack.Prompt == CarJack.HoldPrompt ? new[] { Key.F } : new Key[0]);
+                yield return null;
+            }
+            Assert.IsTrue(jack.Chasing, "F held at the prompt starts the run: " + Where);
+            Keys();
+            for (int i = 0; i < 30; i++, z += speed / 60f)
+            {
+                street.Car.Position = new Vector3(0f, 0f, z);
+                yield return null;
+            }
+            Assert.IsFalse(jack.Chasing, Where);
+            Assert.AreEqual("let go", jack.LastChaseEnd);
+            Assert.AreEqual(0, jack.Steals);
+            Assert.IsTrue(motor.readDevices);
+        }
+
+        /// <summary>Lane car-dive: a driver who fights holds on at the open door (Resisting) before he is pulled out; the player still ends at the wheel.</summary>
+        [UnityTest]
+        public IEnumerator ADriverWhoFightsHoldsOnAtTheDoorFirst()
+        {
+            jack.Force = CarjackResponse.Resist;
+            int fights = 0;
+            jack.Resisted += c => fights++;
+            Vector3 door = Door(out Vector3 outward);
+            yield return Stand(door + outward * 1.2f, -outward);
+            yield return Tap(Key.F);
+            Assert.AreEqual(1, jack.Steals, Where);
+            yield return Until(() => jack.Driver == CarJack.DriverState.Resisting, 12f, () => "the fight: " + Where);
+            float from = Time.time;
+            Assert.IsTrue(cars.Pulling, "the take holds at the door meanwhile");
+            Assert.AreEqual(1, fights);
+            yield return Until(() => jack.Driver == CarJack.DriverState.Pulled, 4f, () => "pulled after the fight: " + Where);
+            float fought = Time.time - from;
+            Line($"fought {fought:0.00} s");
+            Assert.That(fought, Is.EqualTo((float)CarjackOdds.ResistSeconds).Within(0.25f));
+            yield return Until(() => cars.State == CarEntry.Phase.Seated, 15f, () => "into the seat: " + Where);
+            Assert.AreEqual(1, jack.Resists);
+            Assert.AreEqual(1, jack.DriversOut);
+        }
+
+        /// <summary>
+        /// The crew-down follow-up from polish-4: two emptied police cars nose to tail with their driver's doors a step apart, the
+        /// player between them a little nearer the one behind him: the prompt goes to the one he faces, and turning round moves it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ThePromptGoesToTheEmptyCarThePlayerFaces()
+        {
+            var data = CarEntryData.Car("mote_hatch");
+            float length = data.dimensionsM != null && data.dimensionsM.Length == 3 ? data.dimensionsM[2] : 4f;
+            street.Car.Empty = true;
+            street.Car.Id = "police-a";
+            street.Others.Add(new CarJack.TrafficCar { Id = "police-b", Model = "mote_hatch", Paint = "#203040", Position = new Vector3(0f, 0f, length + 0.6f), Rotation = Quaternion.identity, Empty = true });
+            Vector3 doorA = Door(out Vector3 outward);
+            var b = street.Others[0];
+            Vector3 doorB = b.Position + b.Rotation * CarFrame.Point(data.Seat(CarEntry.Driver).entry);
+            doorB.y = 0.02f;
+            Vector3 at = doorB + (doorA - doorB) * 0.45f + outward * 0.4f;
+            Vector3 toA = doorA - at;
+            toA.y = 0f;
+            yield return Stand(at, toA);
+            Line($"doors {Vector3.Distance(at, doorA):0.00} m (faced) and {Vector3.Distance(at, doorB):0.00} m (behind)");
+            Assert.AreEqual("police-a", jack.CandidateId, "the car he faces: " + Where);
+            Assert.AreEqual(CarJack.StealPrompt, jack.Prompt);
+            yield return Stand(at, -toA);
+            Assert.AreEqual("police-b", jack.CandidateId, "turned round: " + Where);
         }
     }
 }

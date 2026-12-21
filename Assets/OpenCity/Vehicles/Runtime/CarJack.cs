@@ -11,9 +11,20 @@
 //    faster and dragged out from the car, then a stumble away (the pose eases back to the body's own idle while it is pushed
 //    on and leans), then the street makes it a pedestrian who runs (IStreet.Joins). The take then carries on into the seat.
 //  - The stolen car is an ordinary player car from then on: registered with CarEntry, so it stays parked where the player leaves it.
+//  - Lane car-dive (BACKLOG 46): a car going faster than that but under CarjackOdds.HoldMaxMps (25 km/h) is jacked on the move: "Hold F
+//    Jack car" within ChaseReach of its door. Holding F (pad X) the player runs alongside to the door (the motor driven from here,
+//    faster than his sprint, up to ChaseRun); at NoticeMetres the driver notices (GameSystems CarjackOdds, the same answer for the same
+//    car): most stop (IReacts.Brake) and are pulled out as above, some floor it and get away (IReacts.Flee; Attempted, a menacing the
+//    street may see), and some, here or at a standstill, hold on to the wheel: a struggle at the open door (DriverState.Resisting,
+//    Resisted: the host hurts the player a little) before they are pulled out. Letting go of F, the car getting away (ChaseLoseM) or
+//    ChaseSeconds gone ends the run with the player's controls back.
+//  - Lane car-dive, the crew-down follow-up from polish-4: the candidate is the door the player faces as well as the nearest one
+//    (EntryClaims.Score towards each door), so of two emptied police cars the one he walks up to gets the prompt; a new candidate is
+//    logged ("[carjack] prompt -> id").
 
 using System;
 using System.Collections.Generic;
+using GameSystems.Traffic;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
@@ -37,6 +48,18 @@ namespace OpenCity.Vehicles
         /// as far as the kerb lets him come.</summary>
         public const float ReachExtra = 1f;
         public const string StealPrompt = "F  Steal car";
+        /// <summary>Lane car-dive: a car faster than <see cref="MaxSpeed"/> is jacked on the move up to this speed (m/s, 25 km/h), F held.</summary>
+        public static readonly float HoldMaxSpeed = (float)CarjackOdds.HoldMaxMps;
+        public const string HoldPrompt = "Hold F  Jack car";
+        /// <summary>A moving car's door is offered from this far (m), and the run ends when it gets this far away (m), or after this long (s).</summary>
+        public const float ChaseReach = 6f, ChaseLoseM = 12f, ChaseSeconds = 6f;
+        /// <summary>The run alongside goes at up to this speed (m/s; a sprint burst, faster than the on-foot sprint), and the walk to the
+        /// braking car's door after it at up to this one.</summary>
+        public const float ChaseRun = 8f, ChaseApproach = 3.2f;
+        /// <summary>F may be let go this long (s) without ending the run (a key bounce, the pad's X re-pressed).</summary>
+        public const float ChaseGrace = 0.25f;
+        /// <summary>A driver who complies stops for this long (s) as the player reaches the door.</summary>
+        public const float BrakeSeconds = 5f;
         /// <summary>The driver's exit take runs this much faster: he is pulled.</summary>
         public const float PullSpeed = 1.7f;
         /// <summary>Once his feet are out he is dragged this far out from the car and towards its back (m), so he ends clear of the player.</summary>
@@ -74,7 +97,17 @@ namespace OpenCity.Vehicles
             void Joins(GameObject body, object who, Vector3 feet, float yaw, Vector3 from);
         }
 
-        public enum DriverState { None, Seated, Pulled, Stumbling }
+        public enum DriverState { None, Seated, Pulled, Stumbling, Resisting }
+
+        /// <summary>Lane car-dive: what the street may do for a moving car's driver (StreetJack implements it; without it a jacked car
+        /// keeps its pace and a fleeing driver simply gets away).</summary>
+        public interface IReacts
+        {
+            /// <summary>The driver brakes to a stop for <paramref name="seconds"/>.</summary>
+            void Brake(string id, float seconds);
+            /// <summary>The driver floors it away from the player.</summary>
+            void Flee(TrafficCar car);
+        }
 
         public IStreet Street;
         /// <summary>Read F from the devices (off: only <see cref="Press"/>).</summary>
@@ -101,6 +134,27 @@ namespace OpenCity.Vehicles
         /// <summary>A car was taken (after <see cref="CarStolen"/>, once its driver, if it had one, is in the seat): the car and whether a driver was pulled out of it
         /// (the crime the wanted level hears of).</summary>
         public event Action<PlayerCar, bool> Jacked;
+        /// <summary>Lane car-dive: a driver saw the player coming at his door and floored it (the car, where the player was).</summary>
+        public event Action<TrafficCar, Vector3> Attempted;
+        /// <summary>Lane car-dive: a driver held on and fought at the door before he was pulled out.</summary>
+        public event Action<PlayerCar> Resisted;
+
+        /// <summary>Tests and the smoke: every driver answers this way (null: CarjackOdds by the car's id).</summary>
+        public CarjackResponse? Force;
+        /// <summary>F held from code (the smoke and tests; with readKeys the key and the pad's X count too).</summary>
+        public bool HoldByCode;
+        /// <summary>Running alongside a moving car to its door (F held).</summary>
+        public bool Chasing { get; private set; }
+        public string ChaseId => Chasing ? chaseId : null;
+        /// <summary>Runs begun, the drivers who fled, the drivers who fought, how the last driver answered and why the last run ended.</summary>
+        public int Chases { get; private set; }
+        public int Flees { get; private set; }
+        public int Resists { get; private set; }
+        public CarjackResponse? LastResponse { get; private set; }
+        public string LastChaseEnd { get; private set; } = "";
+        /// <summary>The fastest the last jacked car went while the player ran for it, and its speed when he took it (m/s).</summary>
+        public float LastChaseTopSpeed { get; private set; }
+        public float LastTakenSpeed { get; private set; }
 
         CarEntry entry;
         PlayerMotor motor;
@@ -125,6 +179,14 @@ namespace OpenCity.Vehicles
         bool ownDoorDriven;
         static readonly int SpeedId = Animator.StringToHash("Speed");
 
+        // the run alongside a moving car
+        string chaseId, chaseSeat, lastCandidate;
+        float chaseAt, chaseUnheld, chaseTop;
+        bool chaseNoticed, chaseReadWas;
+        CarjackResponse chaseResponse;
+        // the answer of the car being stolen now (Resist: a struggle at the door first)
+        bool resistPending;
+
         void Awake()
         {
             entry = GetComponent<CarEntry>();
@@ -133,6 +195,7 @@ namespace OpenCity.Vehicles
 
         void OnDestroy()
         {
+            if (Chasing) EndChase("gone");
             EntryClaims.Release(this);
             if (body != null) Destroy(body);
         }
@@ -146,16 +209,35 @@ namespace OpenCity.Vehicles
             queuedPress = false;
             Prompt = null;
             CandidateId = null;
-            if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot) return;
+            if (Chasing) { StepChase(Time.deltaTime); return; }
+            if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot || entry.Diving) { NoteCandidate(null); return; }
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
-            if (!Candidate(out var target, out float metres, out string seat)) return;
+            if (!Candidate(out var target, out float metres, out string seat)) { NoteCandidate(null); return; }
             CandidateSeat = seat;
             CandidateId = target.Id;
+            NoteCandidate(target.Id);
             EntryClaims.Offer(this, EntryClaims.Score(metres, transform.position, transform.forward, target.Position, ParkedFirst));
             if (!EntryClaims.Wins(this)) return;
-            Prompt = StealPrompt;
-            if (press || (readKeys && FootPressed())) Steal(target, seat);
+            bool moving = CarjackOdds.NeedsHold(target.Speed);
+            Prompt = moving ? HoldPrompt : StealPrompt;
+            if (!press && !(readKeys && FootPressed()) && !(moving && HoldByCode)) return;
+            if (moving) BeginChase(target, seat);
+            else Steal(target, seat);
+        }
+
+        void NoteCandidate(string id)
+        {
+            if (id == lastCandidate) return;
+            lastCandidate = id;
+            if (id != null) Debug.Log($"[carjack] prompt -> {id}");
+        }
+
+        static bool FootHeld()
+        {
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            return (kb != null && kb.fKey.isPressed) || (pad != null && pad.buttonWest.isPressed && !PadRules.AimHeld(pad));
         }
 
         static bool FootPressed()
@@ -178,24 +260,33 @@ namespace OpenCity.Vehicles
             bestSeat = null;
             if (Street == null) return false;
             Vector3 feet = transform.position;
+            Vector3 forward = transform.forward;
             near.Clear();
             Street.Near(feet, NearRadius, near);
             bool found = false;
+            float bestScore = float.MaxValue;
             foreach (var c in near)
             {
-                if (c.Speed > MaxSpeed || string.IsNullOrEmpty(c.Model)) continue;
+                if (c.Speed > HoldMaxSpeed || string.IsNullOrEmpty(c.Model)) continue;
                 var data = CarEntryData.Car(c.Model);
                 if (data == null) continue;
+                // a moving car (F held, lane car-dive) is offered from further: the player runs to its door
+                float reach = CarjackOdds.NeedsHold(c.Speed) ? ChaseReach : data.entryRange + ReachExtra;
                 foreach (string id in Doors)
                 {
                     var seat = data.Seat(id);
                     if (seat?.entry == null || !seat.HasAnchors) continue;
                     Vector3 door = c.Position + c.Rotation * CarFrame.Point(seat.entry);
                     float d = Vector3.Distance(feet, door);
-                    if (d > data.entryRange + ReachExtra || d >= bestMetres) continue;
+                    if (d > reach) continue;
+                    // the door he faces as well as the nearest (lane car-dive, the crew-down follow-up: of two emptied police cars the
+                    // prompt went to the one behind him when its door was a little nearer)
+                    float score = EntryClaims.Score(d, feet, forward, door);
+                    if (score >= bestScore) continue;
                     if (Blocked(feet + Vector3.up * CarEntry.SightLift, door + Vector3.up * CarEntry.SightLift)) continue;
                     best = c;
                     bestMetres = d;
+                    bestScore = score;
                     bestSeat = id;
                     found = true;
                 }
@@ -231,8 +322,13 @@ namespace OpenCity.Vehicles
         /// comes, and the player climbs across once he is out.</summary>
         public bool Steal(TrafficCar target, string seatId)
         {
-            if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot) return false;
+            if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot || entry.Diving) return false;
             if (!Street.Take(target.Id, out var taken)) return false;
+            // how the driver answers (lane car-dive): a standing car's never flees; one who fights does so at his own door only
+            var answer = Force ?? CarjackOdds.For(target.Id, taken.Speed, false);
+            if (answer == CarjackResponse.Flee) answer = CarjackResponse.Comply;
+            LastResponse = answer;
+            LastTakenSpeed = taken.Speed;
             var spawned = PlayerCar.Spawn(taken.Model, taken.Position + Vector3.up * 0.1f, taken.Rotation, null, string.IsNullOrEmpty(taken.Paint) ? PlayerCar.DefaultPaint : taken.Paint);
             spawned.AcceptInput = false;
             spawned.Parked = true;
@@ -246,6 +342,7 @@ namespace OpenCity.Vehicles
             EntryClaims.Release(this);
             CarStolen?.Invoke(spawned);
             if (!target.Empty && !taken.Empty) SeatDriver(spawned);
+            resistPending = body != null && answer == CarjackResponse.Resist && seatId != CarEntry.Passenger;
             // from the other side he does not wait to be pulled: he gets out of his own door at once, opening it himself
             if (body != null && StolenThrough != CarEntry.Driver) { state = DriverState.Pulled; t = 0f; ownDoorDriven = true; }
             Jacked?.Invoke(spawned, body != null);
@@ -317,7 +414,21 @@ namespace OpenCity.Vehicles
         bool CarEntry.IPullOut.Pulling(float dt)
         {
             if (body == null) return false;
-            if (state == DriverState.Seated) { state = DriverState.Pulled; t = 0f; }
+            if (state == DriverState.Seated)
+            {
+                t = 0f;
+                if (resistPending)
+                {
+                    // lane car-dive: he holds on to the wheel and fights at the door first
+                    resistPending = false;
+                    state = DriverState.Resisting;
+                    Resists++;
+                    Debug.Log($"[carjack] the driver of {StolenId} fights back");
+                    Resisted?.Invoke(car);
+                }
+                else state = DriverState.Pulled;
+            }
+            if (state == DriverState.Resisting) return true;
             return state == DriverState.Pulled && t < release;
         }
 
@@ -344,6 +455,124 @@ namespace OpenCity.Vehicles
                 case DriverState.Stumbling:
                     Stumble(dt);
                     break;
+                case DriverState.Resisting:
+                    t += dt;
+                    // the entry was called off: he stays, then gets out by himself as at Seated
+                    if (entry.State == CarEntry.Phase.OnFoot) { state = DriverState.Pulled; t = 0f; ownDoorDriven = true; break; }
+                    // tugged at and pulling back: the first moments of his exit, to and fro, leaning out and back in
+                    float tug = 0.5f + 0.5f * Mathf.Sin(t * ResistRate * 2f * Mathf.PI);
+                    Pose(outClip, Mathf.Min(footOut, outClip.duration) * ResistReach * tug, outward * (ResistLean * tug));
+                    if (t >= (float)CarjackOdds.ResistSeconds) { state = DriverState.Pulled; t = 0f; }
+                    break;
+            }
+        }
+
+        /// <summary>The struggle: tugs a second, how far into his exit take a tug gets him (share of the time to his foot out), and how
+        /// far out he leans (m).</summary>
+        public const float ResistRate = 2.2f, ResistReach = 0.55f, ResistLean = 0.12f;
+
+        // ---------------------------------------------------------------- the run alongside (lane car-dive)
+
+        void BeginChase(TrafficCar target, string seat)
+        {
+            if (!EntryClaims.Engage(this)) return;
+            Chasing = true;
+            chaseId = target.Id;
+            chaseSeat = seat;
+            chaseAt = Time.time;
+            chaseUnheld = 0f;
+            chaseTop = target.Speed;
+            chaseNoticed = false;
+            chaseResponse = Force ?? CarjackOdds.For(target.Id, target.Speed, true);
+            LastResponse = null;
+            LastChaseEnd = "";
+            Chases++;
+            if (motor != null) { chaseReadWas = motor.readDevices; motor.readDevices = false; }
+            Debug.Log(FormattableString.Invariant($"[carjack] running for {target.Id} at {target.Speed * 3.6f:0} km/h ({seat} door)"));
+            StepChase(0f);
+        }
+
+        void StepChase(float dt)
+        {
+            bool held = HoldByCode || (readKeys && FootHeld());
+            chaseUnheld = held ? 0f : chaseUnheld + dt;
+            if (entry == null || Street == null || entry.State != CarEntry.Phase.OnFoot || entry.Diving) { EndChase("interrupted"); return; }
+            if (chaseUnheld > ChaseGrace) { EndChase("let go"); return; }
+            // F up for a moment (within the grace): he slows, and takes no door until it is down again
+            if (!held) { if (motor != null) motor.Intent = default; Prompt = HoldPrompt; return; }
+            if (Time.time - chaseAt > ChaseSeconds) { EndChase("too slow"); return; }
+            Vector3 feet = transform.position;
+            near.Clear();
+            Street.Near(feet, ChaseLoseM + 3f, near);
+            int i = near.FindIndex(c => c.Id == chaseId);
+            if (i < 0) { EndChase("gone"); return; }
+            var car = near[i];
+            var data = CarEntryData.Car(car.Model);
+            var seat = data?.Seat(chaseSeat);
+            if (seat?.entry == null) { EndChase("gone"); return; }
+            chaseTop = Mathf.Max(chaseTop, car.Speed);
+            Vector3 door = car.Position + car.Rotation * CarFrame.Point(seat.entry);
+            Vector3 to = door - feet;
+            to.y = 0f;
+            float d = to.magnitude;
+            if (d > ChaseLoseM) { EndChase("outrun"); return; }
+            Prompt = HoldPrompt;
+            if (!chaseNoticed && d <= (float)CarjackOdds.NoticeMetres)
+            {
+                chaseNoticed = true;
+                LastResponse = chaseResponse;
+                var reacts = Street as IReacts;
+                Debug.Log(FormattableString.Invariant($"[carjack] the driver of {car.Id} sees him coming at {car.Speed * 3.6f:0} km/h: {chaseResponse}"));
+                if (chaseResponse == CarjackResponse.Flee)
+                {
+                    reacts?.Flee(car);
+                    Flees++;
+                    Attempted?.Invoke(car, feet);
+                    EndChase("fled");
+                    return;
+                }
+                reacts?.Brake(car.Id, BrakeSeconds);
+            }
+            // at the door (and slow enough to take): the car is his, the driver is pulled out as from a standing car
+            if (d <= data.entryRange + ReachExtra && car.Speed <= HoldMaxSpeed)
+            {
+                var answer = chaseResponse;
+                EndChase("");
+                LastChaseTopSpeed = chaseTop;
+                var was = Force;
+                Force = answer == CarjackResponse.Flee ? CarjackResponse.Comply : answer;
+                if (entry != null) entry.NextApproachSpeed = ChaseApproach;
+                bool took = Steal(car, chaseSeat);
+                Force = was;
+                if (entry != null) entry.NextApproachSpeed = 0f; // used by the entry it began (or none): never a later one's
+                LastChaseEnd = took ? "taken" : "missed";
+                return;
+            }
+            if (motor == null) return;
+            // run for a point a little ahead of the door, along the car's way, faster than the car the further behind
+            Vector3 ahead = car.Rotation * Vector3.forward * (car.Speed * Mathf.Clamp(d / 8f, 0.05f, 0.4f));
+            Vector3 way = door + ahead - feet;
+            way.y = 0f;
+            if (way.sqrMagnitude < 1e-4f) way = to;
+            float speed = Mathf.Clamp(car.Speed + 1.2f + 0.8f * d, PlayerInputReader.JogSpeed, ChaseRun);
+            Vector3 local = Quaternion.Euler(0f, -motor.cameraYaw, 0f) * way.normalized; // PlayerIntent.Move is camera-relative
+            motor.Intent = new PlayerIntent { Move = new Vector2(local.x, local.z), Speed = speed, Sprint = true };
+        }
+
+        void EndChase(string why)
+        {
+            if (!Chasing) return;
+            Chasing = false;
+            if (motor != null)
+            {
+                motor.Intent = default;
+                motor.readDevices = chaseReadWas;
+            }
+            EntryClaims.Release(this);
+            if (why.Length > 0)
+            {
+                LastChaseEnd = why;
+                Debug.Log($"[carjack] the run for {chaseId} ends: {why}");
             }
         }
 

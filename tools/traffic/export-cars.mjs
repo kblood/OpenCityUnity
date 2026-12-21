@@ -46,6 +46,34 @@ export function occar({ positions, normals, part, index }) {
   return b;
 }
 
+/**
+ * The level without its triangles of no area (as float32, the dotnet CarMeshNormalsAreFinite measure): the kit's decimation can fold
+ * a thin strip flat (the Tolvan's far cab-back rib, 52 triangles, kit 0.6.1), and their vertices then carry zero normals, which URP's
+ * normalize() turns into NaN (lane U6's white blob). They cover nothing, so the coverage holds. The vertices no triangle uses any more
+ * go too (the EditMode test holds every vertex's normal to unit length). A level without any is returned as it is.
+ */
+export function dropFlat(level) {
+  const p = Float32Array.from(level.positions), keep = [];
+  for (let t = 0; t < level.index.length; t += 3) {
+    const a = level.index[t] * 3, b = level.index[t + 1] * 3, c = level.index[t + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    if (cx * cx + cy * cy + cz * cz >= 1e-20) keep.push(level.index[t], level.index[t + 1], level.index[t + 2]);
+  }
+  if (keep.length === level.index.length) return level;
+  const map = new Int32Array(level.part.length).fill(-1), positions = [], normals = [], part = [];
+  const index = keep.map(v => {
+    if (map[v] < 0) {
+      map[v] = part.length;
+      positions.push(level.positions[v * 3], level.positions[v * 3 + 1], level.positions[v * 3 + 2]);
+      normals.push(level.normals[v * 3], level.normals[v * 3 + 1], level.normals[v * 3 + 2]);
+      part.push(level.part[v]);
+    }
+    return map[v];
+  });
+  return { ...level, positions, normals, part, index, triangles: index.length / 3, vertices: part.length };
+}
+
 /** What is wrong with the committed files against the lock; empty when nothing is. */
 export function verify(root = ROOT) {
   const lock = JSON.parse(readFileSync(join(root, LOCK), 'utf8')), parts = JSON.parse(readFileSync(join(root, PARTS), 'utf8')), problems = [];
@@ -74,8 +102,9 @@ async function build(gs, only) {
     const { levels, reference, report } = await buildShell(await (await getIO()).readBinary(glb), { ...shared, ...own });
     const entry = lock.cars[car] = { source, sha256: sha256(glb), triangles: report.source.triangles, files: {} };
     const put = (path, bytes, facts) => { mkdirSync(join(ROOT, path, '..'), { recursive: true }); writeFileSync(join(ROOT, path), bytes); entry.files[path] = { sha256: sha256(bytes), bytes: bytes.length, ...facts }; };
-    for (const l of levels) {
-      const c = l.coverage;
+    for (const built of levels) {
+      const l = dropFlat(built), c = l.coverage;
+      if (l !== built) console.log(`${car}.${l.name}: dropped ${built.triangles - l.triangles} triangles of no area`);
       console.log(`${car}.${l.name}: ${l.triangles} triangles, ${l.vertices} vertices; ${l.ok ? 'ok' : 'LOST'}: ${c.lostPct} % of the worst view, largest piece ${c.largestCm2} cm2, see-through ${c.throughCm2} cm2`);
       if (!l.ok) { failed = true; continue; }
       put(`${CARS}/${car}.${l.name}.bytes`, occar(l), { triangles: l.triangles, vertices: l.vertices, lostPct: c.lostPct, largestCm2: c.largestCm2, throughCm2: c.throughCm2 });

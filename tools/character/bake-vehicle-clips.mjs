@@ -49,6 +49,7 @@ const say = m => console.error(`[bake-vehicle-clips] ${m}`);
 
 export const CARS = Object.freeze([
   { id: 'mote_hatch', short: 'mote' }, { id: 'vireo_coupe', short: 'vireo' }, { id: 'halden_suv', short: 'halden' },
+  { id: 'linden_saloon', short: 'linden' }, { id: 'skarv_gt', short: 'skarv' }, { id: 'tolvan_box', short: 'tolvan' },
 ]);
 // OpenCity src/game/vehicles/car-entry.js: ENTER_SPEED 1.45, EXIT_SPEED 1.5 (the seated idle plays at 1)
 export const TAKES = Object.freeze([

@@ -55,10 +55,12 @@ namespace OpenCity.Tests
             Assert.IsNotNull(Resources.Load<AudioClip>("CarAudio/" + t.Starter));
             Assert.IsNotNull(Resources.Load<AudioClip>("CarAudio/" + t.Shutdown));
             for (int i = 1; i < t.On.Length; i++) Assert.Greater(t.On[i].NativeRpm, t.On[i - 1].NativeRpm);
-            // per car: the three models do not sound the same
+            // per car: the models do not sound the same
             foreach (var id in CarCatalog.Slice) Assert.IsTrue(t.Cars.ContainsKey(id), id);
             Assert.Less(t.For("halden_suv").PitchScale, t.For("mote_hatch").PitchScale, "the SUV a tone lower");
             Assert.AreNotEqual(t.For("vireo_coupe").Idle, t.For("mote_hatch").Idle, "the coupe has its own idle");
+            Assert.Less(t.For("tolvan_box").PitchScale, t.For("halden_suv").PitchScale, "the box truck deepest");
+            Assert.Greater(t.For("skarv_gt").PitchScale, t.For("mote_hatch").PitchScale, "the GT revs higher");
             Assert.IsNull(Resources.Load<AudioClip>("CarAudio/engine-loop"), "the synthesised loop is gone");
         }
 

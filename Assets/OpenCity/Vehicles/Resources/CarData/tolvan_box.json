@@ -1,0 +1,132 @@
+{
+  "schema": "opencity-unity.car-data.v1",
+  "note": "Written by tools/fetch-vehicles.mjs --update from GameSystems export/vehicles (MIT): dynamics is dynamicsTuning(vehicle.json.dynamics).",
+  "id": "tolvan_box",
+  "name": "Tolvan Box Truck",
+  "source": {
+    "repo": "https://github.com/kblood/GameSystems.git",
+    "commit": "d2b2c2fe6df7afd6a530dad3a64584ced2212f59",
+    "vehicle": "export/vehicles/tolvan_box.vehicle.json",
+    "model": "export/vehicles/tolvan_box.glb",
+    "sha256": "ba7e0017854b6290bc00207d9e53535f5175eff18ce6a026aba8dd151038384a"
+  },
+  "dimensionsM": [
+    3.11,
+    3.4,
+    7.62
+  ],
+  "wheelRadiusM": 0.42,
+  "wheelbaseM": 4.2,
+  "engineGain": 1,
+  "dynamics": {
+    "massKg": 6000,
+    "wheelbaseM": 4.2,
+    "trackM": 1.94,
+    "radiusM": 0.42,
+    "centerM": [
+      0,
+      1.2,
+      0.21
+    ],
+    "chassisSizeM": [
+      2.44,
+      2.95,
+      7.58
+    ],
+    "chassisOffsetM": [
+      0,
+      1.925,
+      -0.31
+    ],
+    "chassisClearance": 0.2,
+    "chassisBelly": 0.2,
+    "chassisBellyLength": 1.75,
+    "restM": 0.3,
+    "compressionM": 0.2,
+    "droopM": 0.12,
+    "springNPerM": 150000,
+    "damperNsPerM": 9000,
+    "antiRollNPerM": 45000,
+    "grip": 0.78,
+    "longitudinalStiffnessN": 200000,
+    "corneringStiffnessN": 120000,
+    "wheelInertia": 12,
+    "brakeN": 11500,
+    "handbrakeN": 14000,
+    "rollingN": 130,
+    "handbrakeGrip": 0.56,
+    "staticGripScale": 1.1,
+    "maxSteerRad": 0.66,
+    "drag": 3.4,
+    "downforce": 0,
+    "rearDrive": 1,
+    "finalDrive": 4.1,
+    "reverseRatio": 5.5,
+    "efficiency": 0.86,
+    "reverseLimitMps": 5,
+    "ratios": [
+      6.2,
+      3.9,
+      2.5,
+      1.7,
+      1.25,
+      1
+    ],
+    "torqueCurve": [
+      [
+        650,
+        330
+      ],
+      [
+        1200,
+        640
+      ],
+      [
+        1900,
+        640
+      ],
+      [
+        2400,
+        520
+      ],
+      [
+        2600,
+        0
+      ]
+    ],
+    "idleRpm": 650,
+    "launchRpm": 1100,
+    "shiftUpRpm": 2250,
+    "shiftDownRpm": 1150,
+    "tireDamage": {
+      "punctureAmount": 0.25,
+      "rimAmount": 0.9,
+      "deflateSeconds": 4,
+      "flatDriveSeconds": 12,
+      "wearSpeedMps": 2,
+      "impactSpeedMps": 0,
+      "impactRadiusScale": 1.75,
+      "minimalPullPerM": 0.009,
+      "flat": {
+        "radiusScale": 0.78,
+        "grip": 0.26,
+        "longitudinalStiffness": 0.38,
+        "corneringStiffness": 0.32,
+        "extraRollingN": 570,
+        "minimalSpeedLimitMps": 18
+      },
+      "rim": {
+        "radiusScale": 0.61,
+        "grip": 0.08,
+        "longitudinalStiffness": 0.13,
+        "corneringStiffness": 0.12,
+        "extraRollingN": 1040,
+        "minimalSpeedLimitMps": 9
+      }
+    },
+    "crushThresholdMps": 5,
+    "crushKneeMps": 1,
+    "crushCoefficient": 0.0024,
+    "crushStrength": 3.5
+  }
+}

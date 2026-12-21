@@ -6,8 +6,9 @@ namespace OpenCity.Session
     /// <summary>
     /// Lane car-damage-polish: where a car's fire sits, in its model frame (x right, y up from the ground, z forward), measured once per
     /// model from the imported mesh: the engine bay just under the bonnet (the rig's "Hood" node, its middle a hand below its top) and
-    /// the fuel tank low in the back. The session cars and the traffic share the three slice models and their frame, so a fire sits
+    /// the fuel tank low in the back. The session cars and the traffic share the slice models and their frame, so a fire sits
     /// on the bonnet of any of them instead of a guess from the car's outer box, which put the flames in the air before the bumper.
+    /// BACKLOG 24: a model whose engine or tank is elsewhere (the mid-engine Skarv GT, the Tolvan box truck) takes the browser's point.
     /// </summary>
     public static class CarFireAnchors
     {
@@ -50,8 +51,38 @@ namespace OpenCity.Session
             }
             catch (System.ArgumentException) { }
             a = prefab != null ? Measure(prefab.transform, dims) : Guess(dims);
+            if (id != null) a = Override(id, a);
             if (id != null) cache[id] = a;
             return a;
+        }
+
+        // Engine points that are not under the bonnet, model frame (the browser's src/game/vehicles/catalog.js, JS x mirrored): the
+        // Skarv GT's V8 sits behind the cabin under its glass cover (ENGINES skarv_gt [0, 0.72, -0.96]); the cab-over truck's Hood node
+        // is the cab's front panel, so the bonnet rule would root its fire in the grille: it takes the browser's default point
+        // instead (catalog.js engine: hood pivot y - 0.08 = 1.72, length 7.62 x 0.31 = 2.36), under the cab between the front wheels.
+        // The browser has no width: the measured one stays (the Hood node's width x 0.62: 0.80 m on the Skarv, as its 1.30 m engine
+        // cover Glass_Rear would give, 0.89 m on the Tolvan).
+        static readonly Dictionary<string, Vector3> Engines = new Dictionary<string, Vector3>
+        {
+            ["skarv_gt"] = new Vector3(0f, 0.72f, -0.96f),
+            ["tolvan_box"] = new Vector3(0f, 1.72f, 2.36f),
+        };
+
+        // Fuel tanks away from the low back (catalog.js LEAKS, JS x mirrored): the truck's hangs on the right frame rail, mid-length.
+        static readonly Dictionary<string, Vector3> Tanks = new Dictionary<string, Vector3>
+        {
+            ["tolvan_box"] = new Vector3(-0.8f, 0.42f, 0.55f),
+        };
+
+        /// <summary><paramref name="measured"/> with the browser's per-model engine and tank points where it has them. An engine point
+        /// sits <see cref="UnderHood"/> under the top it burns through, as the measured ones do.</summary>
+        static Anchors Override(string id, Anchors measured)
+        {
+            Vector3 engine = measured.Engine, tank = measured.Tank;
+            float top = measured.HoodTop;
+            if (Engines.TryGetValue(id, out var e)) { engine = e; top = e.y + UnderHood; }
+            if (Tanks.TryGetValue(id, out var t)) tank = t;
+            return new Anchors(engine, measured.EngineWidth, top, tank, measured.Box, measured.FromHood);
         }
 
         /// <summary>The anchors of a model under <paramref name="root"/> (an instance or the prefab itself).</summary>

@@ -96,12 +96,17 @@ LAYERS = [
 
 
 # The runtime table (Resources/CarAudio/car-engine.json, read by CarEngineAudio.cs). Per car: which idle it has and a pitch
-# scale (sim rpm * pitchScale = the rpm the layers are matched against), so the three models sound apart from one source engine.
+# scale (sim rpm * pitchScale = the rpm the layers are matched against), so the models sound apart from one source engine.
 PITCH_CLAMP = [0.77, 1.3]  # a layer is never played more than 23 % slower or 30 % faster than it was recorded
 CAR_PROFILES = {
     'mote_hatch': dict(idle='car_idle_a', pitchScale=1.0),   # the small hatch: the Saxo-like idle as recorded
     'halden_suv': dict(idle='car_idle_a', pitchScale=0.9),   # the SUV: same engine family, a tone lower
     'vireo_coupe': dict(idle='car_idle_b', pitchScale=1.0),  # the coupe: the throaty idle (holed silencer)
+    # BACKLOG 24 (no recordings of their own yet; the browser's 'truck' sample is not here). The browser's ENGINE_GAIN
+    # (catalog.js: linden_saloon 0.55) is not in this table: it comes with the car data (CarData engineGain, PlayerCar.EngineGain).
+    'linden_saloon': dict(idle='car_idle_a', pitchScale=0.9),  # the luxury saloon: smooth and low, like the SUV
+    'skarv_gt': dict(idle='car_idle_b', pitchScale=1.1),       # the mid-engine GT: the throaty idle, revved a tone higher
+    'tolvan_box': dict(idle='car_idle_a', pitchScale=0.8),     # the box truck: deepest (pitchClamp's 0.77 floor bounds it)
 }
 
 

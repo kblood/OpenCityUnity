@@ -184,7 +184,7 @@ class Sheets:
 
     def __init__(s, c, door, pick=sheet):
         s.c, s.door = c, door
-        parts = [p for p in car(c)[0] if pick(p["mat"])]
+        parts = [p for p in car(c)[0] if pick(p["mat"]) or (pick is sheet and p["ext"])]
         s.sets = []
         for mine in (False, True):
             ps = [p for p in parts if (p["door"] == door and bool(door)) == mine]
@@ -226,7 +226,7 @@ def takes(name):
 
 def check(name, every=2, top=6):
     P, Q, f, c = takes(name)
-    cid = {"mote": "mote_hatch", "vireo": "vireo_coupe", "halden": "halden_suv"}[name.split("_")[1]]
+    cid = CID[name.split("_")[1]]
     S = Sheets(cid, c["doorNode"] if c else "")
     i = np.arange(0, len(P), every)
     pick = np.arange(0, len(SV), 1)

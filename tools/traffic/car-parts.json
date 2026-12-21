@@ -234,6 +234,291 @@
      ]
     }
    ]
+  },
+  "linden_saloon": {
+   "comment": "The carkit saloon (CC0). wheels: the interior Wheel_Steering_Column / Wheel_Steering_Hub would match Wheel_*, so the wheels are named one by one. Chrome_Bright (window surrounds, grille, rim lips) and the blank plates are bright metal.",
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_White",
+      "Lamp_LED_DRL",
+      "Lamp_Projector_Lens"
+     ],
+     "front": true
+    },
+    {
+     "part": 3,
+     "node": "Lamp_Indicator_F*"
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lamp_Lens_Red",
+      "Lamp_LED_Red",
+      "Lamp_LED_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": "Lamp_Indicator_R*"
+    },
+    {
+     "part": 10,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_Reverse"
+     ],
+     "rear": true
+    },
+    {
+     "part": 10,
+     "material": [
+      "Metal_WheelAlloy",
+      "Chrome_Bright",
+      "Plate_Blank"
+     ]
+    }
+   ],
+   "wheels": {
+    "node": [
+     "Wheel_FL*",
+     "Wheel_FR*",
+     "Wheel_RL*",
+     "Wheel_RR*",
+     "Steer_*"
+    ],
+    "tyre": [
+     "Tire_*"
+    ],
+    "rimPart": 10
+   }
+  },
+  "skarv_gt": {
+   "comment": "The carkit GT (CC0): the same materials and nodes as linden_saloon; Chrome_Bright here is the exhaust tips and the rim lips. Its bonnet (y 0.59..0.74) sits lower than the front tyres' tops plus the kit's 5 cm (0.74), so the front wheel well box would stand through it (13.5 % of the top view lost): only the rear wheels are stand-ins, the front ones are reduced with the body. That costs a little over the near budget, hence 11800 there.",
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_White",
+      "Lamp_LED_DRL",
+      "Lamp_Projector_Lens"
+     ],
+     "front": true
+    },
+    {
+     "part": 3,
+     "node": "Lamp_Indicator_F*"
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lamp_Lens_Red",
+      "Lamp_LED_Red",
+      "Lamp_LED_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": "Lamp_Indicator_R*"
+    },
+    {
+     "part": 10,
+     "material": [
+      "Lamp_Lens_Clear",
+      "Lamp_LED_Reverse"
+     ],
+     "rear": true
+    },
+    {
+     "part": 10,
+     "material": [
+      "Metal_WheelAlloy",
+      "Chrome_Bright",
+      "Plate_Blank"
+     ]
+    }
+   ],
+   "wheels": {
+    "node": [
+     "Wheel_RL*",
+     "Wheel_RR*",
+     "Steer_RL*",
+     "Steer_RR*"
+    ],
+    "tyre": [
+     "Tire_RL",
+     "Tire_RR"
+    ],
+    "rimPart": 10
+   },
+   "levels": [
+    {
+     "name": "near",
+     "triangles": 11800,
+     "wheels": {
+      "segments": 24,
+      "bands": 4,
+      "rimTriangles": 360,
+      "hubM": 0.045
+     }
+    },
+    {
+     "name": "far",
+     "method": "wrap",
+     "triangles": 2000,
+     "wheels": {
+      "segments": 14,
+      "bands": 3
+     },
+     "coverage": {
+      "maxLostPct": 1,
+      "maxPieceCm2": 100
+     }
+    }
+   ]
+  },
+  "tolvan_box": {
+   "comment": "The box truck (MIT): the Halden's lamp set. Head lamps by node: Lens_Clear also covers the roof marker on the box and the plate lamp. The front indicator is the amber strip under each head lamp lens; the cab-side repeater (|x| 1.15) stays trim. Box_Skin, Metal_Alu and Metal_Chrome (the light grey box, its rails, the grille bars) are bright metal, the only light part; Paint is the cab only, as in the browser. Bumper_Steel (0.08 grey) and Chassis_Black stay trim. The liner is bright metal: it shows through the seams of the roll door and the box (dark, those lost 1.4 % of the rear view), and only as a 2 cm line under the cab doors. Only the front wheels are stand-ins: the kit makes the twin rear tyres one wide tyre whose cap misses the far view (2864 cm2 lost); the rear wheels are reduced with the body. A truck is 2.4 times a car's side, so the far level has 3000 triangles and the largest lost piece may be 300 cm2 near (a 1.5 m line one pixel high) and 200 cm2 far.",
+   "parts": [
+    {
+     "part": 0,
+     "material": "Paint"
+    },
+    {
+     "part": 2,
+     "node": "Glass_*"
+    },
+    {
+     "part": 3,
+     "node": [
+      "Lamp_Head_*",
+      "Bumper_Front_Shell"
+     ],
+     "material": [
+      "Lens_Clear",
+      "Lamp_LED_Head"
+     ]
+    },
+    {
+     "part": 3,
+     "node": "Lamp_Indicator_F*",
+     "within": [
+      [
+       -1.1,
+       1.2,
+       3.25
+      ],
+      [
+       1.1,
+       1.35,
+       3.35
+      ]
+     ]
+    },
+    {
+     "part": 4,
+     "material": [
+      "Lens_Red",
+      "Lamp_LED_Tail",
+      "Lamp_LED_Brake"
+     ],
+     "rear": true
+    },
+    {
+     "part": 4,
+     "node": "Lamp_Indicator_R*"
+    },
+    {
+     "part": 10,
+     "material": [
+      "Lens_Clear",
+      "Lamp_LED_Reverse"
+     ],
+     "rear": true
+    },
+    {
+     "part": 10,
+     "node": "Wheel_*",
+     "material": [
+      "Wheel_Steel",
+      "Metal_Chrome"
+     ]
+    },
+    {
+     "part": 10,
+     "material": [
+      "Box_Skin",
+      "Metal_Alu",
+      "Metal_Chrome"
+     ]
+    }
+   ],
+   "liner": {
+    "part": 10
+   },
+   "wheels": {
+    "node": [
+     "Wheel_FL*",
+     "Wheel_FR*",
+     "Steer_FL*",
+     "Steer_FR*"
+    ],
+    "tyre": [
+     "Tire_FL",
+     "Tire_FR"
+    ],
+    "rimPart": 10
+   },
+   "levels": [
+    {
+     "name": "near",
+     "triangles": 12000,
+     "wheels": {
+      "segments": 24,
+      "bands": 4,
+      "rimTriangles": 360,
+      "hubM": 0.045
+     },
+     "coverage": {
+      "maxLostPct": 1,
+      "maxPieceCm2": 300
+     }
+    },
+    {
+     "name": "far",
+     "method": "wrap",
+     "triangles": 3000,
+     "wheels": {
+      "segments": 14,
+      "bands": 3
+     },
+     "coverage": {
+      "maxLostPct": 1,
+      "maxPieceCm2": 200
+     }
+    }
+   ]
   }
  },
  "wheels": {

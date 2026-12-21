@@ -23,7 +23,7 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void EveryTrafficCarHasItsFourIndicatorsMarked([Values(0, 1, 2)] int model, [Values(0, 1)] int lod)
+        public void EveryTrafficCarHasItsFourIndicatorsMarked([Values(0, 1, 2, 3, 4, 5)] int model, [Values(0, 1)] int lod)
         {
             var mesh = Built(model, lod);
             var v = mesh.vertices;

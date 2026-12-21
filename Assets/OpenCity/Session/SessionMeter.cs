@@ -76,7 +76,7 @@ namespace OpenCity.Session
             return next != null && TrafficGraph.ProjectArc(next, x, z).Distance - halfWidth < InTheLane;
         }
 
-        readonly List<(double x, double z, double yaw, double width)> parkedNear = new List<(double, double, double, double)>();
+        readonly List<(double x, double z, double yaw, double width, double length)> parkedNear = new List<(double, double, double, double, double)>();
 
         /// <summary>What a standing traffic car's junction shows: its signal's interval and green, walkers on its crossings.</summary>
         string Waiting(GameSystems.Traffic.TrafficCar car)
@@ -113,6 +113,15 @@ namespace OpenCity.Session
             }
             stillAt.Append(Controller(at));
             if (Session.Street.Heads != null) stillAt.Append("; pedestrian heads ").Append(Session.Street.Heads.Describe(at));
+            // what held the car itself (lane car-models): its model, a halt, its gate, a blocker it waits to pass
+            double now = Session.Runner.SimTime;
+            stillAt.Append(string.Format(Inv, "; model {0}, halt {1}, held {2}, gate {3}, blocked {4}, pass {5}, abandoning {6}, standoff {7}",
+                OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car)],
+                car.HaltUntil > now ? string.Format(Inv, "{0:0} s left", car.HaltUntil - now) : "-",
+                car.HeldUntil > now ? string.Format(Inv, "{0:0} s left", car.HeldUntil - now) : "-",
+                car.Gate ?? "-", car.Blocked, car.Pass?.Obstacle?.Id ?? "-", car.Abandoning,
+                // a standoff with the player's vehicle (it holds until he goes) printed nothing: "no known reason"
+                car.StandoffSince != null ? string.Format(Inv, "{0:0} s{1}", now - car.StandoffSince.Value, car.BackedOff ? ", backed off" : "") : "-"));
             return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead ({9} parked); {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
                 car.Edge, edge.Length - car.S, ahead + parked, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt, parked);
         }
@@ -236,17 +245,19 @@ namespace OpenCity.Session
             CarsMax = Math.Max(CarsMax, runner.Traffic.Count);
             if (Session.Crowd != null && Session.Crowd.Running && !Session.Crowd.Paused) { PeopleMin = Math.Min(PeopleMin, Session.Crowd.Visible); PeopleMax = Math.Max(PeopleMax, Session.Crowd.Visible); }
 
-            // the player's vehicle against the traffic, footprint to footprint
+            // the player's vehicle against the traffic, footprint to footprint: its body, as the traffic kit sees it and as the traffic
+            // cars are measured (their proxy boxes), not its mirror-to-mirror width
             Transform mine = Session.Car != null ? Session.Car.Model : Session.Bike != null ? Session.Bike.transform : null;
             if (mine != null)
             {
                 Vector2 js = Session.City.Js(mine.position);
-                double yaw = CitySetup.JsYaw(mine), length = Session.Car != null ? Session.Car.Data.DimensionsM.z : 2.1, width = Session.Car != null ? Session.Car.Data.DimensionsM.x : 0.7;
+                double yaw = CitySetup.JsYaw(mine), length = Session.Car != null ? Session.Car.Data.DimensionsM.z : 2.1, width = Session.Car != null ? Session.Car.BodyWidthM : 0.7;
                 foreach (var car in runner.Traffic.Cars)
                 {
                     double dx = car.Pose.X - js.x, dz = car.Pose.Z - js.y;
                     if (dx * dx + dz * dz > 400) continue;
-                    double gap = BoxGap(js.x, js.y, yaw, length, width, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM);
+                    TrafficRunner.Footprint(car, out double cx, out double cz, out double carLength, out double carWidth);
+                    double gap = BoxGap(js.x, js.y, yaw, length, width, cx, cz, car.Pose.Yaw, carLength, carWidth);
                     MinGapM = Math.Min(MinGapM, gap);
                     if (gap < 2.5)
                     {

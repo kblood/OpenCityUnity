@@ -30,13 +30,16 @@ namespace OpenCity.Tests
         }
 
         [Test]
-        public void TheImportedCarShowsEveryPanel([Values("mote_hatch", "vireo_coupe", "halden_suv")] string model, [Values("near", "far")] string lod)
+        public void TheImportedCarShowsEveryPanel([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string model,
+            [Values("near", "far")] string lod)
         {
             var mesh = Built(model, lod);
             var worst = Worst(mesh, model);
             TestContext.WriteLine($"{model}.{lod}: {mesh.triangles.Length / 3} triangles, {mesh.vertexCount} vertices, {worst.LostPct:0.00} % lost, largest piece {worst.LargestCm2:0} cm2, see-through {worst.ThroughCm2:0} cm2");
             Assert.That(worst.LostPct, Is.LessThan(1.0));
-            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? 60.0 : 100.0));
+            // tools/traffic/car-parts.json's limits; the truck's own (its side is 2.4 times a car's)
+            bool truck = model == "tolvan_box";
+            Assert.That(worst.LargestCm2, Is.LessThan(lod == "near" ? (truck ? 300.0 : 60.0) : (truck ? 200.0 : 100.0)));
             Assert.That(worst.ThroughCm2, Is.LessThan(120.0));
             foreach (var n in mesh.normals) Assert.That(n.magnitude, Is.EqualTo(1f).Within(0.02f));
             UnityEngine.Object.DestroyImmediate(mesh);

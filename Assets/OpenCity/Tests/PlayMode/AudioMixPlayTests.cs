@@ -148,7 +148,7 @@ namespace OpenCity.Tests
 
             var hosts = new GameObject("horns");
             made.Add(hosts);
-            foreach (var (id, clip) in new[] { ("halden_suv", "horn_deep"), ("vireo_coupe", "horn_dual") })
+            foreach (var (id, clip) in new[] { ("halden_suv", "horn_deep"), ("vireo_coupe", "horn_dual"), ("linden_saloon", "horn_dual"), ("skarv_gt", "horn_dual"), ("tolvan_box", "horn_deep") })
             {
                 var horn = new CarHorn(hosts, id);
                 horn.Update(true, 0.02f);
@@ -156,6 +156,10 @@ namespace OpenCity.Tests
                 Assert.AreEqual(clip, horn.Source.clip.name, id);
                 horn.Silence();
             }
+            // BACKLOG 24: ids whose last word is no kit class take CarHorn.Classes (the truck's deep horn, slower than the SUV's)
+            Assert.AreEqual("truck", CarHorn.ProfileOf("tolvan_box").Class);
+            Assert.Less(CarHorn.ProfileOf("tolvan_box").Pitch, CarHorn.ProfileOf("halden_suv").Pitch);
+            Assert.AreEqual("coupe", CarHorn.ProfileOf("skarv_gt").Class);
         }
 
         [UnityTest]

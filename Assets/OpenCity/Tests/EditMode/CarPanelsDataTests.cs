@@ -78,7 +78,8 @@ namespace OpenCity.Tests
             }
         }
 
-        /// <summary>Shift+F at the driver's door takes the seat behind it; at the passenger's door the passenger seat; never the driver's.</summary>
+        /// <summary>Shift+F at the driver's door takes the seat behind it; at the passenger's door the passenger seat; never the driver's.
+        /// A two-seater has the passenger seat only.</summary>
         [Test]
         public void ShiftFPicksTheNearestSeatButTheDriversOne([ValueSource(nameof(Cars))] string id)
         {
@@ -87,6 +88,17 @@ namespace OpenCity.Tests
                 Entry = new Vec3(s.entry[0], s.entry[1], s.entry[2]) }).ToList();
             var order = new List<int>();
             Vec3 At(string seat) { var e = car.Seat(seat).entry; return new Vec3(e[0], e[1], e[2]); }
+            if (!car.seats.Any(s => s.role == CarEntry.Rear))
+            {
+                // a two-seater (BACKLOG 24: the Skarv GT, the Tolvan): at the passenger's door the passenger seat; the driver's door is
+                // out of reach of any other seat, and the driver's seat is never offered
+                CarSeats.ByDistance(spots, At(CarEntry.Passenger), car.entryRange, true, order);
+                Assert.IsNotEmpty(order);
+                Assert.AreEqual(CarEntry.Passenger, car.seats[order[0]].id);
+                CarSeats.ByDistance(spots, At(CarEntry.Driver), car.entryRange, true, order);
+                CollectionAssert.DoesNotContain(order.Select(i => car.seats[i].id).ToList(), CarEntry.Driver);
+                return;
+            }
             CarSeats.ByDistance(spots, At(CarEntry.Driver), car.entryRange, true, order);
             Assert.IsNotEmpty(order);
             Assert.AreEqual("rear-left", car.seats[order[0]].id, "behind the driver");

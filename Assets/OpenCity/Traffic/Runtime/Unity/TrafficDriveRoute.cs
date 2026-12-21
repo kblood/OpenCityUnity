@@ -204,7 +204,7 @@ namespace OpenCity.Traffic
                 runner.observer = car.Model;
                 runner.PlayerBody = car.Rig.Body;
                 runner.PlayerLengthM = car.Data.DimensionsM.z;
-                runner.PlayerWidthM = car.Data.DimensionsM.x;
+                runner.PlayerWidthM = car.BodyWidthM;
                 runner.FastForward(Num("warm", 60));
                 for (int i = 0; i < 60; i++) yield return null; // settle on the springs, the views draw
                 chase.Snap();
@@ -218,14 +218,17 @@ namespace OpenCity.Traffic
                     minGap = Math.Min(minGap, runner.NearestToPlayerM);
                     drawnMax = Math.Max(drawnMax, runner.Drawn);
                     proxiesMax = Math.Max(proxiesMax, runner.ProxiesLive);
-                    // the gap between the player car's footprint and each traffic car's (oriented boxes, the browser's car size)
+                    // the gap between the player car's footprint and each traffic car's (oriented boxes, each model's proxy box:
+                    // CarCatalog.ProxyBoxes, the old three the browser's one car size)
                     Vector2 p = JsXZ(car.Model.position);
                     Vector2 f = Heading(JsYaw(car.Model));
                     foreach (var other in runner.Traffic.Cars)
                     {
                         Vector2 q = new Vector2((float)other.Pose.X, (float)other.Pose.Z);
                         if ((q - p).sqrMagnitude > 14f * 14f) continue;
-                        double gap = BoxGap(p, f, playerWidth, playerLength, q, Heading((float)other.Pose.Yaw), TrafficRunner.CarWidthM, TrafficRunner.CarLengthM);
+                        var box = CarCatalog.ProxyBoxes[CarCatalog.ModelOf(other)];
+                        Vector2 g = Heading((float)other.Pose.Yaw);
+                        double gap = BoxGap(p, f, playerWidth, playerLength, q + g * box[3], g, box[0], box[2]);
                         minBoxGap = Math.Min(minBoxGap, gap);
                     }
                 }

@@ -14,7 +14,7 @@ namespace OpenCity.Tests
     /// </summary>
     public class CarEntryClearanceTests
     {
-        static string[] Takes() => new[] { "mote", "vireo", "halden" }.SelectMany(c => new[] { "enter_d", "enter_p", "idle", "exit_d", "exit_p" }.Select(k => $"veh_{c}_{k}")).ToArray();
+        static string[] Takes() => new[] { "mote", "vireo", "halden", "linden", "skarv", "tolvan" }.SelectMany(c => new[] { "enter_d", "enter_p", "idle", "exit_d", "exit_p" }.Select(k => $"veh_{c}_{k}")).ToArray();
 
         /// <summary>Poses per baked frame: a hand does 5 cm in one, enough to pass a door's edge between two clear frames.</summary>
         const int Between = 4;
@@ -85,7 +85,7 @@ namespace OpenCity.Tests
         /// <summary>The cross-fade from sitting to getting out: the hands come off the wheel without passing through the dash, however short
         /// the tier makes it (the Vireo's left fingers went 2.9 cm into it on LOW).</summary>
         [UnityTest]
-        public IEnumerator TheHandsLeaveTheWheelClearOfTheDash([Values("mote", "vireo", "halden")] string car, [Values(1f, 0.6f, 0.35f)] float tierScale)
+        public IEnumerator TheHandsLeaveTheWheelClearOfTheDash([Values("mote", "vireo", "halden", "linden", "skarv", "tolvan")] string car, [Values(1f, 0.6f, 0.35f)] float tierScale)
         {
             VehicleClip exit = VehicleClips.Get($"veh_{car}_exit_d"), idle = VehicleClips.Get($"veh_{car}_idle");
             var player = Object.Instantiate(Resources.Load<GameObject>(PlayerRoute.PrefabResource));
@@ -113,7 +113,7 @@ namespace OpenCity.Tests
 
         /// <summary>The last hold of a way out is the push that shuts the door. Once the hand is off it (0.15 s) he stands up and that is all: the chest must not swing round.</summary>
         [UnityTest]
-        public IEnumerator HeStandsStraightOnceTheDoorIsPushed([Values("mote", "vireo", "halden")] string car, [Values("d", "p")] string side)
+        public IEnumerator HeStandsStraightOnceTheDoorIsPushed([Values("mote", "vireo", "halden", "linden", "skarv", "tolvan")] string car, [Values("d", "p")] string side)
         {
             var clip = VehicleClips.Get($"veh_{car}_exit_{side}");
             var push = clip.holds.Last();

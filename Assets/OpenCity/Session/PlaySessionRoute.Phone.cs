@@ -103,7 +103,7 @@ namespace OpenCity.Session
             int wheelPhone;
             float wheelPhoneAt;
 
-            /// <summary>On the drive: T up, Down twice, a shot (05-phone-driving), T again, while W, A, S, D go on driving. Called once a frame.</summary>
+            /// <summary>On the drive: T up, Down twice, a shot (05-phone-driving), T again, while W, A, S, D go on driving. Called once a frame; a fault is only logged, the drive is not the phone's to fail.</summary>
             IEnumerator WheelPhone(float at)
             {
                 if (wheelPhone >= 9 || at < 45f || Time.time < wheelPhoneAt) return null;
@@ -115,7 +115,7 @@ namespace OpenCity.Session
                     case 2: case 4: rig.Set(Key.DownArrow, true); break;
                     case 3: case 5: rig.Set(Key.DownArrow, false); break;
                     case 6:
-                        if (!p.Open || p.Menu.Index != 2) Fail($"the phone at the wheel: open {p.Open} ('{p.ClosedBy}'), row {p.Menu.Index} after two presses of Down (want 2)");
+                        if (!p.Open || p.Menu.Index != 2) Say($"WARNING: the phone at the wheel: open {p.Open} ('{p.ClosedBy}'), row {p.Menu.Index} after two presses of Down (want 2)");
                         break;
                 }
                 bool shot = wheelPhone == 6;

@@ -31,6 +31,7 @@
         "GameSystems.Parking",
         "GameSystems.Crowd",
         "GameSystems.HitReact",
+        "GameSystems.Melee",
         "GameSystems.Saves",
         "GameSystems.Shops",
         "Unity.RenderPipelines.Core.Runtime",

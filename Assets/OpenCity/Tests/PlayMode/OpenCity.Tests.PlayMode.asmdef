@@ -37,6 +37,7 @@
         "GameSystems.Police",
         "Unity.AI.Navigation",
         "GameSystems.HitReact",
+        "GameSystems.Melee",
         "GameSystems.Shops",
         "GameSystems.Smashables",
         "GameSystems.Saves",

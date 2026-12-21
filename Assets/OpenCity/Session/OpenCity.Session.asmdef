@@ -25,6 +25,7 @@
         "GameSystems.Wanted",
         "GameSystems.Parking",
         "GameSystems.HitReact",
+        "GameSystems.Melee",
         "GameSystems.Police",
         "Unity.AI.Navigation",
         "GameSystems.Missions",

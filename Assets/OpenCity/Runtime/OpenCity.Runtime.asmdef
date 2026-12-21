@@ -16,6 +16,7 @@
         "GameSystems.Weapons",
         "GameSystems.Wanted",
         "GameSystems.HitReact",
+        "GameSystems.Melee",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Mathematics"

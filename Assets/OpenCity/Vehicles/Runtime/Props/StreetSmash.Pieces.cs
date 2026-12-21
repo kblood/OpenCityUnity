@@ -25,6 +25,13 @@ namespace OpenCity.Vehicles
             public float BumpAfter;
             /// <summary>The machines whose colliders this piece ignores now (cleared when its colliders are enabled again, which forgets the pairs).</summary>
             public readonly HashSet<int> Ignored = new HashSet<int>();
+            /// <summary>When a machine's body last held it up (Time.time; <see cref="KeepOffCars"/> moved it out), the level way off
+            /// that machine, and whether the machine was standing or creeping then.</summary>
+            public float HeldAt = -1f;
+            public Vector3 Off;
+            public bool HeldSlow;
+            /// <summary>Seconds it has leant on a standing machine, and no nudge off before this (Time.time).</summary>
+            public float Leaning, NudgeAt;
         }
 
         DebrisLedger ledger;
@@ -109,6 +116,9 @@ namespace OpenCity.Vehicles
             piece.Born = Time.time;
             // the machine that broke it paid already: no bump on its own fresh piece (KeepOffCars keeps the piece out of its body)
             piece.BumpAfter = Time.time + LaunchGrace;
+            piece.HeldAt = -1f;
+            piece.Leaning = 0f;
+            piece.NudgeAt = 0f;
             p.Piece = plan.Slot;
 
             var go = piece.Go;
@@ -212,14 +222,68 @@ namespace OpenCity.Vehicles
                 var body = piece.Body;
                 if (!body.isKinematic) KeepOffCars(piece);
                 piece.Still = SmashRules.StillFor(piece.Still, body.linearVelocity.magnitude, body.angularVelocity.magnitude, dt);
-                if (SmashRules.Settled(piece.Still, Time.time - piece.Born) || body.position.y < -50f) Freeze(i);
+                if (body.position.y < -50f) { Freeze(i); continue; }
+                // held up by a machine: never put to rest there (a frozen pole stayed propped on a car's side), it is nudged off
+                if (!body.isKinematic && Time.time - piece.HeldAt < HeldMemory) { LeanOff(piece, dt); continue; }
+                piece.Leaning = 0f;
+                if (SmashRules.Settled(piece.Still, Time.time - piece.Born)) Freeze(i);
             }
+        }
+
+        /// <summary>A piece held up by a machine's body this recently (s) still leans on it (gravity puts it back in every frame or two).</summary>
+        public const float HeldMemory = 0.25f;
+        /// <summary>A piece that has leant this long (s) on a standing machine is nudged off it, and again every <see cref="NudgeEvery"/> s.</summary>
+        public const float LeanSeconds = 1.5f, NudgeEvery = 0.75f;
+        /// <summary>The nudge: level speed off the machine (m/s) and a pole's tip-down spin (rad/s).</summary>
+        public const float NudgeMps = 1.2f, NudgeSpin = 1.5f;
+
+        /// <summary>Nudges the pieces gave off machines they leant on.</summary>
+        public int Nudges { get; private set; }
+
+        /// <summary>
+        /// A piece leaning on a standing machine (a pole's top on a car's side or sill, a bin on a bonnet): the machine's colliders
+        /// do not touch it (only <see cref="KeepOffCars"/> moves it out), so nothing lets it slide off. After <see cref="LeanSeconds"/>
+        /// it is pushed level off the machine, a pole's high end tips down, and after three times that it is also moved 0.25 m off.
+        /// A machine that moves carries or pushes the piece as before.
+        /// </summary>
+        void LeanOff(Piece piece, float dt)
+        {
+            if (!piece.HeldSlow) { piece.Leaning = 0f; return; }
+            piece.Leaning += dt;
+            float now = Time.time;
+            if (piece.Leaning < LeanSeconds || now < piece.NudgeAt) return;
+            piece.NudgeAt = now + NudgeEvery;
+            Nudges++;
+            var body = piece.Body;
+            Vector3 off = piece.Off, v = body.linearVelocity;
+            float along = Vector3.Dot(v, off);
+            if (along < NudgeMps) body.linearVelocity = v + off * (NudgeMps - along);
+            if (piece.Capsule.enabled && Footprint(piece, out Vector3 a, out Vector3 b, out _, out _))
+            {
+                // the spin about the level axis square to the pole that takes its high end down
+                Vector3 up = b.y >= a.y ? b - a : a - b;
+                Vector3 axis = Vector3.Cross(Vector3.up, up);
+                if (axis.sqrMagnitude > 1e-4f)
+                {
+                    // at least NudgeSpin about that axis, not added each nudge (it would build up while the pole still leans)
+                    axis.Normalize();
+                    float spin = Vector3.Dot(body.angularVelocity, axis);
+                    if (spin < NudgeSpin) body.angularVelocity += axis * (NudgeSpin - spin);
+                }
+            }
+            if (piece.Leaning > LeanSeconds * 3f)
+            {
+                body.position += off * 0.25f;
+                piece.Go.transform.position = body.position;
+            }
+            body.WakeUp();
         }
 
         /// <summary>
         /// A loose piece ignores the player cars' colliders (it would count as their crash and lift their wheels), so a car that
         /// drives on into a falling pole would pass through it: the piece alone is moved out of the car's body and carried at the
-        /// car's speed along the way out, so it rests on the bonnet or slides off it, and the car feels nothing.
+        /// car's speed along the way out, so it rides on the bonnet or slides off it, and the car feels nothing. A standing
+        /// machine does not hold it up for long (<see cref="LeanOff"/>).
         /// </summary>
         void KeepOffCars(Piece piece)
         {
@@ -237,12 +301,15 @@ namespace OpenCity.Vehicles
                     if (cc == null || !cc.enabled || cc.isTrigger) continue;
                     var ct = cc.transform;
                     if (!Physics.ComputePenetration(mine, body.position, body.rotation, cc, ct.position, ct.rotation, out Vector3 dir, out float depth)) continue;
+                    Vector3 off = OffOf(piece, m, out bool beside);
                     // never down: the road is under the machine, and a pole teleported below the floor pan of a parked car fell through
-                    // it (play-session fallen-prop leg, lane tree-colliders); sideways when it can, else up over the body
+                    // it (play-session fallen-prop leg, lane tree-colliders); sideways when it can. A piece mostly beside the machine
+                    // (a pole's tip under the sill) is slid out level away from it, not lifted (lifted, it hooked on the body's lower
+                    // edge and stayed propped: flakes-2); else up over the body, as before
                     if (dir.y < 0f)
                     {
                         Vector3 level = new Vector3(dir.x, 0f, dir.z);
-                        dir = level.sqrMagnitude > 0.25f ? level.normalized : Vector3.up;
+                        dir = level.sqrMagnitude > 0.25f ? level.normalized : beside && off != Vector3.zero ? off : Vector3.up;
                     }
                     body.position += dir * (depth + 0.005f);
                     piece.Go.transform.position = body.position;
@@ -250,8 +317,23 @@ namespace OpenCity.Vehicles
                     Vector3 v = body.linearVelocity;
                     float along = Vector3.Dot(v, dir), floor = Mathf.Max(0f, Vector3.Dot(carV, dir));
                     if (along < floor) body.linearVelocity = v + dir * (floor - along);
+                    piece.HeldAt = Time.time;
+                    piece.HeldSlow = new Vector2(carV.x, carV.z).magnitude < ArmSpeed;
+                    piece.Off = off != Vector3.zero ? off : Level(dir, Level(m.Model.right, Vector3.right));
                 }
             }
+        }
+
+        /// <summary>The level unit way from the machine's centre to the piece's centre of mass (zero within 0.2 m of it), and whether
+        /// that centre lies outside the machine's footprint (a pole leaning on its side). The centre of mass, not the nearest point:
+        /// a pole's tip on the roof past the car's middle would point the wrong way.</summary>
+        static Vector3 OffOf(Piece piece, in Mover m, out bool beside)
+        {
+            Vector3 d = piece.Body.worldCenterOfMass - m.Model.position;
+            d.y = 0f;
+            Vector3 f = Level(m.Model.forward, Vector3.forward), r = new Vector3(f.z, 0f, -f.x);
+            beside = Mathf.Abs(Vector3.Dot(d, r)) > m.Size.x * 0.5f || Mathf.Abs(Vector3.Dot(d, f)) > m.Size.z * 0.5f;
+            return d.sqrMagnitude > 0.04f ? d.normalized : Vector3.zero;
         }
 
         // ---- a piece lying in the road is an obstacle: the machine that drives into it bumps it ----
@@ -416,6 +498,10 @@ namespace OpenCity.Vehicles
             if (ledger != null && slot < ledger.Pieces) ledger.Rest(slot);
             var piece = slot < pieces.Length ? pieces[slot] : null;
             if (piece == null || piece.Body == null) return;
+            // a woken piece starts its lean grace afresh (lane flakes-2 review: no instant 0.25 m jump off a car)
+            piece.HeldAt = -1f;
+            piece.Leaning = 0f;
+            piece.NudgeAt = 0f;
             if (!piece.Body.isKinematic)
             {
                 piece.Body.linearVelocity = Vector3.zero;

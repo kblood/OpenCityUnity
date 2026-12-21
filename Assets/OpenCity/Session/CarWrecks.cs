@@ -67,6 +67,8 @@ namespace OpenCity.Session
         public int Hits { get; private set; }
         public int Ignitions { get; private set; }
         public int Explosions { get; private set; }
+        /// <summary>How many times session car <paramref name="car"/> blew up (0 when it never did or has gone).</summary>
+        public int ExplosionsOf(PlayerCar car) => car != null && blown.TryGetValue(car, out int n) ? n : 0;
         public int Despawns { get; private set; }
         public int Leaks { get; private set; }
         /// <summary>The last blast: what the player took, people hurt, cars it reached, and where it was.</summary>
@@ -100,6 +102,7 @@ namespace OpenCity.Session
         public bool Dead(string id) => traffic.TryGetValue(id, out var s) && s.Burn.EngineDead;
 
         readonly Dictionary<PlayerCar, Fx> fx = new Dictionary<PlayerCar, Fx>();
+        readonly Dictionary<PlayerCar, int> blown = new Dictionary<PlayerCar, int>();
         readonly Dictionary<string, TrafficBurn> traffic = new Dictionary<string, TrafficBurn>();
         readonly Dictionary<string, FirearmStats> stats = new Dictionary<string, FirearmStats>();
         readonly List<PlayerCar> cars = new List<PlayerCar>();
@@ -292,12 +295,14 @@ namespace OpenCity.Session
                     Despawns++;
                     Debug.Log(FormattableString.Invariant($"[wreck] wreck {car.Data.Id} gone after {b.WreckAge:0} s, out of sight"));
                     fx.Remove(car);
+                    blown.Remove(car);
                     CarEntry.Unregister(car);
                     Despawned?.Invoke(car);
                     Destroy(car.gameObject);
                 }
             }
             foreach (var key in new List<PlayerCar>(fx.Keys)) if (key == null) fx.Remove(key);
+            if (blown.Count > 0) foreach (var key in new List<PlayerCar>(blown.Keys)) if (key == null) blown.Remove(key);
 
             if (Runner != null && Runner.Traffic != null && traffic.Count > 0)
             {
@@ -384,6 +389,26 @@ namespace OpenCity.Session
             return true;
         }
 
+        /// <summary>Tows every traffic car with a dead engine or on fire now, seen or not (the route clears the street between legs: the
+        /// traffic queued behind one cannot drive round it); how many went.</summary>
+        public int TowDead()
+        {
+            if (Runner == null || Runner.Traffic == null) return 0;
+            int n = 0;
+            foreach (var id in new List<string>(traffic.Keys))
+            {
+                var b = traffic[id].Burn;
+                if (!b.EngineDead && !b.Burning) continue;
+                traffic.Remove(id);
+                if (Runner.Traffic.Get(id) == null) continue;
+                Runner.Traffic.Remove(id, "towed");
+                Towed++;
+                n++;
+                Debug.Log($"[wreck] traffic car {id}: {(b.Burning ? "on fire" : "dead engine")}, towed away");
+            }
+            return n;
+        }
+
         /// <summary>The wreck is where the camera looks and not far (a wreck the player sees stays).</summary>
         bool Seen(PlayerCar car)
         {
@@ -412,6 +437,7 @@ namespace OpenCity.Session
         void Blow(PlayerCar car, Fx f)
         {
             f.BlewAt = Time.time;
+            blown[car] = ExplosionsOf(car) + 1;
             Vector3 at = car.Rig.Body.worldCenterOfMass;
             if (Entry != null && Entry.Car == car && Entry.State != CarEntry.Phase.OnFoot)
             {

@@ -217,7 +217,12 @@ namespace OpenCity.Crowd
             }
             else { start = sub.indexStart; count = sub.indexCount; }
             var indices = new int[count];
-            using (var data = Mesh.AcquireReadOnlyMeshData(mesh))
+            // The editor reads an unreadable import as a rule, but not always: a mesh whose CPU copy the editor has let go of throws
+            // here (PlayMode runs in a reused slot hit it at random); the body is then not baked, as in a player build.
+            Mesh.MeshDataArray data;
+            try { data = Mesh.AcquireReadOnlyMeshData(mesh); }
+            catch (System.InvalidOperationException) { return null; }
+            using (data)
             {
                 var md = data[0];
                 if (md.indexFormat == IndexFormat.UInt16)

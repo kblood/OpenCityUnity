@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "5451324b0b3793ab98f976cad1e585ebcb8bf3eb",
+  "commit": "11c5253d05d3d5b620871008d6b28a972962116b",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -87,8 +87,8 @@
       }
     },
     "com.gamesystems.missions": {
-      "version": "0.1.0",
-      "tag": "com.gamesystems.missions/v0.1.0",
+      "version": "0.2.0",
+      "tag": "com.gamesystems.missions/v0.2.0",
       "files": {
         "LICENSE-NOTES.md": "06e0778c6fb12af181883cb95c012eb179ccdb46cd93567c2925a72f06dcb6c7",
         "LICENSE-NOTES.md.meta": "6e240b93185f0790a7708bf9244e29457e1038862cd04d6890b92382e5393bdc",
@@ -96,7 +96,7 @@
         "Runtime/Core.meta": "35c67375d99cb76365ff5ec455be5f46518eb7279e20e008353486040eae82a4",
         "Runtime/Core/GameSystems.Missions.asmdef": "8a3a3874182d32f940d06db34ff642277a2921fa48c737b5e888046d3923991c",
         "Runtime/Core/GameSystems.Missions.asmdef.meta": "e3f6236dcd4be056bdb9f80b2920e767537765d66bbed733477be3b3d7ac8d7b",
-        "Runtime/Core/MissionCatalog.cs": "81480cc326bd84a010d07fa655bddae0eb669a27d9ffdd836e0fd334c3bc575d",
+        "Runtime/Core/MissionCatalog.cs": "2351ed108d8503bffa7f8f8c9b690d79bc8487ae7debb08bb8855f07e2deddfd",
         "Runtime/Core/MissionCatalog.cs.meta": "dcd1e8418af7b545348c8d725d2c7a425e6e824564edcd1190b29bca6b7400a4",
         "Runtime/Core/MissionEngine.cs": "2ef9174290631d312df8514fc25803fdce7f3ee74cb6996e673003752d3d341d",
         "Runtime/Core/MissionEngine.cs.meta": "0430d07b25cef030dbfe53050261573d3eb0272d953969d4296cce80df1fcda7",
@@ -106,9 +106,11 @@
         "Runtime/Core/MissionOutcomes.cs.meta": "4b61ccfa705480f3e657af1029297c2bdf707f028a32379e739df709b266341f",
         "Runtime/Core/MissionRunner.cs": "93b55a3e9349417a7818ca7530e16be57db2d318b80dae032d6a6f54a52d130c",
         "Runtime/Core/MissionRunner.cs.meta": "a49d4f404ecdcd60dea9a220e3100cd1958600a6c934fd8e44a70b647c49f55c",
-        "Runtime/Core/MissionWorld.cs": "c7c485a9e21419f993218cbdc8c0942f795ef6db07e1c26664b223658e7565e3",
+        "Runtime/Core/MissionWorld.cs": "6c5ce17287a53c673da2df7ac85f6844a32a495d234e81048cc20c25a2155212",
         "Runtime/Core/MissionWorld.cs.meta": "98e05c4dda43caae142a7acdd9b15f5b2b97d15cd5f329b4bffbbcac44264b3e",
-        "package.json": "e69318a952468dab62e6d7c113dbf2a918a8689ff9ff389c0272047c3f94e4c1",
+        "Runtime/Core/ObjectiveWatch.cs": "4426ee422ba62d973365371cd09e57aad58c3f3c6f48dbd7c1be7f6fcf0b953e",
+        "Runtime/Core/ObjectiveWatch.cs.meta": "0cb98062efa84a966fbd3caf88bda14c10de9a3e728997a8e4fc85e867fde3ef",
+        "package.json": "7d243e8bf46f6beed03fcab6ea21d89f3a0b579b1383e58196879f863a3cc01f",
         "package.json.meta": "230a1131f1489f4db1041e074f4226a3a473a7ed520fb92038b128c80d264a32"
       }
     },

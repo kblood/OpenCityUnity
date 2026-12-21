@@ -36,5 +36,41 @@ without cars gets `NoVehicleLeg`, which refuses every mission that needs one. A 
 | `Hud()` | the door prompt or refusal, the gear and the car's heading for the minimap |
 
 Corner Courier needs no car of its own, but its drop can be driven to: smoke `mission-drive` does that end to end. `CarVehicleLeg`
-still refuses the other three: Night Manifest's car model (`tolvan_box`) is not in the build ("its car is not in this build"), and
-Glass Invoice and Last Known Address need guards, a contact or police ("its people are not in this build").
+refuses only a mission whose car model is not in the build: Night Manifest's `tolvan_box` ("its car is not in this build") until the
+car-models lane (BACKLOG 24) adds it to `CarCatalog.Slice`; then it plays with no other change (go, enter, go, deliver). A mission
+car the export marks locked (Glass Invoice's Vireo, Night Manifest's van) is parked locked, so the player breaks in (`CarBreakIn`).
+
+## The cast: people, the rival, the police (lane mission-objectives, BACKLOG 23)
+
+`IMissionCast` (`MissionCast.cs`) is the plug for everything else an objective needs, the way `IMissionVehicleLeg` is for cars.
+`MissionHost.Create(..., cast:)` takes it; without one `NoCast` refuses the missions with people ("its people are not in this
+build"). The play session's is `SessionCast` (`Assets/OpenCity/Session/SessionCast.cs`).
+
+| Member | Contract |
+|---|---|
+| `Refusal(mission)` | null when its people can be played here |
+| `Enter(mission, objective, index, retry, places)` | an objective begins (or is retried): place its actor at `places.At`, or (follow) walk it from `places.From` to `places.Goal`; set a rival car on the player for an objective with `rival` |
+| `Alarm(stars)` | the browser's `crime('storeRobbery')`: the player reported, at least `stars` stars (a `heat` objective, a retry of one with `heatOnRetry`) |
+| `Clear()` | the objective or mission is over: let its people and its car go |
+| `Facts()` | down, busted, the stars, the actor and the car (placed, present, alive, running, arrived, where, a label for the HUD) |
+
+`IMissionCheckpoint` (optional, on the cast): `Capture()` when an objective begins, `Restore()` before its retry. The session's
+clears the wanted level and stands the police down (the browser's restore), so a heat-on-retry alarm starts from nothing.
+
+How each objective plays (the rules are GameSystems missions 0.2.0: `Objectives.Evaluate`, `MissionOutcomes.Failure` and
+`ObjectiveWatch`):
+
+| Objective | Passes | Fails | HUD, map |
+|---|---|---|---|
+| `follow` (Last Address: Neri) | the player within the radius (11 m) of the contact while she stands within 2 m of the corner | "You lost Neri." (more than max(45 m, 3 x radius) away for 8 s), "The mission contact is unavailable." (killed, or never placed in 6 s), the time limit | "Neri · 6 m", "Too far from Neri · catch up · 5s"; a yellow marker over her, a yellow blip and the "Stay close" ring round her on the minimap and the map; no objective blip (she is the way) |
+| `eliminate` (Glass Invoice: the guard) | the guard dead (a body the crowd took away still counts) | "The guard got away." (running from the player and more than 95 m off for 3 s) | "The guard is running · 20 m", "The guard is getting away · 120 m · 2s"; a red marker over him and a red blip |
+| `survive` (Last Address, `heat`) | alive and free for `seconds` | down, busted | the seconds left, "Wanted · 2 stars" |
+| `escape` (Last Address: the rival car, `rival`) | within 18 m of the point with the rival more than the radius (52 m) away | the time limit, down, busted | "The rival · 80 m", "The rival is on you · 20 m"; a red marker over it, a red blip, the "Rival's reach" ring round it; the point's blip |
+| `heat` (no exported mission yet) | the stars reach `stars` (1-5, default 1) | down, busted | "Wanted 1 / 3 stars"; no goal |
+| `loseWanted` (Last Address) | no stars, having been wanted since the mission began or its last alarm | down, busted | "Wanted · 2 stars", "Wait for the police to notice you" |
+
+Every objective also fails on "You were hospitalized." (down) and "You were arrested." (busted); J retries it from its checkpoint.
+A guard runs (`MissionWalkers.RunFrom`) once a shot is heard within 40 m of him or a gun is aimed at him within 35 m. The guard and
+the contact are ordinary crowd walkers pinned to the mission (`MissionWalkers`, `Assets/OpenCity/Runtime/Crowd/`: never recycled,
+no witnesses, no mugging victims); the rival is a traffic car of role "rival" that comes from out of view and rams
+(`MissionRival`, `Assets/OpenCity/MissionCars/`).

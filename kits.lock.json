@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c8e242825c19c6c815191e07ad3bb2b89d30da32",
+  "commit": "d1541f504dbd7ca3c16e3b9f3df4694371ff2638",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -25,8 +25,8 @@
       }
     },
     "com.gamesystems.crowd": {
-      "version": "0.3.15",
-      "tag": "com.gamesystems.crowd/v0.3.15",
+      "version": "0.3.16",
+      "tag": "com.gamesystems.crowd/v0.3.16",
       "files": {
         "LICENSE-NOTES.md": "3cb5c13e56f6a78a55863bbca8affc2801af0b6f4fddce060943aa6e8c8425ff",
         "LICENSE-NOTES.md.meta": "1268b475a3269b6dec26568cb82f52f6c96a6e8ed9212e2ebcc230afcc441991",
@@ -36,9 +36,9 @@
         "Runtime/Core/Bodies.cs.meta": "ff6cf9cac5344b540bd17c0262adf77b450d0d37bd7452e250376ed39bb12ae7",
         "Runtime/Core/Conversations.cs": "31947dd5069d7b2206b05a1e4c3bf88b80975ea38b760f8493a6a5aa5e572479",
         "Runtime/Core/Conversations.cs.meta": "6e15876b28fd6a04361ba0c977458a6c097006c06cf60b489e032aa26f754be9",
-        "Runtime/Core/CrowdActor.cs": "3d76b33026428be8abe3ae1eaa644f3dd10db16f22eece7218cc85dcd66f29bd",
+        "Runtime/Core/CrowdActor.cs": "307e39b2b1f78bf9077e725b79dcf1cd255db524bcac01e4e11a425dd3ccf018",
         "Runtime/Core/CrowdActor.cs.meta": "d5dd28cfadb5d408ae933da8cf1d4fcbc99528754b40cb22e9f3a29d3cb0ea90",
-        "Runtime/Core/CrowdSim.cs": "b514ff9e58b32f688ef9f42ecaa241f06d8a91481080bc799f7db43f2e7f30cf",
+        "Runtime/Core/CrowdSim.cs": "5982cdc5a8afabdf3247fe0be0cfaa4857801b1f1d8b6ebeaf4257d7f74d75c1",
         "Runtime/Core/CrowdSim.cs.meta": "a5d9670d9cc103ee0bc27c05b002ec8a0d77d4be2429990234eb37077db5b42b",
         "Runtime/Core/Districts.cs": "03e5c4429cc6c58701f71977c344bdc97235dfed157951329e25e899d74139eb",
         "Runtime/Core/Districts.cs.meta": "c0c616b894c0077b6fa6f07691836f9935871657445290d39a0c8ee8f89e7af5",
@@ -64,7 +64,7 @@
         "Runtime/Core/Steering.cs.meta": "d9b08591fd6cf996311a5021bbba8b3ed8f0222ed0a18a4328b1f72d1ca80b28",
         "Runtime/Core/WalkGraph.cs": "5f452f494520c37b7831916bc400007ad9a0963e7a807e3bd69b62bcc147be5b",
         "Runtime/Core/WalkGraph.cs.meta": "c69753c4d588498a307c87ff350d7c2d73dee8d9c85dea0fe5e8b5f2b34ba46f",
-        "package.json": "e67c340c92a0c2fbae3b6e661c1a4f17ab70cb6f3ff3743fcf41d25201001c04",
+        "package.json": "bacae7c8c56a13167d084ab3567932395cd17abe9518fbeb72aff7e0d10390a8",
         "package.json.meta": "b0d4ab14c12e3012c88330eebfc0d7f08112b64027f22ab08f59f046ebc18e20"
       }
     },
@@ -213,8 +213,8 @@
       }
     },
     "com.gamesystems.saves": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.saves/v0.3.0",
+      "version": "0.3.1",
+      "tag": "com.gamesystems.saves/v0.3.1",
       "files": {
         "LICENSE-NOTES.md": "2ba258fe97a8bcaa5f3eb72af44a84311cc1eab4159f16f4373357eb771c1e71",
         "LICENSE-NOTES.md.meta": "ea59f9e0d3010b96dae3f9f3a807630f13d5b329dd6c73717345cb06b65fe295",
@@ -224,7 +224,7 @@
         "Runtime/Core/FirstRunTips.cs.meta": "bdf9cd834a8293ab0c0408f5bcddfe174c1ba56da9b3aa417f1be0f480626fd1",
         "Runtime/Core/GameSystems.Saves.asmdef": "f061c999a03d03bf2062e1ef4b594a3b59bc0ee77953c96c4febc98d95f631eb",
         "Runtime/Core/GameSystems.Saves.asmdef.meta": "6fc4b94817c506f713449a8b59723c4ae133f1db6dd711fabc94f91824b3d08b",
-        "Runtime/Core/SaveGame.cs": "397bc7689da4a7b2b14e609e12e5d9519cc7f785a71943416db6719dd58cd51d",
+        "Runtime/Core/SaveGame.cs": "5925b9a63c6cf6cf0e0d1abbcb024904833fd9e0c4fe391ff90cdf548186c2fd",
         "Runtime/Core/SaveGame.cs.meta": "9f56615db1884f17b53031ce0ac8b36fa1535e723975756fc20a821372375851",
         "Runtime/Core/SaveJson.cs": "17f95ccf6f4226dfeb502aa2670888317d61f383c75d99dfa38c832bd5b5f353",
         "Runtime/Core/SaveJson.cs.meta": "abbe7f40886f52f9d3fb092d393e9f76301e67df481707b71d4826447477bd94",
@@ -232,7 +232,7 @@
         "Runtime/Core/SaveRules.cs.meta": "799ce51559cb4229f448b60935ad3bc94ff0a43202bb1039e8d3a330b58baa80",
         "Runtime/Core/SaveStore.cs": "3e334c8802554d715ac1f9bb1b1dc8bbcfabb0d476315966e5bd7f3de2f7e04c",
         "Runtime/Core/SaveStore.cs.meta": "11a641998ad7329dbef7129fad3a3abd1acb89e68add44ee81c1c46ccec45a09",
-        "package.json": "60c0eb7bb4aecbbab04bb35477154153d507bbf406138d1c76b5764b516c8008",
+        "package.json": "9884b77d5541411b613392a89f08748f6e0422493ffe84ed2a07bccc4717a860",
         "package.json.meta": "8ca4e8fab374cc70af32bdd03f80c93f910136de99da47cab100fc840c8f1d0f"
       }
     },
@@ -493,13 +493,15 @@
       }
     },
     "com.gamesystems.weather": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.weather/v0.3.0",
+      "version": "0.4.0",
+      "tag": "com.gamesystems.weather/v0.4.0",
       "files": {
         "LICENSE-NOTES.md": "a82267354348d8434d9d7d618691e37f041e37eba195a15dde5731ef667fb1e4",
         "LICENSE-NOTES.md.meta": "1870928f155c0a720ad04c53476897af7364a9003c9edb1370016f3cc7db46b0",
         "Runtime.meta": "452ae9e33b7bf32c579a5c37e089c762a4e765e2ac6f5c0f3c62c88bd583e2a6",
         "Runtime/Core.meta": "a2ca5c8cb60d8fedb80abc2709810af5c9d9bd2f3416c1c2cd104651a8362439",
+        "Runtime/Core/CityRhythm.cs": "d96884f714f19002ffe509e89d8db91c11434b407944d71b677e5100f6eae8d0",
+        "Runtime/Core/CityRhythm.cs.meta": "113da0fcd1a73b713603fdcb4d349049fae5096c085be0074aa0a1c4112a1537",
         "Runtime/Core/GameSystems.Weather.asmdef": "c371db6af3f45f79e1823aaf78224794854ccc3188ec53eff63b4309ffcf2859",
         "Runtime/Core/GameSystems.Weather.asmdef.meta": "347e10eb8de7250b1d5c6e6eaef58f1fd605a3cd7cb336c27523dab9cafebe82",
         "Runtime/Core/PlayWeather.cs": "1ee407d6f4276e599a92fed8eb375fdf2748965c900e8bc1079f71fdbf05fa6e",
@@ -526,7 +528,7 @@
         "Runtime/Unity/Shaders/GSPrecipitation.hlsl.meta": "574805074a896c2db2bb11877d77a376a0da10e03fa6dbfcbc1f8b38d1f1dd21",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph": "9176f6ef6f470c49bc0e91f325ad6e76bcdd3a6350ed7da3ea090ada8705ddb5",
         "Runtime/Unity/Shaders/SG_Precipitation.shadergraph.meta": "6e9064c69263ce125a56a0678f8bed617eebd8038776a4ca17949ba719e924d0",
-        "package.json": "ede3b5902d014e81ead9af821277834898634ecc1d6e96201a2b65d938ae79f1",
+        "package.json": "50491c8f5f13184b0a4a4bc824ba1359d46511fe8dedad0078d0585958c0efb6",
         "package.json.meta": "7c942f5bd3f05ba99db61c69755f949bcfc966025c461d723dea20352c1e155a"
       }
     },

@@ -165,7 +165,9 @@ namespace OpenCity.Missions
                 {
                     // the browser's target 'actor': the contact; without one, a lead car the cast drives
                     var who = Followed(objective);
-                    world.Target = who.Spawned && who.Present ? new WorldTarget { Id = "actor", Position = who.Position.ToWorldPoint() } : null;
+                    // arrived (on the walk line nearest the corner, which can be a few metres off the anchor): she is at the point
+                    var at = who.Arrived && objective.Anchor != null ? content.Place(objective.Anchor) : who.Position;
+                    world.Target = who.Spawned && who.Present ? new WorldTarget { Id = "actor", Position = at.ToWorldPoint() } : null;
                     break;
                 }
                 case ObjectiveTypes.Escape:

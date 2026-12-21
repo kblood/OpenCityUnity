@@ -221,10 +221,19 @@ namespace OpenCity.Session
         {
             var stack = new Stack<IEnumerator>();
             stack.Push(root);
+            int spins = 0;
             while (stack.Count > 0)
             {
                 if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator inner) { stack.Push(inner); continue; }
+                if (stack.Peek().Current is IEnumerator inner)
+                {
+                    // a loop that yields only enumerators which end at once never lets a frame pass: Time.time stands still and
+                    // the player freezes (lane mission-objectives); a million in a row without a frame is that loop
+                    if (++spins > 1000000) throw new InvalidOperationException($"a coroutine spun {spins} nested steps without a frame ({stack.Peek().GetType().Name})");
+                    stack.Push(inner);
+                    continue;
+                }
+                spins = 0;
                 yield return stack.Peek().Current;
             }
         }

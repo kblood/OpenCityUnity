@@ -102,7 +102,10 @@ namespace OpenCity.Session
                 for (float until = Time.time + 40f; director.ObjectiveIndex == 1 && !director.Failed && Time.time < until;)
                 {
                     var her = director.Facts.Actor.Position;
-                    yield return rig.WalkTo(() => s.City.Engine(her.X + 2.5, 0, her.Z + 1.5), 1.2f, 1f);
+                    // a frame every pass: WalkTo can return without one (already there and still), and PlaySession.Flat runs
+                    // nested enumerators in place, so a pass without a frame spun this loop forever (a frozen HIGH smoke)
+                    if (JsPoint.Distance(MeJs, new JsPoint(her.X + 2.5, 0, her.Z + 1.5)) > 1.2) yield return rig.WalkTo(() => s.City.Engine(her.X + 2.5, 0, her.Z + 1.5), 1.2f, 1f);
+                    yield return rig.Seconds(0.2f);
                 }
                 if (director.ObjectiveIndex == 1) { Fail($"objectives: the follow did not pass in 40 s ({director.FailureReason ?? Line(s.Missions.Model.MissionText)}; Neri {(director.Facts.Actor.Arrived ? "at" : "not at")} the corner)"); yield break; }
                 Say(FormattableString.Invariant($"objectives: followed Neri to the corner in {Time.time - begun:0} s of the leg"));

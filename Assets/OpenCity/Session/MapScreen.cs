@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenCity.Hud;
+using OpenCity.Player;
 using OpenCity.Tiers;
 using OpenCity.Vehicles;
 using UnityEngine;
@@ -17,14 +18,17 @@ namespace OpenCity.Session
     /// click on it clears it; M, Esc, B or Back shut the map. Every frame (map open or not) it adds the places to the HUD's blips (shops,
     /// hospitals, the police station, the parked cars and the last car driven) and runs the <see cref="SessionGps"/>, whose line the
     /// minimap and the map draw, and on LOW and up the <see cref="GpsGroundLine"/> on the street.
+    /// <para>BACKLOG 76: M and Back are the map binding (<see cref="Act.Map"/>, rebindable); the keys inside the map stay its own.</para>
     /// </summary>
     public sealed class MapScreen : MonoBehaviour
     {
         public const float OpenZoom = 1.4f, PanSpeed = 700f, DragSlop = 4f, ClearPixels = 16f;
         /// <summary>Raster pixels per metre (MINIMAL: fewer).</summary>
         public const double Ppm = 1.25, MinimalPpm = 0.9;
-        const string Hints = "Mouse: drag to pan, wheel to zoom, click to set the waypoint (click it again to clear)   ·   W A S D / arrows pan   ·   Q / E zoom   ·   Enter: waypoint at the cross   ·   M / Esc: back\n" +
-                             "Pad: left stick pan   ·   triggers zoom   ·   A: waypoint at the cross   ·   B / Back: back";
+        const string HintsTemplate = "Mouse: drag to pan, wheel to zoom, click to set the waypoint (click it again to clear)   ·   W A S D / arrows pan   ·   Q / E zoom   ·   Enter: waypoint at the cross   ·   {map} / Esc: back\n" +
+                                     "Pad: left stick pan   ·   triggers zoom   ·   A: waypoint at the cross   ·   B / {pad:map}: back";
+        /// <summary>The map's help line, naming the current map binding.</summary>
+        static string Hints => KeyBindings.Text(HintsTemplate);
 
         public bool Open { get; private set; }
         /// <summary>The frame the map last shut (-1: never): the key that shut it does nothing else that frame.</summary>
@@ -102,6 +106,7 @@ namespace OpenCity.Session
             root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             pressed = dragging = false;
             if (!on) return;
+            View.SetHints(Hints); // the map's key may have been rebound since
             if (raster == null)
             {
                 double ppm = QualityTiers.Current == "MINIMAL" ? MinimalPpm : Ppm;
@@ -119,10 +124,10 @@ namespace OpenCity.Session
             bool Hit(UnityEngine.InputSystem.Controls.ButtonControl a) => a != null && a.wasPressedThisFrame;
             if (!Open)
             {
-                if (Hit(kb?.mKey) || Hit(pad?.selectButton)) Show(true);
+                if (KeyBindings.Pressed(Act.Map)) Show(true);
                 return;
             }
-            if (Hit(kb?.mKey) || Hit(kb?.escapeKey) || Hit(pad?.selectButton) || Hit(pad?.buttonEast) || Hit(pad?.startButton)) { Show(false); return; }
+            if (KeyBindings.Pressed(Act.Map) || Hit(kb?.escapeKey) || Hit(pad?.buttonEast) || Hit(pad?.startButton)) { Show(false); return; }
             if (centre) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
 

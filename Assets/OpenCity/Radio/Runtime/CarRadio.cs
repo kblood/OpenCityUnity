@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using GameSystems.Radio;
 using OpenCity.Audio;
 using OpenCity.Hud;
+using OpenCity.Player;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace OpenCity.Radio
@@ -165,11 +165,10 @@ namespace OpenCity.Radio
             }
             if (InCar && ReadKeys && stations.Count > 0)
             {
-                var kb = Keyboard.current;
-                var pad = Gamepad.current;
+                // the dial bindings (. and , pad d-pad right and left); d-pad right with LB held is the mission's chord
                 int step = 0;
-                if (kb != null && kb.periodKey.wasPressedThisFrame || pad != null && pad.dpad.right.wasPressedThisFrame) step++;
-                if (kb != null && kb.commaKey.wasPressedThisFrame || pad != null && pad.dpad.left.wasPressedThisFrame) step--;
+                if (KeyBindings.Pressed(Act.RadioNext, Ctx.Car)) step++;
+                if (KeyBindings.Pressed(Act.RadioPrev, Ctx.Car)) step--;
                 if (step != 0) Step(step);
             }
             float dt = Time.unscaledDeltaTime;

@@ -2,6 +2,7 @@
     "name": "OpenCity.Tests.EditMode",
     "rootNamespace": "OpenCity.Tests",
     "references": [
+        "GameSystems.Bindings",
         "GameSystems.Soundscape",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",

@@ -139,13 +139,15 @@
       }
     },
     "com.gamesystems.playerstate": {
-      "version": "0.3.0",
-      "tag": "com.gamesystems.playerstate/v0.3.0",
+      "version": "0.4.0",
+      "tag": "com.gamesystems.playerstate/v0.4.0",
       "files": {
-        "LICENSE-NOTES.md": "d1109576aad32a88a6466d89b9cf0378baee7cd0bcd1ee91693dc1d8da69a59e",
+        "LICENSE-NOTES.md": "0cc0e505d669e6372410cf49fdf42c2fcb630e1f3b4ffa7f1df6cfda49287aaf",
         "LICENSE-NOTES.md.meta": "7b33c1a801d273a13b6be7cb705a0ee426c5b7c26e2bde9ace3885e1df01db6c",
         "Runtime.meta": "fc7c67c4c9153be28e922c52aa7c4f305f02759ce47f918f56ae893b3819223f",
         "Runtime/Core.meta": "6d7da55a93d576d5fc7f9ebd24ec5971d8670e35c67d2262cf320c87bc8e0caa",
+        "Runtime/Core/BailOut.cs": "5d2f9028798b0699a51d2124ecd699b41f4e0f8388871507522546e648b3f5ac",
+        "Runtime/Core/BailOut.cs.meta": "61770590cacbc13c6c1e5b3e8a5ca3fe796c7540850f1ca52218ffd4b0110b32",
         "Runtime/Core/CashDrops.cs": "5564dfac3aeae5527f161e48818e4d22d30f0a192341fd4c3dc1975828ad6dbe",
         "Runtime/Core/CashDrops.cs.meta": "a4c46cea84ce309277b1bda9791ccce4163cf414808df387dca05353912a2cb4",
         "Runtime/Core/CashTicker.cs": "c3c32e2910b30f80827aa32946a7b7b7536e9873a75c842613311ce14297eefd",
@@ -160,7 +162,7 @@
         "Runtime/Core/Vitals.cs.meta": "dc791e476f4ef07ab7b8422999b37089fdd610457a9aab65e71188551255f8ef",
         "Runtime/Core/Wallet.cs": "056b3a4536ab495b0ffc7126bcfeed48e9c528c9a35c80ca78359123084601f8",
         "Runtime/Core/Wallet.cs.meta": "50d00b3e16f58081364b20dff14afb2178678e213814d5acf8e94adf32c7b4be",
-        "package.json": "d01fed835fd435e2b22111ff2e717e14b280657dfc15e457e84e0f47c2b4408b",
+        "package.json": "be1fbe469b559a4c207404f1820b2e5957ebe83341cf73ab69e17bff51fff057",
         "package.json.meta": "83acbe4b1929cfbb745c301e25c89659510ea8cb1b78a7122e82882889154584"
       }
     },
@@ -548,6 +550,26 @@
         "Runtime/Core/SweptFootprint.cs.meta": "fd647296907e191475cfaaa00c583907b2a5d60c0d5bbd8cb575e05adf869ca0",
         "package.json": "7a8cd7b4a04a7d631ce9599b3c892273441755fed23a02e5d1116b9b435f5b58",
         "package.json.meta": "e172f73b9c00fd57fb799b9c911ca84efa707b89bf41ef205dc06635cac1378c"
+      }
+    },
+    "com.gamesystems.bindings": {
+      "version": "0.1.1",
+      "tag": "com.gamesystems.bindings/v0.1.1",
+      "files": {
+        "LICENSE-NOTES.md": "19aad441a16ebf7252c23781d4445d90293a470ffb2f2f056a03e396add72b18",
+        "LICENSE-NOTES.md.meta": "e97c605bb43162ab33fd568e3da3307ce2f811900699bb835b1fcf86cb343065",
+        "Runtime.meta": "36fac10d6cd23fe9d3d39cee49387d064bb343777e7a86d19d4066b941b4840d",
+        "Runtime/Core.meta": "a8db411cd3a5640e2a0870b08d6147f3d6896e6f4543fde19c296b30bf6ad66a",
+        "Runtime/Core/BindingCatalog.cs": "261a72993fe96cc73c5205f864cd053821738094108e6dbae15cc47df87be0b3",
+        "Runtime/Core/BindingCatalog.cs.meta": "8d162e95342ab2916b20cb453c3b50ce638eb76afcdc5d6ecdb0e2905aebee9f",
+        "Runtime/Core/BindingSet.cs": "314342f8d0be78b16a49cb56aeb607acb2937b9ab2fabaed8dc4ad1621c458fa",
+        "Runtime/Core/BindingSet.cs.meta": "1d5b565bccfab7c61d9d87b70451e6a9023d2f1096a2d1531a6c815ddc26dc0c",
+        "Runtime/Core/Chord.cs": "ade3fa9fd62bdcdf1aa92ce04ebb01d753585f32260be5dfc50ca6c918f68066",
+        "Runtime/Core/Chord.cs.meta": "66aabde8300834c5a349c3e29567486dfa0c3429a01b2fbaeab2092b3b732540",
+        "Runtime/Core/GameSystems.Bindings.asmdef": "176963946dbe920bbc8f4165c13de0c929476135f9cc23c0816966be26df5a8d",
+        "Runtime/Core/GameSystems.Bindings.asmdef.meta": "d6ecb1567a24464428572984179160cb9d0e44ebab9535866b440f089f1926f5",
+        "package.json": "7b8929ca07c39a76c1a9de1ec8cc2c83c7a0a0ea2bcc50ad9df5b8a4062b2326",
+        "package.json.meta": "c8b0f3ffebbd74ead3b71e66d45ff7d111ece8c62c27bc6b76e81d4388c39ec6"
       }
     }
   }

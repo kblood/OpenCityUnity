@@ -58,7 +58,8 @@ namespace OpenCity.Session
                 Vector3 c = car.Model.position, f = car.Model.forward, r = car.Model.right;
                 float len = dims.z;
                 // the sidewalk is on the car's Unity +x (JS west, the driver's side: CitySetup.Js negates x), the lane on its -x
-                yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) + r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
+                // the shot from over the lane: the sidewalk side has a lamp post at every slot
+                yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) - r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
                 s.Motor.Teleport(c - f * (len * 0.5f + 1.2f) + r * (dims.x * 0.5f + 1.0f) + Vector3.up * 0.05f, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
                 yield return rig.Seconds(0.4f);
 

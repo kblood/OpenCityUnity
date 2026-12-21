@@ -77,6 +77,16 @@ namespace OpenCity.Session
                 if (minimal && marketSign.Renderer.enabled) Fail("signs: MINIMAL draws the market's lettering 45 m away (40 m is its limit)");
                 if (!minimal && !marketSign.Renderer.enabled) Fail($"signs: {QualityTiers.Current} does not draw the market's lettering 45 m away");
                 yield return WorldShot("70e-signs-far", far, s.City.Engine(market.Board.X, market.Board.Y - 1, market.Board.Z), 50f);
+                // after the shot: every lettering renderer in the scene (ours or not) against the camera's distance; MINIMAL must draw none
+                // past its range
+                var inks = new System.Collections.Generic.HashSet<Material>(signs.Signs.Select(g => g.Renderer.sharedMaterial));
+                Vector3 cityCam = s.City.Cam != null ? s.City.Cam.transform.position : Vector3.positiveInfinity;
+                Vector3 mainCam = Camera.main != null ? Camera.main.transform.position : Vector3.positiveInfinity;
+                var lit = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Where(r => r.enabled && r.isVisible && inks.Contains(r.sharedMaterial)).ToList();
+                int unknown = lit.Count(r => !signs.Signs.Any(g => g.Renderer == r));
+                float nearest = lit.Count > 0 ? lit.Min(r => Vector3.Distance(mainCam, r.transform.position)) : float.PositiveInfinity;
+                Say(FormattableString.Invariant($"signs: after the far shot: {lit.Count} lettering renderer(s) on ({unknown} not in the sign list), nearest {nearest:0} m from the camera; the city camera {Vector3.Distance(cityCam, marketSign.Transform.position):0} m and the main camera {Vector3.Distance(mainCam, marketSign.Transform.position):0} m from the market, {(s.City.Cam == Camera.main ? "the same" : "not the same")} camera; {signs.Shown} of {signs.Signs.Count} drawn"));
+                if (minimal && lit.Any(r => Vector3.Distance(mainCam, r.transform.position) > 43.5f)) Fail($"signs: MINIMAL draws lettering past 40 m after the far shot ({lit.Count} on, nearest {nearest:0} m)");
             }
         }
     }

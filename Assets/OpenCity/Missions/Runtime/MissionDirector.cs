@@ -117,6 +117,7 @@ namespace OpenCity.Missions
         void Enter(ObjectiveDefinition objective, int index, bool retry)
         {
             objectivesEntered++;
+            OpenCity.Smoke.StallWatch.Main = $"director: enter {objective.Type} #{index}{(retry ? " retry" : "")}";
             Cast.Clear();
             watch.Reset(objective);
             actorKilled = false;
@@ -127,7 +128,9 @@ namespace OpenCity.Missions
             var places = new CastPlaces { Player = player() };
             if (objective.Anchor != null) places.At = places.Goal = content.Place(objective.Anchor);
             if (index > 0 && mission.Objectives[index - 1].Anchor != null) places.From = content.Place(mission.Objectives[index - 1].Anchor);
+            OpenCity.Smoke.StallWatch.Main = "director: cast enter";
             Cast.Enter(mission, objective, index, retry, places);
+            OpenCity.Smoke.StallWatch.Main = "director: entered";
             if (objective.Heat || retry && objective.HeatOnRetry)
             {
                 wantedSeen = false;

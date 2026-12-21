@@ -109,7 +109,9 @@ namespace OpenCity.Missions
             var pad = Gamepad.current;
             bool padPress = pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false);
             if (ReadKeys && padPress && (Director.Failed || Director.NearStart() != null)) padInteractFrame = Time.frameCount;
+            OpenCity.Smoke.StallWatch.Main = "missions: keys";
             if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || padPress)) Director.Interact();
+            OpenCity.Smoke.StallWatch.Main = "missions: tick";
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;
@@ -130,6 +132,7 @@ namespace OpenCity.Missions
             m.CarStatus = car.Car;
             if (car.Car) { m.CarHealth = car.Health; m.Engine = car.Engine ?? ""; m.EngineLevel = car.EngineLevel; m.Tyres = car.Tyres; }
             FillVitals(m, Time.unscaledDeltaTime);
+            OpenCity.Smoke.StallWatch.Main = "missions: fill";
             Director.Fill(m);
             UpdateDistrict(me);
             m.District = District;
@@ -137,14 +140,18 @@ namespace OpenCity.Missions
             m.Heading = car.Heading ?? -Motor.cameraYaw * Math.PI / 180.0;
             m.MapSpeed = driving != null ? Math.Abs(driving.Speed) : 0;
             m.Blips.Clear();
+            OpenCity.Smoke.StallWatch.Main = "missions: blips";
             Director.Blips(m.Blips);
+            OpenCity.Smoke.StallWatch.Main = "missions: markers";
             Markers.Apply(Director.Mission == null, Director.Goal());
             // the contact to follow (yellow), the guard or the rival car (red), marked overhead (lane mission-objectives)
             var target = Director.Target(out bool enemy, out bool targetCar);
             Markers.ApplyTarget(target, enemy, targetCar ? TargetCarHeight : TargetPersonHeight);
+            OpenCity.Smoke.StallWatch.Main = "missions: hud";
             ModelHook?.Invoke(m);
             Panel.View.Apply(m);
             Redraws++;
+            OpenCity.Smoke.StallWatch.Main = "missions: done";
         }
 
         /// <summary>Health, armour, the hurt flash and the cash counter into the model (the counter steps by <paramref name="dt"/>).</summary>

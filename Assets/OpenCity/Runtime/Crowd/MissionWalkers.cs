@@ -295,6 +295,7 @@ namespace OpenCity.Crowd
                 for (int i = entries.Count - 1; i >= 0; i--)
                 {
                     var e = entries[i];
+                    OpenCity.Smoke.StallWatch.Worker = "walkers: #" + e.Handle + (e.Actor == null ? " place" : " orders");
                     if (e.Releasing)
                     {
                         Let(sim, e);
@@ -339,6 +340,7 @@ namespace OpenCity.Crowd
                     e.State.Z = a.Z;
                     e.State.Id = e.Id;
                 }
+                OpenCity.Smoke.StallWatch.Worker = "walkers: out";
             }
         }
 

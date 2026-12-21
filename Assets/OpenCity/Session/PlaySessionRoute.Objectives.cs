@@ -88,10 +88,15 @@ namespace OpenCity.Session
                 if (!director.Failed) { Fail("objectives: Neri 60 m behind was not lost in 14 s"); yield break; }
                 Say("objectives: " + s.Missions.Model.MissionText);
                 yield return Shot("38-follow-lost");
+                Crumb("J to retry the follow");
                 yield return rig.Tap(Key.J);
+                Crumb("retried");
                 if (director.Failed || director.Objective?.Type != ObjectiveTypes.Follow) { Fail("objectives: J did not retry the follow"); yield break; }
+                Crumb("back at the meeting");
                 yield return StandAt(content.Place("last-address/0").X + 3, content.Place("last-address/0").Z, corner);
+                Crumb("waiting for Neri again");
                 yield return Placed("Neri");
+                Crumb("walking with Neri");
                 if (Failed) yield break;
                 // walk with her to the corner
                 for (float until = Time.time + 40f; director.ObjectiveIndex == 1 && !director.Failed && Time.time < until;)
@@ -147,6 +152,9 @@ namespace OpenCity.Session
             }
 
             JsPoint MeJs { get { var v = s.City.Js(s.Motor.transform.position); return new JsPoint(v.x, 0, v.y); } }
+
+            /// <summary>Where the leg is, for the stall watch (a frozen player logs it).</summary>
+            static void Crumb(string where) => OpenCity.Smoke.StallWatch.Main = "route objectives: " + where;
 
             static string Line(string text) { int n = text.IndexOf('\n'); return n < 0 ? text : text.Substring(0, n); }
             static string Line2(string text) => text.Replace('\n', '|');

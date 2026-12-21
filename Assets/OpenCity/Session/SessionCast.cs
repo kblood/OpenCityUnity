@@ -205,7 +205,9 @@ namespace OpenCity.Session
                 speed = Math.Sqrt(hx * hx + hz * hz) / dt;
             }
             lastX = me.X; lastZ = me.Z; lastSet = true;
+            OpenCity.Smoke.StallWatch.Main = "cast: walkers";
             walkers?.Tick(me.X, me.Z);
+            OpenCity.Smoke.StallWatch.Main = "cast: rival";
             var runner = Traffic?.Invoke();
             if (rival == null && runner != null)
             {
@@ -221,6 +223,7 @@ namespace OpenCity.Session
                 rival.Tick(dt, me.X, me.Z, hx, hz, speed);
             }
             if (guard && actor != 0) WatchAim(me);
+            OpenCity.Smoke.StallWatch.Main = "cast: done";
         }
 
         void TryRival(JsPoint me)

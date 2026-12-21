@@ -57,7 +57,7 @@ namespace OpenCity.Session
         /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
-        /// wreck, parked cars, doors and passengers, indicators, street props knocked down; shops: Slant Motor Works' respray and Wren Corner Market's counter.
+        /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
@@ -65,7 +65,7 @@ namespace OpenCity.Session
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
-            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash" }),
+            ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk" }),
             ("shops", new[] { "shops" }),
         };
 
@@ -280,6 +280,7 @@ namespace OpenCity.Session
                 if (!Failed && !skip.Contains("doors")) yield return DoorsLeg();
                 if (!Failed && !skip.Contains("indicators")) yield return IndicatorsLeg(); // lane pad-indicators (PlaySessionRoute.Indicators.cs)
                 if (!Failed && !skip.Contains("smash")) yield return SmashLeg(); // lane smash-props (PlaySessionRoute.Smash.cs)
+                if (!Failed && !skip.Contains("lampwalk")) yield return LampWalkLeg(); // lane polish-4 (PlaySessionRoute.LampWalk.cs)
                 if (!Failed && !skip.Contains("death")) yield return Death();
                 if (!Failed && !skip.Contains("weather")) yield return WeatherLeg();
                 rig.Release();

@@ -1,3 +1,4 @@
+using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -20,6 +21,10 @@ namespace OpenCity.Session
             if (scene.IsValid() && scene.isLoaded && scene.name != "DontDestroyOnLoad") SceneManager.MoveGameObjectToScene(go, scene);
             Smash = go.AddComponent<StreetSmash>();
             Smash.View = () => City.Cam != null ? City.Cam : Camera.main;
+            // lane polish-4: the player on foot arms the props round him, so a lamp is solid to him everywhere (no new ones while he
+            // gets into or out of a car or rides; those already armed stay while a car or he is near)
+            Smash.Walker = () => Motor != null && CarEntry != null && CarEntry.State == CarEntry.Phase.OnFoot
+                && (BikeEntry == null || BikeEntry.State == BikeEntry.Phase.OnFoot) ? Motor.transform : null;
             Smash.Attach(City.Look);
         }
     }

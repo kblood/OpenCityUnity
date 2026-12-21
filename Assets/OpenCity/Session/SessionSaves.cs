@@ -301,7 +301,7 @@ namespace OpenCity.Session
             if (s.CarEntry != null && s.CarEntry.State != CarEntry.Phase.OnFoot) s.CarEntry.Cancel();
             s.Missions?.Director?.Abandon();
             if (s.Police != null) s.Police.StandDown();
-            else s.Crime?.Level.Clear();
+            else s.Crime?.ClearWanted();
 
             // the city round the place first: the player waits there, frozen, until its tiles are in
             Vector3 rough = s.City.Engine(save.Player.X, save.Player.Y, save.Player.Z);

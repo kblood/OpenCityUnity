@@ -66,8 +66,9 @@ namespace OpenCity.Tests
             Assert.That(market.Renderer.enabled, Is.True, "HIGH: still drawn at 120 m");
             signs.Cull(at + front * 400f, high);
             Assert.That(market.Renderer.enabled, Is.False, "HIGH: gone at 400 m");
-            signs.Cull(at + front * 39f, minimal);
-            Assert.That(signs.Shown, Is.GreaterThan(1), "the plaza's other fascias near it too");
+            // the barber and the outfitter are 16-18 m along the same frontage: about 20 m from a reader 12 m out
+            signs.Cull(at + front * 12f, minimal);
+            Assert.That(signs.Shown, Is.GreaterThanOrEqualTo(3), "the plaza's other fascias near it too");
             signs.SetAll(false);
             Assert.That(signs.Signs.Any(s => s.Renderer.enabled), Is.False, "all off for the costs A/B");
             signs.Refresh();

@@ -350,19 +350,18 @@ namespace OpenCity.Vehicles
             PruneGroups();
             float now = Time.time;
             float dt = Mathf.Min(Time.deltaTime, PlayerCar.MaxCatchUpSeconds) + (float)PlayerCar.Step;
-            var cars = PlayerCar.Active;
-            for (int c = 0; c < cars.Count; c++)
+            CollectMovers(false);
+            for (int c = 0; c < movers.Count; c++)
             {
-                var car = cars[c];
-                if (car == null || car.Rig == null || car.Rig.Body == null || car.Model == null || car.Wrecked) continue;
-                Vector3 v = car.Rig.Body.linearVelocity;
+                var m = movers[c];
+                Vector3 v = m.Body.linearVelocity;
                 v.y = 0f;
                 // pressed against a light prop with the throttle on (stopped by its collider, or creeping): it goes over
-                if (car.Controls.Throttle > 0.3 && v.magnitude < PushMps) Push(car);
+                if (m.Throttle > 0.3f && v.magnitude < PushMps) Push(m);
                 // a car still creeping arms what it closes on (the arming round arms only from ArmSpeed); breaking takes MinPayingMps
                 if (v.magnitude < CreepMps) continue;
                 bool paying = v.magnitude >= SmashRules.MinPayingMps;
-                var box = BoxOf(car);
+                var box = BoxOf(m);
                 var ahead = box.Swept(v.x, v.z, dt + 1.0 / 60 + SmashRules.Look, SmashRules.Pad);
                 var reach = box.Swept(v.x, v.z, dt, 0.03);
                 float near = v.magnitude * (dt + 0.1f) + (float)Math.Max(box.HalfLength, box.HalfWidth) + 3f;
@@ -370,7 +369,7 @@ namespace OpenCity.Vehicles
                 {
                     if (g.Frame == null) continue;
                     Place(g);
-                    var at = car.Model.position;
+                    var at = m.Model.position;
                     if (at.x < g.MinX - near || at.x > g.MaxX + near || at.z < g.MinZ - near || at.z > g.MaxZ + near) continue;
                     foreach (var p in g.Props)
                     {
@@ -395,10 +394,12 @@ namespace OpenCity.Vehicles
                             Disarm(p);
                         }
                         if (SweptFootprint.Touches(reach, p.Kind, p.World.x, p.World.z, p.Axis.x, p.Axis.z))
-                            Break(p, car, Math.Max(approach, spec.KnockMps), v);
+                            Break(p, m, Math.Max(approach, spec.KnockMps), v);
                     }
                 }
             }
+            // the pieces lying in the road: a machine driving into one bumps it (BumpPieces, StreetSmash.Pieces)
+            BumpPieces(now);
             // a pending prop the car never reached (it braked, it turned) stands again
             for (int i = pending.Count - 1; i >= 0; i--)
             {
@@ -439,14 +440,87 @@ namespace OpenCity.Vehicles
             }
         }
 
-        /// <summary>The car's footprint: its chassis box's middle (the model root moved by vehicle.json dynamics.chassisOffsetM z: the
-        /// Tolvan's body is 0.31 m back of its root, lane car-models) and heading, the catalogue's size.</summary>
-        static CarBox BoxOf(PlayerCar car)
+        // ---- the machines: the player cars and the ridden bikes ----
+
+        /// <summary>The ridden bikes (<see cref="ISmashRider"/>, registered by the bike while it is enabled); the cars are <see cref="PlayerCar.Active"/>.</summary>
+        public static readonly List<ISmashRider> Riders = new List<ISmashRider>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetRiders() => Riders.Clear();
+
+        /// <summary>Props a ridden bike broke, and the bumps machines gave pieces lying in the road.</summary>
+        public int RiderSmashed { get; private set; }
+
+        /// <summary>A machine that knocks props: a player car (<see cref="Car"/>) or a ridden bike (<see cref="Rider"/>).</summary>
+        struct Mover
         {
-            var f = Level(car.Model.forward, Vector3.forward);
-            var at = car.Model.position + f * (car.Data != null && car.Data.Tuning != null ? (float)car.Data.Tuning.ChassisOffsetM.Z : 0f);
-            var size = car.Data != null ? car.Data.DimensionsM : new Vector3(1.9f, 1.5f, 4.5f);
-            return new CarBox(at.x, at.z, f.x, f.z, size.x * 0.5, size.z * 0.5);
+            public PlayerCar Car;
+            public ISmashRider Rider;
+            public Rigidbody Body;
+            public Transform Model;
+            public Vector3 Size;
+            public double MassKg;
+            public float Throttle;
+            public bool Reverse;
+            public bool Valid => Body != null && Model != null;
+        }
+
+        readonly List<Mover> movers = new List<Mover>();
+
+        static Mover MoverOf(PlayerCar car)
+        {
+            if (car == null || car.Rig == null || car.Rig.Body == null || car.Model == null) return default;
+            return new Mover
+            {
+                Car = car, Body = car.Rig.Body, Model = car.Model,
+                Size = car.Data != null ? car.Data.DimensionsM : new Vector3(1.9f, 1.5f, 4.5f),
+                MassKg = car.Rig.Body.mass, Throttle = (float)car.Controls.Throttle, Reverse = car.Controls.Gear < 0,
+            };
+        }
+
+        static bool Alive(ISmashRider r) => r != null && !(r is UnityEngine.Object o && o == null);
+
+        /// <summary>This frame's machines: the player cars (wrecks too when <paramref name="wrecks"/>) and the bikes ridden upright.</summary>
+        void CollectMovers(bool wrecks)
+        {
+            movers.Clear();
+            var cars = PlayerCar.Active;
+            for (int c = 0; c < cars.Count; c++)
+            {
+                var car = cars[c];
+                if (car == null || (!wrecks && car.Wrecked)) continue;
+                var m = MoverOf(car);
+                if (m.Valid) movers.Add(m);
+            }
+            for (int r = 0; r < Riders.Count; r++)
+            {
+                var rider = Riders[r];
+                if (!Alive(rider) || !rider.SmashActive) continue;
+                var m = new Mover
+                {
+                    Rider = rider, Body = rider.SmashBody, Model = rider.SmashModel, Size = rider.SmashSize,
+                    MassKg = rider.SmashMassKg, Throttle = rider.SmashThrottle,
+                };
+                if (m.Valid) movers.Add(m);
+            }
+        }
+
+        /// <summary>The machine's footprint: its chassis box's middle (a car's model root moved by vehicle.json dynamics.chassisOffsetM
+        /// z: the Tolvan's body is 0.31 m back of its root, lane car-models; a bike's root) and heading, the catalogue's size.</summary>
+        static CarBox BoxOf(in Mover m)
+        {
+            var f = Level(m.Model.forward, Vector3.forward);
+            var tuning = m.Car != null && m.Car.Data != null ? m.Car.Data.Tuning : null;
+            var at = m.Model.position + f * (tuning != null ? (float)tuning.ChassisOffsetM.Z : 0f);
+            return new CarBox(at.x, at.z, f.x, f.z, m.Size.x * 0.5, m.Size.z * 0.5);
+        }
+
+        /// <summary>The machine's solid colliders (the loose pieces ignore them and are kept out of them).</summary>
+        static void MoverColliders(in Mover m, List<Collider> into)
+        {
+            into.Clear();
+            if (m.Car != null) m.Car.GetComponentsInChildren(false, into);
+            else if (Alive(m.Rider)) m.Rider.CollidersInto(into);
         }
 
         /// <summary>Below this (m/s) a car with the throttle on pushes over the light props at its nose (tail, in reverse).</summary>
@@ -458,11 +532,11 @@ namespace OpenCity.Vehicles
         /// A car pushing at a light prop it touches (a bin's or a bench's collider holds a stopped car, which then never gets up to
         /// its knock speed): the prop goes over at its knock speed, the way the car is going.
         /// </summary>
-        void Push(PlayerCar car)
+        void Push(in Mover m)
         {
-            var box = BoxOf(car);
-            var at = car.Model.position;
-            Vector3 heading = Level(car.Model.forward, Vector3.forward) * (car.Controls.Gear < 0 ? -1f : 1f);
+            var box = BoxOf(m);
+            var at = m.Model.position;
+            Vector3 heading = Level(m.Model.forward, Vector3.forward) * (m.Reverse ? -1f : 1f);
             float near = (float)Math.Max(box.HalfLength, box.HalfWidth) + 2f;
             foreach (var g in groups)
             {
@@ -478,7 +552,7 @@ namespace OpenCity.Vehicles
                     rel.y = 0f;
                     if (rel.sqrMagnitude > near * near || Vector3.Dot(rel, heading) < box.HalfLength - 0.4) continue;
                     if (SweptFootprint.Clearance(box, p.World.x, p.World.z, p.Axis.x, p.Axis.z, spec.HalfLength, spec.Radius) > 0.1 + CornerOf(p, spec)) continue;
-                    Break(p, car, spec.KnockMps, heading * (float)spec.KnockMps);
+                    Break(p, m, spec.KnockMps, heading * (float)spec.KnockMps);
                 }
             }
         }
@@ -486,8 +560,9 @@ namespace OpenCity.Vehicles
         // ---- breaking ----
 
         /// <summary>Breaks <paramref name="p"/> under <paramref name="car"/> coming in at <paramref name="speed"/> (m/s).</summary>
-        void Break(Prop p, PlayerCar car, double speed, Vector3 velocity)
+        void Break(Prop p, in Mover m, double speed, Vector3 velocity)
         {
+            var car = m.Car;
             if (p.State == PropState.Broken) return;
             var spec = SmashKinds.Of(p.Kind);
             p.State = PropState.Broken;
@@ -502,22 +577,26 @@ namespace OpenCity.Vehicles
             if (p.View != null) p.View.SetActive(false);
             if (p.Light != null) p.Light.gameObject.SetActive(false);
 
-            var dir = velocity.sqrMagnitude > 1e-6f ? velocity.normalized : car != null && car.Model != null ? Level(car.Model.forward, p.Facing) : p.Facing;
+            var dir = velocity.sqrMagnitude > 1e-6f ? velocity.normalized : m.Model != null ? Level(m.Model.forward, p.Facing) : p.Facing;
             dir.y = 0f;
             dir = Level(dir, p.Facing);
             // the car pays: some of its speed, and a crumple (and a little health) where the prop met it
             var cost = SmashRules.Cost(p.Kind, speed);
             if (car != null && car.Rig != null && car.Rig.Body != null)
             {
-                var body = car.Rig.Body;
-                var lv = body.linearVelocity;
-                var flat = new Vector3(lv.x, 0f, lv.z);
-                float keep = flat.magnitude > 1e-3f ? Mathf.Max(0f, 1f - (float)cost.SpeedLossMps / flat.magnitude) : 1f;
-                body.linearVelocity = new Vector3(lv.x * keep, lv.y, lv.z * keep);
+                Slow(car.Rig.Body, cost.SpeedLossMps);
                 if (cost.Crumples) car.PropImpact(LocalPoint(car, p.World + Vector3.up * 0.5f), LocalNormal(car, dir), cost.DentDeltaV, cost.Damage);
             }
+            else if (m.Rider != null && m.Body != null)
+            {
+                // a bike pays by the masses: a bin shoves it, a lamp post throws the rider (over the bike's crash limit)
+                double jolt = SmashRules.RiderJolt(p.Kind, speed, m.MassKg);
+                Slow(m.Body, jolt);
+                if (jolt > 0 && Alive(m.Rider)) m.Rider.SmashJolt(jolt);
+                RiderSmashed++;
+            }
 
-            Launch(p, spec, spec.Behaviour == SmashBehaviour.Snap ? FallOf(p, car, dir) : dir, speed);
+            Launch(p, spec, spec.Behaviour == SmashBehaviour.Snap ? FallOf(p, m.Model, dir) : dir, speed);
             if (p.Kind == SmashKind.Hydrant) StartJet(p);
             if (p.Kind == SmashKind.Bin) Spill(p, dir, (float)speed);
             Broke?.Invoke(p, car, speed);
@@ -527,10 +606,10 @@ namespace OpenCity.Vehicles
         /// Where a snapped post falls: ahead and out to the side of the car it met (the side of the car's line it stood on; dead
         /// ahead, the prop's own scatter side), so the car driving on passes its base and not along the whole fallen pole.
         /// </summary>
-        static Vector3 FallOf(Prop p, PlayerCar car, Vector3 dir)
+        static Vector3 FallOf(Prop p, Transform machine, Vector3 dir)
         {
             var right = Vector3.Cross(Vector3.up, dir);
-            float lat = car != null && car.Model != null ? Vector3.Dot(p.World - car.Model.position, right) : 0f;
+            float lat = machine != null ? Vector3.Dot(p.World - machine.position, right) : 0f;
             float sign = Mathf.Abs(lat) > 0.15f ? Mathf.Sign(lat) : SmashRules.Side(p.Id) < 0 ? -1f : 1f;
             return (dir + right * sign).normalized;
         }
@@ -555,7 +634,17 @@ namespace OpenCity.Vehicles
         public void Knock(Prop p, Vector3 direction, double speed, PlayerCar car = null)
         {
             if (p == null || p.State == PropState.Broken) return;
-            Break(p, car, speed, Level(direction, Vector3.forward) * (float)speed);
+            Break(p, MoverOf(car), speed, Level(direction, Vector3.forward) * (float)speed);
+        }
+
+        /// <summary>Takes up to <paramref name="lossMps"/> off the body's level speed.</summary>
+        static void Slow(Rigidbody body, double lossMps)
+        {
+            if (body == null || !(lossMps > 0)) return;
+            var lv = body.linearVelocity;
+            var flat = new Vector3(lv.x, 0f, lv.z);
+            float keep = flat.magnitude > 1e-3f ? Mathf.Max(0f, 1f - (float)lossMps / flat.magnitude) : 1f;
+            body.linearVelocity = new Vector3(lv.x * keep, lv.y, lv.z * keep);
         }
 
         // ---- arming: colliders round the moving cars ----
@@ -572,18 +661,17 @@ namespace OpenCity.Vehicles
             armCars.Clear();
             armAt.Clear();
             armReach.Clear();
-            var cars = PlayerCar.Active;
+            CollectMovers(true);
             float baseReach = (float)tier.ArmMetres;
             bool any = false;
-            for (int c = 0; c < cars.Count; c++)
+            for (int c = 0; c < movers.Count; c++)
             {
-                var car = cars[c];
-                if (car == null || car.Rig == null || car.Rig.Body == null || car.Model == null) continue;
-                var v = car.Rig.Body.linearVelocity;
+                var m = movers[c];
+                var v = m.Body.linearVelocity;
                 float speed = new Vector2(v.x, v.z).magnitude;
-                var box = BoxOf(car);
+                var box = BoxOf(m);
                 armCars.Add(box);
-                armAt.Add(car.Model.position);
+                armAt.Add(m.Model.position);
                 // every car, moving or not, keeps the colliders near it (one pressed against a pole stays stopped); only a
                 // moving one arms more, as far out as it can get before the next round
                 float reach = speed < ArmSpeed ? 0f : baseReach + speed * (ArmEvery + 0.1f) + (float)box.HalfLength;

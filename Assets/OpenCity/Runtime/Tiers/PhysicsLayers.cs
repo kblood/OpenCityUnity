@@ -16,7 +16,13 @@ namespace OpenCity.Tiers
         public const int Vehicle = 8;
         public const int VehicleMask = 1 << Vehicle;
 
+        /// <summary>Street trees' trunk colliders (<c>TileTrunks</c>). They block bodies (cars, bikes, the walking player,
+        /// ragdolls), bullets, sight lines and the police's nav probes, which all use the default raycast layers, but the cameras
+        /// and the ground, wheel and foot rays subtract <see cref="StreetSolidMask"/> so a trunk is never read as ground.</summary>
+        public const int StreetSolid = 9;
+        public const int StreetSolidMask = 1 << StreetSolid;
+
         /// <summary>The tag manager's names for the game's layers, by layer index.</summary>
-        public static readonly (int layer, string name)[] Names = { (Vehicle, "Vehicle") };
+        public static readonly (int layer, string name)[] Names = { (Vehicle, "Vehicle"), (StreetSolid, "StreetSolid") };
     }
 }

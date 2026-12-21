@@ -26,7 +26,7 @@ namespace OpenCity.Player
         public static float Fov => ViewSettings.Fov;
 
         public PlayerMotor target;
-        public LayerMask obstacles = ~(1 << 2);
+        public LayerMask obstacles = ~(1 << 2) & ~Tiers.PhysicsLayers.StreetSolidMask; // trunks block bodies, not the camera
         public float pivotYRate = 14f;
         /// <summary>Lane U5e: follow this transform instead of the target's feet (the hips while climbing out of a car), as feet
         /// <see cref="followPointHeight"/> below it; null follows the target.</summary>

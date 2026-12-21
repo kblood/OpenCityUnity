@@ -250,7 +250,7 @@ namespace OpenCity.Player
 
         /// <summary>The ground under <paramref name="p"/> (the player is on Ignore Raycast), or p.y when there is none.</summary>
         static float GroundY(Vector3 p) =>
-            Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? hit.point.y : p.y;
+            Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out var hit, 6f, ~(1 << 2) & ~PhysicsLayers.StreetSolidMask, QueryTriggerInteraction.Ignore) ? hit.point.y : p.y;
 
         IEnumerator Wait(float seconds)
         {

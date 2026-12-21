@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Debug = UnityEngine.Debug;
 
@@ -19,6 +20,12 @@ namespace OpenCity.Smoke
         static long beat;
         static volatile string main = "", worker = "";
         static Thread thread;
+
+        /// <summary>The exit code of a player the watch ended.</summary>
+        public const uint ExitCode = 70;
+
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         /// <summary>The main thread's last breadcrumb.</summary>
         public static string Main { get => main; set => main = value ?? ""; }
@@ -63,7 +70,14 @@ namespace OpenCity.Smoke
                 {
                     Debug.LogError($"[stall] ending the frozen player after {s:0} s (main at \"{main}\", worker at \"{worker}\")");
                     Thread.Sleep(500);
-                    Process.GetCurrentProcess().Kill();
+                    // Process.Kill is not there on IL2CPP (NotSupportedException: "IL2CPP does not support process termination"),
+                    // the farm's builds: kernel32 directly, FailFast if that is refused, and never a silent end of this thread.
+                    try
+                    {
+                        if (!TerminateProcess(GetCurrentProcess(), ExitCode)) Debug.LogError($"[stall] TerminateProcess refused (error {Marshal.GetLastWin32Error()}); failing fast");
+                    }
+                    catch (Exception e) { Debug.LogError($"[stall] TerminateProcess threw {e.GetType().Name}: {e.Message}; failing fast"); }
+                    Environment.FailFast("[stall] the frozen player could not be ended");
                     return;
                 }
             }

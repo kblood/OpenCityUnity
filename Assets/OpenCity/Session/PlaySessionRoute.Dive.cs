@@ -251,12 +251,14 @@ namespace OpenCity.Session
                         int runs = s.Jack.Chases;
                         rig.Set(EnterKey(), true);
                         bool shotRun = false;
+                        float chaseAt = -1f; // the run moves the player by code (no motor speed): the shot comes 0.35 s into it
                         for (float until = Time.time + CarJack.ChaseSeconds + 1f; Time.time < until && s.Jack.Steals == steals;)
                         {
                             yield return null;
                             if (s.Jack.Chases == runs && Time.time > until - CarJack.ChaseSeconds) break; // F did not start a run
                             if (!s.Jack.Chasing && s.Jack.Chases > runs) break;
-                            if (!shotRun && s.Jack.Chasing && s.Motor.PlanarSpeed > 2f) { shotRun = true; yield return Shot("94-jackrun-run"); }
+                            if (s.Jack.Chasing && chaseAt < 0f) chaseAt = Time.time;
+                            if (!shotRun && s.Jack.Chasing && Time.time > chaseAt + 0.35f) { shotRun = true; yield return Shot("94-jackrun-run"); }
                         }
                         rig.Set(EnterKey(), false);
                         if (s.Jack.Steals == steals)

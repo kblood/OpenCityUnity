@@ -157,7 +157,7 @@ namespace OpenCity.Vehicles
                 // no ragdoll for this rig: he lands on his feet beside the door instead
                 Vector3 beside = m.position + right * ((carData?.dimensionsM is { Length: 3 } d ? d[0] * 0.5f : 0.9f) + DiveClearOut);
                 float y = DiveGround(beside);
-                Stand(new Vector3(beside.x, float.IsNaN(y) ? m.position.y : y, beside.z), m.eulerAngles.y);
+                Stand(RiseClear(new Vector3(beside.x, float.IsNaN(y) ? m.position.y : y, beside.z)), m.eulerAngles.y);
                 EndDive(motor != null ? motor.transform.position : transform.position);
             }
         }
@@ -171,10 +171,41 @@ namespace OpenCity.Vehicles
             if (StayDown != null && StayDown()) return;
             float since = Time.time - diveAt;
             if (since < diveLie || !divePose.Resting && since < DiveGetUpBy) return;
-            divePose.GetUp(DiveGround);
+            divePose.GetUp(DiveGround, RiseClear);
         }
 
-        float DiveGround(Vector3 at)
+        /// <summary>The player's standing capsule, for <see cref="RiseClear"/>.</summary>
+        public const float RiseRadius = 0.35f, RiseHeight = 1.7f;
+
+        /// <summary>
+        /// Where he can stand up near <paramref name="at"/> (on the ground there): <paramref name="at"/> itself when no car or street
+        /// solid stands in his capsule, else the nearest free spot within 3 m on about the same ground. A roll that ends against a
+        /// parked car must not stand him up inside it (the character controller would pop him onto its roof).
+        /// </summary>
+        public static Vector3 RiseClear(Vector3 at)
+        {
+            if (RiseFree(at)) return at;
+            for (float r = 0.5f; r <= 3.01f; r += 0.5f)
+            {
+                int steps = Mathf.Max(8, Mathf.RoundToInt(r * 12f));
+                for (int i = 0; i < steps; i++)
+                {
+                    float a = i * Mathf.PI * 2f / steps;
+                    Vector3 p = at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    float y = DiveGround(p);
+                    if (float.IsNaN(y) || Mathf.Abs(y - at.y) > 0.6f) continue;
+                    p.y = y;
+                    if (RiseFree(p)) return p;
+                }
+            }
+            return at;
+        }
+
+        static bool RiseFree(Vector3 feet) =>
+            !Physics.CheckCapsule(feet + Vector3.up * (RiseRadius + 0.05f), feet + Vector3.up * (RiseHeight - RiseRadius), RiseRadius,
+                PhysicsLayers.VehicleMask | PhysicsLayers.StreetSolidMask, QueryTriggerInteraction.Ignore);
+
+        static float DiveGround(Vector3 at)
         {
             int city = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask & ~(1 << 2);
             return Physics.Raycast(at + Vector3.up * 1.2f, Vector3.down, out RaycastHit hit, 3f, city, QueryTriggerInteraction.Ignore) ? hit.point.y : float.NaN;

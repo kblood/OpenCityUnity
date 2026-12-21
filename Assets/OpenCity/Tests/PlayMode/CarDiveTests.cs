@@ -178,5 +178,27 @@ namespace OpenCity.Tests
             while ((entry.Diving || car.Driverless) && Time.time < end) yield return null;
             Assert.IsFalse(entry.Diving, Where);
         }
+
+        /// <summary>Smoke 93-dive-up (HIGH): the roll ended against a parked car and he stood up on its roof. The rise spot now
+        /// moves to the nearest free ground beside the car.</summary>
+        [UnityTest, Timeout(60000)]
+        public IEnumerator HeGetsUpBesideAParkedCarNotInsideIt()
+        {
+            floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.transform.position = new Vector3(0f, -0.5f, 0f);
+            floor.transform.localScale = new Vector3(40f, 1f, 40f);
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube); // the parked car: 1.8 m wide, 4.2 m long, on the vehicle layer
+            wall.layer = OpenCity.Tiers.PhysicsLayers.Vehicle;
+            wall.transform.position = new Vector3(0f, 0.75f, 0f);
+            wall.transform.localScale = new Vector3(1.8f, 1.5f, 4.2f);
+            yield return new WaitForFixedUpdate();
+            Vector3 open = new Vector3(5f, 0f, 0f);
+            Assert.AreEqual(open, CarEntry.RiseClear(open), "free ground stays where it is");
+            Vector3 at = CarEntry.RiseClear(new Vector3(0.4f, 0f, 0.5f));
+            Line($"rise spot inside the car moved to {at}");
+            Assert.That(at.y, Is.EqualTo(0f).Within(0.05f), "on the ground, not the roof");
+            Assert.That(Mathf.Abs(at.x), Is.GreaterThanOrEqualTo(0.9f + CarEntry.RiseRadius - 0.01f), "beside the car's flank");
+            Assert.That(Vector2.Distance(new Vector2(at.x, at.z), new Vector2(0.4f, 0.5f)), Is.LessThanOrEqualTo(1.6f), "the nearest free spot");
+        }
     }
 }

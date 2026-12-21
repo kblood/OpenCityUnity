@@ -38,8 +38,8 @@ namespace OpenCity.Session
                     signs.Cull(eye, WorldSigns.CurrentTier(), force: true);
                     yield return rig.Seconds(0.3f);
                     float d = Vector3.Distance(eye, sign.Transform.position);
-                    Say(FormattableString.Invariant($"signs: '{sign.Text}' ({id}) {d:0.0} m away, {(sign.Renderer.enabled ? "drawn" : "not drawn")}, capitals {sign.Cap:0.00} m on {sign.Lines} line(s), {(sign.Dark ? "dark" : "light")} ink; {signs.Shown} of {signs.Signs.Count} drawn"));
-                    if (!sign.Renderer.enabled) Fail($"signs: '{sign.Text}' is not drawn {d:0} m in front of it");
+                    Say(FormattableString.Invariant($"signs: '{sign.Text}' ({id}) {d:0.0} m away, {(sign.Drawn ? "drawn" : "not drawn")}, capitals {sign.Cap:0.00} m on {sign.Lines} line(s), {(sign.Dark ? "dark" : "light")} ink; {signs.Shown} of {signs.Signs.Count} drawn"));
+                    if (!sign.Drawn) Fail($"signs: '{sign.Text}' is not drawn {d:0} m in front of it");
                     yield return WorldShot(shot, eye, at, fov);
                 }
 
@@ -73,9 +73,9 @@ namespace OpenCity.Session
                 var marketSign = signs.Find("fascia:shop-market");
                 bool minimal = QualityTiers.Current == "MINIMAL";
                 float dist = Vector3.Distance(far, marketSign.Transform.position);
-                Say(FormattableString.Invariant($"signs: {dist:0} m from the market on {QualityTiers.Current}: its lettering {(marketSign.Renderer.enabled ? "drawn" : "off")}, {signs.Shown} of {signs.Signs.Count} drawn"));
-                if (minimal && marketSign.Renderer.enabled) Fail("signs: MINIMAL draws the market's lettering 45 m away (40 m is its limit)");
-                if (!minimal && !marketSign.Renderer.enabled) Fail($"signs: {QualityTiers.Current} does not draw the market's lettering 45 m away");
+                Say(FormattableString.Invariant($"signs: {dist:0} m from the market on {QualityTiers.Current}: its lettering {(marketSign.Drawn ? "drawn" : "off")}, {signs.Shown} of {signs.Signs.Count} drawn"));
+                if (minimal && marketSign.Drawn) Fail("signs: MINIMAL draws the market's lettering 45 m away (40 m is its limit)");
+                if (!minimal && !marketSign.Drawn) Fail($"signs: {QualityTiers.Current} does not draw the market's lettering 45 m away");
                 yield return WorldShot("70e-signs-far", far, s.City.Engine(market.Board.X, market.Board.Y - 1, market.Board.Z), 50f);
                 // after the shot: every lettering renderer in the scene (ours or not) against the camera's distance; MINIMAL must draw none
                 // past its range

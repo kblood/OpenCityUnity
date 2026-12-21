@@ -35,6 +35,13 @@ namespace OpenCity.Session
             public bool Dark;
             /// <summary>Lines the text was laid out on.</summary>
             public int Lines;
+            /// <summary>
+            /// Whether the lettering is drawn: culling deactivates the sign's object rather than its renderer. With the GPU Resident
+            /// Drawer a renderer switched off after it had been drawn kept drawing in the MINIMAL far shot (lane world-signs, shops
+            /// smoke 2026-12-21: 0 of 28 enabled, four plaza fascias lettered 45 m away); an inactive object is never drawn.
+            /// </summary>
+            public bool Drawn => Transform != null && Transform.gameObject.activeSelf;
+            internal void Draw(bool on) { if (Transform != null && Transform.gameObject.activeSelf != on) Transform.gameObject.SetActive(on); }
         }
 
         /// <summary>JS frame to engine (the session's City.Engine).</summary>
@@ -197,8 +204,8 @@ namespace OpenCity.Session
             r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             r.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
             r.allowOcclusionWhenDynamic = true;
-            r.enabled = false; // the first culling pass shows it when in range
             var sign = new Sign { Id = id, Kind = kind, Text = words, Renderer = r, Transform = go.transform, Cap = (float)text.Cap, Dark = darkInk, Lines = text.Lines.Count };
+            sign.Draw(false); // the first culling pass shows it when in range
             Signs.Add(sign);
             return sign;
         }
@@ -214,7 +221,7 @@ namespace OpenCity.Session
         public void SetAll(bool on)
         {
             cullingOff = !on;
-            if (!on) { foreach (var s in Signs) if (s.Renderer != null) s.Renderer.enabled = false; Shown = 0; }
+            if (!on) { foreach (var s in Signs) s.Draw(false); Shown = 0; }
             else Refresh(force: true);
         }
 
@@ -252,8 +259,8 @@ namespace OpenCity.Session
                 double range = SignCulling.Range(tier, s.Cap);
                 float d = Vector3.Distance(eye, s.Transform.position);
                 // the hysteresis keeps a drawn sign until 8 % past its range; a new tier or a forced pass judges afresh
-                bool on = SignCulling.Visible(s.Renderer.enabled && !changed && !force, d, range);
-                if (on != s.Renderer.enabled) s.Renderer.enabled = on;
+                bool on = SignCulling.Visible(s.Drawn && !changed && !force, d, range);
+                s.Draw(on);
                 if (on) shown++;
             }
             Shown = shown;

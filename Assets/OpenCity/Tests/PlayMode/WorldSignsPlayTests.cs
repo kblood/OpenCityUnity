@@ -57,20 +57,20 @@ namespace OpenCity.Tests
             Vector3 at = market.Transform.position, front = market.Transform.forward;
             int minimal = SignCulling.TierIndex("MINIMAL"), high = SignCulling.TierIndex("HIGH");
             signs.Cull(at + front * 12f + Vector3.up * -3f, minimal);
-            Assert.That(market.Renderer.enabled, Is.True, "MINIMAL: drawn 12 m away");
+            Assert.That(market.Drawn, Is.True, "MINIMAL: drawn 12 m away");
             signs.Cull(at + front * 39f, minimal);
-            Assert.That(market.Renderer.enabled, Is.True, "MINIMAL: drawn at 39 m");
+            Assert.That(market.Drawn, Is.True, "MINIMAL: drawn at 39 m");
             signs.Cull(at + front * 50f, minimal);
-            Assert.That(market.Renderer.enabled, Is.False, "MINIMAL: gone past 40 m");
+            Assert.That(market.Drawn, Is.False, "MINIMAL: gone past 40 m");
             signs.Cull(at + front * 120f, high);
-            Assert.That(market.Renderer.enabled, Is.True, "HIGH: still drawn at 120 m");
+            Assert.That(market.Drawn, Is.True, "HIGH: still drawn at 120 m");
             signs.Cull(at + front * 400f, high);
-            Assert.That(market.Renderer.enabled, Is.False, "HIGH: gone at 400 m");
+            Assert.That(market.Drawn, Is.False, "HIGH: gone at 400 m");
             // the barber and the outfitter are 16-18 m along the same frontage: about 20 m from a reader 12 m out
             signs.Cull(at + front * 12f, minimal);
             Assert.That(signs.Shown, Is.GreaterThanOrEqualTo(3), "the plaza's other fascias near it too");
             signs.SetAll(false);
-            Assert.That(signs.Signs.Any(s => s.Renderer.enabled), Is.False, "all off for the costs A/B");
+            Assert.That(signs.Signs.Any(s => s.Drawn), Is.False, "all off for the costs A/B");
             signs.Refresh();
             Assert.That(signs.Shown, Is.EqualTo(0), "culling leaves them off");
             signs.SetAll(true);
@@ -91,7 +91,7 @@ namespace OpenCity.Tests
             Assert.That(bounds.size.x, Is.LessThan(g.NameBoard.localScale.x), "inside the board");
             Assert.That(bounds.size.y, Is.LessThan(g.NameBoard.localScale.y));
             signs.Cull(g.transform.position - g.transform.forward * 8f, SignCulling.TierIndex("MINIMAL"));
-            Assert.That(sign.Renderer.enabled, Is.True);
+            Assert.That(sign.Drawn, Is.True);
         }
     }
 }

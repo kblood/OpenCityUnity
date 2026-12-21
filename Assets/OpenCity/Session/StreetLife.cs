@@ -85,7 +85,7 @@ namespace OpenCity.Session
             var bike = Session.Bike;
             Runner.PlayerBody = car != null ? car.Rig.Body : bike != null ? bike.Body : null;
             Runner.PlayerLengthM = car != null ? car.Data.DimensionsM.z : BikeLengthM;
-            Runner.PlayerWidthM = car != null ? car.Data.DimensionsM.x : BikeWidthM;
+            Runner.PlayerWidthM = car != null ? car.BodyWidthM : BikeWidthM; // the body, not the mirrors: a box truck at the kerb stopped the lane beside it
             bool foot = car == null && bike == null;
             if (foot)
             {

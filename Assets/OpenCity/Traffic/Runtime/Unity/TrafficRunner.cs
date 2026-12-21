@@ -356,11 +356,15 @@ namespace OpenCity.Traffic
         /// <summary>
         /// The kit's drivers look for an obstacle's centre within 2.05 m of their own line, so a player car that stands at an angle (half
         /// way round a turn) put its nose in a passing car's way 2.7 m from its centre, and the car drove into it. Its corners, a little
-        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own.
+        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own. Across the
+        /// car they sit a further <see cref="CornerSideInsetM"/> in: a point gets the centre test (2.05 m), half a metre wider than the
+        /// test of the car's own outline (<see cref="TrafficSystem.HalfWidth"/> + <see cref="TrafficSystem.PassClearance"/>), so with
+        /// it a corner of a car lying along the lane reaches exactly as far into the lane beside as the outline does (turned across it,
+        /// a little further). A box truck parked at the kerb, its body 2.87 m off the lane's line, stopped a car passing it for good.
         /// </summary>
         public static Vector2[] Corners(double x, double z, double yaw, double length, double width)
         {
-            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = width / 2 - CornerInsetM;
+            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = Math.Max(0, width / 2 - CornerInsetM - CornerSideInsetM);
             var at = new Vector2[4];
             int i = 0;
             foreach (double f in new[] { a, -a })
@@ -370,6 +374,8 @@ namespace OpenCity.Traffic
         }
 
         public const double CornerInsetM = 0.35, CornerLengthM = 0.4, CornerMinWidthM = 1.2;
+        /// <summary>The kit's centre test (2.05 m) less its outline test (0.95 + 0.6 m), less the corner's own inset: 0.15 m.</summary>
+        public const double CornerSideInsetM = TrafficSystem.PlayerPath - (TrafficSystem.HalfWidth + TrafficSystem.PassClearance) - CornerInsetM;
         readonly SpatialAgent[] corners = new SpatialAgent[4];
 
         void ClearCorners()

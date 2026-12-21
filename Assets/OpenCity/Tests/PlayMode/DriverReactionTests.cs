@@ -271,5 +271,57 @@ namespace OpenCity.Tests
             Assert.IsFalse(CarEntry.Cars.Contains(car), "no longer a car to take");
             Assert.AreEqual(0, drivers.Left.Count);
         }
+
+        /// <summary>Lane smoke-flakes: sitting in a left car without driving it off does not make it his. It used to leave the tow
+        /// list the moment he sat in it, and one left 12 m before a stop line held the car behind it for the rest of the session.</summary>
+        [UnityTest]
+        public IEnumerator ALeftCarHeOnlySatInIsStillTowed()
+        {
+            drivers.Force = DriverReactions.Reaction.BailOut;
+            aiming = true;
+            yield return Until(() => drivers.Last != null, 0.25f, () => "the driver sees the gun: " + Where);
+            var car = drivers.Last.Car;
+            yield return Until(() => street.Joined == 1, 8f, () => "out and running: " + Where);
+            aiming = false;
+            Assert.Contains(car, drivers.Left);
+            // in the seat (the car stands still), then out again
+            drivers.Driving = () => car;
+            yield return Seconds(DriverReactions.TowSeconds * 0.5f);
+            Assert.Contains(car, drivers.Left, "sat in, not driven: still a left car");
+            drivers.Driving = () => null;
+            motor.Teleport(car.Model.position + new Vector3(0f, 0.02f, -40f), 180f);
+            cameraObject.transform.SetPositionAndRotation(motor.transform.position + Vector3.up * 2f, Quaternion.Euler(0f, 180f, 0f));
+            yield return Seconds(DriverReactions.TowSeconds * 0.6f);
+            Assert.AreEqual(0, drivers.Towed, "the clock runs from when he got out, not from when the driver did");
+            yield return Until(() => drivers.Towed == 1, DriverReactions.TowSeconds + 1f, () => $"towed: left {drivers.Left.Count}, towed {drivers.Towed}");
+            Assert.IsFalse(CarEntry.Cars.Contains(car), "towed off the street");
+        }
+
+        /// <summary>The other side of the rule: driven off (HisAfterMetres from where he sat down) a left car is his like any other,
+        /// never towed under him when he parks it and walks away.</summary>
+        [UnityTest]
+        public IEnumerator ALeftCarHeDroveOffIsHisAndNotTowed()
+        {
+            drivers.Force = DriverReactions.Reaction.BailOut;
+            aiming = true;
+            yield return Until(() => drivers.Last != null, 0.25f, () => "the driver sees the gun: " + Where);
+            var car = drivers.Last.Car;
+            yield return Until(() => street.Joined == 1, 8f, () => "out and running: " + Where);
+            aiming = false;
+            Assert.Contains(car, drivers.Left);
+            drivers.Driving = () => car;
+            yield return Seconds(0.3f);
+            Assert.Contains(car, drivers.Left, "only sat in so far");
+            // he drives it off down the street
+            car.Place(car.Model.position + car.Model.forward * (DriverReactions.HisAfterMetres + 4f), car.Model.rotation);
+            yield return Seconds(0.3f);
+            Assert.IsFalse(drivers.Left.Contains(car), "driven off: his now");
+            drivers.Driving = () => null;
+            motor.Teleport(car.Model.position + new Vector3(0f, 0.02f, -40f), 180f);
+            cameraObject.transform.SetPositionAndRotation(motor.transform.position + Vector3.up * 2f, Quaternion.Euler(0f, 180f, 0f));
+            yield return Seconds(DriverReactions.TowSeconds + 1.5f);
+            Assert.AreEqual(0, drivers.Towed, "his car is never towed");
+            Assert.IsTrue(CarEntry.Cars.Contains(car), "still there to take");
+        }
     }
 }

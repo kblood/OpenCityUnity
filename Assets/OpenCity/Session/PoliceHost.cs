@@ -73,6 +73,9 @@ namespace OpenCity.Session
         public Func<bool> Armed;
         public Func<Ray?> Aim;
         public Func<bool> Struggle;
+        /// <summary>Lane smoke-flakes: the struggle key's presses since the last call, counted by input event (two inside one slow
+        /// frame both count); when set it is read instead of <see cref="Struggle"/>.</summary>
+        public Func<int> StrugglePresses;
         public Func<bool> Down;
         /// <summary>The helicopter (five stars), sent home with the rest on a stand-down.</summary>
         public PoliceHelicopter Helicopter;
@@ -316,6 +319,7 @@ namespace OpenCity.Session
                 // not yet seen or heard where he is: the officer looks round (PoliceHost.Search.cs), unless he is down or holding him
                 if (o != Cuffer && Time.time >= o.DownUntil && Time.time >= o.StaggerUntil && Searching(o, dt)) continue;
                 float moved = 0f;
+                o.Pace = Vector3.zero;
                 Vector3 heading = Vector3.zero;
                 bool held = o == Cuffer || Time.time < o.DownUntil || Time.time < o.StaggerUntil;
                 var intent = default(OfficerIntent);
@@ -371,6 +375,7 @@ namespace OpenCity.Session
                     flat.y = 0f;
                     moved = flat.magnitude;
                     if (moved > 0f) o.At = Grounded(next);
+                    o.Pace = flat / dt;
                 }
                 if (o != Cuffer)
                 {
@@ -572,6 +577,7 @@ namespace OpenCity.Session
         public void StandDown()
         {
             Crime?.Level.Clear();
+            Crime?.Units.Clear(); // the units are gone: no eyes left to see a crime (the next Update fills them again)
             Hostile = false;
             Force?.ReleaseAll();
             ClearRoadblock("stand-down");
@@ -588,6 +594,9 @@ namespace OpenCity.Session
         {
             if (siren != null && siren.isPlaying) siren.Stop();
             sirenHad = false;
+            // switched off, the police see nothing: their last cars' places stayed in the reporter's Units, and a crime near them was
+            // "seen" by cars long gone (official calls that filled both witness slots on HIGH's two patrols, nobody left for E to stop)
+            if (Crime != null) Crime.Units.Clear();
             // deactivated mid-bust: the coroutine is gone, so do not leave the screen black or the bust latched
             if (Busting && !gameObject.activeInHierarchy) { Fade = 0f; Busting = false; }
             // switched off mid-cuffing (a smoke leg): the player let go

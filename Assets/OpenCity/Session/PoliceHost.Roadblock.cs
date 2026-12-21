@@ -296,12 +296,14 @@ namespace OpenCity.Session
             Vector3 to = o.PostAt - o.At;
             to.y = 0f;
             float moved = 0f;
+            o.Pace = Vector3.zero;
             if (to.magnitude > 0.4f && dt > 0f)
             {
                 float step = Mathf.Min((float)PoliceRules.OfficerSpeed * 0.6f * dt, to.magnitude);
                 Vector3 next = o.At + to.normalized * step;
                 moved = step;
                 o.At = Grounded(next);
+                o.Pace = to.normalized * (step / dt);
             }
             o.Yaw = Mathf.MoveTowardsAngle(o.Yaw, o.PostYaw + Mathf.Sin(Time.time * 0.7f + o.Id) * 20f, 180f * dt);
             o.Body.transform.SetPositionAndRotation(o.At, Quaternion.Euler(0f, o.Yaw, 0f));

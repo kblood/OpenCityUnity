@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using GameSystems.Crowd;
+using GameSystems.Traffic;
 using OpenCity.CityData;
 
 namespace OpenCity.CrowdData
@@ -174,24 +175,81 @@ namespace OpenCity.CrowdData
         private readonly Dictionary<CrowdActor, Pace> crossers = new Dictionary<CrowdActor, Pace>();
         private double turnedAt;
         private readonly List<CrowdActor> over = new List<CrowdActor>();
+        // the crossing link each walker was first seen on, whether its head showed WALK then (the walker set out on the walk), whether
+        // it has set foot on the carriageway since (one that has is never sent back), when its WALK ended (NaN while it shows), and
+        // whether it goes on however late (it was sent back for a late start last time)
+        private readonly Dictionary<CrowdActor, Start> starts = new Dictionary<CrowdActor, Start>();
+        private struct Start { public WalkLink Edge; public bool OnWalk, Touched, Pass; public double WalkEnded, BestLeft, BestAt; }
+        // walkers sent back for a late start, and when: the next walk they set out on (within LatePass) they go on however late
+        private readonly Dictionary<CrowdActor, double> lateHeld = new Dictionary<CrowdActor, double>();
+        private double prunedAt;
+
+        /// <summary>
+        /// The clearance (s) after a crossing's WALK (<see cref="CrossingSignals.Walkers"/>, flashing DON'T WALK): a walker who set
+        /// out on the walk and can still reach the carriageway this long after the walk ended, less <see cref="LateMargin"/>, at
+        /// <see cref="LatePace"/> of its pace, goes on (<see cref="TurnBackJams"/>).
+        /// </summary>
+        public static readonly double ClearSeconds = CrossingSignals.Walkers.Clear ?? 10;
+        public const double LateMargin = 2, LatePace = 0.7;
+        /// <summary>A walker sent back for a late start goes on however late on the next walk it sets out on within this (s): never twice in a row.</summary>
+        public const double LatePass = 150;
+
+        /// <summary>
+        /// Walkers sent back to the kerb so far because the walk ended before they reached the carriageway
+        /// (<see cref="TurnBackJams"/>).
+        /// </summary>
+        public int LateStartsHeld { get; private set; }
+
+        /// <summary>
+        /// A walker on its way onto a crossing's strip (still on the kerb) that the people around it have kept from moving this long (s)
+        /// backs out to the corner and tries again (<see cref="TurnBackJams"/>). Without it one such walker stood 300 s wedged at a far
+        /// HIGH junction, through every walk.
+        /// </summary>
+        public const double KerbWedged = 45;
+
+        /// <summary>Walkers backed out of a wedge at a kerb so far (<see cref="KerbWedged"/>).</summary>
+        public int KerbWedgesFreed { get; private set; }
+
+        /// <summary>Raised with each walker backed out of a wedge at a kerb (<see cref="KerbWedgesFreed"/>), on the crowd's thread.</summary>
+        public event System.Action<CrowdActor> KerbWedgeFreed;
 
         /// <summary>
         /// Two streams that meet head on fill a crossing's strip and would stand there for good, and the traffic with them (the kit's
         /// walkers turn back on a pavement, never on a crossing; on the arterials a dozen come from each side). A walker who gets no
         /// further on the carriageway turns round and walks off with the stream it met: those who have just stepped out first. After
         /// <see cref="CrowdSim.Tick"/>, on its thread; returns how many.
+        /// Also, a walker who set out on WALK at a signalled crossing but is still on the kerb (queued behind the people at the corner,
+        /// or on its way onto the strip) when the head stops showing WALK does not step out late: it goes back to the corner and waits
+        /// for the next walk, as people do at a flashing figure. Late starters were one walker in five at a busy HIGH junction (some
+        /// reached the road over 100 s after their walk) and kept turning cars standing in the junction box for them long after the walk
+        /// ended, which held the next stage's protected left at its line until its arrow ran out (a 60 s wait). Counted in
+        /// <see cref="LateStartsHeld"/>, not in the return. One wedged on the kerb among the people at the corner for
+        /// <see cref="KerbWedged"/> backs out the same way, whatever the lamp shows (<see cref="KerbWedgesFreed"/>). Walkers running
+        /// from danger, held by a script, simulated out of sight, fighting or reporting are left alone, and so is one that has been out
+        /// on the carriageway.
         /// </summary>
         public int TurnBackJams(CrowdSim sim)
         {
             int turned = 0;
             double now = sim.Now;
-            if (now - turnedAt > 0.5) crossers.Clear(); // the crowd stood still meanwhile
+            if (now - turnedAt > 0.5) { crossers.Clear(); starts.Clear(); } // the crowd stood still meanwhile
             turnedAt = now;
             over.Clear();
             foreach (var kv in crossers) if (kv.Key.Edge != kv.Value.Edge || !kv.Key.OnCrossing) over.Add(kv.Key);
             foreach (var a in over) crossers.Remove(a);
+            over.Clear();
+            foreach (var kv in starts) if (kv.Key.Edge != kv.Value.Edge || !kv.Key.OnCrossing || kv.Key.Dead) over.Add(kv.Key);
+            foreach (var a in over) starts.Remove(a);
+            if (lateHeld.Count > 0 && now - prunedAt > 30)
+            {
+                prunedAt = now;
+                over.Clear();
+                foreach (var kv in lateHeld) if (now - kv.Value > LatePass || kv.Key.Dead) over.Add(kv.Key);
+                foreach (var a in over) lateHeld.Remove(a);
+            }
             foreach (var a in sim.Visible)
             {
+                if (HoldLateStart(a, now)) continue;
                 if (a.Dead || !a.OnCrossing || a.HasEntry || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing) continue;
                 double left = WalkGraph.Flat(a.X, a.Z, a.Goal.X, a.Goal.Z);
                 if (!crossers.TryGetValue(a, out var pace) || left < pace.Left - Headway) { crossers[a] = new Pace { Edge = a.Edge, Left = left, Since = now }; continue; }
@@ -208,6 +266,76 @@ namespace OpenCity.CrowdData
             return turned;
         }
 
+        // A walker who set out on WALK and is still on the near kerb when the walk is over goes back to the corner (TurnBackJams),
+        // unless it can still reach the carriageway before the clearance ends (most of those sent back had stepped out at the walk's
+        // very end, or stood in the file onto the strip, and then waited a whole cycle at the back of the corner's crowd again), and
+        // never twice in a row: one sent back goes on however late on its next walk (one at a busy HIGH corner was sent back three
+        // walks running and stood 271 s). Only an ordinary walker: one running from danger, held by a script (reserved, at a fixture),
+        // simulated out of sight, or in a fight or reporting a crime keeps its own way (and its escape route), and one that has once
+        // stepped onto the road goes on.
+        private bool HoldLateStart(CrowdActor a, double now)
+        {
+            if (a.Dead || !a.OnCrossing || a.HasSpot || a.Edge == null || !a.Edge.IsCrossing || Signals == null) return false;
+            if (a.FleeUntil > now || a.Reserved || a.Fixture != null || a.HiddenSimulated || a.FightUntil > now || a.ReportUntil > now) return false;
+            var edge = a.Edge;
+            double dx = edge.To.X - edge.From.X, dz = edge.To.Z - edge.From.Z;
+            bool onRoad = OnRoad(a.X, a.Z);
+            if (!starts.TryGetValue(a, out var start))
+            {
+                // first seen on this link: it set out on the walk, or some other way (a jaywalk, a crossing without a signal, turned back)
+                bool onWalk = Signals.LampOf(edge.Crossing, dx, dz) == WalkLamp.Walk;
+                bool pass = onWalk && lateHeld.TryGetValue(a, out double heldAt) && now - heldAt <= LatePass;
+                if (pass) lateHeld.Remove(a);
+                starts[a] = new Start { Edge = edge, OnWalk = onWalk, Touched = onRoad && !a.HasEntry, Pass = pass, WalkEnded = double.NaN,
+                    BestLeft = WalkGraph.Flat(a.X, a.Z, edge.To.X, edge.To.Z), BestAt = now };
+                return false;
+            }
+            // out on the strip over the carriageway (not just brushing the road outline on its way onto the strip at the kerb)
+            if (onRoad && !a.HasEntry && !start.Touched) { start.Touched = true; starts[a] = start; }
+            WalkLamp? lamp = null;
+            if (start.OnWalk && !start.Touched)
+            {
+                lamp = Signals.LampOf(edge.Crossing, dx, dz);
+                if (lamp != WalkLamp.Walk && double.IsNaN(start.WalkEnded)) { start.WalkEnded = now; starts[a] = start; }
+            }
+            double left = WalkGraph.Flat(a.X, a.Z, edge.To.X, edge.To.Z);
+            if (start.Touched || onRoad || left < edge.Length / 2) return false;
+            if (left < start.BestLeft - Headway) { start.BestLeft = left; start.BestAt = now; starts[a] = start; }
+            // wedged among the people at the corner on its way onto the strip, whatever the lamp shows: it backs out and tries again
+            // (held up by bodies, or no nearer the road for as long: one stood 80 s at a HIGH corner, its BodyBlocked restarting)
+            bool wedged = a.HasEntry && a.BodyBlocked > KerbWedged || now - start.BestAt > KerbWedged;
+            if (!wedged)
+            {
+                if (!start.OnWalk || start.Pass) return false;
+                if (lamp == null || lamp == WalkLamp.Walk) return false;
+                // on the clearance it goes on if it reaches the carriageway in time
+                if (lamp == WalkLamp.Clear && RoadAhead(a, edge) / Math.Max(0.3, a.Pace * LatePace) < ClearSeconds - (now - start.WalkEnded) - LateMargin) return false;
+            }
+            starts.Remove(a);
+            crossers.Remove(a);
+            if (wedged) lateHeld.Remove(a); else lateHeld[a] = now;
+            a.HasEntry = false;
+            a.Edge = edge.Twin;
+            a.Goal = a.Edge.To;
+            a.Route.Clear();
+            a.IdleUntil = 0;
+            a.BodyBlocked = 0;
+            if (wedged) { KerbWedgesFreed++; KerbWedgeFreed?.Invoke(a); }
+            else LateStartsHeld++;
+            return true;
+        }
+
+        /// <summary>The distance (m) from a walker on a crossing link to the carriageway along it (toward its end), in 0.25 m steps.</summary>
+        private double RoadAhead(CrowdActor a, WalkLink edge)
+        {
+            double dx = edge.To.X - a.X, dz = edge.To.Z - a.Z, d = Math.Sqrt(dx * dx + dz * dz);
+            if (d < 1e-6) return double.PositiveInfinity;
+            dx /= d; dz /= d;
+            for (double s = 0; s <= d; s += 0.25)
+                if (OnRoad(a.X + dx * s, a.Z + dz * s)) return s;
+            return double.PositiveInfinity;
+        }
+
         /// <summary>
         /// Walkers with bodies on this street: they stand only off the carriageway (0.3 m from it) and clear of solids, never cut
         /// over it off their walk strip (to a spot, onto a line: they keep 5 cm short of the kerb), and stand
@@ -218,6 +346,7 @@ namespace OpenCity.CrowdData
         {
             Radius = BodyRadius,
             CrossKeepRight = 0.6, Portal = 0.6, // two files that pass without touching, through an opening as wide at the kerb
+            PassShort = 1.5, // the joints at a corner (0.2 to 1 m lines) are gates a body wide: held up 2 s on the way onto one, a walker passes it (a corner jam held walkers 3 minutes)
             Standable = (x, y, z) => !OnRoad(x, z, -0.3),
             Walkable = (x, y, z) => !OnRoad(x, z, -0.05),
             GroundAt = GroundAt,

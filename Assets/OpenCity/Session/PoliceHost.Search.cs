@@ -128,6 +128,7 @@ namespace OpenCity.Session
             }
             Vector3 heading = Vector3.zero;
             float moved = 0f;
+            o.Pace = Vector3.zero;
             Vector3 to = goal - o.At;
             to.y = 0f;
             if (!Busting && to.magnitude > reach && dt > 0f)
@@ -138,6 +139,7 @@ namespace OpenCity.Session
                 flat.y = 0f;
                 moved = flat.magnitude;
                 if (moved > 0f) o.At = Grounded(next);
+                o.Pace = flat / dt;
             }
             if (heading.sqrMagnitude > 0.01f && moved > 0.001f) o.Yaw = Mathf.MoveTowardsAngle(o.Yaw, Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg, 360f * dt);
             else o.Yaw += Mathf.Sin(now * 0.9f + o.Id) * 55f * dt; // looking round

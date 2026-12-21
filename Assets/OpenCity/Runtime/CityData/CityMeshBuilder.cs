@@ -151,9 +151,10 @@ namespace OpenCity.CityData
                     m.Visual.Box(ColourKey(box.Colour), c, r, u, f, hx, hy, hz);
                     m.BoxesDrawn++;
                 }
-                if (box.IsSolid)
+                // solid in the export, or a drawn kind the catalogue gives a body (a bus stop's pole and bench, a lounger)
+                if (WorldObjects.TileBody(box, curb, out var body))
                 {
-                    m.Collider(SurfaceKind.Building).Box("building", c, r, u, f, hx, hy, hz);
+                    m.Collider(SurfaceKind.Building).Box("building", P(body.X, body.Y, body.Z), r, u, f, hx, body.Height / 2, hz);
                     m.BoxesSolid++;
                 }
                 else if (IsShelterRoof(box)) m.Collider(SurfaceKind.Canopy).Box("canopy", c, r, u, f, hx, hy, hz);

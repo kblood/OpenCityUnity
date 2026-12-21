@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GameSystems.Traffic;
 using OpenCity.City;
+using OpenCity.Tiers;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -16,6 +17,8 @@ namespace OpenCity.Traffic
     public sealed class PedestrianHeads
     {
         public const double ActiveMetres = 300;
+        /// <summary>The post's body (m): the drawn pole is 4.5 cm in radius; a little more, so nobody's shoulder goes through it.</summary>
+        public const float PostRadius = 0.08f;
 
         sealed class Junction
         {
@@ -32,8 +35,12 @@ namespace OpenCity.Traffic
         public int Changes { get; private set; }
         public Transform Root { get; private set; }
 
-        /// <summary>Builds a head for each end of <paramref name="crossings"/> under a new child of <paramref name="parent"/>.</summary>
-        public void Build(IEnumerable<SignalCrossing> crossings, Transform parent)
+        /// <summary>Where the posts stand (JS frame).</summary>
+        public IReadOnlyList<PedestrianHead> Placed { get; private set; } = System.Array.Empty<PedestrianHead>();
+
+        /// <summary>Builds a head for each end of <paramref name="crossings"/> under a new child of <paramref name="parent"/>;
+        /// <paramref name="room"/> as <see cref="PedestrianHeadLayout.Heads"/> takes it.</summary>
+        public void Build(IEnumerable<SignalCrossing> crossings, Transform parent, System.Func<double, double, double> room = null)
         {
             Root = new GameObject("Pedestrian signals").transform;
             Root.SetParent(parent, false);
@@ -42,7 +49,8 @@ namespace OpenCity.Traffic
             var centres = new Dictionary<string, (double x, double z)>();
             var list = new List<SignalCrossing>(crossings);
             foreach (var c in list) centres[c.Junction] = (c.JunctionX, c.JunctionZ);
-            foreach (var h in PedestrianHeadLayout.Heads(list))
+            Placed = PedestrianHeadLayout.Heads(list, room);
+            foreach (var h in Placed)
             {
                 if (!byJunction.TryGetValue(h.Junction, out var j))
                 {
@@ -61,9 +69,23 @@ namespace OpenCity.Traffic
                 r.lightProbeUsage = LightProbeUsage.Off;
                 r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 r.SetShaderUserValue(CarCatalog.PackWalk(WalkLamp.DontWalk));
+                Post(go.transform);
                 j.Heads[h.Axis == "x" ? 0 : 1].Add(r);
                 Heads++;
             }
+        }
+
+        /// <summary>The post stops cars, bikes and the walking player, like the signal poles; on the trunks' layer, which the cameras and the
+        /// ground and wheel rays leave out. It reaches 0.3 m below the pavement, so its round foot never reads as a step.</summary>
+        static void Post(Transform head)
+        {
+            var post = new GameObject("Post") { layer = PhysicsLayers.StreetSolid };
+            post.transform.SetParent(head, false);
+            var c = post.AddComponent<CapsuleCollider>();
+            const float below = PostRadius + 0.3f;
+            c.radius = PostRadius;
+            c.height = TrafficMeshes.PoleHeight + below;
+            c.center = new Vector3(0f, (TrafficMeshes.PoleHeight - below) / 2f, 0f);
         }
 
         /// <summary>The pavement's height under the poles (m): the export's kerb height over the road at y 0.</summary>

@@ -17,17 +17,26 @@ namespace OpenCity.CrowdData
     {
         private readonly ObstacleField street;
         public volatile ObstacleField Parked;
+        /// <summary>The posts the game itself puts in the street once (the walk signals'), or null; replaced whole like <see cref="Parked"/>.</summary>
+        public volatile ObstacleField Posts;
 
         public StreetSolids(ObstacleField street) => this.street = street;
 
         public bool Blocked(double ax, double ay, double az, double bx, double by, double bz) =>
-            street.Blocked(ax, ay, az, bx, by, bz) || Parked is ObstacleField parked && parked.Blocked(ax, ay, az, bx, by, bz);
+            street.Blocked(ax, ay, az, bx, by, bz) || Parked is ObstacleField parked && parked.Blocked(ax, ay, az, bx, by, bz) ||
+            Posts is ObstacleField posts && posts.Blocked(ax, ay, az, bx, by, bz);
 
         public double Clearance(double x, double z, double y0, double y1, double reach, out double gx, out double gz)
         {
             double clear = street.Clearance(x, z, y0, y1, reach, out gx, out gz);
-            if (!(Parked is ObstacleField parked)) return clear;
-            double other = parked.Clearance(x, z, y0, y1, reach, out double px, out double pz);
+            clear = Nearer(Parked, x, z, y0, y1, reach, clear, ref gx, ref gz);
+            return Nearer(Posts, x, z, y0, y1, reach, clear, ref gx, ref gz);
+        }
+
+        private static double Nearer(ObstacleField field, double x, double z, double y0, double y1, double reach, double clear, ref double gx, ref double gz)
+        {
+            if (field == null) return clear;
+            double other = field.Clearance(x, z, y0, y1, reach, out double px, out double pz);
             if (other >= clear) return clear;
             gx = px;
             gz = pz;
@@ -135,6 +144,32 @@ namespace OpenCity.CrowdData
         /// </summary>
         public string CrossingOf(CrowdActor a) => !a.Dead && a.OnCrossing && !a.HasEntry && a.Edge != null && a.Edge.IsCrossing && OnRoad(a.X, a.Z) ? a.Edge.Crossing : null;
 
+        /// <summary>How far (x, z) is from the middle of the nearest walk line (m, 9 at most), or -1 on or within 0.3 m of a carriageway: the
+        /// room for a post on the pavement.</summary>
+        public double PostRoom(double x, double z)
+        {
+            if (OnRoad(x, z, -0.3)) return -1;
+            double best = 9;
+            foreach (var l in Graph.Edges)
+            {
+                if (l.Reverse || x < Math.Min(l.From.X, l.To.X) - best || x > Math.Max(l.From.X, l.To.X) + best ||
+                    z < Math.Min(l.From.Z, l.To.Z) - best || z > Math.Max(l.From.Z, l.To.Z) + best) continue;
+                double dx = l.To.X - l.From.X, dz = l.To.Z - l.From.Z, a = Math.Max(0, Math.Min(1, ((x - l.From.X) * dx + (z - l.From.Z) * dz) / Math.Max(1e-9, dx * dx + dz * dz)));
+                double ex = x - l.From.X - a * dx, ez = z - l.From.Z - a * dz;
+                best = Math.Min(best, Math.Sqrt(ex * ex + ez * ez));
+            }
+            return best;
+        }
+
+        /// <summary>The crossings over a signalled junction's arms, each once, with their junction: where the walk signals stand.</summary>
+        public IEnumerable<(WalkLink Link, LaneIntersection Junction)> SignalledCrossings(LaneGraph lanes)
+        {
+            var signalled = new Dictionary<string, LaneIntersection>(StringComparer.Ordinal);
+            foreach (var j in lanes.Intersections) if (j.Mode == "signal") signalled[j.Id] = j;
+            foreach (var link in Graph.Edges)
+                if (link.IsCrossing && !link.Reverse && signalled.TryGetValue(link.Crossing, out var j)) yield return (link, j);
+        }
+
         /// <summary>Whether a person standing at (x, y, z) has their knee inside a solid (expanded by <paramref name="clearance"/>).</summary>
         public bool InSolid(double x, double y, double z, double clearance = 0) => Solids.Inside(x, y + KneeHeight, z, -clearance, out _);
 
@@ -157,7 +192,8 @@ namespace OpenCity.CrowdData
             {
                 Seed = seed, Ambient = tier.Total, OriginX = originX, OriginZ = originZ, Districts = Districts, Crossings = Signals,
                 Obstacles = Street, RefillPerTick = tier.Refill, StaggerMoves = true, SmoothGlide = true, ReseedJump = ReseedJump,
-                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2) && !(Street.Parked is ObstacleField parked && parked.Inside(x, y + KneeHeight, z, -0.3, out _)),
+                SpawnClear = (x, y, z) => !InSolid(x, y, z, 0.3) && !OnRoad(x, z, -0.2) && !(Street.Parked is ObstacleField parked && parked.Inside(x, y + KneeHeight, z, -0.3, out _)) &&
+                    !(Street.Posts is ObstacleField posts && posts.Inside(x, y + KneeHeight, z, -0.3, out _)),
                 Bodies = bodies ? Bodies() : null,
             };
             var sim = new CrowdSim(Graph, options);
@@ -642,13 +678,14 @@ namespace OpenCity.CrowdData
                 foreach (var p in tile.Props)
                 {
                     if (p.Id != null && !seen.Add(p.Id)) continue;
+                    if (!WorldObjects.Of(p.Kind, $"prop {p.Id} of tile {tile.Key}").Crowd) continue; // an unknown kind stops the build of the street, by name
                     switch (p.Kind)
                     {
                         case "lamp": solids.Circle(p.X, p.Z, LampRadius, p.Y, p.Y + LampHeight, "lamp"); break;
                         case "bin": solids.Circle(p.X, p.Z, BinRadius, p.Y, p.Y + BinHeight, "bin"); break;
                         case "hydrant": solids.Circle(p.X, p.Z, HydrantRadius, p.Y, p.Y + HydrantHeight, "hydrant"); break;
                         case "bench": solids.Box(p.X, p.Z, BenchWidth, BenchDepth, p.Yaw, p.Y, p.Y + BenchHeight, "bench"); break;
-                        default: continue;
+                        default: throw new InvalidDataException($"prop {p.Id} of tile {tile.Key}: the crowd has no solid for a {p.Kind} (WorldObjects says it has one)");
                     }
                 }
                 foreach (var p in tile.SignalPoles)
@@ -676,9 +713,10 @@ namespace OpenCity.CrowdData
                 }
                 for (int i = 0; i < tile.Boxes.Length; i++)
                 {
-                    var b = tile.Boxes[i];
+                    // solid in the export, or a drawn kind the catalogue gives a body (a bus stop's pole)
+                    if (!WorldObjects.TileBody(tile.Boxes[i], curb, out var b) || !WorldObjects.OfBox(tile.Boxes[i]).Crowd) continue;
                     // Other hidden solids (building shells, interiors) stay out; the graph already routes walkers round buildings.
-                    if (!b.IsSolid || walls.Contains(i) || b.IsHidden && !IsShelterPart(b)) continue;
+                    if (walls.Contains(i) || b.IsHidden && !IsShelterPart(b)) continue;
                     double minY = b.Y - b.Height / 2, maxY = b.Y + b.Height / 2;
                     if (maxY < curb + 0.2 || minY > curb + 1.8) continue; // nothing at a walker's knee
                     double radius = Math.Sqrt(b.Width * b.Width + b.Depth * b.Depth) / 2;

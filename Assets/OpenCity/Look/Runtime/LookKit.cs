@@ -719,7 +719,8 @@ namespace OpenCity.Look
                         metal.Box(foot + KitMesh.Rotate(new Vector3(-0.8f, 0.21f, 0f), yaw, 0f), new Vector3(0.06f, 0.42f, 0.44f), yaw, 0f, steel, Vector4.zero, steelCol);
                         metal.Box(foot + KitMesh.Rotate(new Vector3(0.8f, 0.21f, 0f), yaw, 0f), new Vector3(0.06f, 0.42f, 0.44f), yaw, 0f, steel, Vector4.zero, steelCol);
                         break;
-                    default: break; // lamps come from the lamp rows (with their bulbs)
+                    case 0: break; // lamps come from the lamp rows (with their bulbs)
+                    default: Debug.LogError(System.FormattableString.Invariant($"[look] unknown prop code {props[i, pk]} at ({foot.x:0.0}, {foot.z:0.0}): it is not drawn; add it here and to WorldObjects.All")); break;
                 }
             }
         }

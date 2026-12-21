@@ -644,7 +644,8 @@ namespace OpenCity.Session
             var sign = Prop("Dealer sign", Here((LotMinX + BayX - BayHalfX) / 2 + 2, StreetY, LotMinZ + 0.4));
             StreetMarks.Box(sign.transform, "post W", new Vector3(2.6f, 1.6f, 0f), new Vector3(0.12f, 3.2f, 0.12f), pole);
             StreetMarks.Box(sign.transform, "post E", new Vector3(-2.6f, 1.6f, 0f), new Vector3(0.12f, 3.2f, 0.12f), pole);
-            StreetMarks.Box(sign.transform, "board", new Vector3(0f, 3.0f, 0f), new Vector3(5.6f, 1.0f, 0.12f), band, solid: false);
+            // solid to a tall van; on Ignore Raycast, so no ground ray from above lands on it
+            StreetMarks.Box(sign.transform, "board", new Vector3(0f, 3.0f, 0f), new Vector3(5.6f, 1.0f, 0.12f), band).layer = 2;
             StreetMarks.Box(sign.transform, "stripe", new Vector3(0f, 3.0f, -0.07f), new Vector3(4.6f, 0.22f, 0.02f), walls, solid: false, shadows: false);
         }
 

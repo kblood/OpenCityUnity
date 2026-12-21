@@ -221,12 +221,9 @@ namespace OpenCity.Session
         /// <summary>A pedestrian head at each end of every crossing over a signalled junction's arm.</summary>
         void BuildHeads(CrowdCity city)
         {
-            var signalled = new Dictionary<string, LaneIntersection>();
-            foreach (var j in Runner.Graph.Intersections) if (j.Mode == "signal") signalled[j.Id] = j;
             var crossings = new List<SignalCrossing>();
-            foreach (var link in city.Graph.Edges)
+            foreach (var (link, j) in city.SignalledCrossings(Runner.Graph))
             {
-                if (!link.IsCrossing || link.Reverse || !signalled.TryGetValue(link.Crossing, out var j)) continue;
                 crossings.Add(new SignalCrossing
                 {
                     Junction = j.Id, JunctionX = j.X, JunctionZ = j.Z,
@@ -235,7 +232,11 @@ namespace OpenCity.Session
             }
             if (city.Curb > 0) PedestrianHeads.GroundY = (float)city.Curb;
             Heads = new PedestrianHeads();
-            Heads.Build(crossings, Runner.transform);
+            Heads.Build(crossings, Runner.transform, city.PostRoom);
+            // the crowd's walkers go round the posts, as round the lamps
+            var posts = new ObstacleField();
+            foreach (var h in Heads.Placed) posts.AddCircle(h.X, h.Z, PedestrianHeads.PostRadius, 0, city.Curb + 2.6, "walk signal");
+            city.Street.Posts = posts;
         }
 
         // ---- contact ----

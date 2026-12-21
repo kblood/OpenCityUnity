@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using GameSystems.Smashables;
 using GameSystems.Vehicles;
 using GameSystems.Vehicles.Unity;
+using OpenCity.CityData;
 using OpenCity.Look;
 using OpenCity.Tiers;
 using UnityEngine;
@@ -168,7 +169,8 @@ namespace OpenCity.Vehicles
 
         // ---- the props ----
 
-        void OnTileAdopted(CityLook.AdoptedTile tile)
+        /// <summary>Takes a tile's lamps, signal poles and props (the look raises it for each tile; the catalogue test calls it).</summary>
+        public void OnTileAdopted(CityLook.AdoptedTile tile)
         {
             if (tile == null || tile.Holder == null || tile.Furniture == null || byTile.ContainsKey(tile)) return;
             var g = new Group { Frame = tile.Holder, Tile = tile };
@@ -217,14 +219,7 @@ namespace OpenCity.Vehicles
             int pk = props.Field("kind"), ppx = props.Field("x"), ppz = props.Field("z"), pyaw = props.Field("yaw");
             for (int i = 0; breakable && i < props.Count; i++)
             {
-                SmashKind kind;
-                switch ((int)props[i, pk])
-                {
-                    case 1: kind = SmashKind.Hydrant; break;
-                    case 2: kind = SmashKind.Bin; break;
-                    case 3: kind = SmashKind.Bench; break;
-                    default: continue; // lamps come from the lamp rows
-                }
+                if (!KindOf((int)props[i, pk], key, props[i, ppx], props[i, ppz], out var kind) || kind == SmashKind.Lamp) continue; // lamps come from the lamp rows
                 float yaw = props[i, pyaw];
                 var prop = new Prop
                 {
@@ -239,6 +234,21 @@ namespace OpenCity.Vehicles
             groups.Add(g);
             byTile[tile] = g;
             Place(g);
+        }
+
+        /// <summary>What a stub prop breaks as, by the catalogue (WorldObjects). An unknown one is an error in the log, by its code and
+        /// place, and has no body; the rest of the tile goes on.</summary>
+        static bool KindOf(int code, string tile, float x, float z, out SmashKind kind)
+        {
+            kind = default;
+            try
+            {
+                var row = WorldObjects.OfStubProp(code, FormattableString.Invariant($"tile {tile} ({x:0.0}, {z:0.0})"));
+                if (SmashKinds.TryParse(row.Smash, out kind)) return true;
+                Debug.LogError($"[smash] {row.Name}: '{row.Smash}' is not a SmashKind");
+            }
+            catch (KeyNotFoundException e) { Debug.LogError("[smash] " + e.Message); }
+            return false;
         }
 
         static Vector3 Level(Vector3 v, Vector3 fallback)

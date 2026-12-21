@@ -387,6 +387,9 @@ namespace OpenCity.Look
             if (Stub != null && dress.Holder != null) // the trunks stand in the look's frame (the holder)
                 try { adopted.Trunks = TileTrunks.Build(root.transform, dress.Holder, Stub.ClipTrees(x0, z0, x1, z1), Stub.fields.trees, Stub.curb); }
                 catch (Exception e) { Debug.LogException(e); }
+            if (Stub != null && dress.Holder != null)
+                try { TileDoors.Build(root.transform, dress.Holder, Stub); }
+                catch (Exception e) { Debug.LogException(e); }
             var tile = new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees, Adopted = adopted };
             tiles.Add(tile);
             TilesDressed++;

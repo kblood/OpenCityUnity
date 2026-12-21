@@ -27,7 +27,7 @@ namespace OpenCity.EditorTools.CityImport
     public static class CityImporter
     {
         /// <summary>Bump when the generated content changes for the same export.</summary>
-        public const int Version = 7; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker); 7: bus shelter roofs block the camera only (CityMeshBuilder.IsShelterRoof, SurfaceKind.Canopy on Ignore Raycast)
+        public const int Version = 8; // 3: CityBoot carries the look kit (CityLook); 4: the context ring's buildings (massing, colliders, site markers); 5: the look baked into the tiles (LookBaker); 7: bus shelter roofs block the camera only (CityMeshBuilder.IsShelterRoof, SurfaceKind.Canopy on Ignore Raycast); 8: bodies for the drawn-only kinds the catalogue lists as solid (WorldObjects.TileBody)
         public const string ExportDir = "Assets/OpenCity/Imported/CityExport~";
         public const string GeneratedDir = "Assets/OpenCity/Generated";
         public const string ScenesDir = GeneratedDir + "/Scenes";

@@ -99,6 +99,7 @@ namespace OpenCity.Crowd.Tests
             var result = new Result();
             var data = CityExport.Open(Path.Combine(Project.Root, "Assets", "OpenCity", "Imported", "CityExport~"), verify: false);
             var city = CrowdCity.Load(data);
+            city.Street.Posts = LaneClearanceTests.WalkSignals(city, Graph()); // the walk signals' posts, as StreetLife sets them
             var tier = CrowdTier.For(name);
             var crowd = city.CreateSim(tier, X, Z);
             var jaywalkers = new HashSet<GameSystems.Crowd.CrowdActor>();

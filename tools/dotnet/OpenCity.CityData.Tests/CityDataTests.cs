@@ -179,7 +179,7 @@ namespace OpenCity.CityData.Tests
             var tile = export.LoadTile("1_1");
             var m = CityMeshBuilder.Build(export.Layout, tile);
             Assert.AreEqual(tile.Boxes.Count(b => !b.IsHidden), m.BoxesDrawn);
-            Assert.AreEqual(tile.Boxes.Count(b => b.IsSolid), m.BoxesSolid);
+            Assert.AreEqual(tile.Boxes.Count(b => WorldObjects.TileBody(b, export.Layout.Curb, out _)), m.BoxesSolid);
             Assert.That(m.Colliders.Keys, Is.SupersetOf(new[] { SurfaceKind.Ground, SurfaceKind.Road, SurfaceKind.Sidewalk, SurfaceKind.Building }));
             foreach (var part in new[] { m.Visual }.Concat(m.Colliders.Values))
                 foreach (var list in part.Indices.Values)

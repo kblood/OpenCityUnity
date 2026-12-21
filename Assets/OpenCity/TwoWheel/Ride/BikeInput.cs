@@ -1,4 +1,6 @@
+using GameSystems.Bindings;
 using GameSystems.TwoWheel;
+using OpenCity.Player;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,42 +34,35 @@ namespace OpenCity.TwoWheel.Ride
     /// <see cref="DrivingInput.TriggerOn"/>; left stick X leans analogue (lean target = stick x maxLean) past
     /// <see cref="DrivingInput.StickDeadzone"/>; south button rear brake, west button F, north button R, left stick press
     /// sprint, shoulders shift, d-pad up lamps, right stick looks and its press looks back.
+    /// <para>BACKLOG 76: those are the default bindings; every button is read through <see cref="KeyBindings"/> in the bike's context
+    /// (the triggers' travel through <see cref="KeyBindings.ValueOn"/>); the sticks and the mouse stay raw. LB is the modifier of
+    /// the pad's chords (LB + d-pad up quick-saves), so it shifts down when let go unless a chord used it.</para>
     /// </summary>
     public sealed class BikeInput
     {
         public BikeIntent Read(float dt)
         {
             var i = new BikeIntent();
-            var kb = Keyboard.current;
+            const string bike = Ctx.Bike;
             float lean = 0f;
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) i.Throttle = 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) i.Brake = 1f;
-                if (kb.spaceKey.isPressed) i.RearBrake = 1f;
-                i.Sprint |= kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                i.Enter |= kb.fKey.wasPressedThisFrame;
-                i.ToggleLights |= kb.lKey.wasPressedThisFrame;
-                i.Reset |= kb.rKey.wasPressedThisFrame;
-                i.LookBack |= kb.cKey.isPressed;
-                i.GearUp |= kb.eKey.wasPressedThisFrame;
-                i.GearDown |= kb.qKey.wasPressedThisFrame;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) lean += 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) lean -= 1f;
-            }
+            // keys full on, pad triggers analogue (a rebound pad button reads 0 or 1)
+            if (KeyBindings.HeldOn(BindingSide.Keys, Act.Throttle, bike)) i.Throttle = 1f;
+            if (KeyBindings.HeldOn(BindingSide.Keys, Act.Brake, bike)) i.Brake = 1f;
+            i.Throttle = Mathf.Max(i.Throttle, Trigger(KeyBindings.ValueOn(BindingSide.Pad, Act.Throttle, bike)));
+            i.Brake = Mathf.Max(i.Brake, Trigger(KeyBindings.ValueOn(BindingSide.Pad, Act.Brake, bike)));
+            if (KeyBindings.Held(Act.Handbrake, bike)) i.RearBrake = 1f;
+            i.Sprint |= KeyBindings.Held(Act.Sprint, bike);
+            i.Enter |= KeyBindings.Pressed(Act.Enter, bike);
+            i.ToggleLights |= KeyBindings.Pressed(Act.Lights, bike);
+            i.Reset |= KeyBindings.Pressed(Act.BikeUp, bike);
+            i.LookBack |= KeyBindings.Held(Act.LookBack, bike);
+            i.GearUp |= KeyBindings.Pressed(Act.GearUp, bike);
+            i.GearDown |= KeyBindings.Pressed(Act.GearDown, bike); // pad LB: on release, unless a chord used it
+            if (KeyBindings.Held(Act.SteerLeft, bike)) lean += 1f;
+            if (KeyBindings.Held(Act.SteerRight, bike)) lean -= 1f;
             var pad = Gamepad.current;
             if (pad != null)
             {
-                i.Throttle = Mathf.Max(i.Throttle, Trigger(pad.rightTrigger.ReadValue()));
-                i.Brake = Mathf.Max(i.Brake, Trigger(pad.leftTrigger.ReadValue()));
-                if (pad.buttonSouth.isPressed) i.RearBrake = 1f;
-                i.Sprint |= pad.leftStickButton.isPressed;
-                i.Enter |= pad.buttonWest.wasPressedThisFrame;
-                i.Reset |= pad.buttonNorth.wasPressedThisFrame;
-                i.ToggleLights |= pad.dpad.up.wasPressedThisFrame;
-                i.LookBack |= pad.rightStickButton.isPressed;
-                i.GearUp |= pad.rightShoulder.wasPressedThisFrame;
-                i.GearDown |= pad.leftShoulder.wasPressedThisFrame;
                 float x = pad.leftStick.ReadValue().x;
                 // keys win over the stick; a stick past the deadzone leans analogue
                 if (lean == 0f && Mathf.Abs(x) > DrivingInput.StickDeadzone)

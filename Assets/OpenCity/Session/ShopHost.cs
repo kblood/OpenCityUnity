@@ -5,9 +5,9 @@ using GameSystems.PlayerState;
 using GameSystems.Shops;
 using GameSystems.Vehicles;
 using OpenCity.Hud;
+using OpenCity.Player;
 using OpenCity.Vehicles;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace OpenCity.Session
@@ -52,7 +52,10 @@ namespace OpenCity.Session
         public const float BannerSeconds = 3.5f;
 
         public const string GarageName = "Slant Motor Works", CounterName = "Wren Corner Market";
-        public const string GaragePrompt = "E  Slant Motor Works", CounterPrompt = "E  Shop · Wren Corner Market";
+        /// <summary>The prompts in the bay and at the market's door, with the use key ("E  Slant Motor Works").</summary>
+        public static string GaragePrompt => KeyBindings.Prompt(Act.Use, GarageName);
+        public static string CounterPrompt => KeyBindings.Prompt(Act.Use, CounterWords);
+        const string CounterWords = "Shop · " + CounterName;
         public const string CounterShut = "Wren Corner Market · " + CounterRules.Closed;
         public const string RepairedBanner = "REPAIRED · Slant Motor Works", ResprayedBanner = "RESPRAYED · Slant Motor Works", LostBanner = "RESPRAYED · Police lost you";
 
@@ -89,7 +92,7 @@ namespace OpenCity.Session
         /// <summary>JS frame to engine and back (the floating origin); null: engine = (-x, y, z).</summary>
         public Func<double, double, double, Vector3> Engine;
         public Func<Vector3, Vector2> Js;
-        /// <summary>The key pressed this frame (null: E or the pad's B).</summary>
+        /// <summary>The key pressed this frame (null: the use binding, E or the pad's B).</summary>
         public Func<bool> Pressed;
 
         // ---- state ---------------------------------------------------------------------------------------------------------------------
@@ -177,13 +180,8 @@ namespace OpenCity.Session
             }
         }
 
-        bool KeyPressed()
-        {
-            if (Pressed != null) return Pressed();
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return kb != null && kb.eKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame;
-        }
+        /// <summary>The use binding pressed this frame in <paramref name="context"/> (at the wheel in the bay, on foot at the door).</summary>
+        bool KeyPressed(string context) => Pressed != null ? Pressed() : KeyBindings.Pressed(Act.Use, context);
 
         // ---- time ----------------------------------------------------------------------------------------------------------------------
 
@@ -205,7 +203,7 @@ namespace OpenCity.Session
             if (car != bayCar) { bayCar = car; Latched = false; still = 0f; }
             if (Latched)
             {
-                if (Screen.ClosedFrame < Time.frameCount - 1 && (OtherPrompt == null || !OtherPrompt()) && KeyPressed()) OpenGarage(car);
+                if (Screen.ClosedFrame < Time.frameCount - 1 && (OtherPrompt == null || !OtherPrompt()) && KeyPressed(Ctx.Car)) OpenGarage(car);
                 return true;
             }
             float speed = car.Rig != null && car.Rig.Body != null ? car.Rig.Body.linearVelocity.magnitude : 0f;
@@ -219,7 +217,7 @@ namespace OpenCity.Session
             if (OnFoot != null && !OnFoot() || !AtDoor()) return;
             if (CounterRules.Shut(StarsNow) || OtherPrompt != null && OtherPrompt()) return;
             if (Screen.ClosedFrame >= Time.frameCount - 1) return; // the B that shut it
-            if (KeyPressed()) OpenCounter();
+            if (KeyPressed(Ctx.Foot)) OpenCounter();
         }
 
         /// <summary>While the dialog is up: shut it when the player is taken (down, busted), the car leaves the bay or he the door.</summary>

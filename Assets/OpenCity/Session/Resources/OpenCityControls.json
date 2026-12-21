@@ -44,7 +44,7 @@
     { "id": "mission", "name": "Start or retry a mission", "contexts": ["global"], "keys": "J", "pad": "LeftShoulder+DpadRight", "padAlt": "DpadRight", "shares": ["gun-next", "radio-next"] },
     { "id": "weather", "name": "Next weather", "contexts": ["global"], "keys": "Y", "pad": "LeftShoulder+North" },
     { "id": "pause", "name": "Pause", "contexts": ["global"], "keys": "P", "keysAlt": "Escape", "pad": "Start", "padFixed": true },
-    { "id": "controls", "name": "Controls sheet", "contexts": ["global"], "keys": "F1", "pad": "", "padFixed": true, "padNote": "{pad:pause}, Controls" },
+    { "id": "controls", "name": "Controls sheet", "contexts": ["global"], "keys": "F1", "pad": "", "padFixed": true, "padNote": "{pad:pause}, Controls, Y" },
     { "id": "quicksave", "name": "Quick-save", "contexts": ["global"], "keys": "F5", "pad": "LeftShoulder+DpadUp" },
     { "id": "quickload", "name": "Quick-load", "contexts": ["global"], "keys": "F9", "pad": "LeftShoulder+DpadDown" },
     { "id": "hide-tip", "name": "Hide a tip", "contexts": ["global"], "keys": "Backspace", "pad": "DpadDown" }
@@ -176,7 +176,7 @@
       "title": "Game",
       "rows": [
         ["Esc or {pause}", "{pad:pause}", "pause: save, load, quality, settings, controls (rebind keys and buttons), quit"],
-        ["{controls}", "{pad:pause}, Controls", "this sheet"],
+        ["{controls}", "{pad:pause}, Controls, Y", "this sheet"],
         ["{quicksave} / {quickload}", "{pad:quicksave} / {pad:quickload}", "quick-save / quick-load (no save while wanted or on a mission)"],
         ["{hide-tip}", "{pad:hide-tip}", "hide a tip"]
       ]

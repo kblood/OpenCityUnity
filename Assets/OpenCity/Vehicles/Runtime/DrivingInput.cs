@@ -1,4 +1,6 @@
+using GameSystems.Bindings;
 using GameSystems.Vehicles;
+using OpenCity.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -29,6 +31,8 @@ namespace OpenCity.Vehicles
     /// (over 0.13), left trigger brakes, left stick steers and its press is the horn, south button is the handbrake, west
     /// button is F, north button is R, right stick looks and its press looks back. The look input takes the player's
     /// sensitivity and Y inversion (<see cref="OpenCity.Player.ViewSettings"/>).
+    /// <para>BACKLOG 76: those are the default bindings; every button is read through <see cref="KeyBindings"/> in the car's context
+    /// (the triggers' travel through <see cref="KeyBindings.ValueOn"/>); the sticks and the mouse stay raw.</para>
     /// </summary>
     public sealed class DrivingInput
     {
@@ -42,15 +46,26 @@ namespace OpenCity.Vehicles
         {
             bool left, right, chord;
 
+            bool leftUsed, rightUsed;
+
             /// <summary>The frame's buttons held; what they set.</summary>
-            public void Step(bool leftHeld, bool rightHeld, out bool indicateLeft, out bool indicateRight, out bool hazards)
+            public void Step(bool leftHeld, bool rightHeld, out bool indicateLeft, out bool indicateRight, out bool hazards) =>
+                Step(leftHeld, rightHeld, false, false, out indicateLeft, out indicateRight, out hazards);
+
+            /// <summary>As above, with whether each shoulder was used as a chord's modifier since it went down (LB + d-pad up
+            /// quick-saves): a used shoulder sets nothing when let go, nor makes the hazard chord.</summary>
+            public void Step(bool leftHeld, bool rightHeld, bool leftModifier, bool rightModifier, out bool indicateLeft, out bool indicateRight, out bool hazards)
             {
                 indicateLeft = indicateRight = hazards = false;
-                if (leftHeld && rightHeld && !chord && (!left || !right)) { chord = true; hazards = true; }
-                if (left && !leftHeld && !chord) indicateLeft = true;
-                if (right && !rightHeld && !chord) indicateRight = true;
+                leftUsed |= leftHeld && leftModifier;
+                rightUsed |= rightHeld && rightModifier;
+                if (leftHeld && rightHeld && !chord && (!left || !right) && !leftUsed && !rightUsed) { chord = true; hazards = true; }
+                if (left && !leftHeld && !chord && !leftUsed && !leftModifier) indicateLeft = true;
+                if (right && !rightHeld && !chord && !rightUsed && !rightModifier) indicateRight = true;
                 left = leftHeld;
                 right = rightHeld;
+                if (!left) leftUsed = false;
+                if (!right) rightUsed = false;
                 if (!left && !right) chord = false;
             }
         }
@@ -60,36 +75,30 @@ namespace OpenCity.Vehicles
         public DrivingIntent Read(float dt)
         {
             var i = new DrivingIntent();
-            var kb = Keyboard.current;
+            const string car = Ctx.Car;
+            const BindingSide keys = BindingSide.Keys, padSide = BindingSide.Pad;
             float steer = 0f;
-            if (kb != null)
-            {
-                i.Forward |= kb.wKey.isPressed || kb.upArrowKey.isPressed;
-                i.Brake |= kb.sKey.isPressed || kb.downArrowKey.isPressed;
-                i.Reverse |= kb.rKey.isPressed;
-                i.Handbrake |= kb.spaceKey.isPressed;
-                i.LookBack |= kb.cKey.isPressed;
-                i.Enter |= kb.fKey.wasPressedThisFrame;
-                i.ToggleLights |= kb.lKey.wasPressedThisFrame;
-                i.Horn |= kb.hKey.isPressed;
-                i.IndicateLeft |= kb.zKey.wasPressedThisFrame;
-                i.IndicateRight |= kb.xKey.wasPressedThisFrame;
-                i.ToggleHazards |= kb.bKey.wasPressedThisFrame;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steer += 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer -= 1f;
-            }
+            // keys held, pad triggers by their travel (a rebound pad button reads 0 or 1)
+            i.Forward |= KeyBindings.HeldOn(keys, Act.Throttle, car) || KeyBindings.ValueOn(padSide, Act.Throttle, car) > TriggerOn;
+            i.Brake |= KeyBindings.HeldOn(keys, Act.Brake, car) || KeyBindings.ValueOn(padSide, Act.Brake, car) > TriggerOn;
+            i.Reverse |= KeyBindings.Held(Act.Reverse, car);
+            i.Handbrake |= KeyBindings.Held(Act.Handbrake, car);
+            i.LookBack |= KeyBindings.Held(Act.LookBack, car);
+            i.Enter |= KeyBindings.Pressed(Act.Enter, car);
+            i.ToggleLights |= KeyBindings.Pressed(Act.Lights, car); // pad: d-pad up, as on a bike (BikeInput); the pause help always said so (BACKLOG 65)
+            i.Horn |= KeyBindings.Held(Act.Horn, car);
+            i.IndicateLeft |= KeyBindings.PressedOn(keys, Act.IndicateLeft, car);
+            i.IndicateRight |= KeyBindings.PressedOn(keys, Act.IndicateRight, car);
+            i.ToggleHazards |= KeyBindings.PressedOn(keys, Act.Hazards, car);
+            if (KeyBindings.Held(Act.SteerLeft, car)) steer += 1f;
+            if (KeyBindings.Held(Act.SteerRight, car)) steer -= 1f;
             var pad = Gamepad.current;
             if (pad != null)
             {
-                i.Forward |= pad.rightTrigger.ReadValue() > TriggerOn;
-                i.Brake |= pad.leftTrigger.ReadValue() > TriggerOn;
-                i.Handbrake |= pad.buttonSouth.isPressed;
-                i.Reverse |= pad.buttonNorth.isPressed;
-                i.LookBack |= pad.rightStickButton.isPressed;
-                i.Enter |= pad.buttonWest.wasPressedThisFrame;
-                i.Horn |= pad.leftStickButton.isPressed;
-                i.ToggleLights |= pad.dpad.up.wasPressedThisFrame; // as on a bike (BikeInput); the pause help always said so (BACKLOG 65)
-                shoulders.Step(pad.leftShoulder.isPressed, pad.rightShoulder.isPressed, out bool padLeft, out bool padRight, out bool padHazards);
+                // a shoulder that was a chord's modifier (LB + d-pad up quick-saves) blinks nothing
+                shoulders.Step(KeyBindings.HeldOn(padSide, Act.IndicateLeft, car), KeyBindings.HeldOn(padSide, Act.IndicateRight, car),
+                    KeyBindings.UsedAsModifier(padSide, Act.IndicateLeft), KeyBindings.UsedAsModifier(padSide, Act.IndicateRight),
+                    out bool padLeft, out bool padRight, out bool padHazards);
                 i.IndicateLeft |= padLeft;
                 i.IndicateRight |= padRight;
                 i.ToggleHazards |= padHazards;

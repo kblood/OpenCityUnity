@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=rebind,walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -54,14 +54,14 @@ namespace OpenCity.Session
 
         /// <summary>
         /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 6, shops 2,
-        /// each with 1-3 min of start). core: the start, the controls sheet, costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
+        /// each with 1-3 min of start). core: the start, the controls sheet, the rebind page (get-in on G through the car leg), costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks, then the guard, the follow, the survive, the rival and the lose-the-police of Glass Invoice and Last Address; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
         /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot; shops: Slant Motor Works' respray and Wren Corner Market's counter.
         /// </summary>
         public static readonly (string Name, string[] Keys)[] Groups =
         {
-            ("core", new[] { "controls", "costs", "walk", "settings", "save", "weapons", "harm", "mug", "polish", "deaths", "car", "map", "upright", "death", "weather" }),
+            ("core", new[] { "controls", "rebind", "costs", "walk", "settings", "save", "weapons", "harm", "mug", "polish", "deaths", "car", "map", "upright", "death", "weather" }),
             ("bike", new[] { "bike" }),
             ("mission", new[] { "car", "mission", "mission-save", "objectives" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
@@ -178,6 +178,7 @@ namespace OpenCity.Session
             string costs = "null";
             float rode, drove;
             int impacts, reds;
+            bool reboundShot;
 
             public Play(SmokeRouteContext ctx)
             {
@@ -236,6 +237,7 @@ namespace OpenCity.Session
                 if (!Failed && s.Pickups != null && s.Pickups.Count > 0) yield return AmmoBox();
                 if (!Failed) yield return Vitals();
                 if (!Failed && !skip.Contains("controls")) yield return ControlsLeg(); // lane controls-sheet (PlaySessionRoute.Controls.cs)
+                if (!Failed && !skip.Contains("rebind")) yield return RebindLeg(); // BACKLOG 76 (PlaySessionRoute.Controls.cs)
                 if (!Failed && !skip.Contains("costs")) yield return Costs();
                 if (!Failed && !skip.Contains("walk")) yield return Walk();
                 if (!Failed && !skip.Contains("save")) yield return QuickSaveLoad();
@@ -256,6 +258,7 @@ namespace OpenCity.Session
                 Tow("harm");
                 if (!Failed && !skip.Contains("polish")) yield return Polish(); // lane polish-3 (PlaySessionRoute.Polish.cs)
                 if (!Failed && !skip.Contains("car")) yield return Drive();
+                if (!Failed && KeyBindings.Set.AnyChanged) yield return RebindReset(); // BACKLOG 76: the defaults back before upright's G
                 if (!Failed && !skip.Contains("car") && !skip.Contains("upright")) yield return Upright();
                 if (!Failed && !skip.Contains("bike"))
                 {
@@ -727,7 +730,15 @@ namespace OpenCity.Session
                     else
                     {
                         yield return Shot(shot + (attempt == 0 ? "-door" : "-door-other"));
-                        yield return rig.Tap(Key.F);
+                        if (!KeyBindings.Set.IsDefault(Act.Enter, GameSystems.Bindings.BindingSide.Keys) && !reboundShot)
+                        {
+                            // BACKLOG 76: get-in rebound by the rebind leg, the door's prompt names the new key
+                            reboundShot = true;
+                            string want = CarEntry.EnterPrompt;
+                            if (!s.CarEntry.Prompt.Contains(want)) { Fail($"{car.Data.Id}: the prompt at the {id} door is '{s.CarEntry.Prompt}', not '{want}' after the rebind"); yield break; }
+                            yield return Shot("04-rebound-prompt");
+                        }
+                        yield return rig.Tap(EnterKey());
                         for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && s.CarEntry.Message != CarEntry.InTheWayMessage && Time.time < until;) yield return null;
                         if (s.CarEntry.State == CarEntry.Phase.Seated && s.CarEntry.Car == car) break;
                         why = $"F at the {id} door did not seat the player ({s.CarEntry.State}, {s.CarEntry.Message}; {InTheWayAt(car, DoorOf(id))})";
@@ -756,7 +767,7 @@ namespace OpenCity.Session
 
             IEnumerator GetOut()
             {
-                yield return rig.Tap(Key.F);
+                yield return rig.Tap(EnterKey());
                 for (float until = Time.time + 12f; s.CarEntry.State != CarEntry.Phase.OnFoot && Time.time < until;) yield return null;
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { Fail($"F did not let the player out ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }
                 yield return rig.Seconds(0.8f);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameSystems.Bindings;
 using GameSystems.Weapons;
 using OpenCity.Player;
 using OpenCity.Tiers;
@@ -47,7 +48,8 @@ namespace OpenCity.Weapons
     /// with the camera and walks, the right arm reaches along the aim line (LimbIK) and the left hand takes the support grip.
     /// Q or R3 swaps the shoulder. Left click or the right trigger fires (PlayerFiring.cs), R or the pad's X while aiming
     /// reloads. Not on foot (in or on a vehicle, getting in or out) there is no aim, no firing and no switching, and the weapon
-    /// is out of sight.
+    /// is out of sight. The keys and buttons are the player's bindings (BACKLOG 76, <see cref="KeyBindings"/> on foot); the mouse
+    /// wheel is read as it is.
     /// The model is the weapon's export/weapons GLB, held by its sockets (grip_primary in the right hand, grip_support in the
     /// left, the stock in the shoulder): the pose is PlayerWeaponPose.cs (lane weapon-hold, BACKLOG 7).
     /// </summary>
@@ -67,7 +69,8 @@ namespace OpenCity.Weapons
         public bool readDevices = true;
         /// <summary>The session's say on whether the player is on foot (no car or bike entry under way); null: the motor alone decides.</summary>
         public Func<bool> OnFoot;
-        /// <summary>True where pad d-pad right does something else on foot (a mission ring, a retry): then it does not step the gun.</summary>
+        /// <summary>True where pad d-pad right does something else on foot (a mission ring, a retry): then it does not step the gun
+        /// (while the gun's step is bound to the mission's fixed d-pad right).</summary>
         public Func<bool> DpadRightTaken;
 
         /// <summary>The aim button is held (read from the devices, or set by a test).</summary>
@@ -170,28 +173,24 @@ namespace OpenCity.Weapons
             bool trigger = false, swap = false, reload = false;
             if (read)
             {
-                var kb = Keyboard.current;
+                const BindingSide keys = BindingSide.Keys, padSide = BindingSide.Pad;
                 var mouse = Mouse.current;
                 var pad = Gamepad.current;
                 bool aim = false;
                 int step = 0;
-                if (kb != null)
+                if (onFoot)
                 {
-                    if (onFoot)
-                    {
-                        if (kb.digit1Key.wasPressedThisFrame) Slots.Press(1);
-                        if (kb.digit2Key.wasPressedThisFrame) Slots.Press(2);
-                        if (kb.digit3Key.wasPressedThisFrame) Slots.Press(3);
-                    }
-                    swap |= kb.qKey.wasPressedThisFrame;
-                    reload |= kb.rKey.wasPressedThisFrame;
+                    if (KeyBindings.Pressed(Act.Pistol, Ctx.Foot)) Slots.Press(1);
+                    if (KeyBindings.Pressed(Act.Shotgun, Ctx.Foot)) Slots.Press(2);
+                    if (KeyBindings.Pressed(Act.Rifle, Ctx.Foot)) Slots.Press(3);
                 }
-                bool fireHeld = false;
+                swap |= KeyBindings.PressedOn(keys, Act.Shoulder, Ctx.Foot);
+                reload |= KeyBindings.PressedOn(keys, Act.Reload, Ctx.Foot);
+                aim |= KeyBindings.HeldOn(keys, Act.Aim, Ctx.Foot);
+                trigger |= KeyBindings.PressedOn(keys, Act.Fire, Ctx.Foot);
+                bool fireHeld = KeyBindings.HeldOn(keys, Act.Fire, Ctx.Foot);
                 if (mouse != null)
                 {
-                    aim |= mouse.rightButton.isPressed;
-                    trigger |= mouse.leftButton.wasPressedThisFrame;
-                    fireHeld |= mouse.leftButton.isPressed;
                     float scroll = mouse.scroll.ReadValue().y;
                     if (scroll < 0f) step = 1;
                     else if (scroll > 0f) step = -1;
@@ -199,13 +198,13 @@ namespace OpenCity.Weapons
                 if (pad != null)
                 {
                     aim |= PadRules.AimHeld(pad);
-                    trigger |= pad.rightTrigger.wasPressedThisFrame;
-                    fireHeld |= pad.rightTrigger.ReadValue() > 0.4f;
+                    trigger |= KeyBindings.PressedOn(padSide, Act.Fire, Ctx.Foot);
+                    fireHeld |= KeyBindings.ValueOn(padSide, Act.Fire, Ctx.Foot) > PadRules.TriggerHeld;
                     reload |= PadRules.ReloadX(pad); // X is the car door unless LT is held, then only the reload (PadRules)
-                    swap |= pad.rightStickButton.wasPressedThisFrame;
+                    swap |= KeyBindings.PressedOn(padSide, Act.Shoulder, Ctx.Foot);
                     // at a mission ring (or after a fail) d-pad right is the mission's, not the next gun (MissionHost.ClaimsDpadRight)
-                    if (pad.dpad.right.wasPressedThisFrame) { if (!(DpadRightTaken?.Invoke() ?? false)) step = 1; }
-                    else if (pad.dpad.left.wasPressedThisFrame) step = -1;
+                    if (KeyBindings.PressedOn(padSide, Act.GunNext, Ctx.Foot)) { if (!MissionTakes(Act.GunNext)) step = 1; }
+                    else if (KeyBindings.PressedOn(padSide, Act.GunPrev, Ctx.Foot)) { if (!MissionTakes(Act.GunPrev)) step = -1; }
                 }
                 if (onFoot && step != 0) Slots.Step(step);
                 AimHeld = aim;
@@ -239,6 +238,15 @@ namespace OpenCity.Weapons
                 motor.aimSpeedCap = PlayerInputReader.JogSpeed * (info != null ? Mathf.Clamp((float)info.MoveSpeed, 0.5f, 1f) : 1f);
                 motor.pitchMin = Mathf.Lerp(PlayerMotor.PitchMin, PlayerMotor.AimPitchMin, w);
             }
+        }
+
+        /// <summary>Whether the mission claims this frame's press of <paramref name="id"/>'s pad chord: it is the mission's fixed
+        /// alternate (d-pad right) and <see cref="DpadRightTaken"/> says a ring or a retry is there.</summary>
+        bool MissionTakes(string id)
+        {
+            var mission = KeyBindings.Set.Find(Act.Mission);
+            if (mission == null || KeyBindings.Set.Get(id, BindingSide.Pad) != mission.Alternate(BindingSide.Pad)) return false;
+            return DpadRightTaken?.Invoke() ?? false;
         }
 
         /// <summary>An empty trigger (or a weapon that does not fire): a dry click.</summary>

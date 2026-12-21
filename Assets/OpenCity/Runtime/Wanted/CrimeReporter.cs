@@ -40,9 +40,9 @@ using System;
 using System.Collections.Generic;
 using GameSystems.Wanted;
 using OpenCity.City;
+using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Wanted
 {
@@ -66,8 +66,8 @@ namespace OpenCity.Wanted
         /// <summary>A witness still reacting farther from the player than this (m) has lost them (besides a blocked line of sight).</summary>
         public const float SightRange = 45f;
         public const string VictimPrefix = "victim:";
-        /// <summary>The prompt within <see cref="InteractRange"/> of a caller (lane polish-1).</summary>
-        public const string StopCallPrompt = "E  Stop call";
+        /// <summary>The prompt within <see cref="InteractRange"/> of a caller (lane polish-1), with the use key ("E  Stop call").</summary>
+        public static string StopCallPrompt => KeyBindings.Prompt(Act.Use, "Stop call");
         /// <summary>A hit within this long of the player's last shot (s) is that shot's: heard by those within its loudness.</summary>
         public const float ShotHitWindow = 1f;
         /// <summary>A caller who saw the victim fall but not the shooter: the extra talk (s), and how far (m, flat) the player may move
@@ -650,12 +650,8 @@ namespace OpenCity.Wanted
             if (closest != null) Stop(closest, CallStop.Threatened);
         }
 
-        static bool InteractPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return kb != null && kb.eKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame;
-        }
+        /// <summary>The use binding on foot (E, the pad's B).</summary>
+        static bool InteractPressed() => KeyBindings.Pressed(Act.Use, Ctx.Foot);
 
         void View()
         {

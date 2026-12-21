@@ -13,7 +13,6 @@ using OpenCity.Player;
 using OpenCity.Tiers;
 using OpenCity.Vehicles;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace OpenCity.Session
@@ -481,9 +480,8 @@ namespace OpenCity.Session
             }
             if (keys)
             {
-                var kb = Keyboard.current;
-                if (kb != null && kb.f5Key.wasPressedThisFrame) QuickSave();
-                else if (kb != null && kb.f9Key.wasPressedThisFrame) QuickLoad();
+                if (KeyBindings.Pressed(Act.QuickSave, Ctx.Global)) QuickSave();
+                else if (KeyBindings.Pressed(Act.QuickLoad, Ctx.Global)) QuickLoad();
             }
             ShowToast();
         }

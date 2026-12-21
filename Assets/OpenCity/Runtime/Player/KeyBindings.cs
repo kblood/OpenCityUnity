@@ -7,6 +7,7 @@ using GameSystems.Saves;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenCity.Player
 {
@@ -58,11 +59,18 @@ namespace OpenCity.Player
         static readonly Dictionary<string, GamepadButton> padNames = new Dictionary<string, GamepadButton>(StringComparer.Ordinal);
         static readonly HashSet<string> badNames = new HashSet<string>(StringComparer.Ordinal);
         static readonly HashSet<ButtonControl> consumed = new HashSet<ButtonControl>();
+        // controls that went down while a modifier of one of their chords was held: a plain hold of them gives way until let go
+        static readonly HashSet<ButtonControl> taken = new HashSet<ButtonControl>();
         static readonly List<ButtonControl> drop = new List<ButtonControl>();
         static int swept = -1, chordsVersion = -1;
         static List<Chord>[] modifierChords;
         // one delegate per side, so a read allocates nothing
         static readonly Func<string, bool>[] heldBy = { n => IsDown(KeyControl(n)), n => IsDown(PadControl(n)) };
+        static readonly Func<string, bool> anyModifier = _ => true;
+        static readonly Func<string, string> keyFallback = KeyFallback;
+        static readonly Dictionary<(string, string), string> prompts = new Dictionary<(string, string), string>();
+        static int promptsVersion = -1;
+        static BindingSet promptsSet;
 
         /// <summary>The actions, their names and the display names of the controls.</summary>
         public static BindingCatalog Catalog => catalog ??= LoadCatalog();
@@ -87,6 +95,7 @@ namespace OpenCity.Player
             settingsPath = null;
             catalog?.Set.ResetAll();
             consumed.Clear();
+            taken.Clear();
             swept = -1;
             modifierChords = null;
         }
@@ -261,7 +270,17 @@ namespace OpenCity.Player
 
         // ---- reads ----
 
-        static bool IsDown(ButtonControl c) => c != null && c.isPressed;
+        /// <summary>A trigger counts as down from this travel (the reads before rebinding used 0.4, the Input System's own press
+        /// point is 0.5): LT at 0.45 aims and makes X reload, as it did.</summary>
+        public const float TriggerDown = 0.4f;
+
+        static bool IsTrigger(ButtonControl c)
+        {
+            var pad = c.device as Gamepad;
+            return pad != null && (c == pad.leftTrigger || c == pad.rightTrigger);
+        }
+
+        static bool IsDown(ButtonControl c) => c != null && (IsTrigger(c) ? c.ReadValue() >= TriggerDown : c.isPressed);
         static bool Hit(ButtonControl c) => c != null && c.wasPressedThisFrame;
 
         /// <summary>
@@ -274,8 +293,11 @@ namespace OpenCity.Player
             if (frame == swept) return;
             swept = frame;
             drop.Clear();
-            foreach (var c in consumed) if (c == null || c.device == null || !c.device.added || !c.isPressed && !c.wasReleasedThisFrame) drop.Add(c);
+            foreach (var c in consumed) if (c == null || c.device == null || !c.device.added || !IsDown(c) && !c.wasReleasedThisFrame) drop.Add(c);
             foreach (var c in drop) consumed.Remove(c);
+            drop.Clear();
+            foreach (var c in taken) if (c == null || c.device == null || !c.device.added || !IsDown(c)) drop.Add(c);
+            foreach (var c in drop) taken.Remove(c);
             if (chordsVersion != Set.Version || modifierChords == null)
             {
                 modifierChords = new[] { Set.ModifierChords(BindingSide.Keys), Set.ModifierChords(BindingSide.Pad) };
@@ -287,7 +309,11 @@ namespace OpenCity.Player
                 foreach (var chord in modifierChords[s])
                 {
                     var mod = Control(side, chord.Modifier);
-                    if (IsDown(mod) && Hit(Control(side, chord.Control))) consumed.Add(mod);
+                    if (!IsDown(mod)) continue;
+                    var control = Control(side, chord.Control);
+                    if (!Hit(control)) continue;
+                    consumed.Add(mod);
+                    taken.Add(control);
                 }
             }
         }
@@ -300,19 +326,28 @@ namespace OpenCity.Player
             var control = Control(side, chord.Control);
             if (control == null) return false;
             if (chord.HasModifier) return Hit(control) && IsDown(Control(side, chord.Modifier));
+            if (!control.wasPressedThisFrame && !control.wasReleasedThisFrame) return false; // most frames: no scan
             if (Set.Yields(chord, side, context, heldBy[(int)side])) return false;
             if (Set.IsModifier(chord.Control, side, context)) return control.wasReleasedThisFrame && !consumed.Contains(control);
             return Hit(control);
         }
 
-        /// <summary>Whether <paramref name="chord"/> is held on <paramref name="side"/> (a plain one yields to a held modifier's chord of its control).</summary>
+        /// <summary>Whether <paramref name="chord"/> is held on <paramref name="side"/>. A plain one gives way only when its control
+        /// went down as a chord in <paramref name="context"/> (LB then Y changes the weather and does not reverse; Y held, then LB
+        /// to signal, keeps reversing).</summary>
         public static bool ChordHeld(Chord chord, BindingSide side, string context)
         {
             if (chord.IsNone) return false;
             var control = Control(side, chord.Control);
             if (!IsDown(control)) return false;
             if (chord.HasModifier) return IsDown(Control(side, chord.Modifier));
-            return !Set.Yields(chord, side, context, heldBy[(int)side]);
+            return !TakenByChord(chord, control, side, context);
+        }
+
+        static bool TakenByChord(Chord plain, ButtonControl control, BindingSide side, string context)
+        {
+            Sweep();
+            return taken.Contains(control) && Set.Yields(plain, side, context, anyModifier);
         }
 
         /// <summary>How far <paramref name="chord"/> is in (a trigger's travel, a button 0 or 1).</summary>
@@ -321,8 +356,10 @@ namespace OpenCity.Player
             if (chord.IsNone) return 0f;
             var control = Control(side, chord.Control);
             if (control == null) return 0f;
-            if (chord.HasModifier ? !IsDown(Control(side, chord.Modifier)) : Set.Yields(chord, side, context, heldBy[(int)side])) return 0f;
-            return control.ReadValue();
+            float value = control.ReadValue();
+            if (value <= 0f) return 0f;
+            if (chord.HasModifier ? !IsDown(Control(side, chord.Modifier)) : TakenByChord(chord, control, side, context)) return 0f;
+            return value;
         }
 
         /// <summary>The bound chord of <paramref name="id"/> on a side pressed this frame (the alternate left out).</summary>
@@ -363,9 +400,10 @@ namespace OpenCity.Player
 
         /// <summary>A press of get-in on foot: F, or Shift+F (and the pad's LB + X), which only the car's own passenger seat takes
         /// apart; a bike, a carjack and a break-in take it as F, as they always did. LT + X (reload) is not one.</summary>
-        public static bool EnterOnFoot() => Pressed(Act.Enter, Ctx.Foot) || Pressed(Act.Ride, Ctx.Foot);
+        public static bool EnterOnFoot() => EnterOnFoot(BindingSide.Keys) || EnterOnFoot(BindingSide.Pad);
         /// <summary><see cref="EnterOnFoot"/> on one side.</summary>
-        public static bool EnterOnFoot(BindingSide side) => PressedOn(side, Act.Enter, Ctx.Foot) || PressedOn(side, Act.Ride, Ctx.Foot);
+        public static bool EnterOnFoot(BindingSide side) =>
+            (PressedOn(side, Act.Enter, Ctx.Foot) || PressedOn(side, Act.Ride, Ctx.Foot)) && !PressedOn(side, Act.Reload, Ctx.Foot);
 
         static Chord AlternateOf(string id, BindingSide side)
         {
@@ -388,7 +426,7 @@ namespace OpenCity.Player
             return c.IsNone ? "" : ChordLabel(c, side);
         }
 
-        public static string ChordLabel(Chord chord, BindingSide side) => BindingText.Label(chord, side, Catalog.Names(side), side == BindingSide.Keys ? (Func<string, string>)KeyFallback : null);
+        public static string ChordLabel(Chord chord, BindingSide side) => BindingText.Label(chord, side, Catalog.Names(side), side == BindingSide.Keys ? keyFallback : null);
 
         /// <summary>What a side shows on the controls page: its label, or its note ("left stick", "LB + RB") where it has no chord.</summary>
         public static string Shown(string id, BindingSide side)
@@ -405,8 +443,17 @@ namespace OpenCity.Player
         /// <summary>A HUD prompt: the action's key, two spaces, the words ("F  Enter").</summary>
         public static string Prompt(string id, string words)
         {
+            if (promptsVersion != Set.Version || !ReferenceEquals(promptsSet, Set))
+            {
+                prompts.Clear();
+                promptsVersion = Set.Version;
+                promptsSet = Set;
+            }
+            if (prompts.TryGetValue((id, words), out string text)) return text;
             string l = Label(id);
-            return (l.Length > 0 ? l : Unbound) + "  " + words;
+            text = (l.Length > 0 ? l : Unbound) + "  " + words;
+            if (prompts.Count < 256) prompts[(id, words)] = text; // the words are a few fixed phrases; a stray dynamic one is not kept forever
+            return text;
         }
 
         /// <summary>Key names the table does not have: "NumpadPlus" to "Numpad Plus", "F12" and "Q" as they are.</summary>

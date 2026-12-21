@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -36,7 +35,8 @@ namespace OpenCity.Vehicles
         /// <summary>Added to the car's entryRange for a traffic car's door (m): it may be moving, and a car stopped in the next lane is
         /// as far as the kerb lets him come.</summary>
         public const float ReachExtra = 1f;
-        public const string StealPrompt = "F  Steal car";
+        /// <summary>"F  Steal car" with the player's own key.</summary>
+        public static string StealPrompt => KeyBindings.Prompt(Act.Enter, "Steal car");
         /// <summary>The driver's exit take runs this much faster: he is pulled.</summary>
         public const float PullSpeed = 1.7f;
         /// <summary>Once his feet are out he is dragged this far out from the car and towards its back (m), so he ends clear of the player.</summary>
@@ -158,12 +158,8 @@ namespace OpenCity.Vehicles
             if (press || (readKeys && FootPressed())) Steal(target, seat);
         }
 
-        static bool FootPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
-        }
+        // F or Shift+F, pad X or LB + X; LT held: X reloads (LT + X yields)
+        static bool FootPressed() => KeyBindings.EnterOnFoot();
 
         /// <summary>The nearest traffic car slow enough whose driver's door is in reach, and how far that door is from the feet (m).</summary>
         public bool Candidate(out TrafficCar best, out float bestMetres) => Candidate(out best, out bestMetres, out _);

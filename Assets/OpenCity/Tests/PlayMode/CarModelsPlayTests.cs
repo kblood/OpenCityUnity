@@ -118,15 +118,19 @@ namespace OpenCity.Tests
             Vector3 from = car.Model.position;
             float top = 0f, lowestUp = 1f;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            for (float until = Time.time + 3f; Time.time < until; yield return null)
+            for (float until = Time.time + 3f; Time.time < until;)
             {
                 top = Mathf.Max(top, car.Rig.Body.linearVelocity.magnitude);
                 lowestUp = Mathf.Min(lowestUp, car.Model.up.y);
+                yield return null;
             }
             // brake and handbrake together, as the drive routes stop (CarDriveRoute, CarEntryRoute)
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S, Key.Space));
-            for (float until = Time.time + 8f; car.Rig.Body.linearVelocity.magnitude >= 0.3f && Time.time < until; yield return null)
+            for (float until = Time.time + 8f; car.Rig.Body.linearVelocity.magnitude >= 0.3f && Time.time < until;)
+            {
                 lowestUp = Mathf.Min(lowestUp, car.Model.up.y);
+                yield return null;
+            }
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             float moved = Vector3.ProjectOnPlane(car.Model.position - from, Vector3.up).magnitude;
             float ahead = Vector3.Dot(car.Model.position - from, car.Model.forward);

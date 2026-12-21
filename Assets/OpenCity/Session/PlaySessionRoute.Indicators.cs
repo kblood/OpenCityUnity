@@ -25,7 +25,8 @@ namespace OpenCity.Session
             IEnumerator IndicatorsLeg()
             {
                 meter.Begin("indicators");
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                yield return OwnStart("indicators");
+                if (Failed) yield break;
                 var runner = s.Runner;
                 var traffic = runner != null ? runner.Traffic : null;
                 if (traffic == null) { Say("indicators: no traffic; leg left out"); yield break; }

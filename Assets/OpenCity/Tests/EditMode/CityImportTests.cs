@@ -59,6 +59,18 @@ namespace OpenCity.Tests
             opened.Clear();
         }
 
+        /// <summary>Lane smoke-flakes: a bus shelter's roof plate (not solid in the export) gets a collider, so the on-foot camera's
+        /// boom stops under it; nothing else thin and drawn-only does.</summary>
+        [Test]
+        public void ShelterRoofsCollideOtherDrawnOnlyBoxesDoNot()
+        {
+            var roof = new BoxRow { Width = 1.91, Height = 0.08, Depth = 4.44, Y = 2.62 };
+            Assert.IsTrue(CityMeshBuilder.IsShelterRoof(roof), "the roof plate");
+            Assert.IsFalse(CityMeshBuilder.IsShelterRoof(new BoxRow { Width = 1.91, Height = 0.08, Depth = 4.44, Flags = BoxRow.Hidden }), "a hidden box");
+            Assert.IsFalse(CityMeshBuilder.IsShelterRoof(new BoxRow { Width = 1.45, Height = 0.08, Depth = 4.44 }), "a bench-sized plate");
+            Assert.IsFalse(CityMeshBuilder.IsShelterRoof(new BoxRow { Width = 1.91, Height = 0.08, Depth = 4.44, Pitch = 12 }), "a pitched plate");
+        }
+
         [Test]
         public void TheImportIsKeyedByTheExportAndSkipsWhenUpToDate()
         {

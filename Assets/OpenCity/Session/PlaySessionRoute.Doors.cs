@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Linq;
 using GameSystems.Vehicles;
+using OpenCity.Look;
+using OpenCity.MissionCars;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -12,6 +14,25 @@ namespace OpenCity.Session
     {
         sealed partial class Play
         {
+            /// <summary>Lane smoke-flakes: a leg's own start, whatever the legs before it left (a group may run alone or after another): on
+            /// foot, the gun away, no stars, the police stood down and off, the cars the drivers left in the road towed; given a JS spot, the
+            /// player set down there facing <paramref name="yaw"/> (JS radians) and a second for the street round him.</summary>
+            IEnumerator OwnStart(string leg, double x = double.NaN, double z = double.NaN, double yaw = Math.PI)
+            {
+                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
+                s.Crime?.Level.Clear();
+                if (s.Weapons != null && s.Weapons.Slots != null && !s.Weapons.Slots.Holstered) s.Weapons.Slots.Holster();
+                Tow(leg);
+                if (double.IsNaN(x)) yield break;
+                s.Motor.Teleport(s.City.Ground(x, z) + Vector3.up * 0.05f, CitySetup.UnityYaw(yaw).eulerAngles.y);
+                yield return rig.Seconds(1f);
+                Say(FormattableString.Invariant($"{leg}: own start at JS ({Me.x:0.0}, {Me.y:0.0})"));
+            }
+
+            /// <summary>Its own start (<see cref="PlaySession.Starts"/>[0]).</summary>
+            IEnumerator OwnStart(string leg, PlaySession.Place at) => OwnStart(leg, at.X, at.Z, at.Yaw);
+
             /// <summary>
             /// Lane doors-passengers (BACKLOG 44, 45), about 25 s: at the car the parked leg left in the road, E at its nose opens the
             /// bonnet and E at the driver's door opens it (a shot of both open), then Shift+F takes the seat behind the driver through
@@ -21,12 +42,36 @@ namespace OpenCity.Session
             IEnumerator DoorsLeg()
             {
                 meter.Begin("doors");
-                if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
-                if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
-                Vector3 me = s.Motor.transform.position;
-                var car = CarEntry.Cars.Where(c => c != null && c.Model != null && c.Data != null && !c.Wrecked && !c.Locked && c.Model.up.y > 0.9f && CarEntry.Stopped(c))
-                    .OrderBy(c => Flat(c.Model.position, me)).FirstOrDefault();
-                if (car == null || Flat(car.Model.position, me) > 30f) { Fail("no car near the player for the doors leg"); yield break; }
+                yield return OwnStart("doors");
+                if (Failed) yield break;
+                // lane smoke-flakes: the leg's own coupe on the session's kerb row (x 298.65, kept free of parked cars; nose south, the driver's
+                // side to the sidewalk), not whatever car the legs before left near the player: without the parked leg's car (the leg run alone,
+                // the player left at the market by the shops) there was none within 30 m, and that car stopped against the next car of the
+                // parked row boxed in the walk to its driver's door
+                PlayerCar car = null;
+                foreach (double z in WreckSpotsZ)
+                {
+                    Vector3 at = s.City.Ground(WreckKerbX, z);
+                    Quaternion yaw = CitySetup.UnityYaw(0);
+                    if (Physics.CheckBox(at + Vector3.up * 1.1f, new Vector3(1.3f, 0.8f, 3f), yaw, Physics.DefaultRaycastLayers & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                    car = PlayerCar.Spawn("vireo_coupe", at + Vector3.up * 0.1f, yaw);
+                    CarVehicleLeg.Park(car);
+                    CarEntry.Register(car);
+                    s.Cars.Add(car);
+                    break;
+                }
+                if (car == null) { Fail(FormattableString.Invariant($"no free kerb spot at JS x {WreckKerbX} for the doors leg's car")); yield break; }
+                yield return rig.Seconds(1.2f);
+                {
+                    // the player 2.5 m ahead of its nose, a little to the sidewalk side, facing it
+                    Vector3 stand = car.Model.position + car.Model.forward * (car.Data.DimensionsM.z * 0.5f + 2.5f) + car.Model.right * 1.2f;
+                    Vector2 sj = s.City.Js(stand);
+                    Vector3 look = car.Model.position - stand;
+                    s.Motor.Teleport(s.City.Ground(sj.x, sj.y) + Vector3.up * 0.05f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                    yield return rig.Seconds(0.6f);
+                    Vector2 cj = s.City.Js(car.Model.position);
+                    Say(FormattableString.Invariant($"doors: its own {car.Data.Id} on the kerb at JS ({cj.x:0.0}, {cj.y:0.0}), the player at its nose"));
+                }
                 var set = CarPanels.Layout(car.Data.Id);
                 var hood = set?.Panels.FirstOrDefault(p => p.Type == PanelKind.Hood);
                 var door = set?.Find("door_fl");

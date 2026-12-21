@@ -206,7 +206,7 @@ PUSH = dict(
     vireo_coupe=((0.5, -0.12), (0.84, 0.3)),
     halden_suv=((0.7, 0.04), (0.97, 0.4)),
     linden_saloon=((0.6, 0.12), (0.93, 0.55)),
-    skarv_gt=((0.45, -0.2), (0.76, 0.2)),
+    skarv_gt=((0.6, -0.2), (0.79, 0.2)),  # up by the beltline: lower down he leaned 40 degrees to it and was not straight again in time
     tolvan_box=((1.3, 2.1), (1.62, 2.6)),
 )
 ARM = {

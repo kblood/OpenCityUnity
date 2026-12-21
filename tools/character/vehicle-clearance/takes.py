@@ -74,9 +74,11 @@ EDIT = {
     ),
     ("vireo", "enter"): dict(drop=dict(l=[(1.4, 2.5)]), move=dict(hips=[(1.5, 1.85, (0, 0, 0.12)), (2.1, 2.6, (0, 0, -0.12))], feet={})),
     # out of the closing door's way, as the vireo and the mote: the raw takes stand 13 cm (Skarv, its long coupe door) and 6 cm
-    # (Linden) in it as it shuts at 3.5 s
+    # (Linden) in it as it shuts at 3.5 s. Moved out, the Skarv's hand reaches 0.3 m further for its low door: the bake's hold
+    # (to 3.7 s) left him bent 28 degrees over to 3.9 s, so the hand lets go at the end of the push (finish.py's, to 3.57 s)
     ("skarv", "exit"): dict(
-        move=dict(hips=[(2.5, 3.1, (-0.24, 0, -0.12))], feet=dict(r=[(2.5, 3.3, (-0.24, 0, -0.12))], l=[(2.5, 3.1, (-0.24, 0, -0.12))]))
+        move=dict(hips=[(2.5, 3.1, (-0.24, 0, -0.12))], feet=dict(r=[(2.5, 3.3, (-0.24, 0, -0.12))], l=[(2.5, 3.1, (-0.24, 0, -0.12))])),
+        drop=dict(r=[(3.45, 4.4)]),
     ),
     ("linden", "exit"): dict(
         move=dict(hips=[(2.5, 3.1, (-0.16, 0, -0.08))], feet=dict(r=[(2.5, 3.3, (-0.16, 0, -0.08))], l=[(2.5, 3.1, (-0.16, 0, -0.08))]))
@@ -115,6 +117,9 @@ EDIT = {
 # its pedals and into the wall behind them (z 3.12; its floor is 1.30 m, the anchor 1.38). Seated they rest this much back and
 # down (car frame), all through the idle and in step with each foot's own travel after (enter) or before (exit) these times
 FEET = dict(tolvan=((0.0, -0.06, -0.15), 3.3, 2.0))
+# once the door is pushed shut he stands up: the chest and the head go back to the take's own (upright) over these times (driver's
+# side; the passenger's follows it mirrored) and stay there (CarEntryClearanceTests.HeStandsStraightOnceTheDoorIsPushed)
+STAND = {("skarv", "exit"): (3.5, 3.68)}
 # the bake's left arm comes to the Linden's wheel on another IK solution than its idle's (upper arm 132 degrees off, the wrist
 # 8.3 cm from the idle's grip at the end): driver's side, car -> kind -> (from, to) s over which the arm turns to the idle's first
 # pose and its wrist target goes to the idle's grip
@@ -284,6 +289,13 @@ def _guides(s, B0, c, kind, S):
         e = w(-1.0, 0.8)
         for j in ("head", "spine_03"):
             q, v = out[j]
+            out[j] = (np.where((e > v)[:, None], B0[:, IDX[j]], q), np.maximum(v, e))
+    if (c, kind) in STAND:
+        a, b = STAND[c, kind]
+        e = np.clip((t - a) / (b - a), 0, 1)
+        e = e * e * (3 - 2 * e)
+        for j in ("head", "neck_01", "spine_03"):
+            q, v = out.get(j, (B0[:, IDX[j]], 0 * e))
             out[j] = (np.where((e > v)[:, None], B0[:, IDX[j]], q), np.maximum(v, e))
     return out
 

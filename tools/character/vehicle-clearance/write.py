@@ -110,12 +110,12 @@ def across(c, P, Q, root, fps):
 
 def holds(c):
     """when the fingertips are on what they hold, as finish.py solved it"""
-    from finish import WINDOW
+    from finish import window
 
     late = round(c["duration"] - CL[c["name"]]["duration"], 4) if c["kind"] == "exit" else 0  # the climb over the console comes first
     what = dict(open="handle", pull="inner-handle", unlatch="inner-handle", push="door-push")
     hand = "L" if c["name"].endswith("_p") else "R"
-    return [{"hand": hand, "what": what[w], "from": round(a + late, 4), "to": round(b + late, 4)} for w, a, b, _, _ in WINDOW[c["kind"]]]
+    return [{"hand": hand, "what": what[w], "from": round(a + late, 4), "to": round(b + late, 4)} for w, a, b, _, _ in window(c["name"].split("_")[1], c["kind"], c["name"][-1])]
 
 
 def shape(c):

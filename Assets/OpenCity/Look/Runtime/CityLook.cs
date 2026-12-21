@@ -428,6 +428,7 @@ namespace OpenCity.Look
         {
             SkyRefreshes++;
             Lights?.SkyRendered();
+            skyRender = -1;
             DynamicGI.UpdateEnvironment();
             if (probe == null) return;
             probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;

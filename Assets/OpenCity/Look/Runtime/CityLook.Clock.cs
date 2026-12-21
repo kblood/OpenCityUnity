@@ -23,6 +23,7 @@ namespace OpenCity.Look
         public double Hour => FollowClock ? clockHour : ClockHour;
         double clockHour;
         float nextSkyRefresh;
+        int skyRender = -1; // the probe render under way
 
         /// <summary>
         /// The time is <paramref name="hour"/> (0-24). The first call hands the light to the clock. <paramref name="jump"/>: the time
@@ -76,16 +77,19 @@ namespace OpenCity.Look
                 LookGlobals.SetLight(Night);
             }
             Lights.StepClock(clockHour);
+            // a render under way: the old picture shows, at the brightness faded from its own sky, until the new one is done
+            if (skyRender >= 0 && probe != null && probe.IsFinishedRendering(skyRender)) { skyRender = -1; Lights.SkyRenderEnds(); }
             if (probe != null) probe.intensity = Lights.ReflectionScale / Lights.SkyDisplay;
-            if (Time.unscaledTime < nextSkyRefresh || !Lights.SkyStale) return;
-            nextSkyRefresh = Time.unscaledTime + SkyRefreshGapS;
+            if (Time.unscaledTime < nextSkyRefresh) return;
+            if (skyRender < 0 && !Lights.SkyStale) return;
+            nextSkyRefresh = Time.unscaledTime + SkyRefreshGapS; // a render that did not end in this time (the probe was off) starts again
             SkyRefreshes++;
-            Lights.SkyRendered();
             // The skylight is set colour by colour and needs no render. The reflection is the sky probe's, a face a frame; MINIMAL draws
             // no realtime probe and takes the default reflection, which is rendered here for that tier alone.
-            if (tierIndex <= 0 || probe == null) { DynamicGI.UpdateEnvironment(); return; }
+            if (tierIndex <= 0 || probe == null) { skyRender = -1; Lights.SkyRendered(); DynamicGI.UpdateEnvironment(); return; }
+            Lights.SkyRenderBegins();
             probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-            probe.RenderProbe();
+            skyRender = probe.RenderProbe();
         }
     }
 }

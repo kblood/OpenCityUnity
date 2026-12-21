@@ -162,13 +162,22 @@ namespace OpenCity.Look
             }
         }
 
-        /// <summary>The reflection was just rendered from the sky as it is now.</summary>
+        /// <summary>A render of the reflection that takes some frames begins: it will show the sky as it is now.</summary>
+        public void SkyRenderBegins() => begun = (skyLevel, gloom, shown);
+        (float Level, float Gloom, Vector3 Dir) begun;
+
+        /// <summary>The render begun last is done and shows from now on: its brightness is faded from the sky it caught.</summary>
+        public void SkyRenderEnds()
+        {
+            (renderedLevel, renderedGloom, renderedDir) = begun;
+            ReflectionScale = renderedLevel > 1e-6f ? Mathf.Clamp(skyLevel / renderedLevel, 0f, 4f) : 1f;
+        }
+
+        /// <summary>The reflection was just rendered, at once, from the sky as it is now.</summary>
         public void SkyRendered()
         {
-            renderedLevel = skyLevel;
-            renderedGloom = gloom;
-            renderedDir = shown;
-            ReflectionScale = 1f;
+            SkyRenderBegins();
+            SkyRenderEnds();
         }
 
         static Vector3 Engine(Double3 js) => KitMesh.Mirror(new Vector3((float)js.X, (float)js.Y, (float)js.Z));

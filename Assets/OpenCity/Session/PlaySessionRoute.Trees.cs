@@ -368,7 +368,9 @@ namespace OpenCity.Session
                 }
                 rig.Keys();
                 yield return rig.Seconds(0.3f);
-                for (float until = Time.time + 14f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;)
+                string offProblem = null;
+                int rolls = 0;
+                for (float until = Time.time + 20f; s.BikeEntry.State != BikeEntry.Phase.OnFoot && Time.time < until;)
                 {
                     // still riding: stand the bike still and press F again (a crashed rider gets up by himself)
                     if (s.BikeEntry.State == BikeEntry.Phase.Riding && !bike.Crashed)
@@ -377,11 +379,23 @@ namespace OpenCity.Session
                         rig.Keys();
                         yield return rig.Tap(Key.F);
                         yield return rig.Seconds(1.5f);
+                        if (s.BikeEntry.State != BikeEntry.Phase.Riding) continue;
+                        // lane flakes-2: a pavement run ends by a wall, a lamp or the bin's pieces, and F refuses with no room to stand
+                        // beside the bike (MINIMAL, 14 s of F): a rider pedals on a couple of metres and tries again
+                        offProblem = s.BikeEntry.Problem ?? bike.Problem ?? offProblem;
+                        if (rolls < 4)
+                        {
+                            rolls++;
+                            rig.Keys(Key.W);
+                            yield return rig.Seconds(0.7f);
+                            rig.Keys();
+                        }
                         continue;
                     }
                     yield return null;
                 }
-                if (s.BikeEntry.State != BikeEntry.Phase.OnFoot) { Say($"bike-smash: the player is still {s.BikeEntry.State} 14 s after the ride; the bike is left where it is"); yield break; }
+                if (rolls > 0) Say($"bike-smash: F did not get the rider off ({offProblem ?? "no reason given"}); rode on {rolls} time(s), now {s.BikeEntry.State}");
+                if (s.BikeEntry.State != BikeEntry.Phase.OnFoot) { Fail($"bike-smash: the player is still {s.BikeEntry.State} 20 s after the ride ({offProblem ?? "no reason given"}): the legs after it need him on foot"); yield break; }
                 yield return rig.Seconds(0.6f);
                 // the bike out of the road: on the kerb side of the bin
                 Vector3 side = Vector3.Cross(Vector3.up, run.Road);
@@ -760,7 +774,8 @@ namespace OpenCity.Session
             }
 
             /// <summary>
-            /// Up to <paramref name="want"/> trunks within 90 m of the player, nearest first, each with a clear run at it (<see cref="TreeRunAt"/>).
+            /// Up to <paramref name="want"/> trunks within 160 m of the player (120 tried; lane flakes-2: 40 within 90 m found none where the
+            /// earlier legs left the player by a plaza), nearest first, each with a clear run at it (<see cref="TreeRunAt"/>).
             /// With <paramref name="guess"/> a parking slot the stream has not drawn yet counts as full when it would be (<see cref="SlotCarIn"/>).
             /// </summary>
             List<TreeRun> FindTreeRuns(StreetSmash smash, PlayerCar own, int want, bool guess, out string why)
@@ -768,18 +783,18 @@ namespace OpenCity.Session
                 var found = new List<TreeRun>();
                 var near = new List<(Vector3 foot, float radius)>();
                 Vector3 me = s.Motor.transform.position;
-                TileTrunks.Near(me, 90f, near);
+                TileTrunks.Near(me, 160f, near);
                 near.Sort((a, b) => Flat(a.foot, me).CompareTo(Flat(b.foot, me)));
                 int tried = 0;
                 var counts = new int[5];
                 foreach (var t in near)
                 {
-                    if (found.Count >= want || tried >= 40) break;
+                    if (found.Count >= want || tried >= 120) break;
                     tried++;
                     var run = TreeRunAt(t.foot, t.radius, own, smash, guess, counts);
                     if (run != null) found.Add(run);
                 }
-                why = $"{tried} tried; no road side {counts[0]}, no ground {counts[1]}, not on the road {counts[2]}, blocked {counts[3]}, a car in the run {counts[4]}";
+                why = FormattableString.Invariant($"{tried} tried from ({me.x:0}, {me.z:0}); no road side {counts[0]}, no ground {counts[1]}, not on the road {counts[2]}, blocked {counts[3]}{(treeBlockedBy != null ? " (last: " + treeBlockedBy + ")" : "")}, a car in the run {counts[4]}");
                 return found;
             }
 
@@ -789,6 +804,8 @@ namespace OpenCity.Session
             /// traffic) in the corridor up to 0.7 m before the trunk, and no parked car's footprint in the whole run (<see cref="RunTaken"/>).
             /// <paramref name="counts"/> adds up what left a way out: no road side, no ground, not on the road, blocked, a parked car.
             /// </summary>
+            string treeBlockedBy;
+
             TreeRun TreeRunAt(Vector3 foot, float radius, PlayerCar own, StreetSmash smash, bool guess, int[] counts)
             {
                 Vector3 outDir = RoadSide(foot);
@@ -802,7 +819,8 @@ namespace OpenCity.Session
                     if (drop < 0.06f || drop > 0.6f) { counts[2]++; continue; }
                     Vector3 stop = foot + back * 0.7f;
                     Vector3 from = new Vector3(start.x, hit.point.y, start.z);
-                    if (CorridorBlocked(from, new Vector3(stop.x, hit.point.y, stop.z), hit.point.y, own, smash, null) != null) { counts[3]++; continue; }
+                    string corridor = CorridorBlocked(from, new Vector3(stop.x, hit.point.y, stop.z), hit.point.y, own, smash, null);
+                    if (corridor != null) { counts[3]++; treeBlockedBy = corridor; continue; }
                     if (RunTaken(from, -back, foot, own, guess) != null) { counts[4]++; continue; }
                     return new TreeRun { Foot = foot, Radius = radius, Dir = -back, Start = new Vector3(start.x, hit.point.y + 0.1f, start.z) };
                 }

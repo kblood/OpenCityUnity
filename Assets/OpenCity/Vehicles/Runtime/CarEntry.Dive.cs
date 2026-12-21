@@ -166,7 +166,7 @@ namespace OpenCity.Vehicles
         /// <summary>While diving (Update): he lies until still and long enough, then gets up; a host's StayDown keeps him lying.</summary>
         void StepDive()
         {
-            Prompt = null;
+            Prompt = null; Offered = null;
             if (divePose == null || divePose.Mode == PlayerDeathPose.Kind.None) { EndDive(motor != null ? motor.transform.position : transform.position); return; }
             if (divePose.Mode != PlayerDeathPose.Kind.Ragdoll || !divePose.Dived) return;
             if (StayDown != null && StayDown()) return;

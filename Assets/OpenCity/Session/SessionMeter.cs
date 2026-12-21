@@ -148,8 +148,9 @@ namespace OpenCity.Session
         readonly Queue<(string id, string text)> near = new Queue<(string, string)>();
         // lane car-dive (MINIMAL police, crew-down): a car taken from the traffic may already stand in another traffic car (a police
         // car pulled up 0.8 m into a parked coupe before its crew fell); that overlap is not the player's driving. Cars overlapping
-        // the player's vehicle in the first frame it is his are left out until they stand apart.
-        readonly HashSet<string> inherited = new HashSet<string>();
+        // the player's vehicle in the first frame it is his are left out until they stand apart, or until he drives deeper into one
+        // than it stood then (by id: how far in it stood). Cleared whenever his vehicle changes (on foot, another car).
+        readonly Dictionary<string, double> inherited = new Dictionary<string, double>();
         Transform mineWas;
         readonly HashSet<Transform> mineSeen = new HashSet<Transform>();
         public int ErrorCount, ExceptionCount, WarningCount, OverlapFrames, LateFrames, BadFrames;
@@ -256,7 +257,7 @@ namespace OpenCity.Session
             Transform mine = Session.Car != null ? Session.Car.Model : Session.Bike != null ? Session.Bike.transform : null;
             // only a vehicle he has not had before: getting back into his own car parked into one still counts
             bool taken = false;
-            if (mine != mineWas) { mineWas = mine; taken = mine != null && mineSeen.Add(mine); }
+            if (mine != mineWas) { inherited.Clear(); mineWas = mine; taken = mine != null && mineSeen.Add(mine); }
             if (mine != null)
             {
                 Vector2 js = Session.City.Js(mine.position);
@@ -277,9 +278,14 @@ namespace OpenCity.Session
                             Time.time, car.Id, gap, dx * s2 + dz * c2, dx * c2 - dz * s2, Mathf.DeltaAngle((float)(yaw * Mathf.Rad2Deg), (float)(car.Pose.Yaw * Mathf.Rad2Deg)), car.Speed, car.Edge, car.S, car.Lateral, car.Avoid, car.BackLeft, car.Body,
                             runner.PlayerBody != null ? runner.PlayerBody.linearVelocity.magnitude : 0, js.x, js.y)));
                     }
-                    if (taken && gap <= -0.15 && inherited.Add(car.Id))
+                    if (taken && gap <= -0.15 && inherited.TryAdd(car.Id, -gap))
                         Debug.Log(string.Format(Inv, "[session] {0}: the player's vehicle stood {1:0.00} m into {2} already when it became his; left out until they part", Phase, -gap, car.Id));
-                    if (inherited.Contains(car.Id)) { if (gap > 0.05) inherited.Remove(car.Id); continue; }
+                    if (inherited.TryGetValue(car.Id, out double was))
+                    {
+                        if (gap > 0.05) inherited.Remove(car.Id);
+                        if (-gap <= was + 0.15) continue;
+                        // deeper than it stood when he took the car: his driving now, counted below
+                    }
                     if (gap > -0.15) continue;
                     OverlapFrames++;
                     if (OverlapTrail.Count == 0)

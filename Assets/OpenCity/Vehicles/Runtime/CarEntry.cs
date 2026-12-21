@@ -181,6 +181,8 @@ namespace OpenCity.Vehicles
         public float MessageAt { get; private set; }
         string message;
         public string Prompt { get; private set; }
+        /// <summary>The car whose prompt <see cref="Prompt"/> is (null with none): which car F would get into (lane car-dive).</summary>
+        public PlayerCar Offered { get; private set; }
         public CarEntryLog Log { get; } = new CarEntryLog();
         public event Action<string, float> ClipEvent;
         public event Action<Phase> PhaseChanged;
@@ -356,7 +358,7 @@ namespace OpenCity.Vehicles
             {
                 case Phase.OnFoot:
                 {
-                    Prompt = null;
+                    Prompt = null; Offered = null;
                     if (Diving) { StepDive(); break; } // out of a moving car: lying, then up (CarEntry.Dive.cs)
                     float heldFrom = padHeldFrom;
                     padHeldFrom = -1f; // set again below only while the hold still has a seat to go to
@@ -371,6 +373,7 @@ namespace OpenCity.Vehicles
                     EntryClaims.Offer(this, EntryClaims.Score(byDoor ? metres : rideMetres, transform.position, transform.forward, offered.Model.position));
                     if (!EntryClaims.Wins(this)) break;
                     Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
+                    Offered = offered;
                     // the ride chord (Shift+F, pad LB + X) takes a passenger seat where one is in reach; otherwise it is a plain enter
                     bool rideKey = readKeys && (KeyBindings.PressedOn(BindingSide.Keys, Act.Ride, Ctx.Foot) || KeyBindings.PressedOn(BindingSide.Pad, Act.Ride, Ctx.Foot));
                     bool f = press || (readKeys && (KeyBindings.PressedOn(BindingSide.Keys, Act.Enter, Ctx.Foot) || rideKey));
@@ -392,11 +395,11 @@ namespace OpenCity.Vehicles
                     break;
                 }
                 case Phase.Approach:
-                    Prompt = null;
+                    Prompt = null; Offered = null;
                     StepApproach(dt);
                     break;
                 default:
-                    Prompt = null;
+                    Prompt = null; Offered = null;
                     StepClips(dt);
                     if (State == Phase.Seated && (press || (readKeys && (ride != null ? KeyBindings.Pressed(Act.Enter, Ctx.Car) : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
                     break;

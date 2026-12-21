@@ -9,6 +9,7 @@ using GameSystems.Vehicles;
 using NUnit.Framework;
 using OpenCity.Hud;
 using OpenCity.MissionCars;
+using OpenCity.Player;
 using OpenCity.Session;
 using OpenCity.Vehicles;
 using UnityEngine;

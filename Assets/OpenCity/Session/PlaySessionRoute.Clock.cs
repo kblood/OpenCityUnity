@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using OpenCity.Look;
 using UnityEngine;
 
@@ -116,7 +117,7 @@ namespace OpenCity.Session
                 var look = s.City.Look;
                 var sun = RenderSettings.sun;
                 var c = sun.color;
-                return FormattableString.Invariant($"{what}: {clock.Label}, night {look.Night:0.00}, {(look.Lights.Day.Moon ? "moon" : "sun")} {sun.intensity:0.00} ({c.r:0.00}, {c.g:0.00}, {c.b:0.00}) {Mathf.Asin(-sun.transform.forward.y) * Mathf.Rad2Deg:0} deg high, lamps {LookGlobals.LampLevel:0.00} ({look.Lights.LampsOn} lamp lights), asks for {clock.Walkers:0.00} of the people ({s.Crowd.Visible} of {s.Crowd.PeopleCap} out) and {clock.Cars:0.00} of the cars ({s.Runner.Traffic.Cars.Count} out), {s.Weather.Weather.Kind}");
+                return FormattableString.Invariant($"{what}: {clock.Label}, night {look.Night:0.00}, {(look.Lights.Day.Moon ? "moon" : "sun")} {sun.intensity:0.00} ({c.r:0.00}, {c.g:0.00}, {c.b:0.00}) {Mathf.Asin(-sun.transform.forward.y) * Mathf.Rad2Deg:0} deg high, lamps {LookGlobals.LampLevel:0.00} ({look.Lights.LampsOn} lamp lights), asks for {clock.Walkers:0.00} of the people ({s.Crowd.Visible} of {s.Crowd.PeopleCap} out) and {clock.Cars:0.00} of the cars ({s.Runner.Traffic.Cars.Count()} out), {s.Weather.Weather.Kind}");
             }
         }
     }

@@ -157,7 +157,7 @@ namespace OpenCity.Session
             if (session.Runner != null) session.Runner.Density = Cars;
             if (session.Crowd == null) return;
             session.Crowd.Share = Walkers;
-            session.Crowd.Hurry = weather != null ? PlayWeather.Clamp01(weather.RainIntensity / PlayWeather.RainPreset) : 0;
+            session.Crowd.Hurry = weather != null ? Math.Clamp(weather.RainIntensity / PlayWeather.RainPreset, 0, 1) : 0;
         }
     }
 }

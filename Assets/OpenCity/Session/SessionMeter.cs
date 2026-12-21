@@ -245,12 +245,13 @@ namespace OpenCity.Session
             CarsMax = Math.Max(CarsMax, runner.Traffic.Count);
             if (Session.Crowd != null && Session.Crowd.Running && !Session.Crowd.Paused) { PeopleMin = Math.Min(PeopleMin, Session.Crowd.Visible); PeopleMax = Math.Max(PeopleMax, Session.Crowd.Visible); }
 
-            // the player's vehicle against the traffic, footprint to footprint
+            // the player's vehicle against the traffic, footprint to footprint: its body, as the traffic kit sees it and as the traffic
+            // cars are measured (their proxy boxes), not its mirror-to-mirror width
             Transform mine = Session.Car != null ? Session.Car.Model : Session.Bike != null ? Session.Bike.transform : null;
             if (mine != null)
             {
                 Vector2 js = Session.City.Js(mine.position);
-                double yaw = CitySetup.JsYaw(mine), length = Session.Car != null ? Session.Car.Data.DimensionsM.z : 2.1, width = Session.Car != null ? Session.Car.Data.DimensionsM.x : 0.7;
+                double yaw = CitySetup.JsYaw(mine), length = Session.Car != null ? Session.Car.Data.DimensionsM.z : 2.1, width = Session.Car != null ? Session.Car.BodyWidthM : 0.7;
                 foreach (var car in runner.Traffic.Cars)
                 {
                     double dx = car.Pose.X - js.x, dz = car.Pose.Z - js.y;

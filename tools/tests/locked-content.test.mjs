@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { CITY_EXPORT_DIR, lockedFiles, pruneLocked, syncLocked, verifyLocked } from '../locked-content.mjs';
+import { CITY_EXPORT_DIR, lockedFiles, pruneLocked, pruneUnlockedKits, syncLocked, verifyLocked } from '../locked-content.mjs';
 import { metaFor, stableGuid } from '../make-meta.mjs';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -38,8 +38,13 @@ test('syncLocked copies the lane files into a slot, keeps right ones, prunes sta
     put(slot, `${CITY_EXPORT_DIR}/layout.json`, 'L');
     put(slot, `${CITY_EXPORT_DIR}/tiles/9_9.bin`, 'old');
     put(slot, 'Packages/com.gamesystems.core/Runtime/A.cs', 'class A { changed }');
+    // a kit another lane's lock had (this lock does not): the whole folder goes, other packages stay
+    put(slot, 'Packages/com.gamesystems.garages/Runtime/G.cs', 'class G {}');
+    put(slot, 'Packages/com.example.local/package.json', '{}');
     const result = syncLocked(lane, slot);
-    assert.deepEqual({ copied: result.copied, kept: result.kept, pruned: result.pruned }, { copied: 3, kept: 1, pruned: 1 });
+    assert.deepEqual({ copied: result.copied, kept: result.kept, pruned: result.pruned }, { copied: 3, kept: 1, pruned: 2 });
+    assert.ok(!existsSync(join(slot, 'Packages/com.gamesystems.garages')));
+    assert.ok(existsSync(join(slot, 'Packages/com.example.local/package.json')));
     assert.equal(readFileSync(join(slot, 'Packages/com.gamesystems.core/Runtime/A.cs'), 'utf8'), 'class A {}');
     assert.ok(!existsSync(join(slot, `${CITY_EXPORT_DIR}/tiles/9_9.bin`)));
     assert.deepEqual(verifyLocked(slot), []);
@@ -47,6 +52,7 @@ test('syncLocked copies the lane files into a slot, keeps right ones, prunes sta
     rmSync(join(slot, `${CITY_EXPORT_DIR}/layout.json`));
     assert.throws(() => syncLocked(lane, slot), /sha256 differs/);
     assert.deepEqual(pruneLocked(slot), []);
+    assert.deepEqual(pruneUnlockedKits(slot), []);
   } finally { rmSync(lane, { recursive: true, force: true }); rmSync(slot, { recursive: true, force: true }); }
 });
 

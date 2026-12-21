@@ -97,6 +97,24 @@ export function syncLocked(from, dest) {
     copyFileSync(join(from, f.path), target);
     copied++;
   }
-  const pruned = pruneLocked(dest, files).length;
+  const pruned = pruneLocked(dest, files).length + pruneUnlockedKits(dest).length;
   return { copied, kept, pruned, files: files.length };
+}
+
+/**
+ * Removes kit folders (Packages/com.gamesystems.*) that `root`'s kits.lock.json does not list: a slot keeps the kits of the
+ * lane that used it last, and one this lane's lock lacks would be compiled against kits it was never built for. Only slots and
+ * throwaway checkouts are synced, so a lane's own checkout is never touched. Returns the folders removed.
+ */
+export function pruneUnlockedKits(root) {
+  const kits = join(root, 'kits.lock.json'), packages = join(root, 'Packages');
+  if (!existsSync(kits) || !existsSync(packages)) return [];
+  const want = new Set(Object.keys(readJson(kits).packages ?? {}));
+  const removed = [];
+  for (const e of readdirSync(packages, { withFileTypes: true })) {
+    if (!e.isDirectory() || !e.name.startsWith('com.gamesystems.') || want.has(e.name)) continue;
+    rmSync(join(packages, e.name), { recursive: true, force: true });
+    removed.push(`Packages/${e.name}`);
+  }
+  return removed;
 }

@@ -147,11 +147,12 @@ namespace OpenCity.Session
             /// <summary>Brakes (Space, S) until <paramref name="car"/> stands (at most 4 s), then lets go of the keys.</summary>
             IEnumerator Stop(PlayerCar car)
             {
-                rig.Keys(Key.Space, Key.S);
+                // lane flakes-2: S only while it rolls forward; a car bounced back off a trunk with S held reversed ~4 m away
                 for (float until = Time.time + 4f; Time.time < until;)
                 {
                     var v = car.Rig.Body.linearVelocity;
                     if (new Vector2(v.x, v.z).magnitude < 0.3f) break;
+                    if (car.Rig.SignedSpeed > 0.3) rig.Keys(Key.Space, Key.S); else rig.Keys(Key.Space);
                     yield return null;
                 }
                 yield return rig.Seconds(0.2f);

@@ -137,6 +137,22 @@ namespace OpenCity.Session
                 yield return rig.Tap(Key.F);
                 if (s.Jack.Steals != steals + 1 || s.Jack.StolenId != chosen) { Fail($"crew: F at the prompt on {chosen} took {s.Jack.StolenId ?? "nothing"} ({s.Jack.Steals - steals} steal(s), the prompt now on {s.Jack.CandidateId ?? "-"})"); p.StandDown(); p.enabled = true; yield break; }
                 for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
+                // police come up round the car (a responding officer stood at its door, ps hi-pv2): the walk to the door found no way and
+                // gave up; the car is his now, so F again from its other front door, then from the first
+                for (int retry = 0; retry < 2 && s.CarEntry.State == CarEntry.Phase.OnFoot && s.CarEntry.Message == CarEntry.InTheWayMessage && s.Jack.Stolen != null && s.Jack.Stolen.Model != null; retry++)
+                {
+                    var took = s.Jack.Stolen;
+                    var tookData = CarEntryData.Car(took.Data.Id);
+                    string first = s.Jack.StolenThrough, seatId = retry == 0 ? (first == CarEntry.Driver ? CarEntry.Passenger : CarEntry.Driver) : first;
+                    var seat = tookData?.Seat(seatId);
+                    if (seat?.entry == null) break;
+                    Vector3 DoorNow() => took.Model != null ? took.Model.TransformPoint(CarFrame.Point(seat.entry)) : s.Motor.transform.position;
+                    Vector3 OutsideNow() { Vector3 o = DoorNow() - (took.Model != null ? took.Model.position : DoorNow()); o.y = 0f; return DoorNow() + o.normalized * 0.9f; }
+                    Say($"crew: '{CarEntry.InTheWayMessage}' on the way to {took.Data.Id}'s {first} door; F again at its {seatId} door");
+                    yield return rig.WalkTo(OutsideNow, 0.6f, 20f);
+                    yield return rig.Tap(Key.F);
+                    for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && !(s.CarEntry.State == CarEntry.Phase.OnFoot && s.CarEntry.Message == CarEntry.InTheWayMessage && Time.time > until - 19f) && Time.time < until;) yield return null;
+                }
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
                 // its foot over the roof (the car data's height): 0 when it stands on it; the first fit floated 0.8 m over it

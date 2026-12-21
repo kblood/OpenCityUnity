@@ -28,7 +28,10 @@ namespace OpenCity.Session
         /// <summary>Tiles whose bounds come within this of the player must be there (m).</summary>
         public const float StreamMetres = 200f;
 
-        public sealed class Times { public readonly List<double> Frame = new List<double>(), Main = new List<double>(), Render = new List<double>(), Gpu = new List<double>(); }
+        public sealed class Times { public readonly List<double> Frame = new List<double>(), Main = new List<double>(), Render = new List<double>(), Gpu = new List<double>(); public double Seconds; }
+
+        /// <summary>The route runs the clock fast over a wait (lane test-diet): those frames are not the game's, their cost is left out.</summary>
+        public bool Fast;
 
         public PlaySession Session;
         public string Phase { get; private set; } = "start";
@@ -207,6 +210,7 @@ namespace OpenCity.Session
         {
             if (!Phases.TryGetValue(Phase, out var times)) Begin(Phase);
             times = Phases[Phase];
+            times.Seconds += Time.unscaledDeltaTime;
             FrameTimingManager.CaptureFrameTimings();
             bool fresh = FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].frameStartTimestamp != lastStamp;
             if (fresh) lastStamp = timing[0].frameStartTimestamp;
@@ -221,8 +225,8 @@ namespace OpenCity.Session
             lastShifts = Session.OriginShifts;
             lastLoads = Session.City?.Streamer?.LoadTimes.Count ?? 0;
             if (skip) { skip = false; return; }
-            times.Frame.Add(Time.unscaledDeltaTime * 1000.0);
-            if (fresh)
+            if (!Fast) times.Frame.Add(Time.unscaledDeltaTime * 1000.0);
+            if (fresh && !Fast)
             {
                 times.Main.Add(timing[0].cpuMainThreadFrameTime);
                 times.Render.Add(timing[0].cpuRenderThreadFrameTime);
@@ -394,7 +398,7 @@ namespace OpenCity.Session
         public string Json()
         {
             var b = new StringBuilder("{\"phases\":{");
-            b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
+            b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"seconds\":{N(Phases[p].Seconds)},\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
             b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps)).Append(",\"overlapTrail\":").Append(List(OverlapTrail));

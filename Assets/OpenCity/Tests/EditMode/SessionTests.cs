@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using OpenCity.MissionCars;
@@ -40,6 +41,22 @@ namespace OpenCity.Tests
             Assert.IsFalse(some.Contains("jack") || some.Contains("doors") || some.Contains("indicators"));
             Assert.IsTrue(some.Contains("mission-save") && some.Contains("rotor"), "the older keys still leave out what they did");
             Assert.IsNull(PlaySessionRoute.SkipFor("core,nope", null, out _));
+        }
+
+        /// <summary>Lane test-diet: --legs runs those legs and the ones they need, nothing else; only tools/play-smoke.mjs may start the route.</summary>
+        [Test]
+        public void OneLegRunsWithTheLegsItNeeds()
+        {
+            var all = new HashSet<string>(PlaySessionRoute.Groups.SelectMany(g => g.Keys));
+            string[] Run(string legs) => all.Except(PlaySessionRoute.SkipForLegs(legs, out _)).OrderBy(k => k, System.StringComparer.Ordinal).ToArray();
+            CollectionAssert.AreEqual(new[] { "dealer" }, Run("dealer"));
+            CollectionAssert.AreEqual(new[] { "car", "mission", "mission-save" }, Run(" Mission-Save "));
+            CollectionAssert.AreEqual(new[] { "dealer", "harm", "weapons" }, Run("dealer,harm"));
+            Assert.IsNull(PlaySessionRoute.SkipForLegs("dealer,nope", out _));
+            Assert.IsNull(PlaySessionRoute.SkipForLegs(",", out _));
+            foreach (var need in PlaySessionRoute.Needs) Assert.IsTrue(all.Contains(need.Key) && need.Value.All(all.Contains), need.Key);
+            Assert.IsNull(PlaySessionRoute.Refusal("play-smoke"));
+            StringAssert.Contains("tools/play-smoke.mjs", PlaySessionRoute.Refusal(null));
         }
 
         /// <summary>The cars of this build, without a player: which missions can be played is all it is asked.</summary>

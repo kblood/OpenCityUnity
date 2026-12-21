@@ -150,8 +150,9 @@ namespace OpenCity.Session
                 yield return rig.Seconds(0.5f);
                 bool offered = s.CarEntry.Candidate(out var best, out _, out _) && best == car;
                 if (offered) Fail("the wreck offers a seat");
-                Say(FormattableString.Invariant($"wreck: black smoke at {dark:0.0} s, fire at {burning:0.0} s ({(tankFire ? "the tank: a leak, then a second round" : fireFirst ? "the engine bay" : "the engine")}), blew up at {blew:0.0} s after {fired} shots ({wrecks.Hits - hits0} hits); the blast: player took {took:0.0}, {people} people hurt, {cars} cars reached; wreck power {car.Power}, seat offered {offered}; {wrecks.Explosions - blasts0} explosion(s), {wrecks.Ignitions} fire(s) in all"));
-                if (wrecks.Explosions - blasts0 != 1) Fail($"{wrecks.Explosions - blasts0} explosions, one expected");
+                Say(FormattableString.Invariant($"wreck: black smoke at {dark:0.0} s, fire at {burning:0.0} s ({(tankFire ? "the tank: a leak, then a second round" : fireFirst ? "the engine bay" : "the engine")}), blew up at {blew:0.0} s after {fired} shots ({wrecks.Hits - hits0} hits); the blast: player took {took:0.0}, {people} people hurt, {cars} cars reached; wreck power {car.Power}, seat offered {offered}; {wrecks.ExplosionsOf(car)} explosion(s) of the hatch, {wrecks.Explosions - blasts0 - wrecks.ExplosionsOf(car)} of other cars, {wrecks.Ignitions} fire(s) in all"));
+                // only the hatch's own: a car or traffic its fire or blast reached may go up too (lane flakes-2)
+                if (wrecks.ExplosionsOf(car) != 1) Fail($"the hatch blew up {wrecks.ExplosionsOf(car)} times, once expected");
                 var police = s.Police;
                 Say($"wreck: police rounds that cars took this session {(police != null ? police.CarRounds : 0)} ({wrecks.OtherHits} into session cars)");
                 foreach (var (id, shot) in new[] { ("vireo_coupe", "31b-car-fire-coupe"), ("halden_suv", "31d-car-fire-suv"), ("mote_hatch", "31e-car-fire-hatch") })

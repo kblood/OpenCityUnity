@@ -49,6 +49,8 @@ namespace OpenCity.Session
         const double FarKerbX = 307.75;
         /// <summary>The far pavement's inner walking line, clear of the kerb's lamps and trees (lane smoke-flakes).</summary>
         const double InnerWalkX = 311.0;
+        /// <summary>The parked leg's kerb: at least this far before the end of its lane first, behind no queue at the junction's red (m).</summary>
+        const double KerbQueueRoomM = 45.0;
         /// <summary>How far ahead (s) the test rider reads the motorcycle's heading from its turn rate at cruise speed.</summary>
         const float RideLeadS = 0.35f;
 
@@ -315,6 +317,25 @@ namespace OpenCity.Session
             {
                 int towed = s.Drivers != null ? s.Drivers.TowAll() : 0;
                 if (towed > 0) Say($"{leg}: towed {towed} car(s) the drivers left in the road");
+            }
+
+            /// <summary>Lane flakes-2: a blast leaves traffic cars dead or burning, halted in their lane for good while the player is near
+            /// (the queue behind one held the parked leg's pull-out 40 s): towed, and a wreck an exploded traffic car left in a lane taken away.</summary>
+            void ClearWrecks(string leg)
+            {
+                int towed = s.Wrecks != null ? s.Wrecks.TowDead() : 0, gone = 0;
+                foreach (var c in s.Cars.ToList())
+                {
+                    if (c == null || c.Burn == null || !c.Burn.Exploded || c.Model == null || s.CarEntry.Car == c) continue;
+                    Vector2 js = s.City.Js(c.Model.position);
+                    var lane = s.Runner.Traffic.NearestLane(js.x, js.y);
+                    if (lane == null || TrafficGraph.ProjectArc(lane, js.x, js.y).Distance > TrafficSystem.LaneReach) continue;
+                    CarEntry.Unregister(c);
+                    s.Cars.Remove(c);
+                    UnityEngine.Object.Destroy(c.gameObject);
+                    gone++;
+                }
+                if (towed + gone > 0) Say($"{leg}: towed {towed} dead or burning traffic car(s), {gone} wreck(s) out of the lanes");
             }
 
             /// <summary>The bike group alone: the player set down on the far sidewalk, where the drive would have left him.</summary>
@@ -907,6 +928,7 @@ namespace OpenCity.Session
                 float whole = pilot.Length;
                 int shots = 0;
                 bool passed = false, hudChecked = false, routeShot = skip.Contains("map");
+                float hudFrom = -1f;
                 yield return DriveAlong(pilot, at =>
                 {
                     if (!routeShot && at > 30f)
@@ -917,8 +939,25 @@ namespace OpenCity.Session
                         if (s.Map.Gps.HasWaypoint && drawn.Count < 2) Fail("the minimap does not draw the GPS route");
                         return Shot("05b-minimap-route");
                     }
-                    if (!hudChecked && (hudChecked = true) && !(s.Missions.Model.CarStatus && s.Missions.Model.Engine == "OK" && s.Missions.Model.CarHealth > 0.99f && s.Missions.Model.Tyres == 0))
-                        Fail($"the car HUD is not up while driving (car {s.Missions.Model.CarStatus}, engine {s.Missions.Model.Engine}, health {s.Missions.Model.CarHealth:0.00}, tyres {s.Missions.Model.Tyres})");
+                    if (!hudChecked)
+                    {
+                        // lane flakes-2: up and true to the car, not a pristine car: a traffic car that clipped the hatch at the kerb before
+                        // the drive left it under 0.99 and failed this; a moment's grace while the HUD fills (once a frame)
+                        var hm = s.Missions.Model;
+                        if (hudFrom < 0f) hudFrom = Time.time;
+                        double health = car.Rig.Damage.Health;
+                        string engine = car.Burn != null ? OpenCity.MissionCars.CarVehicleLeg.EngineLine(car.Burn.Stage, car.Running).text : hm.Engine;
+                        int tyres = OpenCity.MissionCars.CarVehicleLeg.PackTyres(car.Rig.Chassis?.Tires);
+                        bool up = car.Running && hm.CarStatus && hm.Engine == engine && Math.Abs(hm.CarHealth - health) < 0.01 && hm.Tyres == tyres; // running, as the old engine OK asked
+                        if (up || Time.time - hudFrom > 1.5f)
+                        {
+                            hudChecked = true;
+                            if (!up)
+                                Fail(FormattableString.Invariant($"the car HUD is not up while driving (car {hm.CarStatus}, engine {hm.Engine}, health {hm.CarHealth:0.00}, tyres {hm.Tyres}; the car: engine {engine}, health {health:0.00}, tyres {tyres}, running {car.Running}; seated {s.CarEntry.State})"));
+                            else if (health < 0.99 || engine != "OK" || tyres != 0)
+                                Say(FormattableString.Invariant($"car: the {car.Data.Id} was hurt before the drive ({car.Rig.Crashes.Impacts} impacts on it so far): the HUD shows engine {hm.Engine}, health {hm.CarHealth:0.00}, tyres {hm.Tyres}"));
+                        }
+                    }
                     if (shots < 3 && at > whole * (0.25f + 0.25f * shots)) return Shot("05-drive-" + ++shots);
                     if (!passed && s.Runner.NearestToPlayerM < 7 && car.Rig.SignedSpeed > 5) { passed = true; return Shot("05-drive-past-traffic"); }
                     return null;
@@ -2290,6 +2329,7 @@ namespace OpenCity.Session
                 meter.Begin("parked");
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 Tow("parked");
+                ClearWrecks("parked");
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
                 var p = s.Parked;
                 if (p == null || !p.Ready) { Fail("no parked cars in the session"); yield break; }
@@ -2306,50 +2346,62 @@ namespace OpenCity.Session
                 var kerbs = slots.Where(k => k.Kind == GameSystems.Parking.SlotKind.Kerb && new Vector2((float)k.X - from.x, (float)k.Z - from.y).magnitude < 320f && Free(k))
                     .OrderBy(k => new Vector2((float)k.X - from.x, (float)k.Z - from.y).magnitude).ToList();
                 var tried = new List<Vector2>();
+                var visited = new List<Vector2>();
                 PlayerCar car = null;
                 Vector3 stand = default, kerbAt = default, sidewalk = default;
-                foreach (var k in kerbs)
+                double laneLeft = 0;
+                // lane flakes-2: a kerb with room before the end of its lane first (the queue at the junction's red reaches back past a
+                // slot 40 m short of it), then any
+                for (int pass = 0; pass < 2 && car == null; pass++)
                 {
-                    if (tried.Count >= 8) break;
-                    var at = new Vector2((float)k.X, (float)k.Z);
-                    if (tried.Any(t => (t - at).magnitude < 60f) || Lined(k) < 5) continue;
-                    tried.Add(at);
-                    var lane = s.Runner.Traffic.NearestLane(k.X, k.Z);
-                    if (lane == null) continue;
-                    var on = TrafficGraph.SampleArc(lane, TrafficGraph.ProjectArc(lane, k.X, k.Z).S);
-                    var out2 = new Vector2((float)(k.X - on.X), (float)(k.Z - on.Z));
-                    if (out2.magnitude < 0.5f) continue;
-                    out2.Normalize();
-                    kerbAt = s.City.Ground(k.X, k.Z);
-                    stand = s.City.Ground(k.X + out2.x * 3.4, k.Z + out2.y * 3.4);
-                    sidewalk = stand - kerbAt;
-                    sidewalk.y = 0f;
-                    sidewalk.Normalize();
-                    s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(-sidewalk.x, -sidewalk.z) * Mathf.Rad2Deg);
-                    yield return rig.Seconds(1.8f); // the stream steps every 0.2 s and makes one car real a step
-                    var locked = p.RealCars.Where(c => c != null && c.Model != null && c.Locked && Flat(c.Model.position, stand) < 12f).ToList();
-                    // room to pull out: the nearest parked car ahead of its nose in its own row (a car with a free slot ahead first; a tight
-                    // slot had the leg's pull-out clip the car in front)
-                    float Room(PlayerCar c)
+                    tried.Clear();
+                    foreach (var k in kerbs)
                     {
-                        Vector3 f = c.Model.forward, at0 = c.Model.position;
-                        f.y = 0f;
-                        f.Normalize();
-                        float best = 99f;
-                        foreach (var o in p.Views.Select(v => v.at).Concat(p.RealCars.Where(r => r != null && r != c && r.Model != null).Select(r => r.Model.position)))
+                        if (tried.Count >= 8) break;
+                        var at = new Vector2((float)k.X, (float)k.Z);
+                        if (tried.Any(t => (t - at).magnitude < 60f) || visited.Any(t => (t - at).magnitude < 1f) || Lined(k) < 5) continue;
+                        var lane = s.Runner.Traffic.NearestLane(k.X, k.Z);
+                        if (lane == null) continue;
+                        double onS = TrafficGraph.ProjectArc(lane, k.X, k.Z).S;
+                        if (pass == 0 && lane.Length - onS < KerbQueueRoomM) continue;
+                        tried.Add(at);
+                        visited.Add(at);
+                        laneLeft = lane.Length - onS;
+                        var on = TrafficGraph.SampleArc(lane, onS);
+                        var out2 = new Vector2((float)(k.X - on.X), (float)(k.Z - on.Z));
+                        if (out2.magnitude < 0.5f) continue;
+                        out2.Normalize();
+                        kerbAt = s.City.Ground(k.X, k.Z);
+                        stand = s.City.Ground(k.X + out2.x * 3.4, k.Z + out2.y * 3.4);
+                        sidewalk = stand - kerbAt;
+                        sidewalk.y = 0f;
+                        sidewalk.Normalize();
+                        s.Motor.Teleport(stand + Vector3.up * 0.05f, Mathf.Atan2(-sidewalk.x, -sidewalk.z) * Mathf.Rad2Deg);
+                        yield return rig.Seconds(1.8f); // the stream steps every 0.2 s and makes one car real a step
+                        var locked = p.RealCars.Where(c => c != null && c.Model != null && c.Locked && Flat(c.Model.position, stand) < 12f).ToList();
+                        // room to pull out: the nearest parked car ahead of its nose in its own row (a car with a free slot ahead first; a tight
+                        // slot had the leg's pull-out clip the car in front)
+                        float Room(PlayerCar c)
                         {
-                            Vector3 d = o - at0;
-                            d.y = 0f;
-                            float ahead = Vector3.Dot(d, f), side = Mathf.Abs(Vector3.Dot(d, new Vector3(f.z, 0f, -f.x)));
-                            if (ahead > 0.5f && side < 1.6f) best = Mathf.Min(best, ahead);
+                            Vector3 f = c.Model.forward, at0 = c.Model.position;
+                            f.y = 0f;
+                            f.Normalize();
+                            float best = 99f;
+                            foreach (var o in p.Views.Select(v => v.at).Concat(p.RealCars.Where(r => r != null && r != c && r.Model != null).Select(r => r.Model.position)))
+                            {
+                                Vector3 d = o - at0;
+                                d.y = 0f;
+                                float ahead = Vector3.Dot(d, f), side = Mathf.Abs(Vector3.Dot(d, new Vector3(f.z, 0f, -f.x)));
+                                if (ahead > 0.5f && side < 1.6f) best = Mathf.Min(best, ahead);
+                            }
+                            return best;
                         }
-                        return best;
+                        car = locked.OrderByDescending(c => Room(c) >= 8.5f).ThenByDescending(c => c.Alarmed).ThenBy(c => Flat(c.Model.position, stand)).FirstOrDefault();
+                        Say(FormattableString.Invariant($"parked: kerb at JS ({k.X:0.0}, {k.Z:0.0}), {laneLeft:0} m before the end of lane {lane.Id}: {p.ViewCount} drawn, {p.RealCount} real ({locked.Count} locked) on {p.Stream.Tier.Name}"));
+                        if (car != null) break;
                     }
-                    car = locked.OrderByDescending(c => Room(c) >= 8.5f).ThenByDescending(c => c.Alarmed).ThenBy(c => Flat(c.Model.position, stand)).FirstOrDefault();
-                    Say(FormattableString.Invariant($"parked: kerb at JS ({k.X:0.0}, {k.Z:0.0}): {p.ViewCount} drawn, {p.RealCount} real ({locked.Count} locked) on {p.Stream.Tier.Name}"));
-                    if (car != null) break;
                 }
-                if (car == null) { Fail("no locked parked car at " + tried.Count + " kerbs"); yield break; }
+                if (car == null) { Fail("no locked parked car at " + visited.Count + " kerbs"); yield break; }
                 if (p.ViewCount > p.Stream.Tier.MaxViews || p.RealCount > p.Stream.Tier.MaxReal) Fail($"the parked pool is over its bounds: {p.ViewCount} drawn, {p.RealCount} real");
                 if (!car.Alarmed) { Say("parked: no car with an alarm at this kerb; the leg gives this one one"); car.Alarmed = true; }
                 {
@@ -2410,7 +2462,7 @@ namespace OpenCity.Session
                     return null;
                 }
                 // a traffic car standing (or crawling) in the lane up to 9.5 m ahead of the car's centre, within 2.2 m of its line
-                bool Queued(Vector3 from0, Vector3 nose) => s.Runner.Traffic.Cars.Any(t =>
+                GameSystems.Traffic.TrafficCar QueuedBy(Vector3 from0, Vector3 nose) => s.Runner.Traffic.Cars.FirstOrDefault(t =>
                 {
                     s.Runner.EnginePose(t, out Vector3 q, out _);
                     Vector3 dq = q - from0;
@@ -2418,6 +2470,7 @@ namespace OpenCity.Session
                     float a = Vector3.Dot(dq, nose);
                     return t.Speed < 1.5 && a > 0f && a < 9.5f && Mathf.Abs(Vector3.Dot(dq, new Vector3(nose.z, 0f, -nose.x))) < 2.2f;
                 });
+                bool Queued(Vector3 from0, Vector3 nose) => QueuedBy(from0, nose) != null;
                 {
                     Vector3 along0 = car.Model.forward;
                     along0.y = 0f;
@@ -2461,7 +2514,7 @@ namespace OpenCity.Session
                 int backs = 0;
                 string ended = "6 s";
                 var track = new System.Text.StringBuilder();
-                for (float until = Time.time + 6f, cap = Time.time + 40f; Time.time < until;)
+                for (float until = Time.time + 6f, cap = Time.time + 60f; Time.time < until;)
                 {
                     Vector3 to = goal - car.Model.position, f = car.Model.forward;
                     to.y = 0f;
@@ -2470,7 +2523,7 @@ namespace OpenCity.Session
                     if (Time.time >= trackAt) { trackAt = Time.time + 1f; Vector2 js = s.City.Js(car.Model.position); track.Append(FormattableString.Invariant($" ({js.x:0.0}, {js.y:0.0}) {car.Rig.SignedSpeed * 3.6:0} km/h;")); }
                     if (to.magnitude < 3f) { ended = "at the lane point"; break; }
                     // a car standing in the lane in front (the queue at the lights): stop behind it and wait for it to move off, the 6 s on
-                    // hold (at most 40 s in all), as a driver does, not push into its bumper
+                    // hold (at most 60 s in all: a red and the queue moving off, lane flakes-2), as a driver does, not push into its bumper
                     bool queued = Queued(car.Model.position, f.normalized);
                     // wedged on the car in front (MINIMAL's real parked cars are solid, and one held the nose at full throttle for 4 s):
                     // a driver backs off a metre with the wheel the other way, then out at full lock again (lane tree-colliders); not
@@ -2514,6 +2567,12 @@ namespace OpenCity.Session
                 rig.Set(Key.A, false);
                 rig.Set(Key.S, false);
                 if (stood > 0f) Say(FormattableString.Invariant($"parked: stood {stood:0.0} s behind traffic standing in the lane"));
+                {
+                    Vector3 f0 = car.Model.forward;
+                    f0.y = 0f;
+                    var queue = QueuedBy(car.Model.position, f0.normalized);
+                    if (queue != null) Say(FormattableString.Invariant($"parked: WARNING still behind {queue.Id} at {queue.Speed * 3.6:0} km/h on {queue.Edge}{(queue.HaltUntil > s.Runner.Traffic.Now ? FormattableString.Invariant($", halted {queue.HaltUntil - s.Runner.Traffic.Now:0} s more") : "")}"));
+                }
                 yield return rig.Seconds(0.4f);
                 var held = car.Controls;
                 {

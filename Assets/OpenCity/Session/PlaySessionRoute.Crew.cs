@@ -148,7 +148,11 @@ namespace OpenCity.Session
                 if (!(Mathf.Abs(over) < 0.15f)) { Fail(FormattableString.Invariant($"crew: the stolen police car's light bar stands {over:0.00} m over its roof")); p.StandDown(); p.enabled = true; yield break; }
                 yield return rig.Seconds(0.4f);
                 yield return Shot("62-crew-stolen");
+                var stolen = s.CarEntry.Car;
                 yield return GetOut();
+                // lane car-dive: the police car he took stood in the lane by the vehicles group's start; the hands-up driver's car pulled
+                // up beside it and the player could not reach that driver's door (ps hi-pv)
+                Towed(stolen);
                 p.StandDown();
                 p.enabled = true;
                 Say("crew: on foot again: " + Arming());

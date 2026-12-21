@@ -156,7 +156,7 @@ namespace OpenCity.Session
             }
 
             /// <summary>
-            /// Lane car-dive (BACKLOG 46): a traffic car pulling away from a stand (a light, a queue) passes 18-25 km/h a few metres on; the
+            /// Lane car-dive (BACKLOG 46): a traffic car stopped in its lane (halted, as at a light) and let go passes 18-25 km/h a few metres on; the
             /// player waits at the kerb ahead of it, and at "Hold F  Jack car" holds the real F key: he runs alongside to its door, the
             /// driver brakes (the drivers all give in here: CarJack.Force), and the car is his. Shots: the run alongside, the pull-out (or
             /// the driver bailing out of his own door), the player at the wheel. Up to eight cars are tried; a car that sped up past
@@ -172,6 +172,7 @@ namespace OpenCity.Session
                 s.Jack.Force = GameSystems.Traffic.CarjackResponse.Comply;
                 int steals = s.Jack.Steals, chases = s.Jack.Chases;
                 bool taken = false;
+                string halted = null;
                 try
                 {
                     for (int attempt = 0; attempt < 8 && !taken && !Failed; attempt++)
@@ -185,10 +186,12 @@ namespace OpenCity.Session
                         bool Straight(GameSystems.Traffic.TrafficCar c)
                         {
                             var l = c.Edge != null && !c.Edge.StartsWith("turn:", StringComparison.Ordinal) ? s.Roads.ById.Get(c.Edge) : null;
-                            return l != null && l.Length - c.S > 30;
+                            return l != null && l.Length - c.S > 55;
                         }
+                        // nobody ahead of it in its lane for 45 m: it pulls away freely once let go
+                        bool Clear(GameSystems.Traffic.TrafficCar c) => !s.Runner.Traffic.Cars.Any(o => o != c && o.Edge == c.Edge && o.S > c.S && o.S - c.S < 45);
                         bool Pick(GameSystems.Traffic.TrafficCar c) => c.Role == "civilian" && !c.Stationary && !c.Abandoning && c.Criminal == null && !tried.Contains(c.Id) &&
-                            Gap(c) < 220 && c.Speed < 0.2 && Straight(c);
+                            Gap(c) < 160 && Straight(c) && Clear(c);
                         GameSystems.Traffic.TrafficCar aim = null;
                         for (float until = Time.time + 40f; aim == null && Time.time < until;)
                         {
@@ -196,8 +199,20 @@ namespace OpenCity.Session
                             aim = s.Runner.Traffic.Cars.Where(Pick).OrderBy(Gap).FirstOrDefault();
                             if (aim == null) yield return rig.Seconds(0.25f);
                         }
-                        if (aim == null) { Say("jackrun: no civilian car standing in its lane with 30 m ahead within 220 m for 40 s"); continue; }
+                        if (aim == null) { Say("jackrun: no civilian car with a clear 55 m of its lane ahead within 160 m for 40 s"); continue; }
                         tried.Add(aim.Id);
+                        // stopped where it is (as at a light) while the player takes his place, then let go: it pulls away past him at
+                        // 18-25 km/h (waiting for a car to pull away by itself took up to six tries, ps hi-pv)
+                        s.Runner.Traffic.Halt(aim.Id, 30);
+                        halted = aim.Id;
+                        for (float until = Time.time + 8f; Time.time < until && s.Runner.Traffic.Get(aim.Id) is { } h && h.Speed > 0.15;) yield return null;
+                        if (s.Runner.Traffic.Get(aim.Id) is not { } stood || stood.Speed > 0.15 || !Straight(stood) || !Clear(stood))
+                        {
+                            Say($"jackrun: {aim.Id} did not stand clear in its lane when halted, next");
+                            s.Runner.Traffic.Halt(aim.Id, 0);
+                            halted = null;
+                            continue;
+                        }
                         string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(aim.Id, aim.Role)];
                         var seat = CarEntryData.Car(model)?.Seat(CarEntry.Passenger);
                         if (seat?.entry == null) continue;
@@ -215,9 +230,12 @@ namespace OpenCity.Session
                         s.Motor.Teleport(s.City.Ground(js.X, js.Z) + Vector3.up * 0.05f, Mathf.Atan2(-outward.x, -outward.z) * Mathf.Rad2Deg);
                         me = s.Motor.transform.position;
                         rig.Keys();
-                        Say($"jackrun: {aim.Id} ({model}) stands in its lane; the player waits at the kerb ahead of its passenger's door");
+                        yield return rig.Seconds(0.8f);
+                        Say($"jackrun: {aim.Id} ({model}) stands in its lane; the player waits at the kerb ahead of its passenger's door; it is let go");
+                        s.Runner.Traffic.Halt(aim.Id, 0);
+                        halted = null;
                         bool Hold() => s.Jack.Prompt == CarJack.HoldPrompt && s.Jack.CandidateId == aim.Id;
-                        for (float until = Time.time + 45f; Time.time < until && !Hold();)
+                        for (float until = Time.time + 15f; Time.time < until && !Hold();)
                         {
                             var c = s.Runner.Traffic.Get(aim.Id);
                             if (c == null || c.Speed > CarJack.HoldMaxSpeed || Gap(c) > 25) break;
@@ -238,7 +256,7 @@ namespace OpenCity.Session
                             yield return null;
                             if (s.Jack.Chases == runs && Time.time > until - CarJack.ChaseSeconds) break; // F did not start a run
                             if (!s.Jack.Chasing && s.Jack.Chases > runs) break;
-                            if (!shotRun && s.Jack.Chasing && s.Motor.PlanarSpeed > 3.5f) { shotRun = true; yield return Shot("94-jackrun-run"); }
+                            if (!shotRun && s.Jack.Chasing && s.Motor.PlanarSpeed > 2f) { shotRun = true; yield return Shot("94-jackrun-run"); }
                         }
                         rig.Set(Key.F, false);
                         if (s.Jack.Steals == steals)
@@ -260,9 +278,15 @@ namespace OpenCity.Session
                         Say($"jackrun: at the wheel; {s.Jack.DriversOut} driver(s) out in all; crime reported {s.Crime?.LastCrime ?? "-"}, {s.Crime?.Stars ?? 0} star(s)");
                         taken = true;
                         yield return GetOut();
+                        Towed(car); // not left in the lane at the next leg's start
                     }
                 }
-                finally { s.Jack.Force = forced; rig.Set(Key.F, false); }
+                finally
+                {
+                    s.Jack.Force = forced;
+                    rig.Set(Key.F, false);
+                    if (halted != null) s.Runner.Traffic.Halt(halted, 0);
+                }
                 if (!taken) Say("jackrun: no car was taken on the move with F held in eight tries");
                 Say(FormattableString.Invariant($"jackrun: {s.Jack.Chases - chases} run(s), {s.Jack.Flees} fled, {s.Jack.Resists} fought in all"));
                 s.Crime?.Level.Clear();

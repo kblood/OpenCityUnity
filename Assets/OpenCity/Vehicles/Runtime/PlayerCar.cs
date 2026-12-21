@@ -254,7 +254,7 @@ namespace OpenCity.Vehicles
             // The browser's player car: the high dynamics tier on HIGH, medium below (scripts/driving-smoke.mjs checks it).
             var tier = string.Equals(quality, "HIGH", System.StringComparison.OrdinalIgnoreCase) ? DynamicsTier.High : DynamicsTier.Medium;
             // every layer the default raycasts see, other cars included; the rig skips this car's own colliders
-            car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers);
+            car.Rig.Build(data.Tuning, physics, tier, material, Layer, Physics.DefaultRaycastLayers); // trunks too: a wheel that strikes one takes the tyre damage (its wheel rays never stand on a trunk, the body meets it first)
             // the crash impulse estimate's friction: physics.js gives every body 0.65, Jolt's geometric mean keeps it
             car.Rig.ContactFriction = Friction;
             car.Burn = new CarBurn(car.Rig.Damage);

@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace OpenCity.EditorTools
 {
     /// <summary>
-    /// The U8 assets only the editor can write (a lane that never opens Unity cannot hand-write their YAML): the three transparent
-    /// URP Unlit materials of the mission markers, and the HUD's PanelSettings with the default runtime theme. Existing assets are
+    /// The U8 assets only the editor can write (a lane that never opens Unity cannot hand-write their YAML): the five transparent
+    /// URP Unlit materials of the mission markers (gold, teal, corona, and the target and enemy pointers), and the HUD's PanelSettings with the default runtime theme. Existing assets are
     /// kept. <c>Ci.BuildMissionAssets</c> runs it and copies what it made, with the .meta files, to test-results/mission-assets/ for
     /// the lane to commit (the same route as BuildPlayerAssets).
     /// </summary>
@@ -30,6 +30,9 @@ namespace OpenCity.EditorTools
             Marker("MarkerGold", new Color32(0xf0, 0xc8, 0x79, 255), 0.8f, unlit, log);
             Marker("MarkerTeal", new Color32(0x55, 0xdf, 0xcd, 255), 0.8f, unlit, log);
             Marker("MarkerCorona", new Color32(0xf0, 0xc8, 0x79, 255), 0.14f, unlit, log);
+            // the pointer over a mission's target person or car (yellow) and over its rival (red): MissionMarkers.ApplyTarget
+            Marker("MarkerTarget", new Color32(0xfa, 0xe0, 0x8a, 255), 0.85f, unlit, log);
+            Marker("MarkerEnemy", new Color32(0xfc, 0x69, 0x72, 255), 0.85f, unlit, log);
             Panel(log);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

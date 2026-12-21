@@ -326,7 +326,7 @@ namespace OpenCity.Player
             if (way.sqrMagnitude < 1e-6f) return 0f;
             way.Normalize();
             var origin = transform.position + Vector3.up * 0.5f;
-            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2 | 1 << 8), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player) nor a vehicle
+            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, ~(1 << 2 | 1 << 8 | OpenCity.Tiers.PhysicsLayers.StreetSolidMask), QueryTriggerInteraction.Ignore)) return 0f; // not Ignore Raycast (the player) nor a vehicle
             var n = hit.normal;
             if (n.y < Mathf.Cos(Controller.slopeLimit * Mathf.Deg2Rad)) return 0f;
             return -(n.x * way.x + n.z * way.z) / n.y;
@@ -347,7 +347,7 @@ namespace OpenCity.Player
             var c = Controller;
             Vector3 p = transform.position;
             Vector3 bottom = p + Vector3.up * (c.radius + c.skinWidth);
-            if (!Physics.SphereCast(bottom, c.radius, Vector3.down, out var hit, SnapDown, ~(1 << gameObject.layer), QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.SphereCast(bottom, c.radius, Vector3.down, out var hit, SnapDown, ~(1 << gameObject.layer | OpenCity.Tiers.PhysicsLayers.StreetSolidMask), QueryTriggerInteraction.Ignore)) return false;
             if (hit.normal.y < Mathf.Cos(c.slopeLimit * Mathf.Deg2Rad)) return false;
             c.Move(Vector3.down * (hit.distance + c.skinWidth));
             return c.isGrounded || hit.distance < 0.05f;

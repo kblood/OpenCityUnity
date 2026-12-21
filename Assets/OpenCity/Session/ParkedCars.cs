@@ -375,7 +375,7 @@ namespace OpenCity.Session
         Vector3 Ground(double x, double z, SlotKind kind)
         {
             Vector3 p = Engine(x, z);
-            int mask = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask;
+            int mask = Physics.DefaultRaycastLayers & ~PhysicsLayers.VehicleMask & ~PhysicsLayers.StreetSolidMask;
             p.y = Physics.Raycast(p + Vector3.up * 4f, Vector3.down, out RaycastHit hit, 10f, mask, QueryTriggerInteraction.Ignore)
                 ? hit.point.y : kind == SlotKind.Kerb ? 0f : 0.16f;
             return p;

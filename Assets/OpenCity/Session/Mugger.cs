@@ -373,6 +373,9 @@ namespace OpenCity.Session
 
         static bool Busy(string mode) => mode == "flee" || mode == "cower" || mode == "fight" || mode == "report";
 
+        /// <summary>Lane mission-objectives: walkers who are no victims (a mission's guard or contact), by id.</summary>
+        public Func<string, bool> Exclude;
+
         public void Near(Vector3 at, float radius, List<Mugger.Person> into)
         {
             var c = crowd();
@@ -383,6 +386,7 @@ namespace OpenCity.Session
             foreach (var w in walkers)
             {
                 if (Busy(w.Mode)) continue;
+                if (Exclude != null && Exclude(Id(w.Slot, w.Generation))) continue;
                 if (h != null && h.StateOf(w.Slot, w.Generation) != GameSystems.HitReact.BodyState.Standing) continue;
                 into.Add(new Mugger.Person { Id = Id(w.Slot, w.Generation), Feet = Feet(c, w) });
             }

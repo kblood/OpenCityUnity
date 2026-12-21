@@ -87,10 +87,16 @@ namespace OpenCity.Smoke
             public readonly List<double> Values = new List<double>();
         }
 
-        void Start() => StartCoroutine(Run());
+        void Start()
+        {
+            // a frozen player is logged (its last breadcrumbs) and, in a build, ended instead of holding the GPU lock
+            StallWatch.Start(kill: !Application.isEditor);
+            StartCoroutine(Run());
+        }
 
         void Update()
         {
+            StallWatch.Beat();
             if (!finished && Time.realtimeSinceStartup - startedAt > args.TimeoutSeconds)
             {
                 Finish(5, $"timeout after {args.TimeoutSeconds} s");

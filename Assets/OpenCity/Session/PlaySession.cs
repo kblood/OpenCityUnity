@@ -138,6 +138,8 @@ namespace OpenCity.Session
         /// <summary>Where the imported city ends.</summary>
         public CityEdge Edge { get; private set; }
         public MissionHost Missions { get; private set; }
+        /// <summary>Lane mission-objectives: the missions' people, rival car and alarms.</summary>
+        public SessionCast Cast { get; private set; }
         public SessionLeg Leg { get; private set; }
         public PauseMenu Menu { get; private set; }
         /// <summary>The saves: F5 / F9, the mission autosave, the pause menu's Save and Load (<see cref="SessionSaves"/>).</summary>
@@ -221,10 +223,19 @@ namespace OpenCity.Session
         {
             var stack = new Stack<IEnumerator>();
             stack.Push(root);
+            int spins = 0;
             while (stack.Count > 0)
             {
                 if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator inner) { stack.Push(inner); continue; }
+                if (stack.Peek().Current is IEnumerator inner)
+                {
+                    // a loop that yields only enumerators which end at once never lets a frame pass: Time.time stands still and
+                    // the player freezes (lane mission-objectives); a million in a row without a frame is that loop
+                    if (++spins > 1000000) throw new InvalidOperationException($"a coroutine spun {spins} nested steps without a frame ({stack.Peek().GetType().Name})");
+                    stack.Push(inner);
+                    continue;
+                }
+                spins = 0;
                 yield return stack.Peek().Current;
             }
         }
@@ -357,7 +368,9 @@ namespace OpenCity.Session
             Loading.Progress(0.9f, "Placing the missions");
             yield return null;
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Panels = Panels, Upright = CarPush, CallPrompt = CallOrMugging, Over = MuggingOver, Quiet = () => Police != null && Police.Holding };
-            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals);
+            // lane mission-objectives: the missions' guards, contacts, rival car and alarms (SessionCast)
+            Cast = SessionCast.Attach(this);
+            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals, cast: Cast);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
@@ -428,6 +441,14 @@ namespace OpenCity.Session
             Police.StrugglePresses = struggle.Take;
             Police.Down = () => Vitals.Dead || Downed != null && Downed.Down;
             Police.Begin();
+            Police.Busted += Cast.OnBusted;
+            // a mission's walkers are no witnesses and no mugging victims
+            if (Crime.Witnesses is CrowdWitnesses castWitnesses)
+            {
+                var busy = castWitnesses.Busy;
+                castWitnesses.Busy = id => busy != null && busy(id) || Cast.Walkers.Involved(id);
+            }
+            if (Mugger != null && Mugger.Victims is CrowdVictims victims) victims.Exclude = Cast.Walkers.Involved;
             Police.Gunfire += (at, loudness) =>
             {
                 if (Crowd != null) Crowd.Alarm(at, loudness);
@@ -611,6 +632,8 @@ namespace OpenCity.Session
             if (Police != null) Police.PlayerFired(shot);
             // lane car-damage: a round in any car damages it (smoke, fire, explosion)
             Wrecks?.Shot(shot);
+            // lane mission-objectives: a mission's guard runs from gunfire
+            if (Cast != null) Cast.Shot(shot);
         }
 
         /// <summary>The minimap's police cars (blinking while the player is wanted) and the busted screen's banner.</summary>

@@ -12,6 +12,7 @@
         "OpenCity.TrafficCore",
         "GameSystems.Missions",
         "GameSystems.Traffic",
+        "GameSystems.Police",
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",
         "Unity.InputSystem"

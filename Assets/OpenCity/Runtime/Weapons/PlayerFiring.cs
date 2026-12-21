@@ -200,14 +200,15 @@ namespace OpenCity.Weapons
             {
                 ShotCone.Sample(spread, shotRng.NextDouble(), shotRng.NextDouble(), out double right, out double upOff);
                 Vector3 dir = (eye.forward + eye.right * (float)right + eye.up * (float)upOff).normalized;
-                // what the crosshair covers, then the round from the muzzle to it
+                // what the crosshair covers, then the round from the muzzle to it. Both from the shooter's place on the eye ray on: nothing
+                // between the camera and the player is aimed at, neither a person (lane npc-damage) nor a street tree trunk, which the
+                // camera passes rather than pulling in (lane tree-colliders: a trunk behind the player took every round)
                 float eyeReach = range + Vector3.Distance(eye.position, muzzle);
-                Vector3 mark = Physics.Raycast(eye.position, dir, out var eyeHit, eyeReach, mask, QueryTriggerInteraction.Ignore)
-                    ? eyeHit.point : eye.position + dir * eyeReach;
-                // people the crosshair covers (lane npc-damage): from the shooter's place on the eye ray on, so that nobody between the
-                // camera and the player is aimed at
                 float skip = Mathf.Max(0f, Vector3.Dot(chest - eye.position, dir));
                 Vector3 eyeFrom = eye.position + dir * skip;
+                float ahead = Mathf.Max(0.1f, eyeReach - skip);
+                Vector3 mark = Physics.Raycast(eyeFrom, dir, out var eyeHit, ahead, mask, QueryTriggerInteraction.Ignore)
+                    ? eyeHit.point : eyeFrom + dir * ahead;
                 float markReach = Vector3.Distance(eyeFrom, mark);
                 if (OpenCity.Combat.PeopleHits.Raycast(new Ray(eyeFrom, dir), markReach, out var eyePerson)) mark = eyePerson.Point + dir * 0.05f;
                 Vector3 path = mark - muzzle;

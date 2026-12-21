@@ -249,6 +249,9 @@ namespace OpenCity.Session
         void TickGps(HudModel m)
         {
             var goal = session.Missions?.Director?.Goal();
+            Gps.ObjectiveName = SessionGps.Objective;
+            // lane phone: with no objective, the way to the start of a job taken by phone
+            if (!goal.HasValue && session.Phone != null && session.Phone.Goal() is OpenCity.Missions.JsPoint start) { goal = start; Gps.ObjectiveName = "Job start"; }
             Gps.Tick(m.MapX, m.MapZ, m.Driving ? m.Heading : (double?)null, goal.HasValue ? (goal.Value.X, goal.Value.Z) : ((double, double)?)null, Time.unscaledTime);
         }
 

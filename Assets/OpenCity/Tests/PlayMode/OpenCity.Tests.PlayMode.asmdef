@@ -38,6 +38,7 @@
         "Unity.AI.Navigation",
         "GameSystems.HitReact",
         "GameSystems.Shops",
+        "GameSystems.Phone",
         "GameSystems.Smashables",
         "GameSystems.Saves",
         "GameSystems.Garages"

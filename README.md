@@ -98,8 +98,10 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | drag, W A S D, arrows | left stick | pan |
 | wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
 | click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
-| **Missions, weather, lamps** | | |
+| **Missions, phone, weather, lamps** | | |
 | J | LB + d-pad right | start a mission at its ring; after a fail, try again (on foot at a ring d-pad right does too) |
+| T | LB + d-pad left | the phone, walking or driving: contacts and jobs, messages, map, quick-save, abandon a mission |
+| arrows, Enter, Backspace | d-pad | work the phone while it is up; T or Esc shuts it |
 | Y | LB + Y | bring the next weather in (clear, overcast, rain; a convenience) |
 | L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
 | **Game** | | |
@@ -173,7 +175,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 |---|---|---|
 | `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
-| `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
+| `mission` | the drive to the far kerb (the phone up on the way), the phone (quick-save, a job taken and walked to, abandoned), then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
 | `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 13 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |

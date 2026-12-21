@@ -504,6 +504,7 @@ namespace OpenCity.Session
             Map = MapScreen.Create(this);
             StartShops(); // lane respray-shop: Slant Motor Works and Wren Corner Market (PlaySession.Shops.cs)
             StartDealer(); // lane car-dealer: Wren Flat Motors, the used-car lot by the start (PlaySession.Dealer.cs)
+            StartPhone(); // lane phone: contacts, jobs, quick-save, abandon and the map while walking or driving (PlaySession.Phone.cs)
             Tips = new SessionTips(this, Saves.Flags, enabled: !SessionTips.Automated(this));
             Missions.ModelHook += Tips.Fill; // last, after the hooks that blank the prompt (down, shops)
         }
@@ -835,7 +836,7 @@ namespace OpenCity.Session
             if (fadeOverlay != null)
             {
                 // wasted (Downed) or busted (the police's fade): whichever is darker
-                float fade = Mathf.Max(Mathf.Max(Mathf.Max(Downed != null ? Downed.Fade : 0f, Police != null ? Police.Fade : 0f), Outfit != null ? Outfit.Fade : 0f), Mathf.Max(Mathf.Max(Saves != null ? Saves.Fade : 0f, Shops != null ? Shops.Fade : 0f), Mathf.Max(Garages != null ? Garages.Fade : 0f, Dealer != null ? Dealer.Fade : 0f)));
+                float fade = FadeNow();
                 bool black = fade > 0.001f;
                 fadeOverlay.style.display = black ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
                 if (black) fadeOverlay.style.opacity = fade;

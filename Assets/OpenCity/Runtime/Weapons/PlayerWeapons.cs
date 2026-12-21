@@ -323,6 +323,7 @@ namespace OpenCity.Weapons
         void OnDestroy()
         {
             foreach (var h in held.Values) if (h != null && h.Root != null) Destroy(h.Root);
+            ForgetPhone();
         }
     }
 }

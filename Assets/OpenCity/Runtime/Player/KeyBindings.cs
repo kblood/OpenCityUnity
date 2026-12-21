@@ -24,7 +24,7 @@ namespace OpenCity.Player
         public const string RadioPrev = "radio-prev", RadioNext = "radio-next", IndicateLeft = "indicate-left", IndicateRight = "indicate-right";
         public const string Hazards = "hazards", Lights = "lights", GearDown = "gear-down", GearUp = "gear-up", BikeUp = "bike-up";
         public const string Map = "map", Mission = "mission", Weather = "weather", Pause = "pause", Controls = "controls";
-        public const string QuickSave = "quicksave", QuickLoad = "quickload", HideTip = "hide-tip";
+        public const string QuickSave = "quicksave", QuickLoad = "quickload", HideTip = "hide-tip", Phone = "phone";
     }
 
     /// <summary>The contexts an action applies in (a read names where the player is, so a chord of another context never takes the press).</summary>
@@ -44,7 +44,7 @@ namespace OpenCity.Player
     /// let go, so LB + d-pad up quick-saves without a gear change). A fixed alternate (Up beside W, Esc beside P) always works.</para>
     /// <para>Prompts and help text name the current keys through <see cref="Prompt"/> and <see cref="Text"/> ("{enter}  Enter").</para>
     /// </summary>
-    public static class KeyBindings
+    public static partial class KeyBindings
     {
         public const string Resource = "OpenCityControls";
         public const string SettingsFileName = "settings.json";
@@ -96,6 +96,8 @@ namespace OpenCity.Player
             catalog?.Set.ResetAll();
             consumed.Clear();
             taken.Clear();
+            claims.Clear();
+            before.Clear();
             swept = -1;
             modifierChords = null;
         }
@@ -298,6 +300,7 @@ namespace OpenCity.Player
             drop.Clear();
             foreach (var c in taken) if (c == null || c.device == null || !c.device.added || !IsDown(c)) drop.Add(c);
             foreach (var c in drop) taken.Remove(c);
+            SweepClaims();
             if (chordsVersion != Set.Version || modifierChords == null)
             {
                 modifierChords = new[] { Set.ModifierChords(BindingSide.Keys), Set.ModifierChords(BindingSide.Pad) };
@@ -327,6 +330,7 @@ namespace OpenCity.Player
             if (control == null) return false;
             if (chord.HasModifier) return Hit(control) && IsDown(Control(side, chord.Modifier));
             if (!control.wasPressedThisFrame && !control.wasReleasedThisFrame) return false; // most frames: no scan
+            if (Claimed(control)) return false;
             if (Set.Yields(chord, side, context, heldBy[(int)side])) return false;
             if (Set.IsModifier(chord.Control, side, context)) return control.wasReleasedThisFrame && !consumed.Contains(control);
             return Hit(control);
@@ -341,7 +345,7 @@ namespace OpenCity.Player
             var control = Control(side, chord.Control);
             if (!IsDown(control)) return false;
             if (chord.HasModifier) return IsDown(Control(side, chord.Modifier));
-            return !TakenByChord(chord, control, side, context);
+            return !Claimed(control) && !TakenByChord(chord, control, side, context);
         }
 
         static bool TakenByChord(Chord plain, ButtonControl control, BindingSide side, string context)
@@ -358,7 +362,7 @@ namespace OpenCity.Player
             if (control == null) return 0f;
             float value = control.ReadValue();
             if (value <= 0f) return 0f;
-            if (chord.HasModifier ? !IsDown(Control(side, chord.Modifier)) : TakenByChord(chord, control, side, context)) return 0f;
+            if (chord.HasModifier ? !IsDown(Control(side, chord.Modifier)) : Claimed(control) || TakenByChord(chord, control, side, context)) return 0f;
             return value;
         }
 

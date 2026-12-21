@@ -16,6 +16,9 @@ namespace OpenCity.Session
     /// </summary>
     public sealed class SessionGps
     {
+        public const string Objective = "Mission objective";
+        /// <summary>What the goal that is not the player's waypoint is called on the map (the mission's objective, a phoned job's start).</summary>
+        public string ObjectiveName = Objective;
         public const float RerouteSeconds = 1f, RetrySeconds = 2f;
         public readonly GpsPlanner Planner;
         public readonly GpsTracker Tracker = new GpsTracker();
@@ -128,7 +131,7 @@ namespace OpenCity.Session
         public string Describe()
         {
             if (!HasWaypoint && !ToObjective || !hasGoal) return "";
-            string what = HasWaypoint ? "Waypoint" : "Mission objective";
+            string what = HasWaypoint ? "Waypoint" : ObjectiveName;
             if (Tracker.Path == null) return Arrived ? what + " · here" : what + " · no road leads there";
             double d = Tracker.Remaining;
             return what + " · " + (d >= 1000 ? (d / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km" : Math.Round(d / 10) * 10 + " m");

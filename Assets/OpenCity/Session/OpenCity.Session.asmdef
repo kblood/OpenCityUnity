@@ -38,6 +38,7 @@
         "GameSystems.Radio",
         "GameSystems.Saves",
         "GameSystems.Shops",
+        "GameSystems.Phone",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
         "GameSystems.Smashables",

@@ -417,6 +417,7 @@ namespace OpenCity.Session
             if (MapBusy) return; // the map pauses on its own; its Esc / B shut it, not open the menu
             if (!Open && ShopBusy) return;
             if (!Open && SheetBusy) return;
+            if (!Open && session != null && session.Phone != null && session.Phone.TakesEscape && Hit(kb?.escapeKey)) return; // Esc shuts the phone, it does not pause
             // BACKLOG 76: the pause binding (P, Esc beside it, Start) and the sheet's (F1) are the player's; the menu's own keys are not
             bool shut = KeyBindings.PressedBound(BindingSide.Keys, Act.Pause) || KeyBindings.PressedOn(BindingSide.Pad, Act.Pause); // P or Start, not Esc
             if (Open && (Rebind.Shown || ControlsPage.ClosedFrame == Time.frameCount))

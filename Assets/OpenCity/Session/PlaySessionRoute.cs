@@ -38,7 +38,7 @@ namespace OpenCity.Session
     /// default, the owner build's smoke), bike, mission, police, vehicles, shops, a list of them (core,police) or all; see <see cref="Groups"/>.
     /// The legs keep their order whatever the groups; a group sets up what it needs (mission drives the hatch over first, bike starts
     /// on the far sidewalk so the crossing runs).
-    /// Options: --groups=NAME,NAME (above), --skip=rebind,walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,lampwalk,trees,trees-traffic,bike-smash,fallen-prop,garages,models,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
+    /// Options: --groups=NAME,NAME (above), --skip=rebind,walk,settings,save,weapons,harm,mug,deaths,polish,car,map,upright,bike,phone,mission,witness,jack,police,evade,escalate,crew,jackmove,drivers,wreck,parked,doors,indicators,smash,lampwalk,trees,trees-traffic,bike-smash,fallen-prop,garages,models,death,weather,shops,costs (parts left out of the groups run), --ride-lanes=ID,ID (the lanes the ride goes by), --ride-mps=N (its cruise, 15), --load-radius=M (tiles load within it; less than the session's 640 and they come and go on the ride), --costs-frames=N (120) and --costs-rounds=N (3).
     /// </summary>
     public static partial class PlaySessionRoute
     {
@@ -57,7 +57,7 @@ namespace OpenCity.Session
         /// <summary>
         /// The route's groups and the leg keys each runs (HIGH, about: core 8 min, bike 14, mission 10, police 5, vehicles 12, shops 3,
         /// each with 1-3 min of start). core: the start, the controls sheet, the rebind page (get-in on G through the car leg), costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
-        /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
+        /// map, the car upright, death, the weather; bike: the crossing and the 2 km ride; mission: the drive to the far kerb, the phone, and Corner Courier with its save
         /// checks, then the guard, the follow, the survive, the rival and the lose-the-police of Glass Invoice and Last Address; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the
         /// wreck, parked cars, doors and passengers, indicators, street props knocked down, a lamp solid to the player on foot, trees, trunks, bike and fallen-prop checks, a car stored in a garage and loaded back (lane garages), and the Linden, Skarv and Tolvan each parked, driven, ridden in and left (lane car-models); shops: Slant Motor Works' respray and Wren Corner Market's counter, then Wren Flat Motors (a used Mote bought, a stolen SUV sold, a cash blip; lane car-dealer).
         /// </summary>
@@ -65,7 +65,7 @@ namespace OpenCity.Session
         {
             ("core", new[] { "controls", "rebind", "costs", "walk", "settings", "save", "weapons", "harm", "mug", "polish", "deaths", "car", "map", "upright", "death", "weather" }),
             ("bike", new[] { "bike" }),
-            ("mission", new[] { "car", "mission", "mission-save", "objectives" }),
+            ("mission", new[] { "car", "phone", "mission", "mission-save", "objectives" }),
             ("police", new[] { "witness", "jack", "police", "evade", "escalate", "rotor", "crew", "jackmove" }),
             ("vehicles", new[] { "drivers", "wreck", "parked", "doors", "indicators", "smash", "lampwalk", "trees", "trees-traffic", "bike-smash", "fallen-prop", "garages", "models" }),
             ("shops", new[] { "shops", "dealer" }),
@@ -269,6 +269,7 @@ namespace OpenCity.Session
                     if (skip.Contains("car")) yield return FarSidewalk();
                     yield return Ride();
                 }
+                if (!Failed && !skip.Contains("phone")) yield return PhoneLeg(); // lane phone (PlaySessionRoute.Phone.cs)
                 if (!Failed && !skip.Contains("mission")) yield return Courier();
                 if (!Failed && !skip.Contains("objectives")) yield return Objectives(); // lane mission-objectives (PlaySessionRoute.Objectives.cs)
                 if (s.Harm != null) Say(FormattableString.Invariant($"people hurt so far: {s.Harm.Hits} hits, {s.Harm.CarHits} by cars (the player's and traffic), {s.Harm.Downs} down, {s.Harm.GotUp} got up, {s.Harm.Kills} killed, {s.Harm.Ragdolls} ragdolls, {s.Harm.Bodies} bodies lying, {s.Harm.BodiesGone} gone"));
@@ -992,6 +993,7 @@ namespace OpenCity.Session
                                 Say(FormattableString.Invariant($"car: the {car.Data.Id} was hurt before the drive ({car.Rig.Crashes.Impacts} impacts on it so far): the HUD shows engine {hm.Engine}, health {hm.CarHealth:0.00}, tyres {hm.Tyres}"));
                         }
                     }
+                    if (!skip.Contains("phone") && WheelPhone(at) is IEnumerator phoneShot) return phoneShot; // lane phone
                     if (shots < 3 && at > whole * (0.25f + 0.25f * shots)) return Shot("05-drive-" + ++shots);
                     if (!passed && s.Runner.NearestToPlayerM < 7 && car.Rig.SignedSpeed > 5) { passed = true; return Shot("05-drive-past-traffic"); }
                     return null;

@@ -47,7 +47,8 @@
     { "id": "controls", "name": "Controls sheet", "contexts": ["global"], "keys": "F1", "pad": "", "padFixed": true, "padNote": "{pad:pause}, Controls, Y" },
     { "id": "quicksave", "name": "Quick-save", "contexts": ["global"], "keys": "F5", "pad": "LeftShoulder+DpadUp" },
     { "id": "quickload", "name": "Quick-load", "contexts": ["global"], "keys": "F9", "pad": "LeftShoulder+DpadDown" },
-    { "id": "hide-tip", "name": "Hide a tip", "contexts": ["global"], "keys": "Backspace", "pad": "DpadDown" }
+    { "id": "hide-tip", "name": "Hide a tip", "contexts": ["global"], "keys": "Backspace", "pad": "DpadDown" },
+    { "id": "phone", "name": "Phone", "contexts": ["global"], "keys": "T", "pad": "LeftShoulder+DpadLeft" }
   ],
   "names": {
     "keys": {
@@ -164,9 +165,11 @@
     },
     {
       "id": "world",
-      "title": "Missions, weather, lamps",
+      "title": "Missions, phone, weather, lamps",
       "rows": [
         ["{mission}", "{pad:mission}", "start a mission at its ring; after a fail, try again (on foot at a ring d-pad right does too)"],
+        ["{phone}", "{pad:phone}", "the phone, walking or driving: contacts and jobs, messages, map, quick-save, abandon a mission"],
+        ["arrows, Enter, Backspace", "d-pad", "work the phone while it is up; {phone} or Esc shuts it"],
         ["{weather}", "{pad:weather}", "bring the next weather in (clear, overcast, rain; a convenience)"],
         ["{lights}", "{pad:lights}", "the lamps of your car or bike (on by themselves in gloom)"]
       ]

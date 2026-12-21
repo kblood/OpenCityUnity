@@ -254,6 +254,7 @@ namespace OpenCity.Weapons
             Shown = h != null;
             if (h != null) Pose(h, dt);
             else SupportWeight = 0f;
+            PosePhone(h == null && body && lateOnFoot, dt); // lane phone: PlayerWeapons.Phone.cs
             // the trigger after the pose, so the flash and the tracers leave the muzzle where it is drawn this frame
             UpdateFiring(lateOnFoot, dt);
         }

@@ -82,7 +82,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 68 | Safehouse Wren Flat: save ring, cot rest +6 h | properties | missing | M | 28, 35 | Where the player saves | todo |
 | 69 | Wren Flat Garage: buy used Mote $240, register driven car, sell parked car | properties | partial | M | 2, 28 | Owned cars, as the owner wants in saves | done lane/garages + lane/car-dealer: three lock-ups by the start register a driven car, impound $150; Wren Flat Motors used-car lot by the start (orange map dot): E at the booth buys the car on a stand (Mote $240, Vireo $560, Halden $720, others $400), owned where it stands and autosaved, the stand restocks out of sight; drive an owned or stolen car onto the amber bay to sell it (60% of list less wear, stolen half, never a police car, a wreck or while wanted); GameSystems shops 0.2.0 DealerRules + payout rows, garages 0.2.0 Add/Sold |
 | 70 | Quick-save/quick-load checkpoint | saves | missing | S | 28 | Testing and player convenience | done lane/saves-title (F5 / F9 through the autosave slot; refused while wanted or on a mission; the debug hit moved to F8) |
-| 71 | Phone: contacts to start missions, quick-save, abandon mission | phone | missing | M | 28 | Missions now start only at rings | todo |
+| 71 | Phone: contacts to start missions, quick-save, abandon mission | phone | done | M | 28 | T or LB + d-pad left, on foot and driving; a job taken by phone leads to its ring by GPS and starts there | done (lane phone) |
 | 72 | Title screen + New game / Continue / Load | menus | missing | S | 28 | Game boots straight into play | done lane/saves-title (keyboard, pad and mouse; automated runs skip it) |
 | 73 | Settings page: mouse sensitivity, invert Y, FOV, shake, resolution, window, vsync, frame cap | settings | missing | S | - | Desktop basics | partial lane/audio-mix (pause menu Settings page: volumes, mute, look sensitivity, invert Y, FOV in PlayerPrefs; still to do: shake, resolution, window, vsync, frame cap) |
 | 74 | Settings: weather pick, day length | settings | missing | S | 35, 36 | Web parity | todo |
@@ -145,7 +145,7 @@ Date: 2026-12-15. Unity 6.3 desktop is the main game. This list covers what the 
 | 131 | Player-flyable helicopters/aircraft | vehicles | missing | XL | - | Extra; big | todo |
 | 132 | More story missions + mission select/replay | missions | missing | XL | 23 | Content after systems | todo |
 | 133 | Voiced dialogue, subtitles, cutscenes for missions | missions | missing | L | 87 | Polish | todo |
-| 134 | Phone apps: texts, call-a-car, map, settings | phone | missing | M | 71 | Extra | todo |
+| 134 | Phone apps: texts, call-a-car, map, settings | phone | partial | M | 71 | Messages, map and settings are on the phone; call-a-car is not | partial (lane phone) |
 | 135 | Vigilante/paramedic/firefighter side missions | activities | missing | L | 19, 106 | Extra | todo |
 | 136 | Achievements / 100% tracker | menus | missing | M | 28, 105 | Extra | todo |
 | 137 | Localization | menus | missing | M | - | Extra | todo |

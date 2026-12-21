@@ -33,6 +33,7 @@
         "GameSystems.HitReact",
         "GameSystems.Saves",
         "GameSystems.Shops",
+        "GameSystems.Phone",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "GameSystems.Smashables",

@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "c8e242825c19c6c815191e07ad3bb2b89d30da32",
+  "commit": "3be5f6b5442b57c24dc11c741a41856c89a80610",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -588,6 +588,28 @@
         "Runtime/Core/OwnedCars.cs.meta": "e11cb5dde1bafe4be5ecff2fdd6384a59b69b33470901a79e065bb69c123bf3f",
         "package.json": "f47ca6c9c095026387859e7901f6a568247b822878331e4590e429e2014c5b2d",
         "package.json.meta": "48c179e540cccbaa4053fdc5ffb487bbdd2c05cffbf7f556c24a5c869656a3a4"
+      }
+    },
+    "com.gamesystems.phone": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.phone/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "dbd441aecdd8a729ca8fa9e68b0dcd1835ab949fa69f528d0c1c886b6e60ba7b",
+        "LICENSE-NOTES.md.meta": "660634326d952f19a440b9876d5c33bf2d3e0b9a4433a9d7691b2c11f031816f",
+        "Runtime.meta": "5eb995779dd89c8f8bdb4cf105e102c146b17d0e37f4bd5c448e76d2d23e82b8",
+        "Runtime/Core.meta": "5ec052c7b116575bfc2faf52400b0c5c28256b5f6f12fce32f608d8eb2d08528",
+        "Runtime/Core/GameSystems.Phone.asmdef": "e605b0fddb93a32553040586563a60c03a5f909631579736be93dbdfdbef3570",
+        "Runtime/Core/GameSystems.Phone.asmdef.meta": "31d8bcbbdc26cc9657a72dd9da2903769c77b177ac48d4e6de86868c810536df",
+        "Runtime/Core/PhoneInbox.cs": "616dc398d482b457efdbe68ccd72b3150bce6f60d1e35fa86fc325a17d82d6ec",
+        "Runtime/Core/PhoneInbox.cs.meta": "53fe145d39b58a5649f29f3ea8cddac5d5d0ad9921e4f28bcf872d055cf236ec",
+        "Runtime/Core/PhoneJobs.cs": "776e77e249027f4eadfd512ae27f7904c6432f85a426af69618bb2df2c909ff1",
+        "Runtime/Core/PhoneJobs.cs.meta": "f43a1dca402bb7d8bca50a3dc82da950403e598174b179ba2b49da4a1d37b63e",
+        "Runtime/Core/PhoneMenu.cs": "9819fb49075045213dc895ef4a7f2620e1e0e171afb7dea76bfe17bd59e00735",
+        "Runtime/Core/PhoneMenu.cs.meta": "bd888aa471077b1e5281c2d31625edd384dca8d891c7391d2c972dd304a53337",
+        "Runtime/Core/PhoneRules.cs": "e9f22356ef838d47f37a6369ac1bdc9036e7c38bef61288f95d4f34e9886f65e",
+        "Runtime/Core/PhoneRules.cs.meta": "17f49501daabb394d6fed591247219ab0b94e97379c779478c5d4efd0658e91e",
+        "package.json": "37ecf7d43603f9203f77d81bd0e9bc3d7d04cfeaefa50ac525a66ea5909dbc81",
+        "package.json.meta": "a02d8fcb1ba25e9cb08014979d90d10212ba29b4bde695909538e243ef537556"
       }
     }
   }

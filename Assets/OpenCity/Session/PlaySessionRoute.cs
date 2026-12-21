@@ -509,6 +509,25 @@ namespace OpenCity.Session
                 meter.Skip();
             }
 
+            /// <summary>
+            /// Does the line of fire from <paramref name="me"/> to <paramref name="chest"/> pass near a session car (the hatch parked at
+            /// the kerb for the drive)? A rifle round that strays over its roof costs it 0.14 of its health (corvid vehicleDamage), and the
+            /// drive then starts in a damaged car: the harm and deaths legs pick no walker behind one.
+            /// </summary>
+            bool FireNearCar(Vector3 me, Vector3 chest)
+            {
+                Vector2 a = new Vector2(me.x, me.z), b = new Vector2(chest.x, chest.z), ab = b - a;
+                float len2 = ab.sqrMagnitude;
+                foreach (var c in s.Cars)
+                {
+                    if (c == null || c.Model == null || c.Data == null) continue;
+                    Vector2 p = new Vector2(c.Model.position.x, c.Model.position.z);
+                    float t = len2 > 1e-4f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
+                    if (Vector2.Distance(p, a + ab * t) < c.Data.DimensionsM.z * 0.5f + 1.5f) return true;
+                }
+                return false;
+            }
+
             /// <summary>The camera (motor yaw and pitch) turned over a few frames so that the crosshair covers <paramref name="at"/>.</summary>
             IEnumerator AimAt(Func<Vector3> at, int frames)
             {
@@ -577,6 +596,7 @@ namespace OpenCity.Session
                             if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
                             Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f; // the camera once turned
                             if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                            if (FireNearCar(me, chest)) continue;
                             best = d;
                             target = r;
                         }

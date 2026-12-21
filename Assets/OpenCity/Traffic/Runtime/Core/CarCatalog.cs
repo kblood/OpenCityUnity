@@ -19,6 +19,8 @@ namespace OpenCity.Traffic
         {
             long serial = 0;
             if (carId != null && carId.StartsWith("traffic-", StringComparison.Ordinal)) long.TryParse(carId.Substring(8), out serial);
+            // a mission car "mission-rival-N" / "mission-lead-N" (MissionRival) picks its model through a serial with the same hash
+            else if (carId != null && carId.StartsWith("mission-", StringComparison.Ordinal)) long.TryParse(carId.Substring(carId.LastIndexOf('-') + 1), out serial);
             uint roll = unchecked((uint)serial * 0x9e3779b1u);
             double r = roll / 4294967296.0 * (Weights[0] + Weights[1] + Weights[2]);
             for (int i = 0; i < Weights.Length; i++)

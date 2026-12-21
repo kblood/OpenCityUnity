@@ -121,5 +121,12 @@ namespace OpenCity.Hud
         /// <summary>The player's waypoint (BACKLOG 60), shown as a <see cref="BlipKind.Waypoint"/> blip too.</summary>
         public bool Waypoint;
         public double WaypointX, WaypointZ;
+        /// <summary>A mission's ring on the maps (JS frame centre and radius, m; hidden while <see cref="MissionRing"/> is false or the
+        /// radius is 0). A follow objective rings the target, yellow: the player must stay inside it. An escape objective rings the
+        /// rival (<see cref="MissionRingEnemy"/>), red: the player must get outside it.</summary>
+        public bool MissionRing;
+        public double MissionRingX, MissionRingZ, MissionRingRadius;
+        /// <summary>The ring is the rival's reach (red, get out of it), not the target's (yellow, stay in it).</summary>
+        public bool MissionRingEnemy;
     }
 }

@@ -24,6 +24,16 @@ namespace OpenCity.Hud
         /// <summary>The first half of each flash of the searched area (grey), the second blue.</summary>
         public static bool SearchPhase(float clock) => Mathf.Repeat(clock * SearchFlashHz, 1f) < 0.5f;
 
+        /// <summary>A mission's ring (<see cref="HudModel.MissionRing"/>) shows while it is set with a radius above 0.</summary>
+        public static bool RingShown(HudModel m) => m != null && m.MissionRing && m.MissionRingRadius > 0;
+
+        /// <summary>The mission ring's colour: the rival's red for an escape (<paramref name="enemy"/>), else the target's yellow, the
+        /// colours of their blips.</summary>
+        public static Color RingColour(bool enemy) => Colour(enemy ? BlipKind.MissionEnemy : BlipKind.MissionTarget);
+
+        /// <summary>The legend's names for the two mission rings: stay inside the target's, get out of the rival's.</summary>
+        public const string FollowRingName = "Stay close", EscapeRingName = "Rival's reach";
+
         public static Color Colour(BlipKind kind) => kind switch
         {
             BlipKind.MissionObjective => (Color)new Color32(0x65, 0xe6, 0xd2, 255),
@@ -67,8 +77,9 @@ namespace OpenCity.Hud
             _ => kind.ToString(),
         };
 
-        /// <summary>Round blips (people and places); the rest are squares.</summary>
-        public static bool Round(BlipKind kind) => kind == BlipKind.Witness || kind == BlipKind.Shop || kind == BlipKind.Hospital || kind == BlipKind.PoliceStation;
+        /// <summary>Round blips (people and places: a mission's target and rival too); the rest are squares.</summary>
+        public static bool Round(BlipKind kind) => kind == BlipKind.Witness || kind == BlipKind.Shop || kind == BlipKind.Hospital || kind == BlipKind.PoliceStation
+            || kind == BlipKind.MissionTarget || kind == BlipKind.MissionEnemy;
 
         /// <summary>Diamonds (a square turned 45 degrees): the waypoint on the minimap, and a crime reported.</summary>
         public static bool Diamond(BlipKind kind) => kind == BlipKind.Waypoint || kind == BlipKind.Crime;

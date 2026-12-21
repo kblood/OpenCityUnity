@@ -1,80 +1,144 @@
 {
-  "schema": "opencity.controls.v1",
-  "note": "BACKLOG 65: every key and pad button the game reads in play today (F8, a development-build test key, aside), from the input code (PlayerInputReader, PlayerWeapons, DrivingInput, BikeInput, CarEntry, CarJack, CarBreakIn, CarPanelUse, CarUpright, CrimeReporter, PlaySession.StruggleKey, ShopHost, PlayerOutfit, MapScreen, MissionHost, CarRadio, SessionWeather, SessionSaves, PauseMenu, ControlsSheet, SessionTips). The F1 sheet and the pause menu's Controls page draw it; node tools/controls-sheet.mjs writes the README table from it. Rows are [keyboard and mouse, gamepad (Xbox names), what]; an empty cell has no binding.",
+  "schema": "opencity.controls.v2",
+  "note": "BACKLOG 65 and 76: every key and pad button the game reads in play (F8, a development-build test key, aside). 'actions' are the rebindable actions (GameSystems Bindings: id, name, contexts, the default chord of the keys side and of the pad side, fixed sides, fixed alternates, deliberate shares; keysNote / padNote say what a side without a bindable chord is, and may name bindings). Keys are Input System key names (Shift, Ctrl and Alt are either side; Mouse.Left, Mouse.Right, Mouse.Middle, Mouse.Forward, Mouse.Back are the mouse buttons); pad buttons are GamepadButton names; 'Shift+F' and 'LeftShoulder+West' are chords. 'names' are how the controls are shown. 'sections' are the F1 sheet and the README: rows of [keyboard and mouse, gamepad (Xbox names), what], where {id} is the keys bound to that action and {pad:id} its pad button, so the sheet, the prompts and the tips show the player's own bindings. The pause menu's Controls page rebinds them and keeps them in the settings file. node tools/controls-sheet.mjs writes the README table from the defaults.",
+  "actions": [
+    { "id": "walk-forward", "name": "Walk forward", "contexts": ["foot"], "keys": "W", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "walk-back", "name": "Walk back", "contexts": ["foot"], "keys": "S", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "walk-left", "name": "Walk left", "contexts": ["foot"], "keys": "A", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "walk-right", "name": "Walk right", "contexts": ["foot"], "keys": "D", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "sprint", "name": "Sprint (bicycle: pedal harder)", "contexts": ["foot", "bike"], "keys": "Shift", "pad": "LeftStick" },
+    { "id": "jog", "name": "Jog on or off", "contexts": ["foot"], "keys": "CapsLock", "pad": "", "padFixed": true, "padNote": "tilt the stick further" },
+    { "id": "jump", "name": "Jump", "contexts": ["foot"], "keys": "Space", "pad": "South" },
+    { "id": "upright", "name": "Push a car upright", "contexts": ["foot"], "keys": "G", "pad": "North" },
+    { "id": "fire", "name": "Fire", "contexts": ["foot"], "keys": "Mouse.Left", "pad": "RightTrigger" },
+    { "id": "aim", "name": "Aim (hold)", "contexts": ["foot"], "keys": "Mouse.Right", "pad": "LeftTrigger" },
+    { "id": "reload", "name": "Reload", "contexts": ["foot"], "keys": "R", "pad": "LeftTrigger+West" },
+    { "id": "shoulder", "name": "Swap the aiming shoulder", "contexts": ["foot"], "keys": "Q", "pad": "RightStick" },
+    { "id": "pistol", "name": "Pistol", "contexts": ["foot"], "keys": "Digit1", "pad": "", "padFixed": true, "padNote": "{pad:gun-prev} / {pad:gun-next}" },
+    { "id": "shotgun", "name": "Shotgun", "contexts": ["foot"], "keys": "Digit2", "pad": "", "padFixed": true, "padNote": "{pad:gun-prev} / {pad:gun-next}" },
+    { "id": "rifle", "name": "Rifle", "contexts": ["foot"], "keys": "Digit3", "pad": "", "padFixed": true, "padNote": "{pad:gun-prev} / {pad:gun-next}" },
+    { "id": "gun-prev", "name": "Previous gun", "contexts": ["foot"], "keys": "", "keysFixed": true, "keysNote": "mouse wheel", "pad": "DpadLeft" },
+    { "id": "gun-next", "name": "Next gun", "contexts": ["foot"], "keys": "", "keysFixed": true, "keysNote": "mouse wheel", "pad": "DpadRight" },
+    { "id": "enter", "name": "Get in or out, on or off", "contexts": ["foot", "car", "bike"], "keys": "F", "pad": "West" },
+    { "id": "ride", "name": "Ride as a passenger", "contexts": ["foot"], "keys": "Shift+F", "pad": "LeftShoulder+West" },
+    { "id": "use", "name": "Use: a door, a shop, a witness's call", "contexts": ["foot", "car"], "keys": "E", "pad": "East" },
+    { "id": "struggle", "name": "Struggle out of the cuffs (mash)", "contexts": ["cuffed"], "keys": "F", "pad": "South" },
+    { "id": "throttle", "name": "Throttle (bike: pedal)", "contexts": ["car", "bike"], "keys": "W", "keysAlt": "UpArrow", "pad": "RightTrigger" },
+    { "id": "brake", "name": "Brake, then reverse", "contexts": ["car", "bike"], "keys": "S", "keysAlt": "DownArrow", "pad": "LeftTrigger" },
+    { "id": "steer-left", "name": "Steer or lean left", "contexts": ["car", "bike"], "keys": "A", "keysAlt": "LeftArrow", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "steer-right", "name": "Steer or lean right", "contexts": ["car", "bike"], "keys": "D", "keysAlt": "RightArrow", "pad": "", "padFixed": true, "padNote": "left stick" },
+    { "id": "reverse", "name": "Reverse (hold)", "contexts": ["car"], "keys": "R", "pad": "North" },
+    { "id": "handbrake", "name": "Handbrake (bike: rear brake)", "contexts": ["car", "bike"], "keys": "Space", "pad": "South" },
+    { "id": "horn", "name": "Horn", "contexts": ["car"], "keys": "H", "pad": "LeftStick" },
+    { "id": "look-back", "name": "Look back (hold)", "contexts": ["car", "bike"], "keys": "C", "pad": "RightStick" },
+    { "id": "radio-prev", "name": "Radio: previous station", "contexts": ["car"], "keys": "Comma", "pad": "DpadLeft" },
+    { "id": "radio-next", "name": "Radio: next station", "contexts": ["car"], "keys": "Period", "pad": "DpadRight" },
+    { "id": "indicate-left", "name": "Indicator left", "contexts": ["car"], "keys": "Z", "pad": "LeftShoulder" },
+    { "id": "indicate-right", "name": "Indicator right", "contexts": ["car"], "keys": "X", "pad": "RightShoulder" },
+    { "id": "hazards", "name": "Hazard lights", "contexts": ["car"], "keys": "B", "pad": "", "padFixed": true, "padNote": "{pad:indicate-left} + {pad:indicate-right}" },
+    { "id": "lights", "name": "Lamps of the car or bike", "contexts": ["car", "bike"], "keys": "L", "pad": "DpadUp" },
+    { "id": "gear-down", "name": "Gear down (motorcycle)", "contexts": ["bike"], "keys": "Q", "pad": "LeftShoulder" },
+    { "id": "gear-up", "name": "Gear up (motorcycle)", "contexts": ["bike"], "keys": "E", "pad": "RightShoulder" },
+    { "id": "bike-up", "name": "Stand the bike up", "contexts": ["bike"], "keys": "R", "pad": "North" },
+    { "id": "map", "name": "City map", "contexts": ["global"], "keys": "M", "pad": "Select" },
+    { "id": "mission", "name": "Start or retry a mission", "contexts": ["global"], "keys": "J", "pad": "LeftShoulder+DpadRight", "padAlt": "DpadRight", "shares": ["gun-next", "radio-next"] },
+    { "id": "weather", "name": "Next weather", "contexts": ["global"], "keys": "Y", "pad": "LeftShoulder+North" },
+    { "id": "pause", "name": "Pause", "contexts": ["global"], "keys": "P", "keysAlt": "Escape", "pad": "Start", "padFixed": true },
+    { "id": "controls", "name": "Controls sheet", "contexts": ["global"], "keys": "F1", "pad": "", "padFixed": true, "padNote": "{pad:pause}, Controls" },
+    { "id": "quicksave", "name": "Quick-save", "contexts": ["global"], "keys": "F5", "pad": "LeftShoulder+DpadUp" },
+    { "id": "quickload", "name": "Quick-load", "contexts": ["global"], "keys": "F9", "pad": "LeftShoulder+DpadDown" },
+    { "id": "hide-tip", "name": "Hide a tip", "contexts": ["global"], "keys": "Backspace", "pad": "DpadDown" }
+  ],
+  "names": {
+    "keys": {
+      "Shift": "Shift", "Ctrl": "Ctrl", "Alt": "Alt", "LeftShift": "Left Shift", "RightShift": "Right Shift", "LeftCtrl": "Left Ctrl", "RightCtrl": "Right Ctrl",
+      "LeftAlt": "Left Alt", "RightAlt": "Right Alt", "CapsLock": "Caps Lock", "Space": "Space", "Enter": "Enter", "NumpadEnter": "Num Enter", "Escape": "Esc",
+      "Backspace": "Backspace", "Tab": "Tab", "Comma": ",", "Period": ".", "Slash": "/", "Backslash": "\\", "Semicolon": ";", "Quote": "'",
+      "LeftBracket": "[", "RightBracket": "]", "Minus": "-", "Equals": "=", "Backquote": "`", "UpArrow": "Up", "DownArrow": "Down",
+      "LeftArrow": "Left", "RightArrow": "Right", "PageUp": "PgUp", "PageDown": "PgDn", "Home": "Home", "End": "End", "Insert": "Ins", "Delete": "Del",
+      "Digit0": "0", "Digit1": "1", "Digit2": "2", "Digit3": "3", "Digit4": "4", "Digit5": "5", "Digit6": "6", "Digit7": "7", "Digit8": "8", "Digit9": "9",
+      "Mouse.Left": "left mouse", "Mouse.Right": "right mouse", "Mouse.Middle": "middle mouse", "Mouse.Forward": "mouse forward", "Mouse.Back": "mouse back"
+    },
+    "pad": {
+      "South": "A", "East": "B", "West": "X", "North": "Y", "LeftShoulder": "LB", "RightShoulder": "RB", "LeftTrigger": "LT", "RightTrigger": "RT",
+      "LeftStick": "L3", "RightStick": "R3", "DpadUp": "d-pad up", "DpadDown": "d-pad down", "DpadLeft": "d-pad left", "DpadRight": "d-pad right",
+      "Start": "Start", "Select": "Back"
+    }
+  },
   "sections": [
     {
       "id": "foot",
       "title": "On foot",
       "rows": [
-        ["W A S D", "left stick", "walk (the stick: tilt further to jog)"],
+        ["{walk-forward} {walk-left} {walk-back} {walk-right}", "left stick", "walk (the stick: tilt further to jog)"],
         ["mouse", "right stick", "look round"],
-        ["Shift (hold)", "L3 (hold)", "sprint"],
-        ["Caps Lock", "", "jog on / off"],
-        ["Space", "A", "jump"],
-        ["G", "Y", "push a car on its side or roof upright"]
+        ["{sprint} (hold)", "{pad:sprint} (hold)", "sprint"],
+        ["{jog}", "", "jog on / off"],
+        ["{jump}", "{pad:jump}", "jump"],
+        ["{upright}", "{pad:upright}", "push a car on its side or roof upright"]
       ]
     },
     {
       "id": "weapons",
       "title": "Weapons (on foot)",
       "rows": [
-        ["1 / 2 / 3", "", "pistol / shotgun / rifle (again: holster)"],
-        ["mouse wheel", "d-pad left / right", "previous / next gun"],
-        ["right mouse (hold)", "LT (hold)", "aim over the shoulder (draws the last gun)"],
-        ["left mouse", "RT", "fire (from the hip the gun comes up first; hold: the rifle keeps firing)"],
-        ["R", "LT + X", "reload (while aiming, the pad's X only reloads, never a car door)"],
-        ["Q", "R3", "swap the aiming shoulder"]
+        ["{pistol} / {shotgun} / {rifle}", "", "pistol / shotgun / rifle (again: holster)"],
+        ["mouse wheel", "{pad:gun-prev} / {pad:gun-next}", "previous / next gun"],
+        ["{aim} (hold)", "{pad:aim} (hold)", "aim over the shoulder (draws the last gun)"],
+        ["{fire}", "{pad:fire}", "fire (from the hip the gun comes up first; hold: the rifle keeps firing)"],
+        ["{reload}", "{pad:reload}", "reload (while aiming, the pad's X only reloads, never a car door)"],
+        ["{shoulder}", "{pad:shoulder}", "swap the aiming shoulder"]
       ]
     },
     {
       "id": "doors",
       "title": "Cars: in, out, doors",
       "rows": [
-        ["F", "X", "get in at a door; get out (stopped); climb out of a tipped car"],
-        ["Shift+F", "X (hold)", "ride as a passenger (front or back seat)"],
-        ["F at a locked car", "X", "break the window, then get in (a crime; may sound the alarm)"],
-        ["F at slow traffic", "X", "pull the driver out and take the car (a crime)"],
-        ["E", "B", "open or shut a door, the hood, the trunk or the fuel flap"]
+        ["{enter}", "{pad:enter}", "get in at a door; get out (stopped); climb out of a tipped car"],
+        ["{ride}", "{pad:ride}, {pad:enter} (hold)", "ride as a passenger (front or back seat)"],
+        ["{enter} at a locked car", "{pad:enter}", "break the window, then get in (a crime; may sound the alarm)"],
+        ["{enter} at slow traffic", "{pad:enter}", "pull the driver out and take the car (a crime)"],
+        ["{use}", "{pad:use}", "open or shut a door, the hood, the trunk or the fuel flap"]
       ]
     },
     {
       "id": "car",
       "title": "Driving",
       "rows": [
-        ["W / Up", "RT", "throttle"],
-        ["S / Down", "LT", "brake, then reverse"],
-        ["A D / Left Right", "left stick", "steer"],
-        ["R (hold)", "Y (hold)", "reverse"],
-        ["Space", "A", "handbrake"],
-        ["H", "L3", "horn"],
-        ["C (hold)", "R3 (hold)", "look back"],
+        ["{throttle} / Up", "{pad:throttle}", "throttle"],
+        ["{brake} / Down", "{pad:brake}", "brake, then reverse"],
+        ["{steer-left} {steer-right} / Left Right", "left stick", "steer"],
+        ["{reverse} (hold)", "{pad:reverse} (hold)", "reverse"],
+        ["{handbrake}", "{pad:handbrake}", "handbrake"],
+        ["{horn}", "{pad:horn}", "horn"],
+        ["{look-back} (hold)", "{pad:look-back} (hold)", "look back"],
         ["mouse", "right stick", "look round"],
-        [", / .", "d-pad left / right", "radio: previous / next station (off is on the dial)"],
-        ["Z / X", "LB / RB", "indicator left / right (again: off; it cancels itself after the turn)"],
-        ["B", "LB + RB", "hazard lights on / off"]
+        ["{radio-prev} / {radio-next}", "{pad:radio-prev} / {pad:radio-next}", "radio: previous / next station (off is on the dial)"],
+        ["{indicate-left} / {indicate-right}", "{pad:indicate-left} / {pad:indicate-right}", "indicator left / right (again: off; it cancels itself after the turn)"],
+        ["{hazards}", "{pad:indicate-left} + {pad:indicate-right}", "hazard lights on / off"]
       ]
     },
     {
       "id": "bike",
       "title": "Bicycle and motorcycle",
       "rows": [
-        ["F", "X", "get on (a fallen bike: pick it up); get off"],
-        ["W / Up, S / Down", "RT / LT", "pedal or throttle / brake (stopped: walk it back)"],
-        ["A D / Left Right", "left stick", "lean and steer"],
-        ["Space", "A", "rear brake"],
-        ["Shift (hold)", "L3 (hold)", "pedal harder (bicycle)"],
-        ["Q / E", "LB / RB", "gear down / up (motorcycle)"],
-        ["R", "Y", "stand the bike up"],
-        ["C (hold)", "R3 (hold)", "look back"]
+        ["{enter}", "{pad:enter}", "get on (a fallen bike: pick it up); get off"],
+        ["{throttle} / Up, {brake} / Down", "{pad:throttle} / {pad:brake}", "pedal or throttle / brake (stopped: walk it back)"],
+        ["{steer-left} {steer-right} / Left Right", "left stick", "lean and steer"],
+        ["{handbrake}", "{pad:handbrake}", "rear brake"],
+        ["{sprint} (hold)", "{pad:sprint} (hold)", "pedal harder (bicycle)"],
+        ["{gear-down} / {gear-up}", "{pad:gear-down} / {pad:gear-up}", "gear down / up (motorcycle)"],
+        ["{bike-up}", "{pad:bike-up}", "stand the bike up"],
+        ["{look-back} (hold)", "{pad:look-back} (hold)", "look back"]
       ]
     },
     {
       "id": "police",
       "title": "Police and crime",
       "rows": [
-        ["E (within 4 m)", "B", "stop a witness calling the police"],
-        ["aim at the caller", "LT", "that stops the call too (a smaller crime)"],
-        ["F (mash)", "A (mash)", "struggle out of the cuffs"]
+        ["{use} (within 4 m)", "{pad:use}", "stop a witness calling the police"],
+        ["aim at the caller", "{pad:aim}", "that stops the call too (a smaller crime)"],
+        ["{struggle} (mash)", "{pad:struggle} (mash)", "struggle out of the cuffs"]
       ],
       "note": "Out of sight and out of the circle on the minimap the stars cool; new clothes or a respray break the description."
     },
@@ -82,9 +146,9 @@
       "id": "shops",
       "title": "Shops and services",
       "rows": [
-        ["E at Wren Corner Market", "B", "the counter: first aid $25, vest $60 (not while wanted)"],
-        ["E at a wardrobe", "B", "change clothes, $40"],
-        ["drive into Slant's bay", "", "Slant Motor Works: repair $90, respray $120 (E / B: again)"],
+        ["{use} at Wren Corner Market", "{pad:use}", "the counter: first aid $25, vest $60 (not while wanted)"],
+        ["{use} at a wardrobe", "{pad:use}", "change clothes, $40"],
+        ["drive into Slant's bay", "", "Slant Motor Works: repair $90, respray $120 ({use} / {pad:use}: again)"],
         ["arrows or W S, Enter or Space, Esc or Backspace", "d-pad, A, B", "in a shop: choose, buy, leave"]
       ]
     },
@@ -92,7 +156,7 @@
       "id": "map",
       "title": "Map and GPS",
       "rows": [
-        ["M", "Back (View)", "the city map (the game pauses); M, Esc, B or Start shut it"],
+        ["{map}", "{pad:map}", "the city map (the game pauses); {map}, Esc, B or Start shut it"],
         ["drag, W A S D, arrows", "left stick", "pan"],
         ["wheel, Q / E, - / +, PgDn / PgUp", "LT / RT", "zoom out / in"],
         ["click, Enter, Space", "A", "set the waypoint (again on it: clear); the GPS line runs to it"]
@@ -102,19 +166,19 @@
       "id": "world",
       "title": "Missions, weather, lamps",
       "rows": [
-        ["J", "d-pad right", "start a mission at its ring (there the d-pad does not step the gun); after a fail, try again (pad: not in a car)"],
-        ["Y", "", "bring the next weather in (clear, overcast, rain; keyboard only, a convenience)"],
-        ["L", "d-pad up", "the lamps of your car or bike (on by themselves in gloom)"]
+        ["{mission}", "{pad:mission}", "start a mission at its ring; after a fail, try again (on foot at a ring d-pad right does too)"],
+        ["{weather}", "{pad:weather}", "bring the next weather in (clear, overcast, rain; a convenience)"],
+        ["{lights}", "{pad:lights}", "the lamps of your car or bike (on by themselves in gloom)"]
       ]
     },
     {
       "id": "game",
       "title": "Game",
       "rows": [
-        ["Esc or P", "Start", "pause: save, load, quality, settings, controls, quit"],
-        ["F1", "Start, Controls", "this sheet"],
-        ["F5 / F9", "", "quick-save / quick-load (keyboard only: the pad saves and loads from Start; no save while wanted or on a mission)"],
-        ["Backspace", "d-pad down", "hide a tip"]
+        ["Esc or {pause}", "{pad:pause}", "pause: save, load, quality, settings, controls (rebind keys and buttons), quit"],
+        ["{controls}", "{pad:pause}, Controls", "this sheet"],
+        ["{quicksave} / {quickload}", "{pad:quicksave} / {pad:quickload}", "quick-save / quick-load (no save while wanted or on a mission)"],
+        ["{hide-tip}", "{pad:hide-tip}", "hide a tip"]
       ]
     }
   ]

@@ -80,6 +80,13 @@ namespace OpenCity.Session
             foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
             stillAt.Append(Controller(at));
             if (Session.Street.Heads != null) stillAt.Append("; pedestrian heads ").Append(Session.Street.Heads.Describe(at));
+            // what held the car itself (lane car-models): its model, a halt, its gate, a blocker it waits to pass
+            double now = Session.Runner.SimTime;
+            stillAt.Append(string.Format(Inv, "; model {0}, halt {1}, held {2}, gate {3}, blocked {4}, pass {5}, abandoning {6}",
+                OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car)],
+                car.HaltUntil > now ? string.Format(Inv, "{0:0} s left", car.HaltUntil - now) : "-",
+                car.HeldUntil > now ? string.Format(Inv, "{0:0} s left", car.HeldUntil - now) : "-",
+                car.Gate ?? "-", car.Blocked, car.Pass?.Obstacle?.Id ?? "-", car.Abandoning));
             return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
                 car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt);
         }

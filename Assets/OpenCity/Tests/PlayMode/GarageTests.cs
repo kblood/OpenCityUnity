@@ -268,5 +268,60 @@ namespace OpenCity.Tests
             var fetched = host.Owned.Find(parked.Id);
             Assert.IsTrue(fetched.InGarage, "delivered into a garage");
         }
+
+        /// <summary>Lane car-dealer: E at the counter opens the impound's dialog; "Pick it up here" leaves the car on the station's lot,
+        /// standing there at once; with no lot the row says why.</summary>
+        [UnityTest]
+        public IEnumerator TheImpoundDialogLeavesTheCarOnTheStationLot()
+        {
+            var lot = new SavedPlace(262, 0.16, 236, Math.PI);
+            host.StationLot = () => lot;
+            bool press = false;
+            host.Pressed = () => press;
+            var spot = new SavedPlace(One.X + 30, 0.16, One.Z - 30, 0);
+            var parked = host.Owned.Store(One.Id, null, "mote_hatch", "#00aa00", null, spot);
+            host.Owned.Leave(parked.Id, spot);
+            Assert.IsTrue(host.Owned.Towed(parked.Id, new SavedPlace(240, 0.16, 230, 0)));
+            wallet.Restore(400);
+            player = Engine(240, 0.16, 230);
+            yield return null;
+            StringAssert.Contains("Impound", host.PromptNow);
+            press = true;
+            yield return null;
+            press = false;
+            yield return null;
+            Assert.IsTrue(host.Screen.Open, "E at the counter opens the impound's dialog");
+            Assert.IsTrue(host.Busy);
+            Assert.IsTrue(held, "the dialog takes the controls");
+            var rows = host.Screen.Dialog.Items;
+            var deliver = rows.First(r => r.Id == GarageHost.DeliverId);
+            var here = rows.First(r => r.Id == GarageHost.LotId);
+            Assert.AreEqual(OwnedCars.ImpoundFee, deliver.Price);
+            Assert.AreEqual(OwnedCars.ImpoundFee, here.Price);
+            Assert.IsNull(deliver.Refusal);
+            Assert.IsNull(here.Refusal);
+            Assert.IsTrue(host.Screen.Select(GarageHost.LotId));
+            Assert.AreEqual(GameSystems.Shops.ShopResult.Confirm, host.Screen.Press("accept"));
+            Assert.AreEqual(GameSystems.Shops.ShopResult.Bought, host.Screen.Press("accept"), Where);
+            yield return null;
+            Assert.IsFalse(host.Screen.Open, "done: the dialog goes");
+            Assert.IsFalse(held);
+            Assert.AreEqual(250, wallet.Cash);
+            Assert.AreEqual(GarageHost.LotId, host.LastFetchTo);
+            var waiting = host.Owned.Find(parked.Id);
+            Assert.IsTrue(waiting.OnStreet, "on the station's lot, not in a garage");
+            Assert.AreEqual(lot.X, waiting.Place.X, 1e-6);
+            Assert.AreEqual(lot.Z, waiting.Place.Z, 1e-6);
+            var body = host.Live(parked.Id);
+            Assert.IsNotNull(body, "it stands there now");
+            Vector3 p = body.Model.position;
+            Assert.Less(new Vector2(-p.x - (float)lot.X, p.z - (float)lot.Z).magnitude, 0.5f);
+
+            // no lot: the row says why, a garage bay still takes it
+            host.StationLot = null;
+            var rows2 = host.ImpoundRows().ToList();
+            Assert.AreEqual(GarageHost.NoLotRefusal, rows2.First(r => r.Id == GarageHost.LotId).Refusal);
+            Assert.IsNull(rows2.First(r => r.Id == GarageHost.DeliverId).Refusal);
+        }
     }
 }

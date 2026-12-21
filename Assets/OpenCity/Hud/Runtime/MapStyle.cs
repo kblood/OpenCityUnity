@@ -57,6 +57,9 @@ namespace OpenCity.Hud
             // lane garages (BACKLOG 28): his lock-ups in magenta (orange read as a mission), the cars he owns in bright blue
             BlipKind.Garage => (Color)new Color32(0xf2, 0x4f, 0xd0, 255),
             BlipKind.OwnedCar => (Color)new Color32(0x4f, 0xd1, 0xff, 255),
+            // lane car-dealer (BACKLOG 69): the used-car lot in orange, cash lying in the street a small bright green dot
+            BlipKind.Dealer => (Color)new Color32(0xff, 0x7a, 0x1a, 255),
+            BlipKind.Cash => (Color)new Color32(0x46, 0xf0, 0x8c, 255),
             _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 
@@ -79,12 +82,17 @@ namespace OpenCity.Hud
             BlipKind.Crime => "Crime reported",
             BlipKind.Garage => "Garage",
             BlipKind.OwnedCar => "Owned car",
+            BlipKind.Dealer => "Car lot",
+            BlipKind.Cash => "Cash",
             _ => kind.ToString(),
         };
 
         /// <summary>Round blips (people and places: a mission's target and rival too); the rest are squares.</summary>
         public static bool Round(BlipKind kind) => kind == BlipKind.Witness || kind == BlipKind.Shop || kind == BlipKind.Hospital || kind == BlipKind.PoliceStation
-            || kind == BlipKind.MissionTarget || kind == BlipKind.MissionEnemy;
+            || kind == BlipKind.MissionTarget || kind == BlipKind.MissionEnemy || kind == BlipKind.Dealer || kind == BlipKind.Cash;
+
+        /// <summary>A blip's size against the others (1): cash on the ground is a small dot, so a mugging's wads do not crowd the map.</summary>
+        public static float Scale(BlipKind kind) => kind == BlipKind.Cash ? 0.65f : 1f;
 
         /// <summary>Diamonds (a square turned 45 degrees): the waypoint on the minimap, and a crime reported.</summary>
         public static bool Diamond(BlipKind kind) => kind == BlipKind.Waypoint || kind == BlipKind.Crime;

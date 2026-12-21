@@ -200,7 +200,11 @@ namespace OpenCity.Crowd
         static Source Coarse(SkinnedMeshRenderer smr, int part, float detail)
         {
             var mesh = smr.sharedMesh;
-            if (!mesh.isReadable && !Application.isEditor) return null;
+            // Only a readable mesh is read, in the editor as in a player (lane polish-4): the crowd's readable copies
+            // (Generated/Resources/Crowd, CrowdRigBuilder) or nothing. The imports (Player.fbx, Cast*.fbx) are not readable, and on a
+            // Unity slot without the copies AcquireReadOnlyMeshData threw "Not allowed to access vertex data on mesh 'Body'" and
+            // failed every PlayMode test with a crowd. Unbaked, the far figures are skipped and the mid band is drawn by rigs.
+            if (mesh == null || !mesh.isReadable) return null;
             int level = 0, start, count;
             var sub = mesh.GetSubMesh(0);
             if (mesh.lodCount > 1)

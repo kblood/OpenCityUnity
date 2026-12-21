@@ -33,7 +33,8 @@
         "GameSystems.Shops",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
-        "GameSystems.Smashables"
+        "GameSystems.Smashables",
+        "GameSystems.Police"
     ],
     "includePlatforms": [
         "Editor"

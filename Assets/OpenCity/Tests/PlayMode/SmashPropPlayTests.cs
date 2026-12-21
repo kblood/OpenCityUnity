@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using GameSystems.Smashables;
 using NUnit.Framework;
+using OpenCity.Player;
 using OpenCity.Vehicles;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -117,6 +118,108 @@ namespace OpenCity.Tests
             smash.Reset(bin);
             Assert.AreEqual(StreetSmash.PropState.Intact, bin.State);
             Assert.IsNull(smash.PieceOf(bin), "the bin's piece stayed out after the reset");
+        }
+
+        // ---- lane polish-4: lamps solid to the player on foot everywhere, not only beside a car ----
+
+        /// <summary>A walker the player's size on the player's layer (Ignore Raycast, as PlayerSpawn puts him).</summary>
+        CharacterController Walker(Vector3 at)
+        {
+            var go = new GameObject("walker") { layer = 2 };
+            made.Add(go);
+            go.transform.position = at;
+            var cc = go.AddComponent<CharacterController>();
+            cc.radius = PlayerMotor.Radius;
+            cc.height = PlayerMotor.Height;
+            cc.center = new Vector3(0f, PlayerMotor.Height / 2f, 0f);
+            cc.skinWidth = 0.02f;
+            cc.minMoveDistance = 0f;
+            return cc;
+        }
+
+        /// <summary>A lamp far from any car is solid to the player on foot (he walks into it and stops or slides round it, never
+        /// through), and no camera's cast meets its post; in a car or on a bike he arms nothing.</summary>
+        [UnityTest]
+        public IEnumerator ALampIsSolidToThePlayerOnFootFarFromAnyCar()
+        {
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.transform.localScale = Vector3.one * 20f;
+            made.Add(ground);
+            var smash = new GameObject("Street smash").AddComponent<StreetSmash>();
+            made.Add(smash.gameObject);
+            var lamp = smash.AddProp(SmashKind.Lamp, new Vector3(0f, 0f, 4f), 0f, height: 5.6f, arm: 1.6f);
+            var walker = Walker(new Vector3(0f, 0.05f, 0f));
+            bool onFoot = false;
+            smash.Walker = () => onFoot ? walker.transform : null;
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 2f);
+            Assert.AreEqual(0, PlayerCar.Active.Count, "a car is left over: the lamp must be far from any car");
+            Assert.AreEqual(0, smash.ArmedNow, "a prop was armed for a player who is not on foot");
+
+            onFoot = true;
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 2f);
+            Assert.AreEqual(1, smash.ArmedNow, "the lamp 4 m from the player on foot has no collider");
+
+            // walk straight at the post for 3 s at the walk speed: the capsule stops against it (or slides round it), never through it
+            float post = (float)SmashKinds.Of(SmashKind.Lamp).Radius, closest = float.MaxValue;
+            for (float until = Time.time + 3f; Time.time < until;)
+            {
+                walker.Move(new Vector3(0f, -2f * Time.deltaTime, 1.95f * Time.deltaTime));
+                var p = walker.transform.position;
+                closest = Mathf.Min(closest, new Vector2(p.x, p.z - 4f).magnitude);
+                yield return null;
+            }
+            Assert.Greater(closest, PlayerMotor.Radius + post - 0.05f, $"the player walked into the lamp post (axis {closest:0.00} m from his)");
+            Assert.AreEqual(StreetSmash.PropState.Intact, lamp.State, "walking into the lamp broke it");
+
+            // no camera snags on it: the on-foot boom's mask and the chase cameras' default layers both leave the post out (the
+            // camera is made inactive, so it never runs; only its mask is read)
+            var camObject = new GameObject("camera");
+            camObject.SetActive(false);
+            made.Add(camObject);
+            var cam = camObject.AddComponent<PlayerCamera>();
+            var from = new Vector3(0f, 1.3f, 8f);
+            Assert.IsFalse(Physics.SphereCast(from, PlayerCamera.CastRadius, Vector3.back, out var hit, 7f, cam.obstacles, QueryTriggerInteraction.Ignore),
+                $"the on-foot camera's cast met {(hit.collider != null ? hit.collider.name : "?")}");
+            Assert.IsFalse(Physics.Raycast(from, Vector3.back, out hit, 7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
+                $"a chase camera's ray met {(hit.collider != null ? hit.collider.name : "?")}");
+
+            // in a car (or on a bike) he arms nothing: the post goes again once no one is near
+            onFoot = false;
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 2f);
+            Assert.AreEqual(0, smash.ArmedNow, "the lamp kept its collider after the player left his feet");
+        }
+
+        /// <summary>The props armed for the player on foot alone lose their collider once he is off his feet, also beside a parked car
+        /// (which keeps what a moving car armed): the walk to its door never meets a bench or a lamp nobody else made solid.</summary>
+        [UnityTest]
+        public IEnumerator PropsArmedForTheWalkerGoWhenHeHeadsForACar()
+        {
+            var (smash, _) = Scene();
+            smash.AddProp(SmashKind.Bench, new Vector3(2.6f, 0f, 1f), 0f);
+            var walker = Walker(new Vector3(4f, 0.05f, -2f));
+            bool onFoot = true;
+            smash.Walker = () => onFoot ? walker.transform : null;
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 3f);
+            Assert.AreEqual(1, smash.ArmedNow, "the bench beside the player on foot has no collider");
+            onFoot = false; // F: the walk to the door
+            yield return new WaitForSeconds(StreetSmash.ArmEvery * 3f);
+            Assert.AreEqual(0, smash.ArmedNow, "the bench kept the collider armed for the walker beside a parked car");
+        }
+
+        /// <summary>A lamp the player on foot keeps solid still snaps under a fast car (its collider goes before the physics step).</summary>
+        [UnityTest]
+        public IEnumerator ACarStillSnapsALampThePlayerKeepsSolid()
+        {
+            var (smash, car) = Scene();
+            var lamp = smash.AddProp(SmashKind.Lamp, new Vector3(0f, 0f, 8f), 0f, height: 5.6f, arm: 1.6f);
+            var walker = Walker(new Vector3(3f, 0.05f, 8f)); // on the pavement beside it, clear of the car's path
+            smash.Walker = () => walker.transform;
+            yield return new WaitForSeconds(0.5f);
+            Assert.GreaterOrEqual(smash.ArmedNow, 1, "the lamp beside the player has no collider");
+            car.Rig.Body.linearVelocity = new Vector3(0f, 0f, 13f);
+            for (float until = Time.time + 2f; lamp.State != StreetSmash.PropState.Broken && Time.time < until;) yield return null;
+            Assert.AreEqual(StreetSmash.PropState.Broken, lamp.State, "the car at 13 m/s never broke the lamp the player kept solid");
+            Assert.Greater(Flat(car.Rig.Body.linearVelocity), 5f, "the lamp's walker collider stopped the car like a wall");
         }
     }
 }

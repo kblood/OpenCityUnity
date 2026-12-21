@@ -21,6 +21,7 @@ namespace OpenCity.Tests
     /// takes the round (and one between the camera and the player does not); a car at 50 km/h knocks a walker down, who gets up
     /// again; a cowering walker crouches and stands again once it is calm.
     /// </summary>
+    [PrebuildSetup(typeof(CrowdMeshesReady))]
     public class NpcDamagePlayTests
     {
         GameObject ground, cameraObject, player, crowdObject, wall;

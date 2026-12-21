@@ -450,7 +450,7 @@ namespace OpenCity.Session
             for (float t = 0f; t < PoliceRules.BustedSeconds - FadeOut; t += Time.deltaTime) yield return null;
             for (float t = 0f; t < FadeOut; t += Time.deltaTime) { Fade = Mathf.Clamp01(t / FadeOut); yield return null; }
             Fade = 1f;
-            Crime.Level.Clear();
+            Crime.ClearWanted();
             Hostile = false;
             Force.ReleaseAll();
             for (int i = Officers.Count - 1; i >= 0; i--) if (i < Officers.Count) Dismiss(Officers[i]);
@@ -576,7 +576,7 @@ namespace OpenCity.Session
         /// </summary>
         public void StandDown()
         {
-            Crime?.Level.Clear();
+            Crime?.ClearWanted();
             Crime?.Units.Clear(); // the units are gone: no eyes left to see a crime (the next Update fills them again)
             Hostile = false;
             Force?.ReleaseAll();

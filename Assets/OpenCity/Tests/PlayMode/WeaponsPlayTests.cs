@@ -17,6 +17,7 @@ namespace OpenCity.Tests
     /// wheel, holstered at the start, the gun in the hand; the over-the-shoulder camera blends in and out; no aim in a car.
     /// Lane shooting (BACKLOG 6): magazine, reserve and reload, the shotgun's pellets, the rifle's automatic fire, no shot in a car.
     /// </summary>
+    [PrebuildSetup(typeof(CrowdMeshesReady))]
     public class WeaponsPlayTests
     {
         GameObject ground, cameraObject, player;

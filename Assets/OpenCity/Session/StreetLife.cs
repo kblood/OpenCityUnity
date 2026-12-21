@@ -85,7 +85,7 @@ namespace OpenCity.Session
             var bike = Session.Bike;
             Runner.PlayerBody = car != null ? car.Rig.Body : bike != null ? bike.Body : null;
             Runner.PlayerLengthM = car != null ? car.Data.DimensionsM.z : BikeLengthM;
-            Runner.PlayerWidthM = car != null ? car.Data.DimensionsM.x : BikeWidthM;
+            Runner.PlayerWidthM = car != null ? car.BodyWidthM : BikeWidthM; // the body, not the mirrors: a box truck at the kerb stopped the lane beside it
             bool foot = car == null && bike == null;
             if (foot)
             {
@@ -274,12 +274,14 @@ namespace OpenCity.Session
             Vector2 me = Session.City.Js(feet);
             foreach (var car in Runner.Traffic.Cars)
             {
-                double dx = me.x - car.Pose.X, dz = me.y - car.Pose.Z;
-                if (dx * dx + dz * dz > 16) continue;
+                TrafficRunner.Footprint(car, out double cx, out double cz, out double length, out double width);
+                double dx = me.x - cx, dz = me.y - cz;
+                double reachL = length / 2 + PlayerMotor.Radius, reachW = width / 2 + PlayerMotor.Radius; // the box's corner, the player's radius out
+                if (dx * dx + dz * dz > Math.Max(16, reachL * reachL + reachW * reachW)) continue;
                 if (car.Pose.HasY && Math.Abs(car.Pose.Y - feet.y) > 2) continue;
                 double sin = Math.Sin(car.Pose.Yaw), cos = Math.Cos(car.Pose.Yaw);
                 double along = dx * sin + dz * cos, side = dx * cos - dz * sin; // forward (sin, cos), local x (cos, -sin)
-                double outSide = TrafficRunner.CarWidthM / 2 + PlayerMotor.Radius - Math.Abs(side), outAlong = TrafficRunner.CarLengthM / 2 + PlayerMotor.Radius - Math.Abs(along);
+                double outSide = width / 2 + PlayerMotor.Radius - Math.Abs(side), outAlong = length / 2 + PlayerMotor.Radius - Math.Abs(along);
                 if (outSide <= 0.02 || outAlong <= 0.02) continue;
                 double jx, jz;
                 if (outSide <= outAlong) { double s = side < 0 ? -outSide : outSide; jx = cos * s; jz = -sin * s; }

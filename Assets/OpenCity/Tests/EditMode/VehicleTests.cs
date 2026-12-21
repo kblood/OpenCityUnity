@@ -76,6 +76,29 @@ namespace OpenCity.Tests
 
         static string[] Cars() => CarCatalog.Slice;
 
+        /// <summary>
+        /// BACKLOG 24: the places the car-entry route and CarEntrySkinTests press F from (CarEntryRoute.StartAt) are in the
+        /// 2.45 m reach of every slice car's front doors, and the Mote, Vireo and Halden keep the fixed starts they were drawn on.
+        /// </summary>
+        [Test]
+        public void EntryStartsAreInReachOfTheFrontDoors([ValueSource(nameof(Cars))] string id)
+        {
+            var car = CarEntryData.Car(id);
+            float width = CarCatalog.Load(id).DimensionsM.x;
+            bool first = new[] { "mote_hatch", "vireo_coupe", "halden_suv" }.Contains(id);
+            foreach (var seatId in new[] { CarEntry.Driver, CarEntry.Passenger })
+            {
+                Vector3 door = CarFrame.Point(car.Seat(seatId).entry);
+                foreach (var start in CarEntryRoute.Starts)
+                {
+                    Vector2 at = CarEntryRoute.StartAt(start, door, width);
+                    float reach = Vector2.Distance(at, new Vector2(Mathf.Abs(door.x), door.z));
+                    Assert.LessOrEqual(reach, car.entryRange, $"{id} {seatId} from {start.name}: {reach:0.00} m from the door");
+                    if (first) Assert.AreEqual(new Vector2(start.x, start.z), at, $"{id} from {start.name}: the fixed start");
+                }
+            }
+        }
+
         [Test]
         public void LapIsTheBrowsersDowntownLap()
         {

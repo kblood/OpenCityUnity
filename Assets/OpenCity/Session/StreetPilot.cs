@@ -240,7 +240,7 @@ namespace OpenCity.Session
         /// <summary>Stop short of the parked cars drawn at the kerb too (the rider: a wobble to the right took him into one).</summary>
         public bool MindParked { get; set; }
 
-        readonly List<(double x, double z, double yaw, double width)> parkedNear = new List<(double, double, double, double)>();
+        readonly List<(double x, double z, double yaw, double width, double length)> parkedNear = new List<(double, double, double, double, double)>();
 
         float Nose(Vector2 position, float yaw, float curve, float reach)
         {
@@ -253,12 +253,12 @@ namespace OpenCity.Session
             {
                 session.Parked.Footprints(parkedNear);
                 parkedNear.RemoveAll(c => (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) > (reach + 6) * (reach + 6) ||
-                    SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, TrafficRunner.CarLengthM, c.width) < Beside);
+                    SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, c.length, c.width) < Beside);
             }
             for (float d = 0f; d < reach; d += 0.5f)
             {
                 foreach (var c in parkedNear)
-                    if (SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, TrafficRunner.CarLengthM, c.width) < Beside)
+                    if (SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, c.x, c.z, c.yaw, c.length, c.width) < Beside)
                     {
                         noseCar = "nose against a parked car";
                         return d;
@@ -266,7 +266,7 @@ namespace OpenCity.Session
                 foreach (var car in session.Runner.Traffic.Cars)
                     if ((car.Pose.X - x) * (car.Pose.X - x) + (car.Pose.Z - z) * (car.Pose.Z - z) < 100 &&
                         (car.Pose.X - position.x) * Math.Sin(yaw) + (car.Pose.Z - position.y) * Math.Cos(yaw) > 0 && // not one behind it
-                        SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, car.Pose.X, car.Pose.Z, car.Pose.Yaw, TrafficRunner.CarLengthM, TrafficRunner.CarWidthM) < Beside)
+                        NoseTouches(x, z, h, car))
                     {
                         noseCar = "nose against " + car.Id;
                         return d;
@@ -276,6 +276,12 @@ namespace OpenCity.Session
                 h += curve * 0.5;
             }
             return float.PositiveInfinity;
+        }
+
+        bool NoseTouches(double x, double z, double h, TrafficCar car)
+        {
+            TrafficRunner.Footprint(car, out double cx, out double cz, out double length, out double width);
+            return SessionMeter.BoxGap(x, z, h, halfLength * 2, halfWidth * 2, cx, cz, car.Pose.Yaw, length, width) < Beside;
         }
 
         /// <summary>
@@ -302,7 +308,8 @@ namespace OpenCity.Session
                 {
                     var edge = session.Roads.Edge(car.Edge);
                     double on = edge != null && !edge.IsLane ? car.Speed : 0;
-                    if (Touches(car.Pose.X + Math.Sin(car.Pose.Yaw) * on / 2, car.Pose.Z + Math.Cos(car.Pose.Yaw) * on / 2, car.Pose.Yaw, TrafficRunner.CarLengthM + on, TrafficRunner.CarWidthM)) { inFront = car; return d; }
+                    TrafficRunner.Footprint(car, out double cx, out double cz, out double length, out double width);
+                    if (Touches(cx + Math.Sin(car.Pose.Yaw) * on / 2, cz + Math.Cos(car.Pose.Yaw) * on / 2, car.Pose.Yaw, length + on, width)) { inFront = car; return d; }
                 }
                 foreach (var car in CarEntry.Cars)
                 {

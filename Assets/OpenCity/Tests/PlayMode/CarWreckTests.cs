@@ -294,10 +294,11 @@ namespace OpenCity.Tests
 
         // ---- lane car-damage-polish ---------------------------------------------------------------------------------------------------
 
-        static readonly string[] Models = { "mote_hatch", "vireo_coupe", "halden_suv" };
+        static readonly string[] Models = { "mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box" };
 
         /// <summary>Every model's engine fire roots in its engine bay under the bonnet (the rig's Hood node), not in the air before the
-        /// bumper; its tank fire low in the back; and the fire's light never casts a shadow.</summary>
+        /// bumper; its tank fire low in the back; and the fire's light never casts a shadow. BACKLOG 24: the mid-engine Skarv GT burns
+        /// behind its cabin and the Tolvan's tank hangs on its right frame rail, mid-length (the browser's catalog.js ENGINES, LEAKS).</summary>
         [UnityTest]
         public IEnumerator TheFireSitsOnTheBonnetOfEveryModel()
         {
@@ -309,10 +310,24 @@ namespace OpenCity.Tests
                 Assert.IsTrue(an.FromHood, $"{id}: the bonnet is measured from its Hood node");
                 Assert.Less(an.Engine.y, an.HoodTop, $"{id}: the flames root under the bonnet's top");
                 Assert.Greater(an.Engine.y, an.Box.min.y + an.Box.size.y * 0.3f, $"{id}: ...in the engine bay, not under the car");
-                Assert.Greater(an.Engine.z, an.Box.center.z + an.Box.size.z * 0.12f, $"{id}: the engine bay is in the front");
-                Assert.Less(an.Engine.z, an.Box.max.z - 0.25f, $"{id}: ...behind the bumper");
+                bool midEngine = id == "skarv_gt", railTank = id == "tolvan_box";
+                if (midEngine)
+                {
+                    Assert.Less(an.Engine.z, an.Box.center.z - an.Box.size.z * 0.1f, $"{id}: the engine sits behind the cabin");
+                    Assert.Greater(an.Engine.z, an.Box.min.z + 0.25f, $"{id}: ...ahead of the tail");
+                }
+                else
+                {
+                    Assert.Greater(an.Engine.z, an.Box.center.z + an.Box.size.z * 0.12f, $"{id}: the engine bay is in the front");
+                    Assert.Less(an.Engine.z, an.Box.max.z - 0.25f, $"{id}: ...behind the bumper");
+                }
                 Assert.Less(Mathf.Abs(an.Engine.x - an.Box.center.x), 0.1f, $"{id}: in the middle");
-                Assert.Less(an.Tank.z, an.Box.center.z - an.Box.size.z * 0.2f, $"{id}: the tank is in the back");
+                if (railTank)
+                {
+                    Assert.Less(an.Tank.x, an.Box.center.x - 0.5f, $"{id}: the tank on the right frame rail (Unity -X)");
+                    Assert.Less(Mathf.Abs(an.Tank.z - an.Box.center.z), an.Box.size.z * 0.2f, $"{id}: ...mid-length");
+                }
+                else Assert.Less(an.Tank.z, an.Box.center.z - an.Box.size.z * 0.2f, $"{id}: the tank is in the back");
                 Assert.Less(an.Tank.y, an.Engine.y, $"{id}: the tank is low");
 
                 var car = Car(new Vector3(x, 0f, 0f), id);
@@ -325,8 +340,16 @@ namespace OpenCity.Tests
                 TestContext.WriteLine(System.FormattableString.Invariant($"{id}: last flame rooted at model ({l.x:0.00}, {l.y:0.00}, {l.z:0.00})"));
                 Assert.Less(Mathf.Abs(l.x), an.Box.extents.x, $"{id}: the flames are over the car, not beside it");
                 Assert.Less(l.y, an.HoodTop + 0.1f, $"{id}: the flames root at the bonnet, not above it");
-                Assert.Greater(l.z, an.Box.center.z, $"{id}: ...in the front half");
-                Assert.Less(l.z, an.Box.max.z - 0.2f, $"{id}: ...not before the bumper");
+                if (midEngine)
+                {
+                    Assert.Less(l.z, an.Box.center.z, $"{id}: ...in the back half");
+                    Assert.Greater(l.z, an.Box.min.z + 0.2f, $"{id}: ...not behind the tail");
+                }
+                else
+                {
+                    Assert.Greater(l.z, an.Box.center.z, $"{id}: ...in the front half");
+                    Assert.Less(l.z, an.Box.max.z - 0.2f, $"{id}: ...not before the bumper");
+                }
                 Assert.AreEqual(0, fx.ShadowedLights, "the fire's lights cast no shadow");
                 CarEntry.Unregister(car);
                 Object.Destroy(car.gameObject);

@@ -106,7 +106,7 @@ namespace OpenCity.Session
 
                 // to its nearer front door on W and the mouse, F the frame the steal prompt shows
                 int steals = s.Jack.Steals;
-                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car.Id, car.Role)];
+                string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(car)];
                 var data = CarEntryData.Car(model);
                 Vector3 DoorOf(string id)
                 {

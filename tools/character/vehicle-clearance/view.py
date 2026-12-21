@@ -100,11 +100,22 @@ def picture(P, Q, f, cid, node, eye, at, size=(640, 480), fov=40.0):
 
 
 def eyes(cid, node, what, f=0.0):
-    """named views: side (the browser's), hand (close to the outer handle), inside"""
+    """named views: side (the browser's), hand (close to the outer handle), inside; round the driver's seat for the newer cars
+    (the Tolvan's cab is 2.4 m forward and 1.3 m up), as for the first three; climb and step: ground to roof, for the high cab"""
     s = -1.0 if not node or node.endswith("L") else 1.0
-    if what == "side":
-        return (s * 4.2, 1.35, -0.3), (s * 0.6, 1.0, -0.1), 35
     e = car(cid)[1]
+    a = next(x for x in e["seats"] if x["id"] == "driver")["anchors"]["seat"]
+    o = np.zeros(3) if cid in LEGACY else np.array([0, a[1] - 0.61, a[2] + 0.08])
+    sh = lambda *p: tuple(np.array(p) + o)
+    if what == "side":
+        return sh(s * 4.2, 1.35, -0.3), sh(s * 0.6, 1.0, -0.1), 35
+    y = (a[1] + 0.9) / 2
+    if what in ("climb", "climbf", "climbb"):
+        # from the side, from ahead, from behind
+        return (s * 5.2, y + 0.3, a[2] + dict(climb=-0.3, climbf=2.6, climbb=-2.8)[what]), (s * 0.9, y, a[2]), 42
+    if what in ("step", "stepf"):
+        # close on the step and the door opening, from behind or from ahead
+        return (s * 2.9, y + 0.5, a[2] + (-2.3 if what == "step" else 2.6)), (s * 1.0, y, a[2]), 50
     h = np.array(next(x for x in e["seats"] if x["side"] == s)["anchors"]["handle"])
     if what == "hand":
         return (h[0] + s * 0.9, h[1] + 0.35, h[2] + 0.45), tuple(h), 26
@@ -113,15 +124,15 @@ def eyes(cid, node, what, f=0.0):
     if what == "below":
         return (h[0] + s * 0.7, h[1] - 0.45, h[2] + 0.5), tuple(h), 26
     if what == "behind":
-        return (s * 2.6, 1.7, -2.4), (s * 0.9, 1.0, 0.0), 35
+        return sh(s * 2.6, 1.7, -2.4), sh(s * 0.9, 1.0, 0.0), 35
     if what == "inside":
-        return (-s * 0.3, 1.5, 0.75), (s * 0.75, 0.8, 0.2), 45
+        return sh(-s * 0.3, 1.5, 0.75), sh(s * 0.75, 0.8, 0.2), 45
     raise KeyError(what)
 
 
 def shot(name, t, what, size=(640, 480), data=None):
     P, Q, f, c = data or takes(name)
-    cid = {"mote": "mote_hatch", "vireo": "vireo_coupe", "halden": "halden_suv"}[name.split("_")[1]]
+    cid = CID[name.split("_")[1]]
     i = min(len(P) - 1, int(round(t * FPS)))
     node = c["doorNode"] if c else ""
     e, a, fov = eyes(cid, node, what)

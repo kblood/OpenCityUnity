@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const OUT_DIR = join(ROOT, 'Assets/OpenCity/Vehicles/Resources/CarEntry');
-const CARS = ['mote_hatch', 'vireo_coupe', 'halden_suv'];
+const CARS = ['mote_hatch', 'vireo_coupe', 'halden_suv', 'linden_saloon', 'skarv_gt', 'tolvan_box'];
 // OpenCity src/game/vehicles/index.js nearestEntry: the seat entry point must be within this many metres (3D) of the player
 const ENTRY_RANGE = 2.45;
 // a door part without openSeconds opens at the browser's default rate

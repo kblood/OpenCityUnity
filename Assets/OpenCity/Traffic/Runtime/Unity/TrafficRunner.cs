@@ -28,6 +28,20 @@ namespace OpenCity.Traffic
         public const int ProxyLayer = PhysicsLayers.Vehicle;
         public const double ProxyMetres = 24;
         public const float CarLengthM = 4.5f, CarWidthM = 1.9f, CarHeightM = 1.45f;
+
+        /// <summary>
+        /// <paramref name="car"/>'s footprint by its model (CarCatalog.ProxyBoxes), in the JS frame: its centre (<paramref name="x"/>,
+        /// <paramref name="z"/>, off the pose where the box is not centred, as the 7.6 m truck's), <paramref name="length"/> and
+        /// <paramref name="width"/> (m). The old three are the one 4.5 x 1.9 m car box.
+        /// </summary>
+        public static void Footprint(TrafficCar car, out double x, out double z, out double length, out double width)
+        {
+            var b = CarCatalog.ProxyBoxes[CarCatalog.ModelOf(car)];
+            length = b[2];
+            width = b[0];
+            x = car.Pose.X + Math.Sin(car.Pose.Yaw) * b[3];
+            z = car.Pose.Z + Math.Cos(car.Pose.Yaw) * b[3];
+        }
         public Transform observer;
         /// <summary>
         /// The camera the player sees through. With one, a car "is visible" as the browser's createVisibility (src/game/city/life.js) has it:
@@ -98,7 +112,8 @@ namespace OpenCity.Traffic
             public GameObject Go;
             public Transform Tf;
             public Rigidbody Body;
-            public int Stamp;
+            public BoxCollider Box;
+            public int Stamp, Model = -1;
         }
 
         sealed class NearAdapter : TrafficAdapter
@@ -114,6 +129,16 @@ namespace OpenCity.Traffic
             }
             /// <summary>BACKLOG 82: a parked car pulls out into traffic (the GameSystems hook, HIGH and MEDIUM, at most every 80 s).</summary>
             public override bool? PullOut(double observerX, double observerZ) => Owner?.PullOut?.Invoke();
+            /// <summary>BACKLOG 24: the model's driving (catalog.js TRAFFIC_PROFILES via CarCatalog.ProfileOf): the truck long and slow,
+            /// the saloon smooth, the sports car quick; the old three the default. The kit asks once, when it spawns the car.</summary>
+            public override TrafficProfile Profile(TrafficCar car) => Profiles[CarCatalog.ModelOf(car)];
+            static readonly TrafficProfile[] Profiles = MakeProfiles();
+            static TrafficProfile[] MakeProfiles()
+            {
+                var list = new TrafficProfile[CarCatalog.Models.Length];
+                for (int i = 0; i < list.Length; i++) list[i] = CarCatalog.ProfileOf(i);
+                return list;
+            }
             public double X, Z, Radius = VisibleRadius;
             /// <summary>The view in the JS frame (position, horizontal facing, half the horizontal field of view plus the browser's margin).</summary>
             public bool HasView;
@@ -331,11 +356,15 @@ namespace OpenCity.Traffic
         /// <summary>
         /// The kit's drivers look for an obstacle's centre within 2.05 m of their own line, so a player car that stands at an angle (half
         /// way round a turn) put its nose in a passing car's way 2.7 m from its centre, and the car drove into it. Its corners, a little
-        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own.
+        /// inside the body so a car at the kerb does not stop the lane beside it, go into the hash as obstacles of their own. Across the
+        /// car they sit a further <see cref="CornerSideInsetM"/> in: a point gets the centre test (2.05 m), half a metre wider than the
+        /// test of the car's own outline (<see cref="TrafficSystem.HalfWidth"/> + <see cref="TrafficSystem.PassClearance"/>), so with
+        /// it a corner of a car lying along the lane reaches exactly as far into the lane beside as the outline does (turned across it,
+        /// a little further). A box truck parked at the kerb, its body 2.87 m off the lane's line, stopped a car passing it for good.
         /// </summary>
         public static Vector2[] Corners(double x, double z, double yaw, double length, double width)
         {
-            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = width / 2 - CornerInsetM;
+            double sin = Math.Sin(yaw), cos = Math.Cos(yaw), a = length / 2 - CornerInsetM, b = Math.Max(0, width / 2 - CornerInsetM - CornerSideInsetM);
             var at = new Vector2[4];
             int i = 0;
             foreach (double f in new[] { a, -a })
@@ -345,6 +374,8 @@ namespace OpenCity.Traffic
         }
 
         public const double CornerInsetM = 0.35, CornerLengthM = 0.4, CornerMinWidthM = 1.2;
+        /// <summary>The kit's centre test (2.05 m) less its outline test (0.95 + 0.6 m), less the corner's own inset: 0.15 m.</summary>
+        public const double CornerSideInsetM = TrafficSystem.PlayerPath - (TrafficSystem.HalfWidth + TrafficSystem.PassClearance) - CornerInsetM;
         readonly SpatialAgent[] corners = new SpatialAgent[4];
 
         void ClearCorners()
@@ -412,14 +443,17 @@ namespace OpenCity.Traffic
             return true;
         }
 
-        /// <summary>A car back into the traffic (the opposite of <see cref="Take"/>): id <paramref name="id"/> (which picks its model),
-        /// paint <paramref name="paint"/>, on the open lane nearest engine point <paramref name="at"/> that runs within 60 degrees of
+        /// <summary>A car back into the traffic (the opposite of <see cref="Take"/>): id <paramref name="id"/> (a car taken with
+        /// <see cref="Take"/> comes back as the model it was; another id picks its model by its serial and lane), paint
+        /// <paramref name="paint"/>, on the open lane nearest engine point <paramref name="at"/> that runs within 60 degrees of
         /// <paramref name="rotation"/>'s heading and lies within <paramref name="reach"/> m; null when there is none.</summary>
         /// <param name="kerb">BACKLOG 82: it stands where it is, off the lane's line, and pulls out from there (kept there while halted);
         /// false: put on the line (a car that drives on pulls over to it, blinking).</param>
-        public TrafficCar Put(string id, Vector3 at, Quaternion rotation, double paint, double speed, double reach = 4.5, bool kerb = false)
+        /// <param name="modelId">The car's model (<see cref="CarCatalog.Models"/>); null: the one it was taken as, else by its serial.</param>
+        public TrafficCar Put(string id, Vector3 at, Quaternion rotation, double paint, double speed, double reach = 4.5, bool kerb = false, string modelId = null)
         {
             if (Traffic == null || Traffic.Get(id) != null) return null;
+            if (modelId == null) takenModels.TryGetValue(id, out modelId);
             double wx = at.x, wz = at.z;
             if (origin != null) origin.ToWorld(at, out wx, out _, out wz);
             double x = -wx, z = wz;
@@ -442,7 +476,28 @@ namespace OpenCity.Traffic
             // its indicator on until it is there (BACKLOG 82)
             var line = TrafficGraph.SampleArc(best, bestS);
             double lateral = (x - line.X) * -Math.Cos(line.Yaw) + (z - line.Z) * Math.Sin(line.Yaw);
-            return Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, Paint = paint, Speed = Math.Max(0, speed), Lateral = lateral, HoldOffset = kerb });
+            var car = Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, ModelId = modelId, Paint = paint, Speed = Math.Max(0, speed), Lateral = lateral, HoldOffset = kerb });
+            if (car != null) takenModels.Remove(id);
+            return car;
+        }
+
+        /// <summary>The model each car taken out of the traffic was (<see cref="Take"/>), for <see cref="Put"/>: its roll depends on the
+        /// lane's district, so a car put back elsewhere would otherwise change. Only the last <see cref="TakenKept"/> taken are kept
+        /// (a car kept by the player or blown up is never put back), the oldest forgotten first.</summary>
+        readonly Dictionary<string, string> takenModels = new Dictionary<string, string>();
+        readonly Queue<string> takenOrder = new Queue<string>();
+        const int TakenKept = 64;
+
+        void RememberTaken(string id, string modelId)
+        {
+            if (!takenModels.ContainsKey(id)) takenOrder.Enqueue(id);
+            takenModels[id] = modelId;
+            // ids put back are gone from the map already; the queue drops them as it comes to them
+            while (takenModels.Count > TakenKept || takenOrder.Count > 2 * TakenKept)
+            {
+                string old = takenOrder.Dequeue();
+                if (!takenOrder.Contains(old)) takenModels.Remove(old);
+            }
         }
 
         readonly List<string> released = new List<string>();
@@ -557,6 +612,7 @@ namespace OpenCity.Traffic
             if (car == null) return false;
             EnginePose(car, out position, out rotation);
             speed = car.Speed;
+            RememberTaken(id, CarCatalog.Models[CarCatalog.ModelOf(car)]);
             Traffic.Remove(id, "carjack");
             if (views.TryGetValue(id, out var v)) { views.Remove(id); Hide(v); pool.Push(v); }
             if (proxies.TryGetValue(id, out var p)) { proxies.Remove(id); p.Go.SetActive(false); proxyPool.Push(p); }
@@ -591,8 +647,10 @@ namespace OpenCity.Traffic
                 if (d > ProxyMetres) continue;
                 if (!proxies.TryGetValue(car.Id, out var p)) proxies[car.Id] = p = NewProxy();
                 p.Stamp = frame;
+                int model = CarCatalog.ModelOf(car);
+                if (model != p.Model) Fit(p, model);
                 double y = pose.HasY ? pose.Y : 0;
-                var pos = origin != null ? origin.ToEngine(-pose.X, y + CarHeightM * 0.5, pose.Z) : new Vector3((float)-pose.X, (float)(y + CarHeightM * 0.5), (float)pose.Z);
+                var pos = origin != null ? origin.ToEngine(-pose.X, y, pose.Z) : new Vector3((float)-pose.X, (float)y, (float)pose.Z);
                 p.Body.position = pos;
                 p.Body.rotation = Quaternion.Euler(0f, CityPlacement.YawDegrees(pose.Yaw), 0f);
             }
@@ -608,10 +666,21 @@ namespace OpenCity.Traffic
             go.transform.SetParent(root, false);
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(CarWidthM, CarHeightM, CarLengthM);
+            box.center = new Vector3(0f, CarHeightM * 0.5f, 0f);
             var body = go.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.None;
-            return new Proxy { Go = go, Tf = go.transform, Body = body };
+            return new Proxy { Go = go, Tf = go.transform, Body = body, Box = box };
+        }
+
+        /// <summary>The proxy's box to <paramref name="model"/>'s size (CarCatalog.ProxyBoxes), standing on the ground: the old three
+        /// keep the one car box, the truck is a 7.6 m x 3.4 m wall.</summary>
+        static void Fit(Proxy p, int model)
+        {
+            var b = CarCatalog.ProxyBoxes[model];
+            p.Box.size = new Vector3(b[0], b[1], b[2]);
+            p.Box.center = new Vector3(0f, b[1] * 0.5f, b[3]);
+            p.Model = model;
         }
 
         void HideAll()
@@ -624,9 +693,6 @@ namespace OpenCity.Traffic
         {
             if (v.Visible) { v.Go.SetActive(false); v.Visible = false; }
         }
-
-        /// <summary>Cars the runner does not draw: their owner draws them (PoliceHost's roadblock truck). Their proxies stay.</summary>
-        public Func<TrafficCar, bool> Hidden;
 
         /// <summary>How much farther than the tier's draw radius a police car is drawn (m).</summary>
         public const double PoliceDrawExtra = 32;
@@ -669,16 +735,16 @@ namespace OpenCity.Traffic
         /// </summary>
         public TrafficCar Join(Vector3 at, Quaternion rotation, int model, int paint, double reach = 6)
         {
-            if (Traffic == null) return null;
-            // a serial the catalogue gives this model (CarCatalog.ModelOf hashes it), past the traffic's own
+            if (Traffic == null || model < 0 || model >= CarCatalog.Models.Length) return null;
+            // a free serial past the traffic's own; the car keeps its model by its ModelId (CarCatalog.ModelOf reads that first)
             string id = null;
             for (int k = 0; k < 64 && id == null; k++)
             {
                 string next = "traffic-" + (1000000 + joinSerial++);
-                if (CarCatalog.ModelOf(next) == model && Traffic.Get(next) == null) id = next;
+                if (Traffic.Get(next) == null) id = next;
             }
             if (id == null) return null;
-            var car = Put(id, at, rotation, (paint + 0.5) / CarCatalog.Paints, 0, reach, true);
+            var car = Put(id, at, rotation, (paint + 0.5) / CarCatalog.Paints, 0, reach, true, CarCatalog.Models[model]);
             if (car == null) return null;
             Traffic.Halt(car.Id, PullOutWait);
             PullOuts++;
@@ -699,7 +765,6 @@ namespace OpenCity.Traffic
                 // a police car is drawn past the tier's radius, as far as the police keep it (PoliceHost: the tier's outer ring + 30 m):
                 // a unit coming with its bar flashing must be seen before it is on top of the player (MINIMAL draws 54 m)
                 if (d > (CarCatalog.IsPolice(car.Role) ? draw + PoliceDrawExtra : draw)) continue;
-                if (Hidden != null && Hidden(car)) continue; // drawn by its owner (the roadblock's box truck)
                 if (!views.TryGetValue(car.Id, out var v)) views[car.Id] = v = Spawn();
                 v.Stamp = frame;
                 // a fresh pose from the sim: re-anchor, then extrapolate along the heading at the car's speed
@@ -711,7 +776,7 @@ namespace OpenCity.Traffic
                 Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out double x, out double z, out double yaw);
                 if (Bicycle) Follow(v, ref x, ref z, ref yaw);
                 bool police = CarCatalog.IsPolice(car.Role);
-                int model = CarCatalog.ModelOf(car.Id, car.Role);
+                int model = CarCatalog.ModelOf(car);
                 int lod = d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
                 if (model != v.Model || lod != v.Lod)
                 {

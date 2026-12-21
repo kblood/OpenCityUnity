@@ -12,13 +12,14 @@ namespace OpenCity.Tests
     /// <summary>
     /// Lane U5e: the vehicle takes on the player prefab through our own pose player (<see cref="VehiclePose"/>), with the player
     /// root placed from the sidecar's root track and the car at the origin. The skeleton must come out where the tool put it:
-    /// hips and both wrists on the sidecar's tracks in every frame of all 15 takes, the hips on the seat anchors of the CarEntry
-    /// data when the enter ends and in the seated idle. Seat contact comes 0.1 to 0.6 s later than the browser's 3.05 s: the
-    /// cleared takes duck under the roof before they sit (the browser's go through it).
+    /// hips and both wrists on the sidecar's tracks in every frame of all 30 takes, the hips on the seat anchors of the CarEntry
+    /// data when the enter ends and in the seated idle. Seat contact comes from 0.15 s before the browser's 3.05 s (the Linden)
+    /// to 0.55 s after it: the cleared takes duck under the roof before they sit (the browser's go through it), and the
+    /// Tolvan's climb waits on the ground while its door swings full open. It always comes before the door closes (4.15 s).
     /// </summary>
     public class VehicleClipTests
     {
-        static string[] Cars() => new[] { "mote", "vireo", "halden" };
+        static string[] Cars() => new[] { "mote", "vireo", "halden", "linden", "skarv", "tolvan" };
         static string[] Takes() => Cars().SelectMany(c => new[] { "enter_d", "enter_p", "idle", "exit_d", "exit_p" }.Select(k => $"veh_{c}_{k}")).ToArray();
 
         sealed class Stage : System.IDisposable

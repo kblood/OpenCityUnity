@@ -1022,8 +1022,9 @@ namespace OpenCity.Session
                 return best;
             }
 
-            /// <summary>Civilian traffic within 35 m of <paramref name="mid"/> taken off the street, so none drives into the player's car.</summary>
-            void TreeClearTraffic(Vector3 mid)
+            /// <summary>Civilian traffic within 35 m of <paramref name="mid"/> taken off the street, so none drives into the player's car
+            /// (the wreck leg: none stops in the line of fire).</summary>
+            void TreeClearTraffic(Vector3 mid, string why = "smoke-trees")
             {
                 if (s.Runner == null || s.Runner.Traffic == null) return;
                 var traffic = s.Runner.Traffic;
@@ -1034,7 +1035,7 @@ namespace OpenCity.Session
                     s.Runner.EnginePose(c, out Vector3 cp, out _);
                     if (Flat(cp, mid) < 35f) (gone ??= new List<string>()).Add(c.Id);
                 }
-                if (gone != null) foreach (var id in gone) traffic.Remove(id, "smoke-trees");
+                if (gone != null) foreach (var id in gone) traffic.Remove(id, why);
             }
 
             /// <summary>A walker within 2.5 m of the run from <paramref name="from"/> along <paramref name="d"/> for <paramref name="len"/> m; with

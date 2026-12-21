@@ -13,7 +13,7 @@ namespace OpenCity.Tests
     public class CarDamagePolishTests
     {
         [Test]
-        public void DamageNeverOpensOrTearsOffADoor([Values("mote_hatch", "vireo_coupe", "halden_suv")] string id)
+        public void DamageNeverOpensOrTearsOffADoor([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id)
         {
             var rig = CarDamageRigs.For(id);
             int doors = 0, others = 0;

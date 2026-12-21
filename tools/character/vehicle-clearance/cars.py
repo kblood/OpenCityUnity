@@ -178,15 +178,34 @@ SR = np.array(SR)
 SN = np.array(SN)
 
 
+LEGACY = ("mote_hatch", "vireo_coupe", "halden_suv")
+
+
+def volume(c, door):
+    """the box the solver samples the car in: its low corner and 2 cm cells (x, y, z). The first three cars keep the box they
+    were solved in (seats near z -0.1, roofs under 1.6 m); the others get one as far from their driver's seat and as high
+    over their roof edge (the Tolvan's cab is 2.4 m forward and its seat 1.3 m higher)"""
+    side = -1 if not door or door.endswith("L") else 1
+    x = -1.45 if door == "over" else -2.3 if side < 0 else -0.6
+    if c in LEGACY:
+        return np.array([x, -0.1, -1.3]), np.array([145, 110, 135])
+    a = next(q for q in car(c)[1]["seats"] if q["id"] == "driver")["anchors"]
+    dx = 0 if door == "over" else round((a["seat"][0] + 0.38) / 0.02) * 0.02 * -side
+    ny = max(110, int(np.ceil((a["roofEdge"][1] + 0.7) / 0.02)))
+    return np.array([x + dx, -0.1, round((a["seat"][2] - 1.22) / 0.02) * 0.02]), np.array([145, ny, 135])
+
+
 class Surf:
     def __init__(s, c, door, hard=False):
         o, e = car(c)
         s.c = c
         s.door = door
+        s.lo, s.n = volume(c, door)
         pick = lambda p: (p["ext"] or p["mat"] in ("Trim_SatinBlack", "Metal_Bright"))
         if hard:
             pick = lambda p: (not p["ext"]) and p["mat"] in ("Interior_Plastic", "Interior_SoftTouch")
-        near = lambda t: t[(t[..., 2].max(1) > -1.3) & (t[..., 2].min(1) < 1.5)]
+        z0 = s.lo[2]
+        near = lambda t: t[(t[..., 2].max(1) > z0) & (t[..., 2].min(1) < z0 + 2.8)]
         st = [near(p["tri"]) for p in o if pick(p) and p["door"] != door]
         s.static = sample(np.concatenate(st))
         s.ks = cKDTree(s.static)
@@ -197,15 +216,15 @@ class Surf:
     H = 0.02
 
     def grid(s):
-        """nearest surface sample per 2 cm cell, static and door (door in its closed frame)"""
-        side = -1 if s.door.endswith("L") or not s.door else 1
-        s.lo = np.array([-1.45 if s.door == "over" else -2.3 if side < 0 else -0.6, -0.1, -1.3])
-        s.n = np.array([145, 110, 135])
+        """nearest surface sample per 2 cm cell, static and door (door in its closed frame), in the car's volume(). The file keeps
+        the box it was made in and is made again when volume() moves it (the first three's files, from before, have none: theirs
+        never moves)"""
         fn = WORK + f'grid-{s.c}-{s.door or "none"}.npz'
         if os.path.exists(fn):
             g = np.load(fn)
-            s.gs, s.gd = g["s"], (g["d"] if s.kd is not None else None)
-            return
+            if ("lo" in g and np.allclose(g["lo"], s.lo) and (g["n"] == s.n).all()) or ("lo" not in g and s.c in LEGACY):
+                s.gs, s.gd = g["s"], (g["d"] if s.kd is not None else None)
+                return
         i = np.stack(np.meshgrid(*[np.arange(k) for k in s.n], indexing="ij"), -1).reshape(-1, 3)
         c = s.lo + (i + 0.5) * s.H
         q = lambda k, N: (lambda r: np.where(np.isfinite(r[0]), r[1], -1).astype(np.int32).reshape(s.n))(
@@ -213,7 +232,7 @@ class Surf:
         )
         s.gs = q(s.ks, 0)
         s.gd = q(s.kd, 0) if s.kd is not None else None
-        np.savez(fn, s=s.gs, d=s.gd if s.gd is not None else 0)
+        np.savez(fn, s=s.gs, d=s.gd if s.gd is not None else 0, lo=s.lo, n=s.n)
 
     def look(s, g, pts, x):
         i = np.floor((x - s.lo) / s.H).astype(int)

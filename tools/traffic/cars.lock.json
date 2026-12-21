@@ -3,7 +3,7 @@
  "repo": "https://github.com/kblood/GameSystems.git",
  "commit": "763c4ec33535a4a25216b68bc0649dd0ff669da2",
  "kit": "0.6.1",
- "parts": "995bdc39bb83d4d26ea522aa07295794cf283121125d652b6ce92f34e21b9aef",
+ "parts": "91d784de04a5c1b368fd14feea3cab99860d3953f2ae629f9d7ea67754434369",
  "cars": {
   "halden_suv": {
    "source": "export/vehicles/halden_suv.glb",
@@ -89,6 +89,93 @@
     "tools/traffic/reference/vireo_coupe.coverage.bin": {
      "sha256": "9307ffbc823580a10b1724e0bf4397944767551768e0c42c4bb2cc04fe2e8b3f",
      "bytes": 57120
+    }
+   }
+  },
+  "linden_saloon": {
+   "source": "export/vehicles/linden_saloon.glb",
+   "sha256": "5373737d3ec77f889cac5822988791fbfd2c93cf8ed52a709c4773271d4329ea",
+   "triangles": 98993,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/linden_saloon.near.bytes": {
+     "sha256": "ebadb0e0ea7afac28e8a8c4c5d6bd689abfeccbe61f4713f3745d09d1129be86",
+     "bytes": 420640,
+     "triangles": 11993,
+     "vertices": 13946,
+     "lostPct": 0.17,
+     "largestCm2": 12,
+     "throughCm2": 12
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/linden_saloon.far.bytes": {
+     "sha256": "5424660b99ad64767aeb0ddc8b2007ca80b4ac0db96c39b6ef62f05788794052",
+     "bytes": 70182,
+     "triangles": 2000,
+     "vertices": 2326,
+     "lostPct": 0.66,
+     "largestCm2": 56,
+     "throughCm2": 32
+    },
+    "tools/traffic/reference/linden_saloon.coverage.bin": {
+     "sha256": "6ca166ea9eb3abbb3883af63b7bf67bb6b8018903ade3d40c314dfb21506f49c",
+     "bytes": 70493
+    }
+   }
+  },
+  "skarv_gt": {
+   "source": "export/vehicles/skarv_gt.glb",
+   "sha256": "a465fbc0c55f68cc13ef17267c94f0cc33385396c97cd1e5cb829a1e9cfd23a8",
+   "triangles": 90959,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/skarv_gt.near.bytes": {
+     "sha256": "e08d59cd2b0fdf699c263682c413868890190f239e1560de7fc20f0bcbe1c94a",
+     "bytes": 416872,
+     "triangles": 11790,
+     "vertices": 13844,
+     "lostPct": 0.25,
+     "largestCm2": 16,
+     "throughCm2": 0
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/skarv_gt.far.bytes": {
+     "sha256": "31325d6e17955337d968ba4e63fbbe5d07434ce9695845bea1c2f0e366ecd312",
+     "bytes": 76301,
+     "triangles": 1999,
+     "vertices": 2571,
+     "lostPct": 0.18,
+     "largestCm2": 32,
+     "throughCm2": 48
+    },
+    "tools/traffic/reference/skarv_gt.coverage.bin": {
+     "sha256": "e35906d542bda747ecb6b1e2aa124b058a73a26a9abea60fa6462744e61b15bc",
+     "bytes": 58991
+    }
+   }
+  },
+  "tolvan_box": {
+   "source": "export/vehicles/tolvan_box.glb",
+   "sha256": "ba7e0017854b6290bc00207d9e53535f5175eff18ce6a026aba8dd151038384a",
+   "triangles": 165718,
+   "files": {
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/tolvan_box.near.bytes": {
+     "sha256": "f5e4ea1d629ca0dba47caad38782c5964f52eac04f9eac8f3e32cd6340a2aad4",
+     "bytes": 456572,
+     "triangles": 11990,
+     "vertices": 15384,
+     "lostPct": 0.21,
+     "largestCm2": 252,
+     "throughCm2": 8
+    },
+    "Assets/OpenCity/Traffic/Resources/OpenCityTraffic/Cars/tolvan_box.far.bytes": {
+     "sha256": "312df098516851411063c10e3f98b216fbb6180f006725c6cc7dd545b6d86482",
+     "bytes": 115039,
+     "triangles": 2947,
+     "vertices": 3893,
+     "lostPct": 0.16,
+     "largestCm2": 152,
+     "throughCm2": 92
+    },
+    "tools/traffic/reference/tolvan_box.coverage.bin": {
+     "sha256": "e5166ffddf290f0b2918a02db1142ce403a944f9c1ca84f309d2a8aa4e469a47",
+     "bytes": 90028
     }
    }
   }

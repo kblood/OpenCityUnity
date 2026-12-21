@@ -169,6 +169,7 @@ namespace OpenCity.Session
             viewport.style.marginTop = 6;
             box.Add(viewport);
             content = new VisualElement { name = "rebind-rows", pickingMode = PickingMode.Ignore };
+            content.style.flexShrink = 0; // its own height, taller than the viewport: it scrolls, its rows are never squeezed
             viewport.Add(content);
             var track = new VisualElement { pickingMode = PickingMode.Ignore };
             track.style.position = Position.Absolute;
@@ -238,6 +239,7 @@ namespace OpenCity.Session
                 _ => context.ToUpperInvariant(),
             };
             var l = Text(content, "rebind-group-" + context, title, 14, Page.Accent, true, 2);
+            l.style.flexShrink = 0;
             l.style.marginTop = first ? 6 : 14;
             l.style.marginBottom = 3;
             l.style.marginLeft = 14;
@@ -247,6 +249,7 @@ namespace OpenCity.Session
         {
             var row = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
             row.style.flexDirection = FlexDirection.Row;
+            row.style.flexShrink = 0;
             row.style.alignItems = Align.Center;
             row.style.paddingTop = row.style.paddingBottom = 2;
             row.style.paddingLeft = 14; row.style.paddingRight = 18;

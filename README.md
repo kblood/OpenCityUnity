@@ -23,11 +23,19 @@ motorcycle just north of them, and Corner Courier's ring across the street.
    desktop; arrows or W/S, the d-pad or the left stick, Enter or A, Esc or B back (the mouse works too). Automated runs
    (batch mode, -runTests, --smoke, OPENCITY_DESKTOP) skip it and start straight into play.
 5. Esc or P (Start on a gamepad) pauses: Resume, Save game, Load game, Quality (MINIMAL, LOW, MEDIUM, HIGH; kept for the
-   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls, Quit to desktop.
+   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls (rebind every
+   key and pad button), Quit to desktop.
 
 ### Controls
 
-F1 in play shows every key and pad button on one sheet (on a gamepad: Start, then Controls). The table below is made from
+Every key and pad button can be rebound on the pause menu's Controls page: up and down pick the action, left and right
+the keyboard or the gamepad column, Enter or A then the new key or button (hold Shift, Ctrl or Alt, or LB, RB or LT,
+first for a chord; Esc or Start cancels). A clash with another action in the same place (on foot, in a car, on a bike) shows
+in red; Delete or X puts one back, "Reset to defaults" all of them. The bindings are kept in `settings.json` in the game's
+data folder (never in a save game; automated runs neither read nor write it). The sheet, the tips and the prompts ("F  Enter")
+always name the current keys.
+
+F1 in play shows every key and pad button on one sheet (on a gamepad: Start, Controls, then Y). The table below is made from
 the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts the player by 15.
 
 <!-- controls:begin (made by node tools/controls-sheet.mjs from Assets/OpenCity/Session/Resources/OpenCityControls.json; F1 in the game shows the same) -->
@@ -150,7 +158,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

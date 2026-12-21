@@ -221,6 +221,7 @@ namespace OpenCity.Session
             || session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount)
             || session.Shops != null && session.Shops.Busy
             || session.Garages != null && session.Garages.Busy
+            || session.Dealer != null && session.Dealer.Busy
             || session.Saves != null && session.Saves.Loading
             || session.Downed != null && session.Downed.Down;
 

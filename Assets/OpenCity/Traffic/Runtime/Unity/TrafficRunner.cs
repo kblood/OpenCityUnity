@@ -17,7 +17,7 @@ namespace OpenCity.Traffic
     /// paint, shade and brake lamps travel as the Renderer Shader User Value. Poses come from the sim at its band rates and the views
     /// extrapolate along the heading between them. Everything simulates in the JS frame (right-handed, +z south; Unity x is -x).
     /// </summary>
-    public sealed class TrafficRunner : MonoBehaviour
+    public sealed partial class TrafficRunner : MonoBehaviour
     {
         public const double NearMeshMetres = 38, NearMeshHysteresis = 6;
         /// <summary>
@@ -114,6 +114,8 @@ namespace OpenCity.Traffic
             public Rigidbody Body;
             public BoxCollider Box;
             public int Stamp, Model = -1;
+            /// <summary>BACKLOG 80: its dynamic side, when a hit is near or has happened (TrafficRunner.Crash.cs).</summary>
+            public CrashBody Crash;
         }
 
         sealed class NearAdapter : TrafficAdapter
@@ -125,8 +127,12 @@ namespace OpenCity.Traffic
             {
                 if (Owner == null) return;
                 if (name == "traffic:honk") Owner.Honks++;
-                else if (name == "traffic:despawned" && car != null) Owner.Despawned?.Invoke(car.Id);
+                else if (name == "traffic:despawned" && car != null) { Owner.ForgetCrash(car.Id); Owner.Despawned?.Invoke(car.Id); }
             }
+            /// <summary>BACKLOG 80: whether a struck car that drives itself back into its lane may stand there (walls, trees, people), and
+            /// whether a wreck can be rolled to the kerb (not one on its side, or burning).</summary>
+            public override bool Fits(TrafficCar car, TrafficPose pose) => Owner == null || Owner.CrashFits(car, pose);
+            public override bool Rolls(TrafficCar car) => Owner == null || Owner.CrashRolls(car);
             /// <summary>BACKLOG 82: a parked car pulls out into traffic (the GameSystems hook, HIGH and MEDIUM, at most every 80 s).</summary>
             public override bool? PullOut(double observerX, double observerZ) => Owner?.PullOut?.Invoke();
             /// <summary>BACKLOG 24: the model's driving (catalog.js TRAFFIC_PROFILES via CarCatalog.ProfileOf): the truck long and slow,
@@ -179,6 +185,8 @@ namespace OpenCity.Traffic
             public MeshFilter Filter;
             public MeshRenderer Renderer;
             public int Model = -1, Lod = -1, Stamp;
+            /// <summary>The car's own dented mesh, while it draws one (BACKLOG 80).</summary>
+            public Mesh Dented;
             public double X, Z, Yaw, Stamped, Speed, Accel, Curvature, Wheelbase;
             /// <summary>Last drawn rear axle and heading (JS frame) and when, for the slip metric.</summary>
             public double RearX, RearZ, DrawnYaw, DrawnAt = double.NaN;
@@ -288,12 +296,14 @@ namespace OpenCity.Traffic
             SyncPlayer();
             HoldLaneChanges();
             ReleaseAlarmed();
+            CrashSync();
             var tick = Stopwatch.StartNew();
             scheduler.Tick(SimTime, context);
             double tickMs = tick.Elapsed.TotalMilliseconds;
             Steps++;
             if (DrawCars) UpdateViews(); else HideAll();
             UpdateProxies();
+            ArmCars();
             if (DrawSignals) Signals.Update(Traffic, observerX, observerZ);
             LastMs = sw.Elapsed.TotalMilliseconds;
             LastTickMs = tickMs;
@@ -471,13 +481,14 @@ namespace OpenCity.Traffic
                 bestS = arc.S;
                 bestD = arc.Distance;
             }
-            if (best == null) return null;
+            // a car that was in a crash stands anywhere, any way round: it drives itself back into a lane (BACKLOG 80)
+            if (best == null) return PutBack(id, x, z, yaw, paint, modelId);
             // how far it stands off the lane's line, + right (TurnSignals.LaneOffset): it is put there and steers back onto the line,
             // its indicator on until it is there (BACKLOG 82)
             var line = TrafficGraph.SampleArc(best, bestS);
             double lateral = (x - line.X) * -Math.Cos(line.Yaw) + (z - line.Z) * Math.Sin(line.Yaw);
             var car = Traffic.Spawn(best.Id, bestS, new SpawnOptions { Id = id, ModelId = modelId, Paint = paint, Speed = Math.Max(0, speed), Lateral = lateral, HoldOffset = kerb });
-            if (car != null) takenModels.Remove(id);
+            if (car != null) { takenModels.Remove(id); RestoreCrash(id); }
             return car;
         }
 
@@ -613,9 +624,10 @@ namespace OpenCity.Traffic
             EnginePose(car, out position, out rotation);
             speed = car.Speed;
             RememberTaken(id, CarCatalog.Models[CarCatalog.ModelOf(car)]);
+            KeepCrash(id);
             Traffic.Remove(id, "carjack");
             if (views.TryGetValue(id, out var v)) { views.Remove(id); Hide(v); pool.Push(v); }
-            if (proxies.TryGetValue(id, out var p)) { proxies.Remove(id); p.Go.SetActive(false); proxyPool.Push(p); }
+            if (proxies.TryGetValue(id, out var p)) { proxies.Remove(id); Drop(p); }
             return true;
         }
 
@@ -624,14 +636,15 @@ namespace OpenCity.Traffic
         void UpdateProxies()
         {
             NearestToPlayerM = double.PositiveInfinity;
-            if (PlayerBody == null && ProxyFocus == null)
+            if (PlayerBody == null && ProxyFocus == null && loose.Count == 0)
             {
-                if (proxies.Count > 0) foreach (var kv in proxies) { kv.Value.Go.SetActive(false); proxyPool.Push(kv.Value); }
+                if (proxies.Count > 0) foreach (var kv in proxies) Drop(kv.Value);
                 proxies.Clear();
                 return;
             }
             double px, pz;
             if (PlayerBody != null) { px = playerAgent.Pose.X; pz = playerAgent.Pose.Z; }
+            else if (ProxyFocus == null) { px = observerX; pz = observerZ; }
             else
             {
                 Vector3 at = ProxyFocus.position;
@@ -644,11 +657,12 @@ namespace OpenCity.Traffic
                 var pose = car.Pose;
                 double d = Math.Sqrt((pose.X - px) * (pose.X - px) + (pose.Z - pz) * (pose.Z - pz));
                 if (d < NearestToPlayerM) NearestToPlayerM = d;
-                if (d > ProxyMetres) continue;
+                if (d > ProxyMetres && !NearLoose(car)) continue;
                 if (!proxies.TryGetValue(car.Id, out var p)) proxies[car.Id] = p = NewProxy();
                 p.Stamp = frame;
                 int model = CarCatalog.ModelOf(car);
                 if (model != p.Model) Fit(p, model);
+                if (PlaceCrashed(p, car)) continue;
                 double y = pose.HasY ? pose.Y : 0;
                 var pos = origin != null ? origin.ToEngine(-pose.X, y, pose.Z) : new Vector3((float)-pose.X, (float)y, (float)pose.Z);
                 p.Body.position = pos;
@@ -656,7 +670,7 @@ namespace OpenCity.Traffic
             }
             gone.Clear();
             foreach (var kv in proxies) if (kv.Value.Stamp != frame) gone.Add(kv.Key);
-            foreach (string id in gone) { var p = proxies[id]; proxies.Remove(id); p.Go.SetActive(false); proxyPool.Push(p); }
+            foreach (string id in gone) { var p = proxies[id]; proxies.Remove(id); Drop(p); }
         }
 
         Proxy NewProxy()
@@ -670,7 +684,10 @@ namespace OpenCity.Traffic
             var body = go.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.None;
-            return new Proxy { Go = go, Tf = go.transform, Body = body, Box = box };
+            var p = new Proxy { Go = go, Tf = go.transform, Body = body, Box = box };
+            p.Crash = go.AddComponent<CrashBody>();
+            p.Crash.Init(this, p.Tf, body, box);
+            return p;
         }
 
         /// <summary>The proxy's box to <paramref name="model"/>'s size (CarCatalog.ProxyBoxes), standing on the ground: the old three
@@ -681,6 +698,13 @@ namespace OpenCity.Traffic
             p.Box.size = new Vector3(b[0], b[1], b[2]);
             p.Box.center = new Vector3(0f, b[1] * 0.5f, b[3]);
             p.Model = model;
+        }
+
+        void Drop(Proxy p)
+        {
+            Release(p.Crash);
+            p.Go.SetActive(false);
+            proxyPool.Push(p);
         }
 
         void HideAll()
@@ -773,29 +797,38 @@ namespace OpenCity.Traffic
                     v.X = pose.X; v.Z = pose.Z; v.Yaw = pose.Yaw; v.Stamped = SimTime; v.Speed = car.Speed;
                     v.Accel = car.Body ? car.Accel : 0; v.Curvature = car.Body ? car.Curvature : 0; v.Wheelbase = car.Wheelbase > 0.5 ? car.Wheelbase : SlipWheelbase;
                 }
-                Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out double x, out double z, out double yaw);
-                if (Bicycle) Follow(v, ref x, ref z, ref yaw);
+                var crash = crashes.Count > 0 && crashes.TryGetValue(car.Id, out var struck) ? struck : null;
+                double x, z, yaw;
+                if (crash != null && car.Crash == CrashState.Returning) CarryBack(car, v, out x, out z, out yaw);
+                else Carry(v, Math.Min(SimTime - v.Stamped, 0.3), out x, out z, out yaw);
+                if (Bicycle && car.Crash == CrashState.None) Follow(v, ref x, ref z, ref yaw);
                 bool police = CarCatalog.IsPolice(car.Role);
                 int model = CarCatalog.ModelOf(car);
-                int lod = d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
-                if (model != v.Model || lod != v.Lod)
+                Mesh dented = crash?.Dents?.Mesh;
+                int lod = dented != null ? 0 : d > (v.Lod == 0 ? NearMeshMetres + NearMeshHysteresis : NearMeshMetres - NearMeshHysteresis) ? 1 : 0;
+                if (model != v.Model || lod != v.Lod || dented != v.Dented)
                 {
-                    var mesh = TrafficMeshes.Car(model, lod);
+                    var mesh = dented != null ? dented : TrafficMeshes.Car(model, lod);
                     if (mesh == null) continue;
                     v.Filter.sharedMesh = mesh;
                     v.Model = model;
                     v.Lod = lod;
+                    v.Dented = dented;
                 }
                 uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
                 value |= CarCatalog.PackSignal(SignalOf(car, v));
+                if (crash != null) value = CrashLamps(crash, car, value);
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
                 if (police) LightBar(v, model, CarCatalog.Flashing(car.Role));
                 else if (v.Bar != null && v.Bar.activeSelf) v.Bar.SetActive(false);
                 double y = pose.HasY ? pose.Y : 0;
                 var p = origin != null ? origin.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);
-                v.Tf.SetPositionAndRotation(p, Quaternion.Euler(0f, CityPlacement.YawDegrees(yaw), 0f));
+                var turned = Quaternion.Euler(0f, CityPlacement.YawDegrees(yaw), 0f);
+                if (crash != null) DrawCrashed(crash, car, v, ref p, ref turned);
+                v.Tf.SetPositionAndRotation(p, turned);
                 if (!v.Visible) { v.Go.SetActive(true); v.Visible = true; }
-                MeasureSlip(car, v, x, z, yaw, lod == 0);
+                if (crash == null || !crash.Moved) MeasureSlip(car, v, x, z, yaw, lod == 0);
+                else v.DrawnAt = double.NaN;
                 drawn++;
                 if (lod == 1) far++;
             }
@@ -920,7 +953,7 @@ namespace OpenCity.Traffic
 
         CarView Spawn()
         {
-            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; reuse.BodyReady = false; reuse.Signal = TurnSignal.None; reuse.SignalUntil = 0; return reuse; }
+            if (pool.Count > 0) { var reuse = pool.Pop(); reuse.Value = uint.MaxValue; reuse.Model = reuse.Lod = -1; reuse.Dented = null; reuse.Stamped = double.NegativeInfinity; reuse.DrawnAt = double.NaN; reuse.X = double.NaN; reuse.BodyReady = false; reuse.Signal = TurnSignal.None; reuse.SignalUntil = 0; return reuse; }
             var go = new GameObject("Car");
             go.transform.SetParent(root, false);
             var v = new CarView { Go = go, Tf = go.transform, Filter = go.AddComponent<MeshFilter>(), Renderer = go.AddComponent<MeshRenderer>(), X = double.NaN, Visible = true };
@@ -934,6 +967,7 @@ namespace OpenCity.Traffic
 
         void OnDestroy()
         {
+            EndCrashes();
             Traffic?.Dispose();
             scheduler?.Dispose();
         }

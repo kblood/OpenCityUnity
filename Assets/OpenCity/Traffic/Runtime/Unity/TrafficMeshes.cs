@@ -39,11 +39,25 @@ namespace OpenCity.Traffic
         /// <param name="lod">0 near, 1 far (the far mesh's coarse lenses are marked with a wider margin).</param>
         public static Mesh Build(CarMeshData d, string name, bool keepReadable = false, int model = -1, int lod = 0)
         {
+            Arrays(d, model, lod, out var pos, out var nor, out var col, out var tri);
+            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
+            mesh.SetVertices(pos);
+            mesh.SetNormals(nor);
+            mesh.SetColors(col);
+            mesh.SetTriangles(tri, 0);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(!keepReadable);
+            return mesh;
+        }
+
+        /// <summary>The mesh's arrays in Unity's frame (<see cref="Build"/>); no Unity objects, so a worker may ask (<see cref="CarDents"/>).</summary>
+        public static void Arrays(CarMeshData d, int model, int lod, out Vector3[] pos, out Vector3[] nor, out Color32[] col, out int[] tri)
+        {
             float margin = lod == 0 ? CarCatalog.IndicatorMarginNear : CarCatalog.IndicatorMarginFar;
             int n = d.Vertices;
-            var pos = new Vector3[n];
-            var nor = new Vector3[n];
-            var col = new Color32[n];
+            pos = new Vector3[n];
+            nor = new Vector3[n];
+            col = new Color32[n];
             for (int i = 0; i < n; i++)
             {
                 pos[i] = new Vector3(-d.Position[i * 3], d.Position[i * 3 + 1], d.Position[i * 3 + 2]);
@@ -54,17 +68,9 @@ namespace OpenCity.Traffic
                 bool indicator = lamp && CarCatalog.IsIndicator(model, part, fx, fy, fz, margin);
                 col[i] = new Color32((byte)(part * 25), (byte)(lamp && fx > 0f ? 255 : 0), 0, (byte)(indicator ? 0 : 255));
             }
-            var tri = new int[d.Index.Length];
+            tri = new int[d.Index.Length];
             for (int i = 0; i + 2 < tri.Length; i += 3) { tri[i] = d.Index[i]; tri[i + 1] = d.Index[i + 2]; tri[i + 2] = d.Index[i + 1]; }
             RepairNormals(pos, nor, tri);
-            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
-            mesh.SetVertices(pos);
-            mesh.SetNormals(nor);
-            mesh.SetColors(col);
-            mesh.SetTriangles(tri, 0);
-            mesh.RecalculateBounds();
-            mesh.UploadMeshData(!keepReadable);
-            return mesh;
         }
 
         /// <summary>

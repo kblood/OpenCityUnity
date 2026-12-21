@@ -89,7 +89,7 @@ namespace OpenCity.Hud
             LegendRow(legend, MapStyle.Name(BlipKind.Waypoint), MapStyle.Colour(BlipKind.Waypoint), Shape.Diamond);
             LegendRow(legend, "GPS route", MapStyle.WaypointRoute, Shape.Line);
             LegendRow(legend, "Mission route", MapStyle.ObjectiveRoute, Shape.Line);
-            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.MissionTarget, BlipKind.MissionEnemy, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Crime })
+            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.MissionTarget, BlipKind.MissionEnemy, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Garage, BlipKind.OwnedCar, BlipKind.Crime })
                 LegendRow(legend, MapStyle.Name(k), MapStyle.Colour(k), MapStyle.Round(k) ? Shape.Circle : MapStyle.Diamond(k) ? Shape.Diamond : Shape.Square);
             // the wanted area as the map draws it (MapStyle): red in pursuit, flashing grey and blue while the police search
             LegendRow(legend, WantedAreaName, MapStyle.WantedArea, Shape.Ring);

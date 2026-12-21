@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using GameSystems.Weather;
 using OpenCity.Look;
+using OpenCity.Player;
 using OpenCity.TwoWheel.Ride;
 using OpenCity.Vehicles;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Session
 {
@@ -71,8 +71,7 @@ namespace OpenCity.Session
         void Update()
         {
             if (session == null || !session.Ready) return;
-            var kb = Keyboard.current;
-            if (kb != null && kb.yKey.wasPressedThisFrame && !session.Held && !session.Paused) Cycle();
+            if (KeyBindings.Pressed(Act.Weather) && !session.Held && !session.Paused) Cycle();
 
             float grip = CityWeather.Grip;
             bool lit = CityWeather.LampsOn;

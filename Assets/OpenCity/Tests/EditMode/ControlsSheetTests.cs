@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameSystems.Bindings;
 using NUnit.Framework;
+using OpenCity.Player;
 using OpenCity.Session;
 using OpenCity.Vehicles;
 using UnityEngine;
@@ -9,7 +11,8 @@ using UnityEngine.UIElements;
 
 namespace OpenCity.Tests
 {
-    /// <summary>BACKLOG 65: the controls table the F1 sheet and the README are made from, the sheet's own panel, the first-run tips' order.</summary>
+    /// <summary>BACKLOG 65: the controls table the F1 sheet and the README are made from, the sheet's own panel, the first-run tips' order.
+    /// BACKLOG 76: its rows and the tips are templates the current bindings fill in.</summary>
     public class ControlsSheetTests
     {
         GameObject holder;
@@ -18,6 +21,7 @@ namespace OpenCity.Tests
         public void Clean()
         {
             if (holder != null) UnityEngine.Object.DestroyImmediate(holder);
+            KeyBindings.Set.ResetAll();
         }
 
         [Test]
@@ -34,6 +38,9 @@ namespace OpenCity.Tests
                 {
                     Assert.IsFalse(string.IsNullOrWhiteSpace(row.What), $"{section.Id}: a row without what it does ({row.Keys})");
                     Assert.IsFalse(string.IsNullOrWhiteSpace(row.Keys) && string.IsNullOrWhiteSpace(row.Pad), $"{section.Id}: '{row.What}' has no key and no button");
+                    foreach (string cell in new[] { row.Keys, row.Pad, row.What })
+                        foreach (var (id, _) in BindingText.Ids(cell))
+                            Assert.IsNotNull(KeyBindings.Set.Find(id), $"{section.Id}: '{cell}' names no action '{id}'");
                 }
             }
             Assert.GreaterOrEqual(table.RowCount, 40);
@@ -42,11 +49,39 @@ namespace OpenCity.Tests
         [Test]
         public void TheTableNamesTheKeysTheGameReads()
         {
-            string all = string.Join("\n", ControlsTable.Load().Sections.SelectMany(s => s.Rows).Select(r => r.Keys + " | " + r.Pad + " | " + r.What));
+            KeyBindings.Set.ResetAll(); // the defaults
+            string all = string.Join("\n", ControlsTable.Load().Sections.SelectMany(s => s.Rows).Select(r => r.KeysText + " | " + r.PadText + " | " + r.WhatText));
             foreach (string key in new[] { "F1", "F5", "F9", "Esc", "Caps Lock", "Shift+F", "Space", "M", "J", "Y", "L", "H", "Backspace" })
                 StringAssert.Contains(key, all, key);
             StringAssert.Contains("d-pad up", all, "the lamps' pad button");
+            StringAssert.Contains("LB + X", all, "the passenger's pad chord");
+            StringAssert.Contains("LT + X", all, "the reload's pad chord");
             StringAssert.DoesNotContain("Tab", all, "Tab does nothing in play");
+            StringAssert.DoesNotContain("{", all, "every template filled in");
+            StringAssert.DoesNotContain(KeyBindings.Unbound, all, "every action the table names is bound by default");
+        }
+
+        [Test]
+        public void ARebindShowsOnTheSheetAndInTheTips()
+        {
+            KeyBindings.Set.ResetAll();
+            var mapRow = ControlsTable.Load().Find("map").Rows[0];
+            Assert.AreEqual("M", mapRow.KeysText);
+            Assert.AreEqual("Back", mapRow.PadText);
+            StringAssert.StartsWith("M opens", SessionTips.Texts[SessionTips.MapTip].text);
+            Assert.AreEqual("Backspace or d-pad down: hide  ·  F1: every control", SessionTips.Hint);
+            holder = new GameObject("session");
+            var sheet = ControlsSheet.Create(holder.transform, null);
+            var mapKeys = sheet.Labels.First(l => l.name == "controls-map-0-keys");
+            Assert.AreEqual("M", mapKeys.text);
+            Assert.IsTrue(KeyBindings.Set.Set(Act.Map, BindingSide.Keys, Chord.Parse("N")));
+            Assert.AreEqual("N", mapRow.KeysText);
+            sheet.Redraw();
+            Assert.AreEqual("N", mapKeys.text, "the sheet redraws on a new binding");
+            StringAssert.Contains("N, Esc, B or Start shut it", mapRow.WhatText);
+            StringAssert.StartsWith("N opens", SessionTips.Texts[SessionTips.MapTip].text);
+            Assert.IsTrue(KeyBindings.Set.Set(Act.HideTip, BindingSide.Keys, Chord.Parse("Shift+H")));
+            StringAssert.StartsWith("Shift+H or d-pad down: hide", SessionTips.Hint);
         }
 
         [Test]
@@ -122,6 +157,7 @@ namespace OpenCity.Tests
             {
                 Assert.IsTrue(SessionTips.Texts.TryGetValue(id, out var t), id);
                 Assert.LessOrEqual(t.text.Length, 170, $"tip {id} is short");
+                StringAssert.DoesNotContain("{", t.text, $"tip {id} has its keys filled in");
             }
         }
 

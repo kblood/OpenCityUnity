@@ -1,6 +1,6 @@
 // CarEntry.Ride: Shift+F takes a passenger seat, the rear ones included, and a tipped car is left on its upward side (lane
 // doors-passengers, BACKLOG 45; the browser's index.js toggle(ride) and nearby(from, ride), interaction.js toggle and escapeAnchors).
-//  - Shift+F (keyboard; the pad's X held 0.35 s, a tap is F) on foot: the nearest free seat that is not the driver's (GameSystems CarSeats.ByDistance, ride), its entry
+//  - Shift+F (the ride binding, BACKLOG 76; pad LB + X, or the pad's enter button X held 0.35 s, a tap is F) on foot: the nearest free seat that is not the driver's (GameSystems CarSeats.ByDistance, ride), its entry
 //    point within the car's entryRange of the feet with a clear line to it, of a car CarEntry would let the player into (stopped,
 //    upright, unlocked, not a wreck). Where no such seat is in reach Shift+F is a plain F (Shift is also sprint). Plain F never takes a
 //    passenger seat. Prompt "Shift+F  Passenger seat" / "Shift+F  Back seat", after "F  Enter" when both are offered.
@@ -27,13 +27,14 @@ using GameSystems.Vehicles;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
     public sealed partial class CarEntry
     {
-        public const string PassengerPrompt = "Shift+F  Passenger seat", BackSeatPrompt = "Shift+F  Back seat";
+        /// <summary>"Shift+F  Passenger seat" / "Shift+F  Back seat" with the player's own ride binding.</summary>
+        public static string PassengerPrompt => KeyBindings.Prompt(Act.Ride, "Passenger seat");
+        public static string BackSeatPrompt => KeyBindings.Prompt(Act.Ride, "Back seat");
         public const string NoEscapeMessage = "There’s no clear place to exit.";
         public const string Rear = "rear";
         /// <summary>m: a seat this much farther from its door than the front seat is from its own is <see cref="RidePlan.Far"/>.</summary>
@@ -77,12 +78,6 @@ namespace OpenCity.Vehicles
 
         /// <summary>A Shift+F tap from code (a HUD button, a test): acted on in the next Update like the keys.</summary>
         public void PressRide() => queuedRide = true;
-
-        static bool ShiftHeld()
-        {
-            var kb = Keyboard.current;
-            return kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-        }
 
         /// <summary>The prompt for a ride seat: the back seat or the passenger seat.</summary>
         public static string RidePrompt(CarEntrySeat seat) => seat != null && seat.role == Rear ? BackSeatPrompt : PassengerPrompt;

@@ -107,6 +107,7 @@ namespace OpenCity.Session
                         if (Physics.Linecast(me + Vector3.up * 1.4f, chest, clear, QueryTriggerInteraction.Ignore)) continue;
                         Vector3 back = me - Vector3.ProjectOnPlane(chest - me, Vector3.up).normalized * 2.2f + Vector3.up * 1.7f;
                         if (Physics.Linecast(back, chest, clear, QueryTriggerInteraction.Ignore)) continue;
+                        if (FireNearCar(me, chest)) continue;
                         best = d;
                         deathsPick = r;
                     }

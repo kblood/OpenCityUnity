@@ -18,7 +18,6 @@ using GameSystems.Parking;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -27,7 +26,8 @@ namespace OpenCity.Vehicles
     [DisallowMultipleComponent]
     public sealed class CarBreakIn : MonoBehaviour
     {
-        public const string BreakPrompt = "F  Break window";
+        /// <summary>"F  Break window" with the player's own key.</summary>
+        public static string BreakPrompt => KeyBindings.Prompt(Act.Enter, "Break window");
 
         /// <summary>Read F from the devices (off: only <see cref="Press"/>).</summary>
         public bool readKeys = true;
@@ -81,12 +81,8 @@ namespace OpenCity.Vehicles
             if (press || (readKeys && FootPressed())) Begin(car, seat);
         }
 
-        static bool FootPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.fKey.wasPressedThisFrame) || PadRules.FootX(pad); // LT held: X reloads (PadRules)
-        }
+        // F or Shift+F, pad X or LB + X; LT held: X reloads (LT + X yields)
+        static bool FootPressed() => KeyBindings.EnterOnFoot();
 
         /// <summary>The nearest locked car whose driver's or front passenger's door is in reach, and how far that door is from the feet (m).</summary>
         public bool Candidate(out PlayerCar best, out float bestMetres) => Candidate(out best, out bestMetres, out _);

@@ -13,7 +13,6 @@ using GameSystems.Vehicles;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -72,16 +71,12 @@ namespace OpenCity.Vehicles
             if (!Candidate(out var car, out var panel)) return;
             Target = car;
             Panel = panel;
-            Prompt = "E  " + CarPanelSet.Action(panel);
+            Prompt = KeyBindings.Prompt(Act.Use, CarPanelSet.Action(panel));
             if (press || (readKeys && KeyPressed())) Use(car, panel);
         }
 
-        static bool KeyPressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame);
-        }
+        // the use binding on foot (E, pad B)
+        static bool KeyPressed() => KeyBindings.Pressed(Act.Use, Ctx.Foot);
 
         void Use(PlayerCar car, CarPanel shown)
         {
@@ -97,7 +92,7 @@ namespace OpenCity.Vehicles
             }
             Uses++;
             Used?.Invoke(car, panel, panel.Open);
-            Prompt = "E  " + CarPanelSet.Action(panel);
+            Prompt = KeyBindings.Prompt(Act.Use, CarPanelSet.Action(panel));
             Panel = panel;
         }
 

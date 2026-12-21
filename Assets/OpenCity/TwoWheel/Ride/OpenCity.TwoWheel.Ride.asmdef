@@ -2,6 +2,7 @@
     "name": "OpenCity.TwoWheel.Ride",
     "rootNamespace": "OpenCity.TwoWheel.Ride",
     "references": [
+        "GameSystems.Bindings",
         "GameSystems.Soundscape",
         "OpenCity.Runtime",
         "OpenCity.Look",

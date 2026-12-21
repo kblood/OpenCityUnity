@@ -23,11 +23,19 @@ motorcycle just north of them, and Corner Courier's ring across the street.
    desktop; arrows or W/S, the d-pad or the left stick, Enter or A, Esc or B back (the mouse works too). Automated runs
    (batch mode, -runTests, --smoke, OPENCITY_DESKTOP) skip it and start straight into play.
 5. Esc or P (Start on a gamepad) pauses: Resume, Save game, Load game, Quality (MINIMAL, LOW, MEDIUM, HIGH; kept for the
-   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls, Quit to desktop.
+   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls (rebind every
+   key and pad button), Quit to desktop.
 
 ### Controls
 
-F1 in play shows every key and pad button on one sheet (on a gamepad: Start, then Controls). The table below is made from
+Every key and pad button can be rebound on the pause menu's Controls page: up and down pick the action, left and right
+the keyboard or the gamepad column, Enter or A then the new key or button (hold Shift, Ctrl or Alt, or LB, RB or LT,
+first for a chord; Esc or Start cancels). A clash with another action in the same place (on foot, in a car, on a bike) shows
+in red; Delete or X puts one back, "Reset to defaults" all of them. The bindings are kept in `settings.json` in the game's
+data folder (never in a save game; automated runs neither read nor write it). The sheet, the tips and the prompts ("F  Enter")
+always name the current keys.
+
+F1 in play shows every key and pad button on one sheet (on a gamepad: Start, Controls, then Y). The table below is made from
 the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts the player by 15.
 
 <!-- controls:begin (made by node tools/controls-sheet.mjs from Assets/OpenCity/Session/Resources/OpenCityControls.json; F1 in the game shows the same) -->
@@ -43,14 +51,14 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | G | Y | push a car on its side or roof upright |
 | **Weapons (on foot)** | | |
 | 1 / 2 / 3 | - | pistol / shotgun / rifle (again: holster) |
-| mouse wheel | d-pad left / right | previous / next gun |
+| mouse wheel | d-pad left / d-pad right | previous / next gun |
 | right mouse (hold) | LT (hold) | aim over the shoulder (draws the last gun) |
 | left mouse | RT | fire (from the hip the gun comes up first; hold: the rifle keeps firing) |
 | R | LT + X | reload (while aiming, the pad's X only reloads, never a car door) |
 | Q | R3 | swap the aiming shoulder |
 | **Cars: in, out, doors** | | |
 | F | X | get in at a door; get out (stopped); climb out of a tipped car |
-| Shift+F | X (hold) | ride as a passenger (front or back seat) |
+| Shift+F | LB + X, X (hold) | ride as a passenger (front or back seat) |
 | F at a locked car | X | break the window, then get in (a crime; may sound the alarm) |
 | F at slow traffic | X | pull the driver out and take the car (a crime) |
 | E | B | open or shut a door, the hood, the trunk or the fuel flap |
@@ -63,7 +71,7 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | H | L3 | horn |
 | C (hold) | R3 (hold) | look back |
 | mouse | right stick | look round |
-| , / . | d-pad left / right | radio: previous / next station (off is on the dial) |
+| , / . | d-pad left / d-pad right | radio: previous / next station (off is on the dial) |
 | Z / X | LB / RB | indicator left / right (again: off; it cancels itself after the turn) |
 | B | LB + RB | hazard lights on / off |
 | **Bicycle and motorcycle** | | |
@@ -86,18 +94,18 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 | drive into Slant's bay | - | Slant Motor Works: repair $90, respray $120 (E / B: again) |
 | arrows or W S, Enter or Space, Esc or Backspace | d-pad, A, B | in a shop: choose, buy, leave |
 | **Map and GPS** | | |
-| M | Back (View) | the city map (the game pauses); M, Esc, B or Start shut it |
+| M | Back | the city map (the game pauses); M, Esc, B or Start shut it |
 | drag, W A S D, arrows | left stick | pan |
 | wheel, Q / E, - / +, PgDn / PgUp | LT / RT | zoom out / in |
 | click, Enter, Space | A | set the waypoint (again on it: clear); the GPS line runs to it |
 | **Missions, weather, lamps** | | |
-| J | d-pad right | start a mission at its ring (there the d-pad does not step the gun); after a fail, try again (pad: not in a car) |
-| Y | - | bring the next weather in (clear, overcast, rain; keyboard only, a convenience) |
+| J | LB + d-pad right | start a mission at its ring; after a fail, try again (on foot at a ring d-pad right does too) |
+| Y | LB + Y | bring the next weather in (clear, overcast, rain; a convenience) |
 | L | d-pad up | the lamps of your car or bike (on by themselves in gloom) |
 | **Game** | | |
-| Esc or P | Start | pause: save, load, quality, settings, controls, quit |
-| F1 | Start, Controls | this sheet |
-| F5 / F9 | - | quick-save / quick-load (keyboard only: the pad saves and loads from Start; no save while wanted or on a mission) |
+| Esc or P | Start | pause: save, load, quality, settings, controls (rebind keys and buttons), quit |
+| F1 | Start, Controls, Y | this sheet |
+| F5 / F9 | LB + d-pad up / LB + d-pad down | quick-save / quick-load (no save while wanted or on a mission) |
 | Backspace | d-pad down | hide a tip |
 
 <!-- controls:end -->
@@ -150,7 +158,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

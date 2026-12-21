@@ -60,6 +60,8 @@ namespace OpenCity.Missions
         public readonly CashTicker Cash = new CashTicker();
         /// <summary>How long the health bar flashes after a hit (s).</summary>
         public const float HurtSeconds = 0.6f;
+        /// <summary>How high above its feet a mission target's overhead marker floats (m): a person, a car.</summary>
+        public const float TargetPersonHeight = 2.4f, TargetCarHeight = 2.9f;
         float hurtLeft;
         Vitals watched;
 
@@ -71,14 +73,14 @@ namespace OpenCity.Missions
         Texture2D minimap;
 
         public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false,
-            Wallet wallet = null, Vitals vitals = null)
+            Wallet wallet = null, Vitals vitals = null, IMissionCast cast = null)
         {
             var go = new GameObject("OpenCity Missions");
             var host = go.AddComponent<MissionHost>();
             host.Motor = motor;
             host.Origin = origin;
             host.Content = content ?? MissionContent.Load();
-            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles, wallet) { HideRefused = hideRefused };
+            host.Director = new MissionDirector(host.Content, host.PlayerJs, vehicles, wallet, cast) { HideRefused = hideRefused };
             if (vitals != null) host.Vitals = vitals;
             host.Panel = HudPanel.Create(hudTarget);
             host.minimap = host.Content.MinimapTexture();
@@ -107,7 +109,9 @@ namespace OpenCity.Missions
             var pad = Gamepad.current;
             bool padPress = pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false);
             if (ReadKeys && padPress && (Director.Failed || Director.NearStart() != null)) padInteractFrame = Time.frameCount;
+            OpenCity.Smoke.StallWatch.Main = "missions: keys";
             if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || padPress)) Director.Interact();
+            OpenCity.Smoke.StallWatch.Main = "missions: tick";
             Director.Tick(Time.deltaTime);
 
             fpsFrames++;
@@ -128,6 +132,7 @@ namespace OpenCity.Missions
             m.CarStatus = car.Car;
             if (car.Car) { m.CarHealth = car.Health; m.Engine = car.Engine ?? ""; m.EngineLevel = car.EngineLevel; m.Tyres = car.Tyres; }
             FillVitals(m, Time.unscaledDeltaTime);
+            OpenCity.Smoke.StallWatch.Main = "missions: fill";
             Director.Fill(m);
             UpdateDistrict(me);
             m.District = District;
@@ -135,11 +140,18 @@ namespace OpenCity.Missions
             m.Heading = car.Heading ?? -Motor.cameraYaw * Math.PI / 180.0;
             m.MapSpeed = driving != null ? Math.Abs(driving.Speed) : 0;
             m.Blips.Clear();
+            OpenCity.Smoke.StallWatch.Main = "missions: blips";
             Director.Blips(m.Blips);
+            OpenCity.Smoke.StallWatch.Main = "missions: markers";
             Markers.Apply(Director.Mission == null, Director.Goal());
+            // the contact to follow (yellow), the guard or the rival car (red), marked overhead (lane mission-objectives)
+            var target = Director.Target(out bool enemy, out bool targetCar);
+            Markers.ApplyTarget(target, enemy, targetCar ? TargetCarHeight : TargetPersonHeight);
+            OpenCity.Smoke.StallWatch.Main = "missions: hud";
             ModelHook?.Invoke(m);
             Panel.View.Apply(m);
             Redraws++;
+            OpenCity.Smoke.StallWatch.Main = "missions: done";
         }
 
         /// <summary>Health, armour, the hurt flash and the cash counter into the model (the counter steps by <paramref name="dt"/>).</summary>

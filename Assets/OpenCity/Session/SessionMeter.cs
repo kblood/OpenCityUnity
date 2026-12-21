@@ -55,6 +55,29 @@ namespace OpenCity.Session
         /// <summary>A hold reason shorter than this (s) does not restart a car's green-hold clock (a one-frame flicker).</summary>
         public const double GreenHoldGrace = 1;
 
+        /// <summary>
+        /// A standing car whose near side comes this close to a lane's line (m) stands in that lane: the kit's drivers stop for an
+        /// obstacle's centre within 2.05 m of their line (TrafficSystem), and a car is 1.9 m wide, so 2.05 - 0.95 (lane polish-4).
+        /// </summary>
+        public const double InTheLane = 1.1;
+
+        /// <summary>
+        /// Whether a standing car at JS (<paramref name="x"/>, <paramref name="z"/>), <paramref name="halfWidth"/> m to each side of its
+        /// centre, is in the way of a traffic car <paramref name="s"/> m along <paramref name="lane"/>: on that lane ahead of it, or on
+        /// <paramref name="next"/> (the connector it takes next, may be null), its near side within <see cref="InTheLane"/> of the line.
+        /// </summary>
+        public static bool InTheWay(TrafficEdge lane, double s, TrafficEdge next, double x, double z, double halfWidth)
+        {
+            if (lane != null)
+            {
+                var on = TrafficGraph.ProjectArc(lane, x, z);
+                if (on.S > s && on.Distance - halfWidth < InTheLane) return true;
+            }
+            return next != null && TrafficGraph.ProjectArc(next, x, z).Distance - halfWidth < InTheLane;
+        }
+
+        readonly List<(double x, double z, double yaw, double width, double length)> parkedNear = new List<(double, double, double, double, double)>();
+
         /// <summary>What a standing traffic car's junction shows: its signal's interval and green, walkers on its crossings.</summary>
         string Waiting(GameSystems.Traffic.TrafficCar car)
         {
@@ -76,8 +99,18 @@ namespace OpenCity.Session
                 }
             var shared = Session.Crowd.City?.Signals.Shared;
             if (shared != null) stillAt.Append(string.Format(Inv, "; walk {0}, gap {1}, busy {2}", shared.Walk.TryGetValue(at, out var walk) ? walk.X + "/" + walk.Z : "-", shared.Yield.Contains(at), shared.Busy.Contains(at)));
-            int ahead = 0;
+            int ahead = 0, parked = 0;
             foreach (var other in Session.Runner.Traffic.Cars) if (other.Edge == car.Edge && other.S > car.S) ahead++;
+            // lane polish-4: and the parked cars in its way, which are not traffic: the "parked" agents StreetLife puts in the hash
+            // (a left car, a reacting driver's car, a real parked car pushed off its slot), which the drivers stop for, and a drawn
+            // kerb car reaching into the lane
+            foreach (var agent in Session.Runner.Agents)
+                if (agent.Kind == "parked" && InTheWay(edge, car.S, turn, agent.Pose.X, agent.Pose.Z, TrafficRunner.CarWidthM / 2)) parked++;
+            if (Session.Parked != null)
+            {
+                Session.Parked.Footprints(parkedNear);
+                foreach (var c in parkedNear) if (InTheWay(edge, car.S, turn, c.x, c.z, c.width / 2)) parked++;
+            }
             stillAt.Append(Controller(at));
             if (Session.Street.Heads != null) stillAt.Append("; pedestrian heads ").Append(Session.Street.Heads.Describe(at));
             // what held the car itself (lane car-models): its model, a halt, its gate, a blocker it waits to pass
@@ -87,8 +120,8 @@ namespace OpenCity.Session
                 car.HaltUntil > now ? string.Format(Inv, "{0:0} s left", car.HaltUntil - now) : "-",
                 car.HeldUntil > now ? string.Format(Inv, "{0:0} s left", car.HeldUntil - now) : "-",
                 car.Gate ?? "-", car.Blocked, car.Pass?.Obstacle?.Id ?? "-", car.Abandoning));
-            return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead; {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
-                car.Edge, edge.Length - car.S, ahead, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt);
+            return string.Format(Inv, "{0} {1} m before its end, {2} cars ahead ({9} parked); {3}: {4}; walkers held {5}; {6} walkers on its crossings ({7} still{8})",
+                car.Edge, edge.Length - car.S, ahead + parked, at, signal, Session.Runner.Crossing != null && Session.Runner.Crossing(at), walkers, still, stillAt, parked);
         }
 
         /// <summary>The junction's signal controller: its interval, the stages called, the walk, and its last changes (newest first).</summary>

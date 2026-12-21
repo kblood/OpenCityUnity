@@ -152,9 +152,9 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 |---|---|---|
 | `core` (the default; the owner build's smoke) | start, the controls sheet (F1), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
-| `mission` | the drive to the far kerb, then Corner Courier with its save checks | 10 min |
+| `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 8 min |
+| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 9 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter | 2 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one

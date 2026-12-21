@@ -75,7 +75,7 @@ namespace OpenCity.Vehicles
             if (EntryClaims.Engaged != null) return;
             if (motor != null && motor.isActiveAndEnabled && !motor.Grounded) return;
             if (!Candidate(out var car, out float metres, out string seat)) return;
-            EntryClaims.Offer(this, metres);
+            EntryClaims.Offer(this, EntryClaims.Score(metres, transform.position, transform.forward, car.Model.position));
             if (!EntryClaims.Wins(this)) return;
             Prompt = BreakPrompt;
             if (press || (readKeys && FootPressed())) Begin(car, seat);

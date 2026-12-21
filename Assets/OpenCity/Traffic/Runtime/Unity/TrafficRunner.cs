@@ -539,6 +539,9 @@ namespace OpenCity.Traffic
 
         readonly Dictionary<string, SpatialAgent> agents = new Dictionary<string, SpatialAgent>();
         public int AgentCount => agents.Count;
+        /// <summary>What the host put in the hash (<see cref="SetAgent"/>): the player on foot, walkers on the carriageway, standing
+        /// vehicles ("parked"). Read-only; not while SetAgent runs.</summary>
+        public IEnumerable<SpatialAgent> Agents => agents.Values;
 
         /// <summary>
         /// Something else on the street the traffic must not drive into, at a JS pose: kind "player" (on foot: cars brake and honk),

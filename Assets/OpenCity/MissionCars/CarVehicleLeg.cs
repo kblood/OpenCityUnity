@@ -13,15 +13,15 @@ namespace OpenCity.MissionCars
     /// <summary>
     /// The missions' drive leg (lane U5e) on the player's cars: the car the player is in is <see cref="CarEntry"/>'s, so any
     /// enterable car counts as driving, and a mission with a car of its own gets it parked at its anchor (a
-    /// <see cref="PlayerCar"/> of the export's model, registered for entry). A mission is refused when its car's model is not in
-    /// the build, when its car is held back (<see cref="HeldBack"/>) or when it needs people the Unity client has none of yet (guards,
-    /// the contact, police, a rival).
+    /// <see cref="PlayerCar"/> of the export's model, registered for entry; a locked one is broken into). A mission is refused
+    /// when its car's model is not in the build or is held back (<see cref="HeldBack"/>); the people a mission needs are the
+    /// <see cref="IMissionCast"/>'s refusal.
     /// </summary>
     public sealed class CarVehicleLeg : IMissionVehicleLeg
     {
         /// <summary>The mission car's id for the runner (the export's target name); another car goes by its model id.</summary>
         public const string MissionCarId = "vehicle";
-        public const string NoModel = "its car is not in this build", NoPeople = "its people are not in this build";
+        public const string NoModel = "its car is not in this build", NoPeople = NoCast.NoPeople;
 
         /// <summary>How long a refusal stays up (browser main.js vehicleMessage).</summary>
         public const float MessageSeconds = 3.8f;
@@ -45,17 +45,15 @@ namespace OpenCity.MissionCars
         /// <summary>
         /// Drivable models whose missions stay refused (as <see cref="NoModel"/>) until their own work lands. The Tolvan box truck
         /// is in <see cref="CarCatalog.Slice"/> since BACKLOG 24, but Night Manifest (missions.json, the only mission with it) needs
-        /// BACKLOG 25 first: the truck locked to be broken into (the browser's missions/index.js passes locked), its cab-climb entry
-        /// takes and a truck-sized spawn spot checked in play. Take the id out here when 25 lands.
+        /// BACKLOG 25 first: the locked truck broken into (CarBreakIn, lane mission-objectives), its cab-climb entry takes (lane
+        /// car-models) and its spawn at the mission's anchor, checked together in play. Take the id out here when 25 lands.
         /// </summary>
         public static readonly string[] HeldBack = { "tolvan_box" };
 
-        public static string RefusalFor(MissionDefinition mission)
-        {
-            if (mission.Vehicle != null && Array.IndexOf(CarCatalog.Slice, mission.Vehicle.Model) < 0) return NoModel;
-            if (mission.Vehicle != null && Array.IndexOf(HeldBack, mission.Vehicle.Model) >= 0) return NoModel;
-            return MissionNeeds.NeedsPeople(mission) ? NoPeople : null;
-        }
+        /// <summary>Why this build cannot play <paramref name="mission"/>'s car leg: its car's model is not in it, or is held back
+        /// (night-manifest's tolvan_box), or null.</summary>
+        public static string RefusalFor(MissionDefinition mission) =>
+            mission.Vehicle != null && (Array.IndexOf(CarCatalog.Slice, mission.Vehicle.Model) < 0 || Array.IndexOf(HeldBack, mission.Vehicle.Model) >= 0) ? NoModel : null;
 
         public string Refusal(MissionDefinition mission) => RefusalFor(mission);
 
@@ -71,6 +69,8 @@ namespace OpenCity.MissionCars
             car = PlayerCar.Spawn(mission.Vehicle.Model, p + Vector3.up * 0.1f, Quaternion.Euler(0f, 180f, 0f));
             hadCar = true;
             Park(car);
+            // the export's locked car (glass-invoice's coupe, night-manifest's van): CarBreakIn's, through its window, as the browser's
+            car.Locked = mission.Vehicle.Locked;
             CarEntry.Register(car);
         }
 

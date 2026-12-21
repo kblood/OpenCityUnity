@@ -14,7 +14,7 @@ namespace OpenCity.Session
     /// to 60 m by day and 35 m at night, and all round within 8 m; a line of sight (city geometry, not cars) is cast only for those with
     /// the player in their field, at most a few rays a frame and each eye every 0.15-0.4 s by tier (<see cref="PerceptionBudget"/>).
     /// Seeing him builds the eye's confidence over 0.5-1.5 s by distance (at once while he shoots, or when it saw the crime: the
-    /// <see cref="CrimeReporter.Committed"/> crime in its sight). Full confidence identifies him when he matches the description inside the
+    /// <see cref="CrimeReporter.Committed"/> crime in its sight). Full confidence identifies him when he fits the description (<see cref="Fits"/>) inside the
     /// wanted area, or after a 2.2 s close look (9 m); an identification goes to the wanted level (<see cref="WantedLevel.Identify"/>:
     /// pursuit) every step it is kept. Gunshots (150 m), crashes (70 m) and close sprinting (10 m) are heard, half as far through a wall:
     /// the eye turns round for a moment, and a shot or crash moves the wanted area (<see cref="WantedLevel.Heard"/>). Sirens are not
@@ -89,6 +89,17 @@ namespace OpenCity.Session
         public float Confidence(string id) => id != null && eyes.TryGetValue(id, out var e) ? (float)e.Sighting.Confidence : 0f;
         public static string OfficerId(PoliceHost.Officer o) => "officer-" + o.Id;
 
+        /// <summary>
+        /// Whether what an eye sees of him fits what the police know (<see cref="Suspicion.Matches"/>): the description matches
+        /// (<see cref="WantedLevel.Matches"/>), or nothing is known of him at all (a crime nobody saw him do, or a first star an
+        /// officer witnessed before the wanted level ever looked at him). Then whoever is seen clearly inside the wanted area is the
+        /// suspect, so a unit driving past him in the search finds him (lane polish-4: before, only a 2.2 s close look could, which a
+        /// car at search pace never gives). A description he no longer fits (a car or clothes changed unseen,
+        /// <see cref="WantedLevel.ChangedDescription"/>, "Description broken") still needs a close look.
+        /// </summary>
+        public static bool Fits(WantedLevel level, VehicleDescription car, string look)
+            => level != null && (level.Matches(car, look) || level.Description == null && level.Look == null);
+
         /// <summary>Where the police believe the player is (engine): the last sighting, report or noise; false while nobody is after him.</summary>
         public bool KnownPosition(out Vector3 at)
         {
@@ -131,7 +142,7 @@ namespace OpenCity.Session
             var level = Crime.Level;
             var suspicion = new Suspicion
             {
-                Matches = level.Matches(car, look),
+                Matches = Fits(level, car, look),
                 InArea = level.InArea(js),
                 Shooting = now - Crime.LastShot < ShootingFor,
                 Lit = Helicopter != null && Helicopter.Lit,

@@ -89,11 +89,14 @@ namespace OpenCity.Hud
             LegendRow(legend, MapStyle.Name(BlipKind.Waypoint), MapStyle.Colour(BlipKind.Waypoint), Shape.Diamond);
             LegendRow(legend, "GPS route", MapStyle.WaypointRoute, Shape.Line);
             LegendRow(legend, "Mission route", MapStyle.ObjectiveRoute, Shape.Line);
-            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Crime })
+            foreach (var k in new[] { BlipKind.MissionStart, BlipKind.MissionObjective, BlipKind.MissionTarget, BlipKind.MissionEnemy, BlipKind.Shop, BlipKind.Hospital, BlipKind.PoliceStation, BlipKind.Police, BlipKind.Car, BlipKind.LastCar, BlipKind.Crime })
                 LegendRow(legend, MapStyle.Name(k), MapStyle.Colour(k), MapStyle.Round(k) ? Shape.Circle : MapStyle.Diamond(k) ? Shape.Diamond : Shape.Square);
             // the wanted area as the map draws it (MapStyle): red in pursuit, flashing grey and blue while the police search
             LegendRow(legend, WantedAreaName, MapStyle.WantedArea, Shape.Ring);
             searchSwatch = LegendRow(legend, SearchAreaName, MapStyle.SearchGrey, Shape.SearchRing);
+            // a mission's ring: stay inside the target's (yellow), get out of the rival's (red)
+            LegendRow(legend, MapStyle.FollowRingName, MapStyle.RingColour(false), Shape.Ring);
+            LegendRow(legend, MapStyle.EscapeRingName, MapStyle.RingColour(true), Shape.Ring);
             var rule = new VisualElement { pickingMode = PickingMode.Ignore };
             rule.style.height = 1; rule.style.marginTop = 10; rule.style.marginBottom = 10; rule.style.backgroundColor = Rule;
             legend.Add(rule);
@@ -258,7 +261,7 @@ namespace OpenCity.Hud
             z = CenterZ + (local.y - size.y / 2f) / Zoom;
         }
 
-        /// <summary>The model's player, blips, wanted area, route and waypoint, drawn over the map as it now stands.</summary>
+        /// <summary>The model's player, blips, wanted area, mission ring, route and waypoint, drawn over the map as it now stands.</summary>
         public void Apply(HudModel m)
         {
             model = m;
@@ -288,6 +291,9 @@ namespace OpenCity.Hud
             // only while the player is wanted, in the legend's colours (lane polish-3: a blue circle showed at 0 stars)
             if (MapStyle.AreaShown(m))
                 Ring(p, WorldToViewport(m.WantedAreaX, m.WantedAreaZ), (float)(m.WantedAreaRadius * Zoom), MapStyle.AreaColour(m.WantedAreaPursuit, Time.unscaledTime));
+            // a mission's ring over it: the target's to stay in, or the rival's reach to leave
+            if (MapStyle.RingShown(m))
+                Ring(p, WorldToViewport(m.MissionRingX, m.MissionRingZ), (float)(m.MissionRingRadius * Zoom), MapStyle.RingColour(m.MissionRingEnemy));
             if (m.Route.Count > 1)
             {
                 p.lineJoin = LineJoin.Round;

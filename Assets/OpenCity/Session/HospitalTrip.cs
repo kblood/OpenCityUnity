@@ -54,7 +54,7 @@ namespace OpenCity.Session
             else Motor.Teleport(ground + Vector3.up * 0.05f, yaw.eulerAngles.y);
             LastBill = Wallet != null ? HospitalRules.Bill(Wallet) : 0;
             if (Police != null) Police.StandDown();
-            else Crime?.Level.Clear();
+            else Crime?.ClearWanted();
             Trips++;
             Debug.Log(FormattableString.Invariant($"[session] down: at {h.Id} JS ({h.X:0.0}, {h.Z:0.0}), bill ${LastBill}, cash ${(Wallet != null ? Wallet.Cash : 0)}, wanted cleared"));
         }

@@ -24,6 +24,8 @@ namespace OpenCity.Hud
         readonly VisualElement arrow = new VisualElement { name = "minimap-player", pickingMode = PickingMode.Ignore };
         /// <summary>Lane police-perception: the wanted area, a circle under the blips.</summary>
         readonly VisualElement area = new VisualElement { name = "minimap-wanted-area", pickingMode = PickingMode.Ignore };
+        /// <summary>A mission's ring (stay close to the target, get out of the rival's reach): over the wanted area, under the route.</summary>
+        readonly VisualElement ringLayer = new VisualElement { name = "minimap-mission-ring", pickingMode = PickingMode.Ignore };
         /// <summary>BACKLOG 61: the GPS route still ahead, a line under the blips.</summary>
         readonly VisualElement routeLayer = new VisualElement { name = "minimap-route", pickingMode = PickingMode.Ignore };
         readonly List<Vector2> routeAt = new List<Vector2>();
@@ -41,6 +43,14 @@ namespace OpenCity.Hud
         public Vector2 AreaOffset => areaAt;
         public float AreaRadiusPx => areaRadius;
         public Color AreaColour => areaColour;
+        Vector2 ringAt;
+        float ringRadius;
+        Color ringColour;
+        /// <summary>The mission ring as drawn: shown, its centre offset from the panel centre (px), radius (px) and colour.</summary>
+        public bool RingShown => ringLayer.resolvedStyle.display != DisplayStyle.None && ringRadius > 0f;
+        public Vector2 RingOffset => ringAt;
+        public float RingRadiusPx => ringRadius;
+        public Color RingColour => ringColour;
         /// <summary>Flashes per second of the searched area (<see cref="MapStyle.SearchFlashHz"/>).</summary>
         public const float AreaFlashHz = MapStyle.SearchFlashHz;
         Texture2D raster;
@@ -66,6 +76,11 @@ namespace OpenCity.Hud
             area.style.display = DisplayStyle.None;
             area.generateVisualContent += DrawArea;
             Add(area);
+            ringLayer.style.position = Position.Absolute;
+            ringLayer.style.left = 0; ringLayer.style.top = 0; ringLayer.style.right = 0; ringLayer.style.bottom = 0;
+            ringLayer.style.display = DisplayStyle.None;
+            ringLayer.generateVisualContent += DrawRing;
+            Add(ringLayer);
             routeLayer.style.position = Position.Absolute;
             routeLayer.style.left = 0; routeLayer.style.top = 0; routeLayer.style.right = 0; routeLayer.style.bottom = 0;
             routeLayer.generateVisualContent += DrawRoute;
@@ -100,18 +115,27 @@ namespace OpenCity.Hud
         /// <summary>The browser's radius: 52 m, plus 1.65 m per m/s of speed up to 42 m more.</summary>
         public static double RadiusFor(double speed) => BaseRadius + Math.Min(MaxExtra, speed * ExtraPerSpeed);
 
-        /// <summary>Lane police-perception: while there is a wanted area the map zooms out (up to this radius, m) so its circle shows.</summary>
+        /// <summary>Lane police-perception: while there is a wanted area (or a mission ring) the map zooms out (up to this radius, m) so its circle shows.</summary>
         public const double MaxWantedRadius = 240;
 
         /// <summary>The radius the map shows: <see cref="RadiusFor"/>, or wider so the wanted area (<paramref name="areaRadius"/> m round a
         /// centre <paramref name="areaDistance"/> m off) fits with a margin, up to <see cref="MaxWantedRadius"/>.</summary>
-        public static double ViewRadius(double speed, double areaRadius, double areaDistance)
+        public static double ViewRadius(double speed, double areaRadius, double areaDistance) => ViewRadius(speed, areaRadius, areaDistance, 0, 0);
+
+        /// <summary>The radius the map shows with a mission ring too: wide enough for the larger of the wanted area's fit and the ring's
+        /// (<paramref name="ringRadius"/> m round a centre <paramref name="ringDistance"/> m off), with the same margin and the same
+        /// <see cref="MaxWantedRadius"/>; a radius of 0 leaves that circle out.</summary>
+        public static double ViewRadius(double speed, double areaRadius, double areaDistance, double ringRadius, double ringDistance)
         {
             double r = RadiusFor(speed);
-            if (areaRadius <= 0) return r;
-            double fit = Math.Max(areaRadius * 1.2, areaDistance + areaRadius * 0.35);
+            double fit = Math.Max(Fit(areaRadius, areaDistance), Fit(ringRadius, ringDistance));
+            if (fit <= 0) return r;
             return Math.Max(r, Math.Min(MaxWantedRadius, fit));
         }
+
+        /// <summary>The radius (m) that shows a circle of <paramref name="radius"/> m round a centre <paramref name="distance"/> m off
+        /// with a margin; 0 for no circle.</summary>
+        static double Fit(double radius, double distance) => radius <= 0 ? 0 : Math.Max(radius * 1.2, distance + radius * 0.35);
 
         double shownRadius;
         /// <summary>The radius drawn now (m): eases towards <see cref="ViewRadius"/> so the zoom does not jump.</summary>
@@ -128,7 +152,9 @@ namespace OpenCity.Hud
         {
             bool wantedArea = MapStyle.AreaShown(m);
             double areaDistance = wantedArea ? Math.Sqrt((m.WantedAreaX - m.MapX) * (m.WantedAreaX - m.MapX) + (m.WantedAreaZ - m.MapZ) * (m.WantedAreaZ - m.MapZ)) : 0;
-            double target = ViewRadius(m.MapSpeed, wantedArea ? m.WantedAreaRadius : 0, areaDistance);
+            bool missionRing = MapStyle.RingShown(m);
+            double ringDistance = missionRing ? Math.Sqrt((m.MissionRingX - m.MapX) * (m.MissionRingX - m.MapX) + (m.MissionRingZ - m.MapZ) * (m.MissionRingZ - m.MapZ)) : 0;
+            double target = ViewRadius(m.MapSpeed, wantedArea ? m.WantedAreaRadius : 0, areaDistance, missionRing ? m.MissionRingRadius : 0, ringDistance);
             // ease the zoom (about a second) when it changes by more than the speed's own few metres; the first frame snaps
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             shownRadius = shownRadius <= 0 || Math.Abs(target - shownRadius) < 3 ? target : shownRadius + (target - shownRadius) * (1 - Math.Exp(-3.0 * dt));
@@ -146,6 +172,7 @@ namespace OpenCity.Hud
                 map.style.scale = new Scale(new Vector3(s, s, 1f));
             }
             ApplyArea(m, screenPpm, half);
+            ApplyRing(m, screenPpm);
             ApplyRoute(m, screenPpm, half);
             int count = 0;
             foreach (var b in m.Blips)
@@ -181,6 +208,17 @@ namespace OpenCity.Hud
             // red while they have him; searching, it flashes grey and blue (the pause map's colours and legend, MapStyle)
             areaColour = MapStyle.AreaColour(m.WantedAreaPursuit, Time.unscaledTime);
             area.MarkDirtyRepaint();
+        }
+
+        void ApplyRing(HudModel m, double screenPpm)
+        {
+            bool on = MapStyle.RingShown(m);
+            ringLayer.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) { ringRadius = 0f; return; }
+            ringAt = Offset(m.MissionRingX - m.MapX, m.MissionRingZ - m.MapZ, m.Heading, screenPpm);
+            ringRadius = (float)(m.MissionRingRadius * screenPpm);
+            ringColour = MapStyle.RingColour(m.MissionRingEnemy);
+            ringLayer.MarkDirtyRepaint();
         }
 
         /// <summary>The route's points within reach of the panel, as offsets from its centre; the line is cut where it leaves the panel well behind.</summary>
@@ -240,6 +278,23 @@ namespace OpenCity.Hud
             p.fillColor = new Color(areaColour.r, areaColour.g, areaColour.b, 0.22f);
             p.Fill();
             p.strokeColor = new Color(areaColour.r, areaColour.g, areaColour.b, 0.9f);
+            p.lineWidth = 2f;
+            p.Stroke();
+        }
+
+        /// <summary>The mission ring: led by its rim (a 2 px stroke), the inside only tinted, so the wanted area under it still reads.</summary>
+        void DrawRing(MeshGenerationContext ctx)
+        {
+            if (ringRadius <= 0f) return;
+            var p = ctx.painter2D;
+            float half = Diameter / 2f - RimWidth;
+            Vector2 c = new Vector2(half, half) + ringAt;
+            p.BeginPath();
+            p.Arc(c, ringRadius, 0f, 360f);
+            p.ClosePath();
+            p.fillColor = new Color(ringColour.r, ringColour.g, ringColour.b, 0.10f);
+            p.Fill();
+            p.strokeColor = new Color(ringColour.r, ringColour.g, ringColour.b, 0.9f);
             p.lineWidth = 2f;
             p.Stroke();
         }

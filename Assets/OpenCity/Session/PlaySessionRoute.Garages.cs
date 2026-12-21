@@ -35,6 +35,9 @@ namespace OpenCity.Session
                 yield return OwnStart("garages", g.X - fx * 12 + 3, g.Z - fz * 12, g.Yaw);
                 if (Failed) yield break;
                 KeepAliveAll();
+                // a garage turns a wanted man away ('Lose the police first'): an earlier leg's crime (witnesses still on the phone on
+                // MINIMAL) is forgotten here, and again just before the stop, so this leg tests storing, not the refusal
+                if (s.Crime != null && (s.Crime.Stars > 0 || s.Crime.Reporting)) { Say("garages: wanted from an earlier leg, cleared"); s.Crime.ClearWanted(); }
                 var traffic = s.Runner.Traffic;
                 foreach (var c in traffic.Cars.Where(c => c.Role == "civilian").ToList())
                     if (Math.Abs(c.Pose.X - g.X) < 60 && Math.Abs(c.Pose.Z - (g.Z - fz * 9)) < 14) traffic.Remove(c.Id, "smoke-garages");
@@ -66,6 +69,7 @@ namespace OpenCity.Session
                     rig.Keys(new[] { w ? Key.W : Key.None, left ? Key.A : right ? Key.D : Key.None }.Where(k => k != Key.None).ToArray());
                     yield return null;
                 }
+                if (s.Crime != null) s.Crime.ClearWanted();
                 rig.Keys(Key.Space);
                 for (float until = Time.time + 4f; car.Rig.Body.linearVelocity.magnitude > 0.2f && Time.time < until;) yield return null;
                 rig.Keys();

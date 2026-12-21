@@ -158,6 +158,14 @@ namespace OpenCity.Look
             return clip;
         }
 
+        /// <summary>
+        /// Only the tree rows of the rectangle (the rows <see cref="Clip"/> keeps, same <c>fields.trees</c> layout): the cheap
+        /// take for every adopted tile's trunk colliders (<c>TileTrunks</c>), which leaves <see cref="ClipFurniture"/> blanking
+        /// the trees.
+        /// </summary>
+        public float[] ClipTrees(float x0, float z0, float x1, float z1) =>
+            Keep(trees, fields.trees, Point(x => x.x >= x0 && x.x < x1 && x.z >= z0 && x.z < z1, "x", "z"));
+
         delegate bool RowFilter(Rows rows, int index, float[] row);
 
         static RowFilter Point(Func<(float x, float z), bool> inside, string xField, string zField) =>

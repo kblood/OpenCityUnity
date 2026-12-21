@@ -28,7 +28,7 @@ namespace OpenCity.TwoWheel.Ride
             new Spot(BikeCatalog.Bicycle, 79.0, 92.5, 0.5),
         };
 
-        static int Mask => PlayerBike.GroundMask & ~(1 << 2);
+        static int Mask => PlayerBike.GroundMask & ~(1 << 2) & ~Tiers.PhysicsLayers.StreetSolidMask;
 
         /// <summary>Parks the bikes (the tiles round them must be loaded). A spot with no ground or with something in it is left
         /// empty and logged.</summary>

@@ -337,6 +337,8 @@ namespace OpenCity.Look
             public float X0, Z0, X1, Z1;
             /// <summary>The stub's lamps, signal poles and props of the tile (<see cref="LookStub.ClipFurniture"/>), as dressed.</summary>
             public LookStub Furniture;
+            /// <summary>The tile's street-tree trunk colliders (null when it has no trees or there is no stub).</summary>
+            public TileTrunks Trunks;
         }
 
         /// <summary>Raised once a tile's look is in; <see cref="Adopted"/> lists the tiles in now (lane smash-props).</summary>
@@ -382,6 +384,9 @@ namespace OpenCity.Look
                 Root = root, Holder = dress.Holder, Lamps = dress.Lamps, X0 = x0, Z0 = z0, X1 = x1, Z1 = z1,
                 Furniture = Stub != null ? Stub.ClipFurniture(x0, z0, x1, z1) : null,
             };
+            if (Stub != null && dress.Holder != null) // the trunks stand in the look's frame (the holder)
+                try { adopted.Trunks = TileTrunks.Build(root.transform, dress.Holder, Stub.ClipTrees(x0, z0, x1, z1), Stub.fields.trees, Stub.curb); }
+                catch (Exception e) { Debug.LogException(e); }
             var tile = new Tile { Root = root, Markings = dress.Markings, Trees = dress.Trees, Adopted = adopted };
             tiles.Add(tile);
             TilesDressed++;

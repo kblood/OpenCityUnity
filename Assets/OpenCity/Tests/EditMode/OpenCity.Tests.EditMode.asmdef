@@ -21,6 +21,7 @@
         "GameSystems.Vehicles",
         "GameSystems.Vehicles.Unity",
         "OpenCity.Vehicles",
+        "OpenCity.TwoWheel.Ride",
         "OpenCity.Traffic",
         "OpenCity.TrafficCore",
         "GameSystems.Traffic",

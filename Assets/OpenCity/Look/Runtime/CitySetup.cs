@@ -93,7 +93,7 @@ namespace OpenCity.Look
         public static Quaternion UnityYaw(double jsYaw) => Quaternion.Euler(0f, CityPlacement.YawDegrees(jsYaw), 0f);
 
         /// <summary>The ground under a JS point in engine space (the height 0 where there is none); vehicles are not ground.</summary>
-        public Vector3 Ground(double jsX, double jsZ, int mask = Physics.DefaultRaycastLayers & ~Tiers.PhysicsLayers.VehicleMask)
+        public Vector3 Ground(double jsX, double jsZ, int mask = Physics.DefaultRaycastLayers & ~Tiers.PhysicsLayers.VehicleMask & ~Tiers.PhysicsLayers.StreetSolidMask)
         {
             Vector3 p = Engine(jsX, 0, jsZ);
             if (Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out RaycastHit hit, 80f, mask, QueryTriggerInteraction.Ignore)) p.y = hit.point.y;

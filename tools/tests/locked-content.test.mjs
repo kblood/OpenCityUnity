@@ -38,8 +38,10 @@ test('syncLocked copies the lane files into a slot, keeps right ones, prunes sta
     put(slot, `${CITY_EXPORT_DIR}/layout.json`, 'L');
     put(slot, `${CITY_EXPORT_DIR}/tiles/9_9.bin`, 'old');
     put(slot, 'Packages/com.gamesystems.core/Runtime/A.cs', 'class A { changed }');
+    put(slot, 'Packages/com.gamesystems.garages/Runtime/B.cs', 'class B {}');
     const result = syncLocked(lane, slot);
-    assert.deepEqual({ copied: result.copied, kept: result.kept, pruned: result.pruned }, { copied: 3, kept: 1, pruned: 1 });
+    assert.deepEqual({ copied: result.copied, kept: result.kept, pruned: result.pruned }, { copied: 3, kept: 1, pruned: 2 });
+    assert.ok(!existsSync(join(slot, 'Packages/com.gamesystems.garages')), 'a kit no lock names (another lane\'s, left in the slot) is removed whole');
     assert.equal(readFileSync(join(slot, 'Packages/com.gamesystems.core/Runtime/A.cs'), 'utf8'), 'class A {}');
     assert.ok(!existsSync(join(slot, `${CITY_EXPORT_DIR}/tiles/9_9.bin`)));
     assert.deepEqual(verifyLocked(slot), []);

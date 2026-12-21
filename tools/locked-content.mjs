@@ -65,6 +65,17 @@ export function pruneLocked(root, files = lockedFiles(root)) {
     }
   };
   for (const d of lockedDirs(root)) walk(join(root, d));
+  // A kit folder no lock names (another lane's kit left in a shared slot, whose `git clean` keeps Packages/com.gamesystems.*)
+  // would still compile into this lane's project: remove it whole. No kit package is committed, so all of them come from a lock.
+  if (existsSync(join(root, 'kits.lock.json'))) {
+    const kits = new Set(Object.keys(readJson(join(root, 'kits.lock.json')).packages ?? {}));
+    const packages = join(root, 'Packages');
+    if (existsSync(packages)) for (const e of readdirSync(packages, { withFileTypes: true })) {
+      if (!e.isDirectory() || !e.name.startsWith('com.gamesystems.') || kits.has(e.name)) continue;
+      rmSync(join(packages, e.name), { recursive: true, force: true });
+      removed.push(`Packages/${e.name}/`);
+    }
+  }
   return removed;
 }
 

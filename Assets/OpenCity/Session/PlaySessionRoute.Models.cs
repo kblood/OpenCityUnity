@@ -28,6 +28,24 @@ namespace OpenCity.Session
                 meter.Begin("models");
                 if (s.Police != null) { s.Police.StandDown(); s.Police.enabled = false; }
                 if (s.CarEntry.State != CarEntry.Phase.OnFoot) { yield return GetOut(); if (Failed) yield break; }
+                // the street these cars pull out onto, cleared of the earlier legs' cars: the doors leg's vireo on the next kerb spot and
+                // the wreck leg's burnt-out halden 20 m on stood in the way of the Linden and the truck (150 s each, vehicles smoke)
+                Tow("models");
+                double fromZ = WreckSpotsZ.Min() - 12, toZ = WreckSpotsZ.Max() + 70;
+                var inTheWay = CarEntry.Cars.Where(o =>
+                {
+                    if (o == null || o.Model == null || o == s.CarEntry.Car) return false;
+                    Vector2 js = s.City.Js(o.Model.position);
+                    return js.x > WreckKerbX - 3.0 && js.x < WreckKerbX + 5.5 && js.y > fromZ && js.y < toZ;
+                }).ToList();
+                foreach (var o in inTheWay)
+                {
+                    CarEntry.Unregister(o);
+                    s.Cars.Remove(o);
+                    UnityEngine.Object.Destroy(o.gameObject);
+                }
+                if (inTheWay.Count > 0) Say($"models: cleared {inTheWay.Count} earlier leg car(s) off the kerb and lane ({string.Join(", ", inTheWay.Select(o => o.Data.Id))})");
+                yield return null;
                 foreach (string id in NewModels)
                 {
                     yield return OneModel(id);

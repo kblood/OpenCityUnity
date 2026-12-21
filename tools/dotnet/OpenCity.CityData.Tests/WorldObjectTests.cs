@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using OpenCity.CityData;
 
@@ -38,6 +41,39 @@ namespace OpenCity.CityData.Tests
             }
             TestContext.WriteLine($"{reach} drawn boxes in reach; " + string.Join(", ", kinds.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
             Assert.IsEmpty(faults, $"{faults.Count} faults:\n" + string.Join("\n", faults.Take(40)));
+        }
+
+        /// <summary>The look draws the city from its own rows (the look stub), not from the export's boxes: what those put in reach has a
+        /// body in the export too, or a row that says why not. Doors: a shut one gets its body from TileDoors.</summary>
+        [Test]
+        public void TheLookDrawsNothingInReachWithoutABody()
+        {
+            using var gz = new GZipStream(File.OpenRead(Path.Combine(Project.Root, "Assets", "OpenCity", "Look", "Resources", "OpenCityLook", "Stub", "ledger-heights.stub.bytes")), CompressionMode.Decompress);
+            var stub = JsonDocument.Parse(gz).RootElement;
+            var drawn = new List<BoxRow>();
+            void Add(JsonElement owner, string set)
+            {
+                if (!owner.TryGetProperty(set, out var data) || data.ValueKind != JsonValueKind.Array) return;
+                var fields = stub.GetProperty("fields").GetProperty(set).EnumerateArray().Select(f => f.GetString()).ToList();
+                var values = data.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                double At(int row, string field, double or = 0) { int f = fields.IndexOf(field); return f < 0 ? or : values[row * fields.Count + f]; }
+                for (int r = 0; r < values.Length / fields.Count; r++)
+                    drawn.Add(new BoxRow { X = At(r, "x"), Y = At(r, "y"), Z = At(r, "z"), Width = At(r, "width"), Height = At(r, "height"), Depth = At(r, "depth", 0.02), Yaw = At(r, "yaw"), Pitch = At(r, "pitch") });
+            }
+            foreach (var site in stub.GetProperty("sites").EnumerateArray()) foreach (string set in new[] { "boxes", "glass", "details" }) Add(site, set);
+            Add(stub, "structures");
+            Add(stub, "panes");
+            // the export's bodies of every imported tile, unseen, with the look's boxes in those tiles drawn round them; as one tile,
+            // for a building may stand across a tile's edge
+            double curb = Project.Export.Layout.Curb;
+            var tiles = Tiles().ToList();
+            var all = new CityTile { Key = "look", Boxes = tiles.SelectMany(t => t.Boxes).Where(b => WorldObjects.TileBody(b, curb, out _))
+                .Select(b => { WorldObjects.TileBody(b, curb, out var body); body.Flags = BoxRow.Solid | BoxRow.Hidden; return body; })
+                .Concat(drawn.Where(d => tiles.Any(t => d.X >= t.Bounds.MinX && d.X < t.Bounds.MaxX && d.Z >= t.Bounds.MinZ && d.Z < t.Bounds.MaxZ))).ToArray() };
+            var faults = WorldObjectAudit.Boxes(all, curb, out int reach);
+            TestContext.WriteLine($"{drawn.Count} boxes in the look, {reach} in reach");
+            Assert.That(reach, Is.GreaterThan(1000));
+            Assert.IsEmpty(faults, $"{faults.Count} faults:\n" + string.Join("\n", faults.Take(200)));
         }
 
         [Test]

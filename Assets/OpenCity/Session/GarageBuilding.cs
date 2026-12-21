@@ -10,7 +10,7 @@ namespace OpenCity.Session
     /// walls, a flat roof, an orange band over the door and a roll-up door of slats that rises into the head of the opening.
     /// The root stands on the pavement at the middle of the door, its +z the way a car drives in. Walls and the closed door are
     /// solid (layer 0, so cars and the camera stop at them); the roof and the band over the door have no collider, so the city's
-    /// ground ray (from 30 m up) still finds the floor inside. About a dozen boxes: cheap on every tier.
+    /// ground ray (from 30 m up) still finds the floor inside, and the 3.4 m box truck he may own still gets in. About a dozen boxes: cheap on every tier.
     /// </summary>
     public sealed class GarageBuilding : MonoBehaviour
     {
@@ -98,7 +98,7 @@ namespace OpenCity.Session
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             part.name = name;
-            if (!solid) Destroy(part.GetComponent<Collider>());
+            if (!solid) StreetMarks.Bare(part);
             part.layer = 0;
             part.transform.SetParent(parent != null ? parent : transform, false);
             part.transform.localPosition = at;

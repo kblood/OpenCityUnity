@@ -10,7 +10,7 @@ namespace OpenCity.EditorTools.Crowd
     /// <summary>
     /// Bakes the crowd's street for a player build (U7b): Generated/Resources/CrowdGraph.bytes (the export's graph.json) and
     /// CrowdStreet.bytes (CrowdCity.StreetJson: carriageways, pavement, districts, the solids by the walk lines). The game reads
-    /// them with CrowdCity.FromTexts, the same path the dotnet soak takes from the export. Rebuilt when the export changes.
+    /// them with CrowdCity.FromTexts, the same path the dotnet soak takes from the export. Rebuilt when the export or CrowdCity.StreetVersion changes.
     /// </summary>
     public static class CrowdStreetBuilder
     {
@@ -22,7 +22,7 @@ namespace OpenCity.EditorTools.Crowd
         {
             var export = CityExport.Open(CityImport.CityImporter.ExportDir, verify: false);
             string sha = export.Lock.ExportSha256;
-            if (File.Exists(GraphPath) && File.Exists(StreetPath) && File.ReadAllText(StreetPath).Contains($"\"exportSha256\":\"{sha}\""))
+            if (File.Exists(GraphPath) && File.Exists(StreetPath) && File.ReadAllText(StreetPath).Contains(CrowdCity.StreetStamp(export)))
                 return $"crowd street up to date ({sha.Substring(0, 12)})";
             Directory.CreateDirectory(Dir);
             string graph = File.ReadAllText(Path.Combine(CityImport.CityImporter.ExportDir, "graph.json"));

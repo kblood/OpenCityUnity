@@ -111,11 +111,18 @@ namespace OpenCity.Session
             go.transform.SetParent(parent, false);
             go.transform.localPosition = at;
             go.transform.localScale = size;
-            if (!solid) Object.Destroy(go.GetComponent<Collider>());
+            if (!solid) Bare(go);
             var r = go.GetComponent<MeshRenderer>();
             r.sharedMaterial = m;
             r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             return go;
+        }
+
+        /// <summary>Takes a primitive's collider off (at once in the editor, where the catalogue's test builds the props).</summary>
+        public static void Bare(GameObject go)
+        {
+            var c = go.GetComponent<Collider>();
+            if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c);
         }
 
         static void Draw(GameObject go, Mesh mesh, Material m)

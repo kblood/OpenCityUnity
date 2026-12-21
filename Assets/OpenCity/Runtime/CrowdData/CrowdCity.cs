@@ -497,6 +497,12 @@ namespace OpenCity.CrowdData
             return WalkGraph.Build(nodes, data, curb);
         }
 
+        /// <summary>Raise it when the solids of the street text change with the same export (2: the catalogue's bodies, a bus stop's pole and bench).</summary>
+        public const int StreetVersion = 2;
+
+        /// <summary>What a baked street text starts with when it is this code's work on this export.</summary>
+        public static string StreetStamp(CityExport export) => $"\"exportSha256\":\"{export.Lock.ExportSha256}\",\"streetVersion\":{StreetVersion}";
+
         /// <summary>
         /// The street text of the export: curb, districts, the tiles' carriageways, alleys and pavement slabs, and the solids a
         /// walker can reach (within 2 m of a walk line's strip) as circles and boxes with their height ranges.
@@ -510,7 +516,7 @@ namespace OpenCity.CrowdData
             var inv = CultureInfo.InvariantCulture;
             string N(double v) => Math.Round(v, 4).ToString("R", inv);
             var sb = new StringBuilder();
-            sb.Append("{\"schema\":\"").Append(StreetSchema).Append("\",\"exportSha256\":\"").Append(export.Lock.ExportSha256).Append("\",\"curb\":").Append(N(export.Layout.Curb));
+            sb.Append("{\"schema\":\"").Append(StreetSchema).Append("\",").Append(StreetStamp(export)).Append(",\"curb\":").Append(N(export.Layout.Curb));
             sb.Append(",\"districts\":[");
             for (int i = 0; i < export.Layout.Districts.Count; i++)
             {

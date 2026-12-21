@@ -98,7 +98,8 @@ namespace OpenCity.CityData
             // placed at runtime, solid
             new WorldObject { Name = "walk signal", Maker = BodyMaker.Own, Shape = "capsule round the pole", Layer = StreetSolid, Car = true, Walker = true, Crowd = true, Traffic = true,
                 PlacedBy = new[] { "PedestrianHeads" } },
-            Own("garage", "walls, the shut door and the head over the opening; the roof has none, so the ground ray reaches the floor", Default, "GarageBuilding"),
+            new WorldObject { Name = "garage", Maker = BodyMaker.Own, Shape = "walls and the shut door", Layer = Default, Car = true, Walker = true, PlacedBy = new[] { "GarageBuilding" },
+                Why = "the roof has none, so the ground ray reaches the floor; nor has the head over the door (2.45 m up): the box truck he can own and store is 3.4 m tall" },
             Own("dealer", "booth walls, flag poles, sign posts and the sign board; paint, pennants and trim have none", Default, "CarDealerHost"),
             Own("city edge", "a wall 60 m high", IgnoreRaycast, "CityEdge"),
             new WorldObject { Name = "parked car", Maker = BodyMaker.Own, Shape = "box, until it wakes as a car", Layer = Vehicle, Car = true, Walker = true, Crowd = true, Traffic = true, PlacedBy = new[] { "ParkedCars" } },

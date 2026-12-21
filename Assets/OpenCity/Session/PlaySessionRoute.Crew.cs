@@ -156,9 +156,22 @@ namespace OpenCity.Session
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
                 // its foot over the roof (the car data's height): 0 when it stands on it; the first fit floated 0.8 m over it
-                float over = bar != null && bar.TryGetComponent<Renderer>(out var barLook)
-                    ? s.Jack.Stolen.Model.InverseTransformPoint(new Vector3(barLook.bounds.center.x, barLook.bounds.min.y, barLook.bounds.center.z)).y - s.Jack.Stolen.Data.DimensionsM.y
-                    : float.NaN;
+                // measured in the car's own frame (its mesh corners), so a car tilted on a kerb or against another car reads true
+                // (the world bounds of a tilted bar read 0.25 m low: HIGH police smoke, car nosed into a parked SUV)
+                float over = float.NaN;
+                if (bar != null && bar.TryGetComponent<MeshFilter>(out var barMesh) && barMesh.sharedMesh != null)
+                {
+                    Bounds lb = barMesh.sharedMesh.bounds;
+                    float foot = float.PositiveInfinity;
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        Vector3 c = lb.center + Vector3.Scale(lb.extents, new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
+                        foot = Mathf.Min(foot, s.Jack.Stolen.Model.InverseTransformPoint(bar.TransformPoint(c)).y);
+                    }
+                    over = foot - s.Jack.Stolen.Data.DimensionsM.y;
+                }
+                else if (bar != null && bar.TryGetComponent<Renderer>(out var barLook))
+                    over = s.Jack.Stolen.Model.InverseTransformPoint(new Vector3(barLook.bounds.center.x, barLook.bounds.min.y, barLook.bounds.center.z)).y - s.Jack.Stolen.Data.DimensionsM.y;
                 Say($"crew: took the empty {chosen} through the {s.Jack.StolenThrough} door, {s.Jack.DriversOut} driver(s) pulled out in all; light bar on it {(bar != null ? FormattableString.Invariant($"{over:0.00} m over the roof") : "none")}");
                 if (bar == null) { Fail("crew: the stolen police car has no light bar"); p.StandDown(); p.enabled = true; yield break; }
                 if (!(Mathf.Abs(over) < 0.15f)) { Fail(FormattableString.Invariant($"crew: the stolen police car's light bar stands {over:0.00} m over its roof")); p.StandDown(); p.enabled = true; yield break; }

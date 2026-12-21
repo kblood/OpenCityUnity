@@ -101,6 +101,33 @@ namespace OpenCity.Session
                 var lane = s.Roads.ById.Get(South);
                 double end = Math.Min(lane.Length - 4, pull + 18 + 40);
                 yield return LookBack(South, pull);
+                // and the wait for a gap: a traffic car that came alongside just as the pilot pulled out stopped there for the nose, and
+                // the pilot waited for it in turn (150 s, vehicles smoke on MINIMAL); one behind the nose the pilot drives away from
+                {
+                    Vector3 along0 = car.Model.forward, outward = -car.Model.right;
+                    along0.y = 0f;
+                    along0.Normalize();
+                    outward.y = 0f;
+                    outward.Normalize();
+                    string Beside()
+                    {
+                        foreach (var t in s.Runner.Traffic.Cars)
+                        {
+                            s.Runner.EnginePose(t, out Vector3 q, out _);
+                            Vector3 dq = q - car.Model.position;
+                            dq.y = 0f;
+                            float a = Vector3.Dot(dq, along0), o = Vector3.Dot(dq, outward);
+                            if (o > 1f && o < 4.6f && a > -35f && a < dims.z * 0.5f + 8f)
+                                return FormattableString.Invariant($"{t.Id} {a:0.0} m along, {o:0.0} m out, {t.Speed * 3.6:0} km/h");
+                        }
+                        return null;
+                    }
+                    float looked = Time.time;
+                    string way = Beside();
+                    for (float until = Time.time + 45f; way != null && Time.time < until; way = Beside()) yield return rig.Seconds(0.25f);
+                    if (way != null) Say("models: WARNING the lane did not clear in 45 s, pulling out anyway: " + way);
+                    else if (Time.time - looked > 0.1f) Say(FormattableString.Invariant($"models: the lane cleared after {Time.time - looked:0.0} s"));
+                }
                 var pilot = PilotFor(s, car).Point(pos.x, pos.y).Point(pos.x + 0.3, pos.y + 4).Point(pos.x + 2.2, pos.y + 12);
                 if (end <= pull + 22 || !pilot.Lanes(South, pull + 18, South, end)) { Fail($"models: no lane ahead of the {id} to drive"); yield break; }
                 float whole = pilot.Length;

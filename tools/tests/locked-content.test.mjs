@@ -49,6 +49,10 @@ test('syncLocked copies the lane files into a slot, keeps right ones, prunes sta
     rmSync(join(slot, `${CITY_EXPORT_DIR}/layout.json`));
     assert.throws(() => syncLocked(lane, slot), /sha256 differs/);
     assert.deepEqual(pruneLocked(slot), []);
+    // on a lane checkout (the fetch tools) a kit the lock does not name stays: --update with some names writes a partial lock
+    put(lane, 'Packages/com.gamesystems.newkit/Runtime/C.cs', 'class C {}');
+    assert.deepEqual(pruneLocked(lane), []);
+    assert.ok(existsSync(join(lane, 'Packages/com.gamesystems.newkit/Runtime/C.cs')));
   } finally { rmSync(lane, { recursive: true, force: true }); rmSync(slot, { recursive: true, force: true }); }
 });
 

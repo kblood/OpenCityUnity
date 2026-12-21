@@ -17,7 +17,7 @@ namespace OpenCity.Tests
     /// </summary>
     public class CarDiveTests
     {
-        GameObject floor, player, wall;
+        GameObject floor, player, wall, floorWall;
         PlayerCar car;
         CarEntry entry;
         PlayerMotor motor;
@@ -27,7 +27,7 @@ namespace OpenCity.Tests
         {
             Time.captureDeltaTime = 0f;
             if (car != null) { CarEntry.Unregister(car); if (car.Model != null) Object.Destroy(car.Model.gameObject); Object.Destroy(car.gameObject); }
-            foreach (var o in new[] { player, floor, wall }) if (o != null) Object.Destroy(o);
+            foreach (var o in new[] { player, floor, wall, floorWall }) if (o != null) Object.Destroy(o);
             yield return null;
             EntryClaims.Reset();
         }
@@ -193,12 +193,29 @@ namespace OpenCity.Tests
             wall.transform.localScale = new Vector3(1.8f, 1.5f, 4.2f);
             yield return new WaitForFixedUpdate();
             Vector3 open = new Vector3(5f, 0f, 0f);
-            Assert.AreEqual(open, CarEntry.RiseClear(open), "free ground stays where it is");
-            Vector3 at = CarEntry.RiseClear(new Vector3(0.4f, 0f, 0.5f));
-            Line($"rise spot inside the car moved to {at}");
+            Assert.AreEqual(open, CarEntry.RiseClear(open, open), "free ground stays where it is");
+
+            // feet in the car's +X half, he lies on that side: up beside the +X flank
+            Vector3 at = CarEntry.RiseClear(new Vector3(0.4f, 0f, 0.5f), new Vector3(1.5f, 0f, 0.5f));
+            Line($"rise spot inside the car (+X side) moved to {at}");
             Assert.That(at.y, Is.EqualTo(0f).Within(0.05f), "on the ground, not the roof");
-            Assert.That(Mathf.Abs(at.x), Is.GreaterThanOrEqualTo(0.9f + CarEntry.RiseRadius - 0.01f), "beside the car's flank");
+            Assert.That(at.x, Is.GreaterThanOrEqualTo(0.9f + CarEntry.RiseRadius - 0.01f), "beside the +X flank");
             Assert.That(Vector2.Distance(new Vector2(at.x, at.z), new Vector2(0.4f, 0.5f)), Is.LessThanOrEqualTo(1.6f), "the nearest free spot");
+
+            // review: feet 0.77 m into the car, hips just off its -X flank: up on his own side, not through the car on the far one
+            at = CarEntry.RiseClear(new Vector3(-0.13f, 0f, 0f), new Vector3(-1.05f, 0f, 0f));
+            Line($"rise spot (-X side) moved to {at}");
+            Assert.That(at.x, Is.LessThanOrEqualTo(-(0.9f + CarEntry.RiseRadius) + 0.01f), "beside the -X flank, his side");
+
+            // a house wall (default layer) along the -X flank: not into the wall, so the far side after all
+            floorWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floorWall.transform.position = new Vector3(-2.6f, 1.5f, 0f);
+            floorWall.transform.localScale = new Vector3(2.6f, 3f, 12f); // x from -3.9 to -1.3
+            yield return new WaitForFixedUpdate();
+            at = CarEntry.RiseClear(new Vector3(-0.13f, 0f, 0f), new Vector3(-1.05f, 0f, 0f));
+            Line($"rise spot with a wall on the -X side moved to {at}");
+            Assert.That(at.x, Is.GreaterThanOrEqualTo(0.9f + CarEntry.RiseRadius - 0.01f), "the wall's side is not free: the +X flank");
+            Assert.That(at.y, Is.EqualTo(0f).Within(0.05f));
         }
     }
 }

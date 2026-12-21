@@ -19,6 +19,7 @@ using GameSystems.PlayerState;
 using OpenCity.Combat;
 using OpenCity.Player;
 using OpenCity.Tiers;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenCity.Vehicles
@@ -157,7 +158,7 @@ namespace OpenCity.Vehicles
                 // no ragdoll for this rig: he lands on his feet beside the door instead
                 Vector3 beside = m.position + right * ((carData?.dimensionsM is { Length: 3 } d ? d[0] * 0.5f : 0.9f) + DiveClearOut);
                 float y = DiveGround(beside);
-                Stand(RiseClear(new Vector3(beside.x, float.IsNaN(y) ? m.position.y : y, beside.z)), m.eulerAngles.y);
+                Stand(RiseClear(new Vector3(beside.x, float.IsNaN(y) ? m.position.y : y, beside.z), beside + right, transform), m.eulerAngles.y);
                 EndDive(motor != null ? motor.transform.position : transform.position);
             }
         }
@@ -171,39 +172,60 @@ namespace OpenCity.Vehicles
             if (StayDown != null && StayDown()) return;
             float since = Time.time - diveAt;
             if (since < diveLie || !divePose.Resting && since < DiveGetUpBy) return;
-            divePose.GetUp(DiveGround, RiseClear);
+            divePose.GetUp(DiveGround, (feet, hips) => RiseClear(feet, hips, transform));
         }
 
-        /// <summary>The player's standing capsule, for <see cref="RiseClear"/>.</summary>
-        public const float RiseRadius = 0.35f, RiseHeight = 1.7f;
+        /// <summary>The player's standing capsule, for <see cref="RiseClear"/>. Its foot is tested from <see cref="RiseStep"/> up, so
+        /// the ground, a kerb or a step under his feet does not count as in the way.</summary>
+        public const float RiseRadius = 0.35f, RiseHeight = 1.7f, RiseStep = 0.35f;
 
         /// <summary>
-        /// Where he can stand up near <paramref name="at"/> (on the ground there): <paramref name="at"/> itself when no car or street
-        /// solid stands in his capsule, else the nearest free spot within 3 m on about the same ground. A roll that ends against a
-        /// parked car must not stand him up inside it (the character controller would pop him onto its roof).
+        /// Where he can stand up near <paramref name="at"/> (on the ground there): <paramref name="at"/> itself when nothing solid
+        /// (a car, a street solid, a wall or building) stands in his capsule, else the nearest free spot within 3 m on about the same
+        /// ground, on the side of <paramref name="toward"/> (his hips) first within each ring. A roll that ends against a parked car
+        /// must not stand him up inside it (the character controller would pop him onto its roof), nor on its far side.
+        /// <paramref name="ignore"/>: his own hierarchy (his capsule, if it is on), left out of the test.
         /// </summary>
-        public static Vector3 RiseClear(Vector3 at)
+        public static Vector3 RiseClear(Vector3 at, Vector3 toward, Transform ignore = null)
         {
-            if (RiseFree(at)) return at;
+            if (RiseFree(at, ignore)) return at;
+            var ring = new List<Vector3>(40);
+            Vector3 side = toward - at;
+            side.y = 0f;
             for (float r = 0.5f; r <= 3.01f; r += 0.5f)
             {
+                ring.Clear();
                 int steps = Mathf.Max(8, Mathf.RoundToInt(r * 12f));
                 for (int i = 0; i < steps; i++)
                 {
                     float a = i * Mathf.PI * 2f / steps;
-                    Vector3 p = at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-                    float y = DiveGround(p);
+                    ring.Add(at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
+                }
+                if (side.sqrMagnitude > 1e-4f) ring.Sort((u, v) => new Vector2(u.x - toward.x, u.z - toward.z).sqrMagnitude.CompareTo(new Vector2(v.x - toward.x, v.z - toward.z).sqrMagnitude));
+                foreach (Vector3 c in ring)
+                {
+                    float y = DiveGround(c);
                     if (float.IsNaN(y) || Mathf.Abs(y - at.y) > 0.6f) continue;
-                    p.y = y;
-                    if (RiseFree(p)) return p;
+                    Vector3 p = new Vector3(c.x, y, c.z);
+                    if (RiseFree(p, ignore)) return p;
                 }
             }
             return at;
         }
 
-        static bool RiseFree(Vector3 feet) =>
-            !Physics.CheckCapsule(feet + Vector3.up * (RiseRadius + 0.05f), feet + Vector3.up * (RiseHeight - RiseRadius), RiseRadius,
-                PhysicsLayers.VehicleMask | PhysicsLayers.StreetSolidMask, QueryTriggerInteraction.Ignore);
+        static readonly Collider[] RiseHits = new Collider[16];
+
+        static bool RiseFree(Vector3 feet, Transform ignore)
+        {
+            // every solid the walking capsule meets: the default layers (buildings, walls, the street), cars and street solids;
+            // Ignore Raycast (2: ragdolls, canopies) is not among them
+            int mask = Physics.DefaultRaycastLayers | PhysicsLayers.VehicleMask | PhysicsLayers.StreetSolidMask;
+            int n = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * (RiseStep + RiseRadius), feet + Vector3.up * (RiseHeight - RiseRadius), RiseRadius,
+                RiseHits, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (ignore == null || !RiseHits[i].transform.IsChildOf(ignore)) return false;
+            return true;
+        }
 
         static float DiveGround(Vector3 at)
         {

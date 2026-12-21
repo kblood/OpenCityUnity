@@ -306,7 +306,7 @@ namespace OpenCity.Combat
         /// about his feet; then the capsule, the motor and the feet are his again, facing the way he rose. False when he is not lying
         /// in a ragdoll. <paramref name="ground"/>: the street's height under a point (NaN: none).
         /// </summary>
-        public bool GetUp(System.Func<Vector3, float> ground, System.Func<Vector3, Vector3> clear = null)
+        public bool GetUp(System.Func<Vector3, float> ground, System.Func<Vector3, Vector3, Vector3> clear = null)
         {
             if (Mode != Kind.Ragdoll || Ragdoll == null || anim == null) return false;
             var hipsBody = Ragdoll.Hips;
@@ -325,8 +325,9 @@ namespace OpenCity.Combat
             if (float.IsNaN(y)) y = ground != null ? ground(hipsAt) : float.NaN;
             if (float.IsNaN(y)) y = hipsAt.y - 0.15f;
             feet.y = y;
-            // his feet clear of what he lies against (a parked car he rolled into): the controller would pop him onto its roof
-            if (clear != null) feet = clear(feet);
+            // his feet clear of what he lies against (a parked car he rolled into): the controller would pop him onto its roof.
+            // The clearance gets his hips too, so it looks on his side of what blocks him first.
+            if (clear != null) feet = clear(feet, hipsAt);
             Vector3 facing = onBack ? -f : f;
             riseUpright = Quaternion.LookRotation(facing, Vector3.up);
             riseAxis = Vector3.Cross(Vector3.up, f).normalized;

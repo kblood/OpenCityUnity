@@ -613,7 +613,8 @@ namespace OpenCity.Tests
             probe.bike = bike;
             var worst = new List<float>();
             var random = new System.Random(5);
-            for (int walk = 0; walk < 60; walk++)
+            int walks = rate > 100 ? 15 : 60; // a second at 330 frames is five times the work; the first 15 of the same walks
+            for (int walk = 0; walk < walks; walk++)
             {
                 probe.Forget();
                 if (walled) wall.transform.position = motor.transform.position + Quaternion.Euler(0f, motor.cameraYaw, 0f) * new Vector3((float)random.NextDouble() * 4f - 2f, 1.5f, 3.2f);

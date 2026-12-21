@@ -245,9 +245,20 @@ namespace OpenCity.Tests
             while (Time.time < end) yield return null;
         }
 
-        [UnityTest, Timeout(900000)]
-        public IEnumerator TheSkinStaysOutOfTheCarAndOnTheHandle([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id,
-            [Values(CarEntry.Driver, CarEntry.Passenger)] string seat, [Values("ahead", "behind", "beside", "lane")] string from)
+        static readonly string[] Cars = { "mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box" };
+        static readonly string[] From = { "ahead", "behind", "beside", "lane" };
+
+        /// <summary>Every car and seat once, in and out, the four starts in turn over them.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator TheSkinStaysOutOfTheCarAndOnTheHandle([ValueSource(nameof(Cars))] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seat) =>
+            Entry(id, seat, From[(System.Array.IndexOf(Cars, id) + (seat == CarEntry.Driver ? 0 : 2)) % 4], true);
+
+        /// <summary>Full, because 48 entries are minutes: the start changes the walk alone, and each start is among the twelve above.</summary>
+        [UnityTest, Timeout(900000), Category("Full")]
+        public IEnumerator TheSkinStaysOutOfTheCarFromEveryStart([ValueSource(nameof(Cars))] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seat, [ValueSource(nameof(From))] string from) =>
+            Entry(id, seat, from, from == "ahead"); // the way out is the same from every start
+
+        IEnumerator Entry(string id, string seat, string from, bool andOut)
         {
             var start = CarEntryRoute.Starts.First(s => s.name == from);
             float side = seat == CarEntry.Driver ? 1f : -1f;
@@ -285,7 +296,7 @@ namespace OpenCity.Tests
             while (entry.State != CarEntry.Phase.Seated && entry.State != CarEntry.Phase.OnFoot && Time.time < end) yield return null;
             Assert.AreEqual(CarEntry.Phase.Seated, entry.State, entry.Message);
             Assert.AreEqual(seat, entry.Log.EnterSeat);
-            if (from == "ahead") // the way out is the same from every start
+            if (andOut)
             {
                 yield return Wait(1f);
                 if (seat == CarEntry.Passenger)

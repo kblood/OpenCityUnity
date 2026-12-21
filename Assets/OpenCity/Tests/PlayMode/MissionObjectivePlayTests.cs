@@ -111,8 +111,9 @@ namespace OpenCity.Tests
             Assert.AreEqual(id, director.Mission.Id);
         }
 
-        /// <summary>Frames with the director stepped, up to <paramref name="seconds"/> of game time or until <paramref name="done"/>.</summary>
-        IEnumerator Run(float seconds, System.Func<bool> done = null)
+        /// <summary>Frames with the director stepped, up to <paramref name="seconds"/> of game time or until <paramref name="done"/>; as fast as
+        /// they come when the crowd has no part in what is waited for.</summary>
+        IEnumerator Run(float seconds, System.Func<bool> done = null, bool crowdPace = true)
         {
             for (int i = 0; i < seconds * 60 && (done == null || !done()); i++)
             {
@@ -120,7 +121,7 @@ namespace OpenCity.Tests
                 float frame = Time.realtimeSinceStartup;
                 yield return null;
                 int left = (int)((frame + 1f / 60f - Time.realtimeSinceStartup) * 1000f);
-                if (left > 0) System.Threading.Thread.Sleep(left);
+                if (crowdPace && left > 0) System.Threading.Thread.Sleep(left);
                 director.Tick(Time.deltaTime);
             }
         }
@@ -155,12 +156,6 @@ namespace OpenCity.Tests
             Assert.IsFalse(director.Failed, director.FailureReason);
             Assert.AreEqual(2, director.ObjectiveIndex, "followed to the corner");
             Assert.Greater(walked, 6, "Neri walked to the corner");
-        }
-
-        [UnityTest]
-        public IEnumerator NeriWalksToTheCornerAndIsFollowed()
-        {
-            yield return FollowNeri();
             Assert.AreEqual(ObjectiveTypes.Enter, director.Objective.Type);
             Assert.IsFalse(director.Facts.Actor.Spawned, "she is let go with the objective");
         }
@@ -206,6 +201,7 @@ namespace OpenCity.Tests
             Assert.AreEqual(ObjectiveTypes.Enter, director.Objective.Type, "the guard down passes the eliminate");
         }
 
+        /// <summary>Neri walks to the corner and is followed, then the alarm and the escape: one play, as the walk alone took half of it.</summary>
         [UnityTest]
         public IEnumerator TheAlarmMakesHimWantedAndLosingTheStarsPasses()
         {
@@ -214,18 +210,18 @@ namespace OpenCity.Tests
             yield return Run(2f, () => director.ObjectiveIndex != 2);
             Assert.AreEqual(ObjectiveTypes.Survive, director.Objective.Type);
             Assert.GreaterOrEqual(level.Stars, MissionDirector.AlarmStars, "the survive's alarm: a store robbery reported");
-            yield return Run(30f, () => director.ObjectiveIndex != 3 || director.Failed);
+            yield return Run(30f, () => director.ObjectiveIndex != 3 || director.Failed, false);
             Assert.IsFalse(director.Failed, director.FailureReason);
             Assert.AreEqual(ObjectiveTypes.Escape, director.Objective.Type);
             // no traffic: no rival; at the point it is escaped
             Put(content.Place("last-address/4"));
-            yield return Run(3f, () => director.ObjectiveIndex != 4);
+            yield return Run(3f, () => director.ObjectiveIndex != 4, false);
             Assert.AreEqual(ObjectiveTypes.LoseWanted, director.Objective.Type);
-            yield return Run(2f);
+            yield return Run(2f, null, false);
             Assert.AreEqual(ObjectiveTypes.LoseWanted, director.Objective.Type, "still wanted");
             Assert.IsTrue(director.WantedSeen);
             level.Clear();
-            yield return Run(2f, () => director.ObjectiveIndex != 5);
+            yield return Run(2f, () => director.ObjectiveIndex != 5, false);
             Assert.AreEqual(ObjectiveTypes.Deliver, director.Objective.Type, "the police lost");
         }
     }

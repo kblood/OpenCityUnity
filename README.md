@@ -164,22 +164,47 @@ people or a running mission. A save is refused while wanted or on a mission. Aut
 
 A smoke that plays the same start with real input: `--smoke play-session` (F1's sheet, walk, car, past traffic, motorcycle
 for 2 km, Corner Courier, police, shops, weather; its JSON has the frame cost per system), and `--smoke plain-start`, which
-only watches what a plain start makes (it is the one smoke that does not set its own scene up). Run both through gpu-run
-like any smoke.
+only watches what a plain start makes (it is the one smoke that does not set its own scene up; through gpu-run like any smoke).
 
-The whole play-session route runs past the 1800 s job limit on HIGH, so it runs in groups with `--groups=`:
+The route runs in groups of legs, and only through `tools/play-smoke.mjs` (see [Which tests to run](#which-tests-to-run)):
 
-| Group | Legs | HIGH, about |
-|---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
-| `bike` | the crossing and the 2 km motorcycle ride | 14 min |
-| `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
-| `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 13 min |
-| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
+| Group | Legs |
+|---|---|
+| `core` | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather |
+| `bike` | the crossing and the 2 km motorcycle ride |
+| `mission` | the drive to the far kerb, then Corner Courier with its save checks |
+| `objectives` | Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police |
+| `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor, a crew shot down, a car taken on the move |
+| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan) |
+| `street` | smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp |
+| `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) |
 
-Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
-job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.
+Every run prints the seconds of each leg. No new legs: `docs/SMOKE_LEGS.md` proposes which eight stay and which become photo spots.
+
+## Which tests to run
+
+The end-to-end play-session smokes run **once per new game version, by the coordinator**. They are no lane gate.
+
+```sh
+# a lane: the tests its diff needs, a reason for each, and the commands (EditMode always runs whole)
+node tools/tests-for.mjs [--base origin/main]
+# a lane that changed what a player sees: its own leg, HIGH, once
+node tools/play-smoke.mjs --legs=dealer --build=Builds/win64-<sha10>.zip       (--list: the legs; --counts: runs per lane)
+# the coordinator, several lane branches merged together: only the tests where their changes meet, once
+node tools/batch-check.mjs --base=origin/main [--build] [--dry-run]
+# the coordinator, a new version: everything (full suites, build, all groups on HIGH and MINIMAL); goes on where it stopped
+node tools/version-run.mjs [--status]
+```
+
+- `tests-for` follows the code: who names a changed type, within the assembly references, two steps out. A file many use, a file
+  nobody is known to use and project settings widen the choice up to the whole suite. What it left out is listed by name.
+- `play-smoke` refuses several groups, a second tier and a repeat on the same files; the player itself refuses the route without it.
+- `unity-run` starts nothing when the same files already passed the same job on this machine, whichever lane ran it. After a failure it runs
+  the failed tests once more, to tell a flake from a fault, and then refuses until the code changes. `--again=REASON` overrides both.
+  Each test's result, seconds and commit are kept 14 days in `C:/UnitySlots/.passed/runs/`.
+- A PlayMode test takes at most 20 s. Slower ones are listed after each run, and over 40 s on a PC that is not loaded the run fails
+  (exit 4). A slower test carries `[Category("Full")]` with its reason and leaves a fast case behind. Full tests run only with `--full`,
+  which the version run uses.
 
 ## Layout
 
@@ -278,7 +303,7 @@ Agents never start `Unity.exe` themselves.
 
 ```sh
 # EditMode tests (results under test-results/unity-run/<job>/results.xml)
-node tools/unity-run.mjs -- -runTests -testPlatform EditMode
+node tools/unity-run.mjs -- -runTests -testPlatform EditMode       (--full: also the [Category("Full")] tests)
 # Windows player build; zipped into Builds/win64-<sha10>.zip in this checkout (imports the city first; --no-city skips it)
 node tools/unity-run.mjs -- -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64 [--dev]
 # City import alone (tile scenes under Assets/OpenCity/Generated; skipped when its stamp matches the export, --force redoes it)

@@ -20,23 +20,22 @@ namespace OpenCity.Tests
         PlayerCar car;
         CarEntry entry;
 
-        /// <summary>The overlap of every frame, after CarEntry (-50) wrote the pose.</summary>
+        static readonly string[] Cars = { "mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box" };
+
+        /// <summary>The overlap while he sits (every tenth of a second), after CarEntry (-50) wrote the pose. The walk and the takes, every
+        /// frame, are in the entry's own log (<see cref="CarEntry.measureOverlap"/>): measuring them here again doubled the test's time.</summary>
         sealed class Watch : MonoBehaviour
         {
             public CarEntry entry;
             public CarOverlapProbe probe;
-            public readonly List<string> Deep = new List<string>();
-            public float Worst;
-            public string WorstAt = "";
+            public readonly CarOverlapProbe.Result Seated = new CarOverlapProbe.Result();
+            float next;
 
             void LateUpdate()
             {
-                if (entry == null || entry.ClipTake == null) return;
-                var now = new CarOverlapProbe.Result();
-                probe.Sample(now, entry.ClipT);
-                string at = $"{entry.ClipTake} {now.MaxM * 100f:0.0} cm {now.Bone} in {now.Part} at {entry.ClipT:0.000}";
-                if (now.MaxM > 0.01f) Deep.Add(at);
-                if (now.MaxM > Worst) { Worst = now.MaxM; WorstAt = at; }
+                if (entry == null || entry.ClipKind != "idle" || Time.time < next) return;
+                next = Time.time + 0.1f;
+                probe.Sample(Seated, entry.ClipT);
             }
         }
 
@@ -63,10 +62,16 @@ namespace OpenCity.Tests
             return box;
         }
 
-        // the wall clock only: 200 frames a second with the probe on takes minutes on a busy processor
-        [UnityTest, Timeout(900000)]
-        public IEnumerator InAndOut([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId,
-            [Values(20, 60, 200)] int fps)
+        /// <summary>Every car and seat once; of its two seats one at 20 and one at 60 frames a second, in turn over the cars.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator InAndOut([ValueSource(nameof(Cars))] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId) =>
+            Ride(id, seatId, (System.Array.IndexOf(Cars, id) % 2 == 0) == (seatId == CarEntry.Driver) ? 60 : 20);
+
+        /// <summary>Full, because 36 rides, a third of them at 200 measured frames a second, are many minutes.</summary>
+        [UnityTest, Timeout(900000), Category("Full")]
+        public IEnumerator InAndOutAtEveryRate([ValueSource(nameof(Cars))] string id, [Values(CarEntry.Driver, CarEntry.Passenger)] string seatId, [Values(20, 60, 200)] int fps) => Ride(id, seatId, fps);
+
+        IEnumerator Ride(string id, string seatId, int fps)
         {
             Time.captureDeltaTime = 1f / fps;
             floor = Box(new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f));
@@ -118,10 +123,14 @@ namespace OpenCity.Tests
 
             string name = $"{id} {seatId} {fps} fps";
             var warp = entry.Log.Enter.StartErr;
-            TestContext.WriteLine($"[run] {name}: worst {watch.WorstAt}; hands {entry.Log.HandMaxErrM * 100f:0.00} cm; walk {entry.Log.Walk.MaxM * 100f:0.0} cm {entry.Log.Walk.Bone} in {entry.Log.Walk.Part} at {entry.Log.Walk.T:0.00} s; seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm; hand-back {entry.Log.Exit.HandBackErrM * 100f:0.0} cm; start error ({warp.x * 100f:0.0}, {warp.y * 100f:0.0}, {warp.z * 100f:0.0}) cm");
+            Assert.Greater(entry.Log.Enter.Overlap.Frames, 20, name + ": the way in was not measured");
+            Assert.Greater(entry.Log.Exit.Overlap.Frames, 20, name + ": the way out was not measured");
+            Assert.Greater(watch.Seated.Frames, 4, name + ": sitting was not measured");
+            var (take, worst) = new[] { (entry.Log.Enter.Take, entry.Log.Enter.Overlap), ("seated", watch.Seated), (entry.Log.Exit.Take, entry.Log.Exit.Overlap) }.OrderByDescending(x => x.Item2.MaxM).First();
+            string worstAt = $"{take} {worst.MaxM * 100f:0.0} cm {worst.Bone} in {worst.Part} at {worst.T:0.000}";
+            TestContext.WriteLine($"[run] {name}: worst {worstAt}; hands {entry.Log.HandMaxErrM * 100f:0.00} cm; walk {entry.Log.Walk.MaxM * 100f:0.0} cm {entry.Log.Walk.Bone} in {entry.Log.Walk.Part} at {entry.Log.Walk.T:0.00} s; seat {entry.Log.Enter.SeatErrM * 100f:0.0} cm; hand-back {entry.Log.Exit.HandBackErrM * 100f:0.0} cm; start error ({warp.x * 100f:0.0}, {warp.y * 100f:0.0}, {warp.z * 100f:0.0}) cm");
             foreach (var h in entry.Log.Hands.Where(h => h.MaxErrM > 0.005f)) TestContext.WriteLine($"[run]   {h.Clip} {h.Hand} {h.Contact}: {h.MaxErrM * 100f:0.0} cm at {h.MaxErrT:0.00}, out of reach {h.OutOfReach} of {h.Frames}");
-            foreach (var line in watch.Deep.Take(60)) TestContext.WriteLine("[run]   " + line);
-            Assert.LessOrEqual(watch.Worst, CarEntryRoute.OverlapLimitM, $"{name}: {watch.WorstAt}");
+            Assert.LessOrEqual(worst.MaxM, CarEntryRoute.OverlapLimitM, $"{name}: {worstAt}");
             Assert.LessOrEqual(entry.Log.Walk.MaxM, CarEntryRoute.OverlapLimitM, $"{name}: {entry.Log.Walk.Bone} in {entry.Log.Walk.Part} on the walk");
             Assert.LessOrEqual(Mathf.Abs(entry.Log.ApproachEndYawErrDeg), CarEntryRoute.FacingLimitDeg, name + ": facing");
             Assert.GreaterOrEqual(entry.Log.TipMaxM, 0f, name + ": fingertips not measured");
@@ -135,10 +144,16 @@ namespace OpenCity.Tests
         /// the car, and each distance ends the walk in another part of the step. Each start at 60 and at 20 frames a second and as on
         /// a busy PC (16 to 60 ms a frame, every eighth 100 to 250 ms). The smoke's one "live" walk met the bad part of the step only
         /// now and then: the foot in the air jumped ahead as he stopped, the thigh up to 4 cm into the Mote's side.</summary>
-        [UnityTest, Timeout(900000)]
-        public IEnumerator WalkToTheDoorFromAnyStep([Values("mote_hatch", "vireo_coupe", "halden_suv", "linden_saloon", "skarv_gt", "tolvan_box")] string id)
+        [UnityTest, Timeout(900000), Category("Full")]
+        public IEnumerator WalkToTheDoorFromAnyStep([ValueSource(nameof(Cars))] string id) => Walks(id, 60);
+
+        /// <summary>The first nine of those walks (three distances, each at the three rates). Sixty are minutes a car, hence Full; a fault
+        /// that only one walk in twenty meets is left to that run.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator WalkToTheDoor([ValueSource(nameof(Cars))] string id) => Walks(id, 9);
+
+        IEnumerator Walks(string id, int walks)
         {
-            const int walks = 60;
             Time.captureDeltaTime = 1f / 60f;
             floor = Box(new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f));
             car = PlayerCar.Spawn(id, Vector3.up * 0.1f, Quaternion.identity);

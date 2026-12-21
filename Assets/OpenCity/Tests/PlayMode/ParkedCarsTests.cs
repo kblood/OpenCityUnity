@@ -193,8 +193,8 @@ namespace OpenCity.Tests
             }
         }
 
-        [UnityTest, Timeout(300000)]
-        public IEnumerator NoParkedCarInAJunctionOrOnACrossing()
+        [Test]
+        public void NoSlotInAJunctionOrOnACrossing()
         {
             var file = ParkedCars.Load();
             Assert.IsNotNull(file, "parking-slots.json is in Resources");
@@ -210,62 +210,60 @@ namespace OpenCity.Tests
                 if (bad++ < 5) Line($"slot {s.Id} ({s.Kind}) at {s.X:0.0},{s.Z:0.0} touches zone {z}");
             }
             Assert.AreEqual(0, bad, "slots in a junction or on a crossing");
+        }
 
-            // the cars actually drawn (the scatter on top) round the busiest corners
-            walker = new GameObject("Walker");
-            Host("HIGH", walker.transform, file);
-            int seen = 0;
-            double widest = 0;
-            var drawn = new HashSet<int>();
-            void Check()
+        /// <summary>None of the drawn cars (the scatter on top of the slots) and of the real ones stands in a junction or on a crossing;
+        /// <paramref name="drawn"/> keeps the slots already looked at.</summary>
+        void InNoZone(ParkedCars.SlotFile file, List<double[]> zones, HashSet<int> drawn, ref double widest)
+        {
+            foreach (var v in parked.Views)
             {
-                foreach (var v in parked.Views)
+                if (!drawn.Add(v.slot)) continue;
+                var fp = SlotGeometry.Footprint(-v.at.x, v.at.z, v.yaw, file.car[0], file.car[1]);
+                int z = Touches(fp, zones);
+                Assert.Less(z, 0, FormattableString.Invariant($"the car on slot {v.slot} at {-v.at.x:0.0},{v.at.z:0.0} stands in zone {z}"));
+                // a kerb car keeps off the lane: its side toward the traffic within KerbReach of the strip's centreline
+                var s = parked.Stream.Grid.Slots[v.slot];
+                if (s.Kind == SlotKind.Kerb && parked.Stream.OccupantAt(v.slot) is Occupant occ)
                 {
-                    if (!drawn.Add(v.slot)) continue;
-                    var fp = SlotGeometry.Footprint(-v.at.x, v.at.z, v.yaw, file.car[0], file.car[1]);
-                    int z = Touches(fp, zones);
-                    Assert.Less(z, 0, FormattableString.Invariant($"the car on slot {v.slot} at {-v.at.x:0.0},{v.at.z:0.0} stands in zone {z}"));
-                    // a kerb car keeps off the lane: its side toward the traffic within KerbReach of the strip's centreline
-                    var s = parked.Stream.Grid.Slots[v.slot];
-                    if (s.Kind == SlotKind.Kerb && parked.Stream.OccupantAt(v.slot) is Occupant occ)
-                    {
-                        double out_ = (-v.at.x - s.X) * Math.Cos(s.Yaw) - (v.at.z - s.Z) * Math.Sin(s.Yaw) + ParkedCars.HalfWidth(parked.ModelAt(v.slot));
-                        Assert.LessOrEqual(out_, ParkedCars.KerbReach + 0.05, FormattableString.Invariant($"the {OpenCity.Traffic.CarCatalog.Models[parked.ModelAt(v.slot)]} car on kerb slot {v.slot} reaches {out_:0.00} m toward the lane"));
-                        widest = Math.Max(widest, out_);
-                    }
-                    seen++;
-                }
-                foreach (var car in parked.RealCars)
-                {
-                    Vector3 p = car.Model.position;
-                    float yaw = car.Model.eulerAngles.y * Mathf.Deg2Rad;
-                    // engine yaw y° about up turns the engine forward (sin, cos); the JS frame mirrors x
-                    var fp = SlotGeometry.Footprint(-p.x, p.z, -yaw, file.car[0], file.car[1]);
-                    Assert.Less(Touches(fp, zones), 0, FormattableString.Invariant($"the real car {car.name} at {-p.x:0.0},{p.z:0.0} stands in a zone"));
+                    double out_ = (-v.at.x - s.X) * Math.Cos(s.Yaw) - (v.at.z - s.Z) * Math.Sin(s.Yaw) + ParkedCars.HalfWidth(parked.ModelAt(v.slot));
+                    Assert.LessOrEqual(out_, ParkedCars.KerbReach + 0.05, FormattableString.Invariant($"the {OpenCity.Traffic.CarCatalog.Models[parked.ModelAt(v.slot)]} car on kerb slot {v.slot} reaches {out_:0.00} m toward the lane"));
+                    widest = Math.Max(widest, out_);
                 }
             }
-            yield return Walk(BusyCorners(file, 6), Check);
-            Line($"{seen} drawn cars checked against {zones.Count} zones, {parked.Promotions} promoted; the kerb cars reach {widest:0.00} m toward the lane at most");
-            Assert.That(seen, Is.GreaterThan(100), "the walk drew parked cars");
-            Assert.That(parked.Promotions, Is.GreaterThan(0), "the walker on foot got real cars");
+            foreach (var car in parked.RealCars)
+            {
+                Vector3 p = car.Model.position;
+                float yaw = car.Model.eulerAngles.y * Mathf.Deg2Rad;
+                // engine yaw y° about up turns the engine forward (sin, cos); the JS frame mirrors x
+                var fp = SlotGeometry.Footprint(-p.x, p.z, -yaw, file.car[0], file.car[1]);
+                Assert.Less(Touches(fp, zones), 0, FormattableString.Invariant($"the real car {car.name} at {-p.x:0.0},{p.z:0.0} stands in a zone"));
+            }
         }
 
         [UnityTest, Timeout(300000)]
-        public IEnumerator ThePoolStaysBounded([Values("HIGH", "MINIMAL")] string tierName)
+        public IEnumerator ThePoolStaysBoundedAndOutOfTheJunctions([Values("HIGH", "MINIMAL")] string tierName)
         {
             walker = new GameObject("Walker");
             var file = ParkedCars.Load();
             Host(tierName, walker.transform, file);
             var tier = ParkingTier.For(tierName);
             int cars0 = CarEntry.Cars.Count, mostCars = 0;
-            yield return Walk(BusyCorners(file, 6), () =>
+            var zones = Zones(file);
+            var drawn = new HashSet<int>();
+            double widest = 0;
+            // the four busiest corners; the zones of every slot are checked in the test above
+            yield return Walk(BusyCorners(file, 4), () =>
             {
+                InNoZone(file, zones, drawn, ref widest);
                 Assert.LessOrEqual(parked.ViewCount, tier.MaxViews, "drawn cars over the tier's cap");
                 Assert.LessOrEqual(parked.RealCount, tier.MaxReal, "real cars over the tier's cap");
                 Assert.LessOrEqual(parked.ViewCount + parked.PooledViews, tier.MaxViews, "view objects made past the cap: the pool leaks");
                 mostCars = Mathf.Max(mostCars, CarEntry.Cars.Count - cars0);
             });
             yield return null; // the demoted cars' Destroy lands
+            Line($"{drawn.Count} drawn cars checked against {zones.Count} zones; the kerb cars reach {widest:0.00} m toward the lane at most");
+            Assert.That(drawn.Count, Is.GreaterThan(tierName == "HIGH" ? 60 : 15), "the walk drew parked cars");
             Line($"{tierName}: peak {parked.PeakViews} drawn (cap {tier.MaxViews}), peak {parked.PeakReal} real (cap {tier.MaxReal}), {parked.PeakObjects} view objects, {parked.Promotions} promotions, now {parked.ViewCount} drawn + {parked.PooledViews} pooled");
             Assert.That(parked.PeakViews, Is.GreaterThan(tier.MaxViews / 2), "the walk went through busy streets");
             Assert.LessOrEqual(parked.PeakObjects, tier.MaxViews);

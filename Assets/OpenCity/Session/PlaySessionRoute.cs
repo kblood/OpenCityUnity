@@ -55,7 +55,7 @@ namespace OpenCity.Session
         const float RideLeadS = 0.35f;
 
         /// <summary>
-        /// The route's groups and the leg keys each runs (HIGH, about: core 10 min, bike 14, mission 10, police 5, vehicles 12, shops 3,
+        /// The route's groups and the leg keys each runs (HIGH, about: core 12 min, bike 14, mission 10, police 5, vehicles 12, shops 3,
         /// each with 1-3 min of start). core: the start, the controls sheet, the rebind page (get-in on G through the car leg), costs, walk and settings, quick-save, weapons, harm and the mugging, polish, the deaths (two walkers shot and one run over, settled ragdolls close up), the drive with its
         /// map, the car upright, death, the weather, the day/night clock; bike: the crossing and the 2 km ride; mission: the drive to the far kerb and Corner Courier with its save
         /// checks, then the guard, the follow, the survive, the rival and the lose-the-police of Glass Invoice and Last Address; police: the witness, carjack, police, evading, escalation, the helicopter's rotor, a police crew shot down and a car taken on the move; vehicles: driver reactions, the

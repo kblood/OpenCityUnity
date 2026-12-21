@@ -23,7 +23,7 @@ motorcycle just north of them, and Corner Courier's ring across the street.
    desktop; arrows or W/S, the d-pad or the left stick, Enter or A, Esc or B back (the mouse works too). Automated runs
    (batch mode, -runTests, --smoke, OPENCITY_DESKTOP) skip it and start straight into play.
 5. Esc or P (Start on a gamepad) pauses: Resume, Save game, Load game, Quality (MINIMAL, LOW, MEDIUM, HIGH; kept for the
-   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view; kept), Controls (rebind every
+   next start), Settings (volumes per sound group, look sensitivity, invert Y, field of view, day length, weather; kept), Controls (rebind every
    key and pad button), Quit to desktop.
 
 ### Controls
@@ -146,6 +146,9 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
   until it is picked up or gone.
 - **Map, GPS and missions.** M opens the city map; a waypoint draws a GPS line on the minimap (else to the mission
   objective). Missions start at their rings with J.
+- **Day and night.** A game minute passes each second (a 24 minute day; Settings: 12 to 96 min) and the HUD shows the time. The sun
+  and the moon travel, lamps and windows come on one after the other at dusk, and fewer people and cars are out at night and in
+  rain. A save keeps the hour. Smokes and tests stand at a pinned hour (`--night`, `--hour`).
 - **Weather.** A seeded cycle of clear, overcast and rain, each change blended in over about a minute (Y brings the next).
   Rain falls on every tier, the street runs wet with less grip, and lamps come on in the gloom.
 - **First-run tips.** Short tips under the prompts for cars, guns, the wanted level, the map and the shops, each once per
@@ -171,7 +174,7 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 
 | Group | Legs | HIGH, about |
 |---|---|---|
-| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
+| `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather, the day/night clock (dawn, noon, dusk, midnight, rain) | 12 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |

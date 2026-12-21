@@ -54,6 +54,9 @@ namespace OpenCity.Hud
             BlipKind.Waypoint => WaypointRoute,
             // BACKLOG 59: where a crime was just reported, a blinking red diamond (CrimeBlips)
             BlipKind.Crime => (Color)new Color32(0xff, 0x24, 0x24, 255),
+            // lane garages (BACKLOG 28): his lock-ups in magenta (orange read as a mission), the cars he owns in bright blue
+            BlipKind.Garage => (Color)new Color32(0xf2, 0x4f, 0xd0, 255),
+            BlipKind.OwnedCar => (Color)new Color32(0x4f, 0xd1, 0xff, 255),
             _ => (Color)new Color32(0xd4, 0xa9, 0xff, 255),
         };
 
@@ -74,6 +77,8 @@ namespace OpenCity.Hud
             BlipKind.LastCar => "Last car",
             BlipKind.Waypoint => "Waypoint",
             BlipKind.Crime => "Crime reported",
+            BlipKind.Garage => "Garage",
+            BlipKind.OwnedCar => "Owned car",
             _ => kind.ToString(),
         };
 

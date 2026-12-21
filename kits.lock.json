@@ -2,7 +2,7 @@
   "schema": "opencity-unity.kits-lock.v1",
   "note": "Written by tools/fetch-kits.mjs --update. Packages/<name>/ is fetched, never committed.",
   "repo": "https://github.com/kblood/GameSystems.git",
-  "commit": "147c51acf932d4675748002dd16df27bfa530419",
+  "commit": "1cb19df142cd30818cb191aadae437222244694f",
   "packages": {
     "com.gamesystems.core": {
       "version": "0.2.0",
@@ -213,8 +213,8 @@
       }
     },
     "com.gamesystems.saves": {
-      "version": "0.2.0",
-      "tag": "com.gamesystems.saves/v0.2.0",
+      "version": "0.3.0",
+      "tag": "com.gamesystems.saves/v0.3.0",
       "files": {
         "LICENSE-NOTES.md": "2ba258fe97a8bcaa5f3eb72af44a84311cc1eab4159f16f4373357eb771c1e71",
         "LICENSE-NOTES.md.meta": "ea59f9e0d3010b96dae3f9f3a807630f13d5b329dd6c73717345cb06b65fe295",
@@ -224,7 +224,7 @@
         "Runtime/Core/FirstRunTips.cs.meta": "bdf9cd834a8293ab0c0408f5bcddfe174c1ba56da9b3aa417f1be0f480626fd1",
         "Runtime/Core/GameSystems.Saves.asmdef": "f061c999a03d03bf2062e1ef4b594a3b59bc0ee77953c96c4febc98d95f631eb",
         "Runtime/Core/GameSystems.Saves.asmdef.meta": "6fc4b94817c506f713449a8b59723c4ae133f1db6dd711fabc94f91824b3d08b",
-        "Runtime/Core/SaveGame.cs": "01e5bad6b352d577e6e257fa418afdc591a571c7b4899661f2c6f2ed24b7dbfd",
+        "Runtime/Core/SaveGame.cs": "397bc7689da4a7b2b14e609e12e5d9519cc7f785a71943416db6719dd58cd51d",
         "Runtime/Core/SaveGame.cs.meta": "9f56615db1884f17b53031ce0ac8b36fa1535e723975756fc20a821372375851",
         "Runtime/Core/SaveJson.cs": "17f95ccf6f4226dfeb502aa2670888317d61f383c75d99dfa38c832bd5b5f353",
         "Runtime/Core/SaveJson.cs.meta": "abbe7f40886f52f9d3fb092d393e9f76301e67df481707b71d4826447477bd94",
@@ -232,7 +232,7 @@
         "Runtime/Core/SaveRules.cs.meta": "799ce51559cb4229f448b60935ad3bc94ff0a43202bb1039e8d3a330b58baa80",
         "Runtime/Core/SaveStore.cs": "3e334c8802554d715ac1f9bb1b1dc8bbcfabb0d476315966e5bd7f3de2f7e04c",
         "Runtime/Core/SaveStore.cs.meta": "11a641998ad7329dbef7129fad3a3abd1acb89e68add44ee81c1c46ccec45a09",
-        "package.json": "790f133334b6cfbe1df6b77da4d295eed4e39eda5b11044b12d68a90ec17912a",
+        "package.json": "60c0eb7bb4aecbbab04bb35477154153d507bbf406138d1c76b5764b516c8008",
         "package.json.meta": "8ca4e8fab374cc70af32bdd03f80c93f910136de99da47cab100fc840c8f1d0f"
       }
     },
@@ -570,6 +570,22 @@
         "Runtime/Core/GameSystems.Bindings.asmdef.meta": "d6ecb1567a24464428572984179160cb9d0e44ebab9535866b440f089f1926f5",
         "package.json": "7b8929ca07c39a76c1a9de1ec8cc2c83c7a0a0ea2bcc50ad9df5b8a4062b2326",
         "package.json.meta": "c8b0f3ffebbd74ead3b71e66d45ff7d111ece8c62c27bc6b76e81d4388c39ec6"
+      }
+    },
+    "com.gamesystems.garages": {
+      "version": "0.1.0",
+      "tag": "com.gamesystems.garages/v0.1.0",
+      "files": {
+        "LICENSE-NOTES.md": "34a32ef921be2464ab4e19ebb770300d5b5cd30318ce737f791ea37c0f581e06",
+        "LICENSE-NOTES.md.meta": "633a92e7e348e9567da3b308f4f4e0f3556dd8a70f18319005ed2066c3feef6f",
+        "Runtime.meta": "e164be2093ffb2686a221bff128752d1d606d1045de0e282ad4a2abae0a26c47",
+        "Runtime/Core.meta": "c04f1fc39fe425872dd8c39c1e1a28457736f9ac9c0fbb34f8c0899389b23894",
+        "Runtime/Core/GameSystems.Garages.asmdef": "801663e67c743b1f64aea28330e5e0ba05fb15b46a0a23341c04221ce4c1373f",
+        "Runtime/Core/GameSystems.Garages.asmdef.meta": "2c2c0c8d1c6f7e6e8526d12b840b5ba86e08b41e59850e73be2d6c2156a97bb0",
+        "Runtime/Core/OwnedCars.cs": "d8a01d5eb08ac5ffc47367ce43e15aa28757c318d3301b171f0924527ea9e6cb",
+        "Runtime/Core/OwnedCars.cs.meta": "e11cb5dde1bafe4be5ecff2fdd6384a59b69b33470901a79e065bb69c123bf3f",
+        "package.json": "3971d2ae33e5349093ff8f5a1e7b10c9fb8c4e27dbb6e46276bdafcd1651e769",
+        "package.json.meta": "48c179e540cccbaa4053fdc5ffb487bbdd2c05cffbf7f556c24a5c869656a3a4"
       }
     }
   }

@@ -220,6 +220,7 @@ namespace OpenCity.Session
             || session.Menu != null && (session.Menu.Open || session.Menu.ClosedFrame == Time.frameCount)
             || session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount)
             || session.Shops != null && session.Shops.Busy
+            || session.Garages != null && session.Garages.Busy
             || session.Saves != null && session.Saves.Loading
             || session.Downed != null && session.Downed.Down;
 

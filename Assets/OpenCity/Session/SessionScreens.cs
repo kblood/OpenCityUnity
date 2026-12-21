@@ -365,7 +365,7 @@ namespace OpenCity.Session
 
         bool MapBusy => session != null && session.Map != null && (session.Map.Open || session.Map.ClosedFrame == Time.frameCount);
         /// <summary>A shop dialog is up or shut this frame: its Esc / B go back and close it, not open the menu (lane respray-shop).</summary>
-        bool ShopBusy => session != null && session.Shops != null && session.Shops.Busy;
+        bool ShopBusy => session != null && (session.Shops != null && session.Shops.Busy || session.Garages != null && session.Garages.Busy);
         /// <summary>The controls sheet is up over the game (F1) or shut this frame: its Esc / B / Start go back, not open the menu.</summary>
         bool SheetBusy => Controls != null && (Controls.Open || Controls.ClosedFrame == Time.frameCount);
 

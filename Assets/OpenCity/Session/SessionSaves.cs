@@ -65,8 +65,8 @@ namespace OpenCity.Session
 
     /// <summary>
     /// The session's saves (BACKLOG 28, 29, 70): what a save keeps of the game (<see cref="Capture"/>: where the player stands, his
-    /// cash, health and armour, his guns and their ammunition, the missions passed, the car he last drove and where it stands; no
-    /// ownership of cars yet) and putting it back (<see cref="Load"/>: behind a fade, the city round the place loaded first, the
+    /// cash, health and armour, his guns and their ammunition, the missions passed, the car he last drove and where it stands, and
+    /// the cars he owns (lane garages: <see cref="GarageHost"/>, in their garages or where he left them)) and putting it back (<see cref="Load"/>: behind a fade, the city round the place loaded first, the
     /// running mission and the wanted level gone). F5 quick-saves and F9 quick-loads, both through the autosave slot, which a
     /// passed mission also writes; a save is refused while wanted or in a mission (<see cref="SaveRules"/>). A line at the top of
     /// the HUD says what happened. The files: <see cref="GameSaves"/>, <see cref="SaveStore"/>.
@@ -187,8 +187,9 @@ namespace OpenCity.Session
                     save.Missions.Add(new SavedMission { Id = m.Key, Passes = m.Value });
             foreach (string f in Flags) save.Flags.Add(f);
             var last = LiveLastCar();
-            if (last != null)
+            if (last != null && (s.Garages == null || !s.Garages.Owns(last)))
                 save.Cars.Add(new SavedCar { Model = last.Data.Id, Paint = last.Paint, Place = Place(last.Model.position, last.Model.forward), Role = SavedCar.LastDriven });
+            if (s.Garages != null) save.Cars.AddRange(s.Garages.Saved());
             return save;
         }
 
@@ -233,6 +234,20 @@ namespace OpenCity.Session
             Debug.Log(FormattableString.Invariant($"[saves] {SaveStore.TitleOf(slot)} written ({made}): JS ({save.Player.X:0.0}, {save.Player.Z:0.0}), ${save.Cash}, health {save.Health:0.#}, armour {save.Armour:0.#}, {save.MissionsPassed} missions, {save.Cars.Count} cars"));
             return true;
         }
+
+        /// <summary>An autosave for the game's own reasons (lane garages: a car stored), refused like F5 (while wanted, in a mission,
+        /// busy); <paramref name="said"/> is the line shown when it was written.</summary>
+        public bool Autosave(string note, string said)
+        {
+            string refusal = SaveRules.SaveRefusal(Facts());
+            if (refusal != null) { Debug.Log($"[saves] autosave ({note}) skipped: {refusal}"); return false; }
+            if (!WriteNow(SaveStore.Auto, GarageHost.ByGarage, note)) return false;
+            if (!string.IsNullOrEmpty(said)) Say(said, false);
+            return true;
+        }
+
+        /// <summary>A line at the top of the HUD from elsewhere in the game (red when <paramref name="bad"/>).</summary>
+        public void Notice(string text, bool bad) => Say(text, bad);
 
         void OnPassed(GameSystems.Missions.MissionDefinition mission, int payout) => autosaveNote = "Mission passed: " + mission.Name;
 
@@ -341,7 +356,8 @@ namespace OpenCity.Session
             Flags.Clear();
             Flags.UnionWith(save.Flags);
             s.Tips?.Loaded(Flags);
-            foreach (var c in save.Cars) PutCar(c);
+            s.Garages?.Restore(save.Cars);
+            foreach (var c in save.Cars) if (c.Role != SavedCar.Owned) PutCar(c);
 
             // and where he stands: on the street there, clear of what stands on it now
             Vector3 ground = Ground(save.Player.X, save.Player.Y, save.Player.Z);
@@ -354,6 +370,7 @@ namespace OpenCity.Session
             }
             if (s.Feet != null) s.Feet.FlushStances();
             if (s.Follow != null) s.Follow.Snap();
+            s.Garages?.Settle(); // his cars round the place come back now, under the fade
             PlaySeconds = save.PlaySeconds;
             LastLoaded = save;
             Loads++;
@@ -384,8 +401,8 @@ namespace OpenCity.Session
         /// player's reach it rests (kinematic) until he comes near, as every unused car does.</summary>
         void PutCar(SavedCar saved)
         {
-            PlayerCar car = s.Cars.FirstOrDefault(c => c != null && c.Model != null && c.Data != null && c.Data.Id == saved.Model && c.Paint == saved.Paint && c != s.Car)
-                ?? s.Cars.FirstOrDefault(c => c != null && c.Model != null && c.Data != null && c.Data.Id == saved.Model && c != s.Car);
+            bool Free(PlayerCar c) => c != null && c.Model != null && c.Data != null && c.Data.Id == saved.Model && c != s.Car && (s.Garages == null || !s.Garages.Owns(c));
+            PlayerCar car = s.Cars.FirstOrDefault(c => Free(c) && c.Paint == saved.Paint) ?? s.Cars.FirstOrDefault(Free);
             Vector3 at = Ground(saved.Place.X, saved.Place.Y, saved.Place.Z) + Vector3.up * 0.1f;
             Quaternion rotation = CitySetup.UnityYaw(saved.Place.Yaw);
             if (car == null)

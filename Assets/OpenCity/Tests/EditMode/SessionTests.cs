@@ -34,8 +34,8 @@ namespace OpenCity.Tests
             var mission = PlaySessionRoute.SkipFor("mission", null, out _);
             Assert.IsFalse(mission.Contains("car") || mission.Contains("mission") || mission.Contains("mission-save"), "the mission drives the hatch over first");
             Assert.IsTrue(mission.Contains("map") && mission.Contains("walk"));
-            Assert.IsEmpty(PlaySessionRoute.SkipFor("all", null, out var every));
-            Assert.AreEqual(PlaySessionRoute.Groups.Length, every.Length);
+            CollectionAssert.AreEqual(new[] { "perf" }, PlaySessionRoute.SkipFor("all", null, out var every), "all leaves only the measuring leg out");
+            Assert.AreEqual(PlaySessionRoute.Groups.Length - 1, every.Length);
             var some = PlaySessionRoute.SkipFor("police,vehicles", "save,polish", out _);
             Assert.IsFalse(some.Contains("jack") || some.Contains("doors") || some.Contains("indicators"));
             Assert.IsTrue(some.Contains("mission-save") && some.Contains("rotor"), "the older keys still leave out what they did");

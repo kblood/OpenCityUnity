@@ -133,9 +133,9 @@ namespace OpenCity.Hud
             root.Add(drive);
 
             // Bottom centre: the mission box.
-            var lower = new VisualElement { name = "mission-hud-row", pickingMode = PickingMode.Ignore };
+            lower = new VisualElement { name = "mission-hud-row", pickingMode = PickingMode.Ignore };
             lower.style.position = Position.Absolute;
-            lower.style.left = 0; lower.style.right = 0; lower.style.bottom = Length.Percent(24);
+            lower.style.left = 0; lower.style.right = 0; lower.style.bottom = Length.Percent(MissionBottom);
             lower.style.alignItems = Align.Center;
             missionBox = Banner("mission-hud", 10.4f, 16f, out mission);
             lower.Add(missionBox);
@@ -151,9 +151,9 @@ namespace OpenCity.Hud
             root.Add(car);
 
             // Under the car line, 4% up: a first-run tip (BACKLOG 65), the prompts above it stay where they are.
-            var tipRow = new VisualElement { name = "tip-row", pickingMode = PickingMode.Ignore };
+            tipRow = new VisualElement { name = "tip-row", pickingMode = PickingMode.Ignore };
             tipRow.style.position = Position.Absolute;
-            tipRow.style.left = 0; tipRow.style.right = 0; tipRow.style.bottom = Length.Percent(4);
+            tipRow.style.left = 0; tipRow.style.right = 0; tipRow.style.bottom = Length.Percent(TipEdge);
             tipRow.style.alignItems = Align.Center;
             tipBox = TipBox(out tipTitle, out tip, out tipHint);
             tipRow.Add(tipBox);
@@ -299,6 +299,23 @@ namespace OpenCity.Hud
         /// <summary>The elements that must never overlap one another, by name: every cell and box, not their containers.</summary>
         public IReadOnlyList<(string name, VisualElement element)> LayoutElements => rects;
 
+        /// <summary>Where the mission box stands (percent up from the bottom): on foot, and while driving, under the chase camera's car,
+        /// which the box used to cover (lane perf-dealer). The first-run tip has that place without a mission; with one it goes to
+        /// the top while driving.</summary>
+        const float MissionBottom = 24f, MissionBottomDriving = 3f, TipEdge = 4f;
+        VisualElement lower, tipRow;
+        int placed = -1;
+
+        void Place(bool driving, bool mission)
+        {
+            int place = !driving ? 0 : mission ? 2 : 1;
+            if (place == placed) return;
+            placed = place;
+            lower.style.bottom = Length.Percent(driving ? MissionBottomDriving : MissionBottom);
+            tipRow.style.bottom = place == 2 ? new StyleLength(StyleKeyword.Auto) : Length.Percent(TipEdge);
+            tipRow.style.top = place == 2 ? Length.Percent(TipEdge) : new StyleLength(StyleKeyword.Auto);
+        }
+
         public void Apply(HudModel m)
         {
             SetText(fps, m.Fps.ToString());
@@ -321,6 +338,7 @@ namespace OpenCity.Hud
             SetText(mission, text);
             FitLine(mission);
             Show(missionBox, text.Length > 0);
+            Place(m.Driving, text.Length > 0);
             string prompt = m.ShownPrompt;
             SetText(vehicle, prompt);
             FitLine(vehicle);

@@ -58,7 +58,7 @@ namespace OpenCity.Missions
         public GameSystems.Wanted.WantedLevel Wanted;
         /// <summary>The wallet the HUD shows, the director's purse.</summary>
         public Wallet Wallet => Director?.Purse;
-        /// <summary>The HUD's rolling cash counter and its "+$115" popup.</summary>
+        /// <summary>The HUD's "+$115" popup and flash on a change of cash (the amount itself is the wallet's).</summary>
         public readonly CashTicker Cash = new CashTicker();
         /// <summary>How long the health bar flashes after a hit (s).</summary>
         public const float HurtSeconds = 0.6f;
@@ -70,8 +70,8 @@ namespace OpenCity.Missions
         string districtCandidate;
         float districtSince;
         bool districtSet;
-        float fpsSince, fpsValue;
-        int fpsFrames;
+        readonly FpsWindow fps = new FpsWindow();
+        float fpsAt;
         Texture2D minimap;
 
         public static MissionHost Create(PlayerMotor motor, FloatingOrigin origin, MissionContent content = null, IMissionVehicleLeg vehicles = null, RenderTexture hudTarget = null, bool hideRefused = false,
@@ -92,7 +92,7 @@ namespace OpenCity.Missions
             var starts = new List<JsPoint>();
             foreach (var m in host.Director.Offered()) starts.Add(host.Content.Place(m.Start));
             host.Markers.Build(starts);
-            host.fpsSince = Time.realtimeSinceStartup;
+            host.fpsAt = Time.realtimeSinceStartup;
             return host;
         }
 
@@ -116,13 +116,13 @@ namespace OpenCity.Missions
             OpenCity.Smoke.StallWatch.Main = "missions: tick";
             Director.Tick(Time.deltaTime);
 
-            fpsFrames++;
             float now = Time.realtimeSinceStartup;
-            if (now - fpsSince >= 0.5f) { fpsValue = fpsFrames / (now - fpsSince); fpsFrames = 0; fpsSince = now; }
+            fps.Add(now - fpsAt, OpenCity.Smoke.SmokeHarness.ShotFrame != Time.frameCount - 1); // not the frame a smoke wrote a picture in
+            fpsAt = now;
 
             var me = PlayerJs();
             var m = Model;
-            m.Fps = Mathf.RoundToInt(fpsValue);
+            m.Fps = Mathf.RoundToInt((float)fps.Value);
             m.Quality = QualityTiers.Current;
             m.Position = string.Format(CultureInfo.InvariantCulture, "{0:0.0} / {1:0.0} / {2:0.0}", me.X, me.Y, me.Z);
             var driving = Director.Vehicles.Driving();
@@ -185,7 +185,8 @@ namespace OpenCity.Missions
             if (Wallet != null)
             {
                 Cash.Step(dt, Wallet.Cash);
-                m.Cash = Cash.ShownText;
+                // the wallet itself, not the rolling count: a shop's dialog beside it shows the true amount (lane perf-dealer)
+                m.Cash = GameSystems.PlayerState.Wallet.Format(Wallet.Cash);
                 m.CashDelta = Cash.DeltaText;
                 m.CashDeltaAlpha = (float)Cash.DeltaAlpha;
                 m.CashFlash = (float)Cash.Flash;

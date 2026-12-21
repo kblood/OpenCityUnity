@@ -561,6 +561,23 @@ namespace OpenCity.Session
             note.style.color = color;
         }
 
+        readonly List<float> tops = new List<float>();
+
+        /// <summary>The line top (<paramref name="tops"/>, ascending) nearest <paramref name="want"/> at or before it (<paramref name="up"/>),
+        /// or at or after it; the first line stands for the list's own top, 0.</summary>
+        public static float Stop(IReadOnlyList<float> tops, float want, bool up)
+        {
+            if (tops.Count == 0 || want <= 0f) return 0f;
+            float at = 0f;
+            for (int i = 1; i < tops.Count; i++)
+            {
+                if (tops[i] > want + 0.5f) return up ? at : tops[i];
+                at = tops[i];
+                if (Mathf.Abs(at - want) <= 0.5f) return at;
+            }
+            return at;
+        }
+
         /// <summary>The list scrolled so the selected row shows with a little of what is round it.</summary>
         void Scroll()
         {
@@ -572,7 +589,13 @@ namespace OpenCity.Session
             if (index == firstAction) want = 0f;
             else if (row.y - Margin < want) want = row.y - Margin;
             else if (row.yMax + Margin > want + view) want = row.yMax + Margin - view;
-            want = Mathf.Clamp(want, 0f, Mathf.Max(0f, total - view));
+            // whole lines at the top: the list stops at the top of a row or a heading, never half way into one (lane perf-dealer). The
+            // end of the list may leave a little room under it for that
+            tops.Clear();
+            foreach (var line in content.Children()) if (line.resolvedStyle.display != DisplayStyle.None) tops.Add(line.layout.y);
+            float last = Stop(tops, Mathf.Max(0f, total - view), false);
+            if (want != offset) want = Stop(tops, want, want < offset);
+            want = Mathf.Clamp(want, 0f, last);
             if (Mathf.Abs(want - offset) > 0.01f)
             {
                 offset = want;

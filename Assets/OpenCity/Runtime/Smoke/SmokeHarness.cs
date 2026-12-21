@@ -44,7 +44,7 @@ namespace OpenCity.Smoke
         static SmokeHarness instance;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => instance = null; // Enter Play Mode runs without a domain reload
+        static void ResetStatics() { instance = null; ShotFrame = -1000; } // Enter Play Mode runs without a domain reload
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -258,8 +258,12 @@ namespace OpenCity.Smoke
         float FrameP95Budget() => args.FrameP95BudgetMs >= 0f ? args.FrameP95BudgetMs : args.Route == "player-crowd" ? DefaultFrameP95BudgetMs : 0f;
 
         /// <summary>A route's shot: OUT/NAME.png from the frame on screen (call after WaitForEndOfFrame).</summary>
+        /// <summary>The frame a route's last screenshot was read back and written in: the next frame's time holds that work, not the game's.</summary>
+        public static int ShotFrame { get; private set; } = -1000;
+
         ShotResult RouteShot(string name)
         {
+            ShotFrame = Time.frameCount;
             var r = new ShotResult { Name = name, File = name + ".png" };
             Texture2D tex = null;
             try

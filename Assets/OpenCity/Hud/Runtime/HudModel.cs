@@ -65,7 +65,7 @@ namespace OpenCity.Hud
         /// <summary>0..1, 1 the moment the player was hurt: the health bar flashes red and fades.</summary>
         public float Hurt;
 
-        /// <summary>The wallet as drawn ("$350", rolling to the new amount after a change), and the change popup beside it ("+$115", empty hides it) with its opacity.</summary>
+        /// <summary>The wallet as drawn ("$350", the true amount at once), and the change popup beside it ("+$115", empty hides it) with its opacity.</summary>
         public string Cash = "";
         public string CashDelta = "";
         public float CashDeltaAlpha;

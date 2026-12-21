@@ -22,6 +22,11 @@ namespace OpenCity.Vehicles
         [DllImport("kernel32.dll")] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
         [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(IntPtr job, int infoClass, out CpuRateInfo info, int length, IntPtr returned);
 
+        [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+        /// <summary>CPU time the whole PC has used so far, every core and every program (ms; the idle time taken off the kernel's).</summary>
+        public static double MachineMs() => GetSystemTimes(out long idle, out long kernel, out long user) ? (kernel + user - idle) / 1e4 : 0;
+
         [StructLayout(LayoutKind.Sequential)]
         struct CpuRateInfo { public uint ControlFlags, Rate; }
 
@@ -44,6 +49,7 @@ namespace OpenCity.Vehicles
         public static bool Available => false;
         public static ulong Thread() => 0;
         public static ulong Process() => 0;
+        public static double MachineMs() => 0;
         public static uint PriorityClass() => 0;
         public static (bool inJob, uint flags, uint rate) Job() => (false, 0, 0);
 #endif

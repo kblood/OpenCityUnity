@@ -176,10 +176,15 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 | `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
 | `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 13 min |
+| `perf` (only by name, `all` leaves it out) | the car lot, the garage and the new cars (Skarv, Tolvan) against the street and the old Mote, back to back: frame, main, render and GPU time, draw calls, physics ticks and the PC's load per window (`[session] perf {...}` in the log) | 5 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one
 job on HIGH). `--skip=` still leaves single legs out of the groups that run. A lane extends the group its feature belongs to.
+
+Reading a run's frame rates: every phase of the result has `cpu` (the game's cores, the other programs' cores, CPU time the main
+thread got per frame), and the steps say `PC BUSY` when other programs held half the cores or more. Frame times and the HUD's FPS
+of such a phase are the PC's load, not the game's: compare only windows of one run (the `perf` group), or run it again.
 
 ## Layout
 

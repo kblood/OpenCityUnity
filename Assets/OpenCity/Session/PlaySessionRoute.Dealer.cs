@@ -63,6 +63,8 @@ namespace OpenCity.Session
                 int cash = s.Wallet.Cash, owned = garages.Owned.Cars.Count, saved = s.Saves.Saves;
                 host.Screen.Select(mote.Id);
                 yield return rig.Seconds(0.3f);
+                // one amount on the screen: the HUD beside the dialog shows the wallet, not a count on its way there (lane perf-dealer)
+                if (s.Missions.Model.Cash != GameSystems.PlayerState.Wallet.Format(s.Wallet.Cash)) Fail($"dealer: the HUD shows {s.Missions.Model.Cash} beside the dialog, the wallet has ${s.Wallet.Cash}");
                 yield return Shot("65a-dealer-buy-dialog");
                 var bodyBefore = mote.Car;
                 yield return rig.Tap(Key.Enter);

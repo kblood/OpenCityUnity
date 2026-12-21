@@ -193,8 +193,22 @@ namespace OpenCity.Session
             if (Errors.Count < 8) Errors.Add(type + ": " + text.Split('\n')[0]);
         }
 
+        readonly Dictionary<string, CpuLoad> loads = new Dictionary<string, CpuLoad>();
+        CpuLoad loadMark;
+
+        /// <summary>The PC's load over the phases so far (lane perf-dealer), the running one up to now.</summary>
+        public IReadOnlyDictionary<string, CpuLoad> Loads { get { MarkLoad(); return loads; } }
+
+        void MarkLoad()
+        {
+            var now = CpuLoad.Take(Time.frameCount);
+            if (loadMark.WallMs > 0) loads[Phase] = (loads.TryGetValue(Phase, out var sum) ? sum : default).Add(loadMark, now);
+            loadMark = now;
+        }
+
         public void Begin(string phase)
         {
+            MarkLoad();
             Phase = phase;
             skip = true; // the frame that ends here belongs to the phase before
             if (!Phases.ContainsKey(phase)) { Phases[phase] = new Times(); Order.Add(phase); }
@@ -391,10 +405,13 @@ namespace OpenCity.Session
         static string List(IEnumerable<string> items) => "[" + string.Join(",", items.Select(OpenCity.TwoWheel.Ride.BikeRouteRig.Quote)) + "]";
         static string N(double v) => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.##", Inv);
 
+        string Load(string phase) => loads.TryGetValue(phase, out var l) ? l.Json(SystemInfo.processorCount) : "null";
+
         public string Json()
         {
+            MarkLoad();
             var b = new StringBuilder("{\"phases\":{");
-            b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)}}}")));
+            b.Append(string.Join(",", Order.Where(p => !p.StartsWith("cost:", StringComparison.Ordinal)).Select(p => $"\"{p}\":{{\"frameMs\":{Stats(Phases[p].Frame)},\"mainMs\":{Stats(Phases[p].Main)},\"renderMs\":{Stats(Phases[p].Render)},\"gpuMs\":{Stats(Phases[p].Gpu)},\"cpu\":{Load(p)}}}")));
             b.Append("},\"log\":{\"exceptions\":").Append(ExceptionCount).Append(",\"errors\":").Append(ErrorCount).Append(",\"warnings\":").Append(WarningCount).Append(",\"first\":").Append(List(Errors));
             b.Append("},\"memoryMb\":{\"start\":").Append(N(MemoryStartMb)).Append(",\"peak\":").Append(N(MemoryPeakMb)).Append(",\"gcStart\":").Append(N(GcStartMb)).Append(",\"gcPeak\":").Append(N(GcPeakMb));
             b.Append("},\"traffic\":{\"cars\":[").Append(CarsMin).Append(',').Append(CarsMax).Append("],\"minGapM\":").Append(N(MinGapM)).Append(",\"overlapFrames\":").Append(OverlapFrames).Append(",\"overlaps\":").Append(List(Overlaps)).Append(",\"overlapTrail\":").Append(List(OverlapTrail));

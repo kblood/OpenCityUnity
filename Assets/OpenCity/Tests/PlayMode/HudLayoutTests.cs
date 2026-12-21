@@ -134,6 +134,39 @@ namespace OpenCity.Tests
             finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
         }
 
+        /// <summary>Lane perf-dealer: while driving the mission box stands under the chase camera's car (the owner build's covered its
+        /// tail), the first-run tip out of its way at the top; without a mission the tip keeps its place, on foot both do.</summary>
+        [UnityTest]
+        public IEnumerator TheMissionBoxStaysClearOfTheCarWhileDriving([ValueSource(nameof(Sizes))] Vector2Int size)
+        {
+            var rt = new RenderTexture(size.x, size.y, 0);
+            rt.Create();
+            var panel = HudPanel.Create(rt);
+            try
+            {
+                var m = Everything();
+                var root = panel.View.Root;
+                Rect At(string name) => root.Q(name).worldBound;
+                panel.View.Apply(m);
+                for (int i = 0; i < 4; i++) yield return null;
+                float h = root.worldBound.height;
+                Assert.Greater(At("mission-hud").yMin, h * 0.8f, "driving, three lines: under the car");
+                Assert.Less(At("tip").yMax, At("mission-report").yMin, "driving with a mission: the tip at the top");
+
+                m.MissionText = m.Dialogue = "";
+                panel.View.Apply(m);
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.Greater(At("tip").yMin, h * 0.7f, "driving without a mission: the tip in its place");
+
+                m.Driving = false; m.MissionText = "Take the envelope to the courier drop.";
+                panel.View.Apply(m);
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.AreEqual(h * 0.76f, At("mission-hud").yMax, 2f, "on foot: where it was");
+                Assert.Greater(At("tip").yMin, At("mission-hud").yMax, "on foot: the tip under it");
+            }
+            finally { Object.Destroy(panel.gameObject); rt.Release(); Object.Destroy(rt); }
+        }
+
         /// <summary>Backlog 1-3: the bars, the cash and the car's cells show what the model holds.</summary>
         [UnityTest]
         public IEnumerator TheHudFollowsTheVitalsTheWalletAndTheCar()

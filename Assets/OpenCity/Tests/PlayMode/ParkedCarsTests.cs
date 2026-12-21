@@ -301,6 +301,44 @@ namespace OpenCity.Tests
             };
         }
 
+        /// <summary>Lane night-manifest: a box truck at the kerb keeps the slots its 7.6 m reach into empty (4.5 m round its middle did not: a
+        /// parked car stood under its nose), and the missions' cars keep their own spots free.</summary>
+        [UnityTest]
+        public IEnumerator NoCarParksUnderATruckOrOnAMissionCarsSpot()
+        {
+            walker = new GameObject("Walker");
+            walker.transform.position = Engine(0, -8) + Vector3.up * 0.02f;
+            Host("HIGH", walker.transform, Kerb());
+            parked.OnFoot = () => false;
+            parked.Step();
+            var full = new List<Vector3>();
+            foreach (var v in parked.Views) full.Add(v.at);
+            full.Sort((a, b) => b.x.CompareTo(a.x)); // along JS x
+            int at = full.FindIndex(p => full.Exists(q => q != p && Vector3.Distance(p, q) < 6.7f));
+            Assert.GreaterOrEqual(at, 0, "two cars parked nose to tail to begin with");
+            Object.Destroy(host);
+            yield return null;
+
+            var truck = PlayerCar.Spawn("tolvan_box", full[at] + Vector3.up * 0.1f, Quaternion.Euler(0f, 90f, 0f));
+            taken.Add(truck);
+            CarEntry.Register(truck);
+            Host("HIGH", walker.transform, Kerb());
+            parked.OnFoot = () => false;
+            parked.Step();
+            float reach = truck.Data.DimensionsM.z * 0.5f + ParkedCars.SlotHalf, nearest = float.MaxValue;
+            foreach (var v in parked.Views) nearest = Mathf.Min(nearest, Vector2.Distance(new Vector2(v.at.x, v.at.z), new Vector2(full[at].x, full[at].z)));
+            Line($"{full.Count} cars parked without the truck, {parked.ViewCount} with it, the nearest {nearest:0.0} m from its middle ({reach:0.0} m would touch)");
+            Assert.Greater(nearest, reach);
+            Assert.Greater(parked.ViewCount, 0, "the slots further on are still used");
+
+            var content = OpenCity.Missions.MissionContent.Load();
+            var anchor = content.Place(content.Catalog.Find("night-manifest").Vehicle.Anchor);
+            bool kept = false;
+            foreach (var r in PlaySession.MissionCarsReserved(content))
+                kept |= Vector2.Distance(new Vector2(r.x, r.y), new Vector2((float)anchor.X, (float)anchor.Z)) < 0.01f && r.z > reach;
+            Assert.IsTrue(kept, "Night Manifest's truck keeps the kerb at its anchor");
+        }
+
         /// <summary>The production player 3 m off the kerb, the session's wiring of the break-in to the wanted level, and the
         /// nearest real parked car once it is in.</summary>
         IEnumerator Street(Action<PlayerCar> got)

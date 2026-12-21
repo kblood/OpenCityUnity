@@ -79,7 +79,7 @@ namespace OpenCity.Traffic
             if (car == null) return Mote;
             int model = IndexOf(car.ModelId);
             if (model >= 0) return model;
-            model = IsPolice(car.Role) ? PoliceModel : CivilianModel(car.Id, car.District);
+            model = IsPolice(car.Role) ? PoliceModel : IsFire(car.Role) ? FireModel : CivilianModel(car.Id, car.District);
             // a model the traffic has no mesh for keeps its id (drawn as the roll), as the browser keeps any modelId it was given
             if (car.ModelId == null) car.ModelId = Models[model];
             return model;
@@ -181,11 +181,24 @@ namespace OpenCity.Traffic
 
         public static bool IsPolice(string role) => role == "patrol" || role == "police" || role == "roadblock";
         /// <summary>A police car with its bar flashing: one responding, or one parked across the road in a roadblock (lane police-escalation).</summary>
-        public static bool Flashing(string role) => role == "police" || role == "roadblock";
+        public static bool Flashing(string role) => role == "police" || role == "roadblock" || role == FireRole;
+
+        /// <summary>The fire truck (BACKLOG 106): the Tolvan in fire red with an equipment kit (TrafficMeshes.FireKit). Traffic cars of role
+        /// "fire" (going to a fire or standing at one, its bar flashing) and "fire-home" (driving off, its bar dark) wear it.</summary>
+        public const string FireRole = "fire", FireHomeRole = "fire-home";
+        public const int FireModel = Tolvan;
+        /// <summary>User value bit 12: the paint is fire red, whatever the paint bits say (OCCar).</summary>
+        public const uint FireRed = 4096u;
+        /// <summary>The fire red as hex (OC_FIRE_RED in OpenCityCar.hlsl), for a truck that leaves the traffic.</summary>
+        public const string FireHex = "#b01c1e";
+        public static bool IsFire(string role) => role == FireRole || role == FireHomeRole;
+
+        /// <summary>The paint of a traffic car as hex, for a car that leaves the traffic.</summary>
+        public static string HexOf(double paint, string role) => IsFire(role) ? FireHex : PaintHex[PaintOf(paint, role)];
 
         /// <summary>The model of a traffic car of <paramref name="role"/>: the police car for the police, else by its serial in the
         /// city-wide mix. A car at hand: <see cref="ModelOf(TrafficCar)"/> (its spawned model and its district).</summary>
-        public static int ModelOf(string carId, string role) => IsPolice(role) ? PoliceModel : ModelOf(carId);
+        public static int ModelOf(string carId, string role) => IsPolice(role) ? PoliceModel : IsFire(role) ? FireModel : ModelOf(carId);
 
         /// <summary>The paint of a traffic car of <paramref name="role"/>.</summary>
         public static int PaintOf(double paint, string role) => IsPolice(role) ? PolicePaint : PaintOf(paint);

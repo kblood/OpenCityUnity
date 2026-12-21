@@ -51,6 +51,15 @@ namespace OpenCity.Session
         public const double UnlockedScale = 0.6;
         /// <summary>A slot coming into range stays empty when a car's centre is this close (m), a bike's or the player's this close.</summary>
         public const float CarClear = 4.5f, BikeClear = 3f, PlayerClear = 3f;
+        /// <summary>Half a parked car (m, the slot file's 4.8 m) and the gap left to a longer vehicle's end.</summary>
+        public const float SlotHalf = 2.4f, EndGap = 0.6f;
+
+        /// <summary>
+        /// How far (m) a slot's centre keeps from the centre of a vehicle <paramref name="length"/> m long: <see cref="CarClear"/>, or its
+        /// half length and a parked car's for a longer one. The 7.6 m Tolvan stood nose up on the bonnet of a Halden parked
+        /// 6 m from its middle (lane night-manifest's look).
+        /// </summary>
+        public static float ClearOf(float length) => Mathf.Max(CarClear, length * 0.5f + SlotHalf + EndGap);
         /// <summary>
         /// How far a kerb car may reach toward the lane from its slot, the strip's centreline (m). Every kerb strip has the kerb on the
         /// right of the traffic, and is 2.1 or 2.4 m wide, so its lane edge is 1.05 m out at the least. A car wider than the browser's
@@ -225,7 +234,8 @@ namespace OpenCity.Session
             {
                 if (car == null || car.Model == null || IsOurs(car)) continue;
                 Vector2 p = Js(car.Model.position);
-                if (Sq(s.X - p.x) + Sq(s.Z - p.y) < CarClear * CarClear) return false;
+                float clear = ClearOf(car.Data != null ? car.Data.DimensionsM.z : 0f);
+                if (Sq(s.X - p.x) + Sq(s.Z - p.y) < clear * clear) return false;
             }
             foreach (var bike in PlayerBike.All)
             {

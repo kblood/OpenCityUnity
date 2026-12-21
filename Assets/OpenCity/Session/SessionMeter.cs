@@ -291,6 +291,7 @@ namespace OpenCity.Session
             foreach (var car in runner.Traffic.Cars)
             {
                 gone.Remove(car.Id);
+                if (OpenCity.Traffic.CarCatalog.IsFire(car.Role)) continue; // stands at its fire (FireResponse sends it home)
                 if (car.Role == "roadblock") continue; // parked across the road on purpose (PoliceHost.Roadblock.cs)
                 if (Session.Wrecks != null && Session.Wrecks.Dead(car.Id)) continue; // shot dead or burning: it stands for good (CarWrecks tows it)
                 if (!stood.TryGetValue(car.Id, out var s) || Math.Abs(car.Pose.X - s.x) + Math.Abs(car.Pose.Z - s.z) > 2) { stood[car.Id] = (car.Pose.X, car.Pose.Z, now); continue; }
@@ -383,7 +384,7 @@ namespace OpenCity.Session
 
         // Cars that do not wait on the signals as ordinary traffic does, or stand for good: the green-hold meter leaves them out.
         bool OffSignals(GameSystems.Traffic.TrafficCar car) =>
-            car.Role == "roadblock" || car.Role == GameSystems.Police.PoliceForce.PatrolRole || car.Role == GameSystems.Police.PoliceForce.UnitRole ||
+            car.Role == "roadblock" || OpenCity.Traffic.CarCatalog.IsFire(car.Role) || car.Role == GameSystems.Police.PoliceForce.PatrolRole || car.Role == GameSystems.Police.PoliceForce.UnitRole ||
             (Session.Wrecks != null && Session.Wrecks.Dead(car.Id)) ||
             car.Response != null || car.Pursuit != null || car.Criminal != null || car.Intercept != null || car.Steered || car.Goal != null ||
             car.Abandoning || car.StopAt != null || car.Layby != null;

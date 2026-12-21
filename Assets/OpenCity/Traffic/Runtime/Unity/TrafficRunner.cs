@@ -716,7 +716,7 @@ namespace OpenCity.Traffic
         public TurnSignal Showing(string id) => views.TryGetValue(id, out var v) && v.Visible && v.Stamp == frame ? v.Signal : TurnSignal.None;
 
         /// <summary>Where <paramref name="car"/>'s indicators are in their blink this frame (lit below 0.5; CarCatalog.BlinkPhase).</summary>
-        public static double BlinkPhase(TrafficCar car) => CarCatalog.BlinkPhase(Time.time, CarCatalog.IsPolice(car.Role) ? 0 : CarCatalog.ShadeOf(car.Id));
+        public static double BlinkPhase(TrafficCar car) => CarCatalog.BlinkPhase(Time.time, CarCatalog.IsPolice(car.Role) || CarCatalog.IsFire(car.Role) ? 0 : CarCatalog.ShadeOf(car.Id));
 
         /// <summary>
         /// BACKLOG 82: a parked car near the player pulls out into traffic: the host takes it off its slot and <see cref="Join"/>s it.
@@ -764,7 +764,8 @@ namespace OpenCity.Traffic
                 double d = Math.Sqrt(dx * dx + dz * dz);
                 // a police car is drawn past the tier's radius, as far as the police keep it (PoliceHost: the tier's outer ring + 30 m):
                 // a unit coming with its bar flashing must be seen before it is on top of the player (MINIMAL draws 54 m)
-                if (d > (CarCatalog.IsPolice(car.Role) ? draw + PoliceDrawExtra : draw)) continue;
+                bool fire = CarCatalog.IsFire(car.Role); // the fire truck comes the same way
+                if (d > (fire || CarCatalog.IsPolice(car.Role) ? draw + PoliceDrawExtra : draw)) continue;
                 if (!views.TryGetValue(car.Id, out var v)) views[car.Id] = v = Spawn();
                 v.Stamp = frame;
                 // a fresh pose from the sim: re-anchor, then extrapolate along the heading at the car's speed
@@ -786,10 +787,11 @@ namespace OpenCity.Traffic
                     v.Model = model;
                     v.Lod = lod;
                 }
-                uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
+                uint value = CarCatalog.Pack(CarCatalog.PaintOf(car.Paint, car.Role), police || fire ? 0 : CarCatalog.ShadeOf(car.Id), car.Braking || car.Speed < 0.3);
+                if (fire) value |= CarCatalog.FireRed;
                 value |= CarCatalog.PackSignal(SignalOf(car, v));
                 if (value != v.Value) { v.Renderer.SetShaderUserValue(value); v.Value = value; }
-                if (police) LightBar(v, model, CarCatalog.Flashing(car.Role));
+                if (police || fire) LightBar(v, model, CarCatalog.Flashing(car.Role), fire);
                 else if (v.Bar != null && v.Bar.activeSelf) v.Bar.SetActive(false);
                 double y = pose.HasY ? pose.Y : 0;
                 var p = origin != null ? origin.ToEngine(-x, y, z) : new Vector3((float)-x, (float)y, (float)z);
@@ -812,8 +814,9 @@ namespace OpenCity.Traffic
             }
         }
 
-        /// <summary>A police car's light bar on its view: shown, on the model's roof, flashing while <paramref name="lights"/>.</summary>
-        static void LightBar(CarView v, int model, bool lights)
+        /// <summary>A police car's light bar on its view: shown, on the model's roof, flashing while <paramref name="lights"/>. The fire
+        /// truck's whole kit (<paramref name="fire"/>, its bar with it) sits there the same way, at the view's level of detail.</summary>
+        static void LightBar(CarView v, int model, bool lights, bool fire)
         {
             if (v.Bar == null)
             {
@@ -826,17 +829,20 @@ namespace OpenCity.Traffic
                 v.BarRenderer.lightProbeUsage = LightProbeUsage.Off;
                 v.BarRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
-            if (v.BarModel != model)
+            int wears = fire ? FireKitKey + v.Lod : model;
+            if (v.BarModel != wears)
             {
-                var mesh = TrafficMeshes.LightBar(model);
+                var mesh = fire ? TrafficMeshes.FireKit(v.Lod) : TrafficMeshes.LightBar(model);
                 if (mesh == null) return;
                 v.BarFilter.sharedMesh = mesh;
-                v.BarModel = model;
+                v.BarModel = wears;
             }
-            uint value = lights ? CarCatalog.LightsBit : 0u;
+            uint value = (lights ? CarCatalog.LightsBit : 0u) | (fire ? CarCatalog.FireRed : 0u);
             if (value != v.BarValue) { v.BarRenderer.SetShaderUserValue(value); v.BarValue = value; }
             if (!v.Bar.activeSelf) v.Bar.SetActive(true);
         }
+
+        const int FireKitKey = 100; // CarView.BarModel for the fire kit: past the catalogue's models
 
         /// <summary>
         /// A car's view between sim steps: its body carried on along the arc it was turning on (the step's curvature), at its speed and

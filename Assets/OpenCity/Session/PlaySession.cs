@@ -335,6 +335,7 @@ namespace OpenCity.Session
             {
                 Cars.Add(car);
                 if (street.TookPolice) { StreetJack.FitLightBar(car); StolenPolice.Add(car); } // a stolen police car keeps its light bar
+                if (street.TookFire) StreetJack.FitFireKit(car); // and the fire truck its kit (BACKLOG 106)
             };
             Jack.readKeys = !held;
             BreakIn = Motor.gameObject.AddComponent<CarBreakIn>();
@@ -365,7 +366,7 @@ namespace OpenCity.Session
             Leg = new SessionLeg(CarEntry, BikeEntry, City.Origin) { Notice = EdgeNotice, Jack = Jack, BreakIn = BreakIn, Panels = Panels, Upright = CarPush, CallPrompt = CallOrMugging, Over = MuggingOver, Quiet = () => Police != null && Police.Holding };
             // lane mission-objectives: the missions' guards, contacts, rival car and alarms (SessionCast)
             Cast = SessionCast.Attach(this);
-            Missions = MissionHost.Create(Motor, City.Origin, null, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals, cast: Cast);
+            Missions = MissionHost.Create(Motor, City.Origin, missionContent, Leg, null, hideRefused: true, wallet: Wallet, vitals: Vitals, cast: Cast);
             Missions.ReadKeys = false;
             // the radio plays in a car only (not on foot, not on a bike), from the moment the player sits until the door opens
             Radio = CarRadio.Create(transform, () => CarEntry.State == CarEntry.Phase.Seated && CarEntry.Car != null ? CarEntry.Car.Data.Id + "#" + CarEntry.Car.GetInstanceID() : null, QualityTiers.Current);
@@ -736,6 +737,22 @@ namespace OpenCity.Session
             StartCrowd();
         }
 
+        MissionContent missionContent;
+
+        /// <summary>
+        /// The kerb each mission's own car appears at (JS x, z and a radius, for <see cref="ParkedCars.Reserved"/>): the player is often out
+        /// of sight of it when the mission starts, or drove the car off and tries again, so nothing else may park there meanwhile.
+        /// </summary>
+        public static IEnumerable<Vector3> MissionCarsReserved(MissionContent content)
+        {
+            foreach (var mission in content.Catalog.Missions)
+            {
+                if (mission.Vehicle == null || CarVehicleLeg.RefusalFor(mission) != null) continue;
+                var at = content.Place(mission.Vehicle.Anchor);
+                yield return new Vector3((float)at.X, (float)at.Z, ParkedCars.ClearOf(OpenCity.Vehicles.CarCatalog.Load(mission.Vehicle.Model).DimensionsM.z));
+            }
+        }
+
         /// <summary>The parked cars (<see cref="ParkedCars"/>): none on the session's own cars, bikes, start and ammo boxes, nor on the
         /// stretch of downtown.v2.0 the play-session route parks and jacks on; a parked car the player gets into joins <see cref="Cars"/>.</summary>
         void StartParked()
@@ -756,6 +773,8 @@ namespace OpenCity.Session
             Parked.Reserved.AddRange(GarageHost.ParkingReserved()); // lane garages: the kerb in front of each lock-up
             Parked.Reserved.AddRange(CarDealerHost.ParkingReserved()); // lane car-dealer: the kerb in front of the lot's sell bay
             Parked.Reserved.Add(StationLotReserved()); // lane car-dealer: the kerb a car fetched to the station lot drives out over
+            missionContent = MissionContent.Load();
+            Parked.Reserved.AddRange(MissionCarsReserved(missionContent)); // lane night-manifest: where the missions park their cars
             Parked.Taken += car => { if (!Cars.Contains(car)) Cars.Add(car); };
             Parked.Begin(QualityTiers.Current);
             // BACKLOG 82: now and then a kerb car pulls out into the traffic (GameSystems' hook: HIGH and MEDIUM)

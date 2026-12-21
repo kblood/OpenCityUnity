@@ -54,7 +54,7 @@ namespace OpenCity.Session
 
         public Budget Spend => For(QualityTiers.Current);
 
-        ParticleSystem white, black, flames, blast;
+        ParticleSystem white, black, flames, blast, water;
         Material additive;
         readonly List<Light> fireLights = new List<Light>();
         Light blastLight;
@@ -79,6 +79,12 @@ namespace OpenCity.Session
             // flames start small at their root under the bonnet, swell as they clear it and die off above (they do not float)
             flames = System("Flames", additive, 256, -0.12f, Swell(0.35f, 1f, 0.15f));
             blast = System("Blast", blastMat, 256, 0.6f, Swell(0.6f, 1f, 0.05f));
+            // the fire truck's jet falls as thrown, drawn along its way; it costs nothing until a truck throws water
+            water = System("Water", Material("Fire hose water", BlendMode.OneMinusSrcAlpha, puff, new Color(0.86f, 0.92f, 0.96f, 0.6f), -10), 128, 1f, Swell(0.35f, 0.8f, 1f));
+            var jet = water.GetComponent<ParticleSystemRenderer>();
+            jet.renderMode = ParticleSystemRenderMode.Stretch;
+            jet.velocityScale = 0.07f;
+            jet.lengthScale = 1f;
             for (int i = 0; i < 3; i++) fireLights.Add(MakeLight("Fire light " + i, new Color(1f, 0.55f, 0.22f), FireLightRange));
             blastLight = MakeLight("Blast light", new Color(1f, 0.7f, 0.4f), 26f);
         }
@@ -168,6 +174,23 @@ namespace OpenCity.Session
             Emit(dark ? black : white, at + Jitter(rng, 0.2f), new Vector3(0f, dark ? 1.5f : 1.0f, 0f) + Jitter(rng, 0.35f),
                 (dark ? 2.4f : 1.5f) * scale, dark ? 4.2f : 2.8f, rng);
             Puffs++;
+        }
+
+        /// <summary>Water puffs thrown (BACKLOG 106).</summary>
+        public int WaterPuffs { get; private set; }
+
+        /// <summary>One puff of a fire hose's jet, thrown from <paramref name="from"/> so that it lands at <paramref name="to"/>.</summary>
+        public void Water(Vector3 from, Vector3 to, System.Random rng)
+        {
+            Vector3 way = to - from;
+            float time = Mathf.Clamp(way.magnitude / 17f, 0.45f, 1.7f);
+            var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            p.position = from;
+            p.velocity = way / time - 0.5f * time * Physics.gravity + Jitter(rng, 0.35f);
+            p.startLifetime = time;
+            p.startSize = 0.42f * (0.8f + 0.4f * (float)rng.NextDouble());
+            water.Emit(p, 1);
+            WaterPuffs++;
         }
 
         /// <summary>The last flame puff's root (tests: it sits on the car).</summary>

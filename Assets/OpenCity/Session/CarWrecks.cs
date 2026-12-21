@@ -83,6 +83,44 @@ namespace OpenCity.Session
             public bool ByPlayer;
             /// <summary>The fire started at the holed tank (a second round into the leak): it burns low in the back, not in the engine bay.</summary>
             public bool TankFire;
+            /// <summary>How long the fire truck's water has been on this wreck (s, BACKLOG 106).</summary>
+            public float Hosed;
+        }
+
+        /// <summary>Water on a wreck puts its flames out after <see cref="HoseFlames"/> s and its smoke (white steam by then) after
+        /// <see cref="HoseOut"/> s.</summary>
+        public const float HoseFlames = 2.5f, HoseOut = 11f;
+
+        /// <summary>Whether the fire truck is on its way to (or at) a wreck standing here (engine frame): it smoulders on with small flames
+        /// until the water comes, however long the drive (FireResponse.LongestDrive at most), instead of dying down by itself first.</summary>
+        public Func<Vector3, bool> Awaited;
+
+        /// <summary>The nearest wreck that still smokes within <paramref name="reach"/> m of <paramref name="from"/> (flat): what the
+        /// fire truck's water goes on. False when there is none.</summary>
+        public bool Smouldering(Vector3 from, float reach, out PlayerCar wreck)
+        {
+            wreck = null;
+            float best = reach * reach;
+            foreach (var kv in fx)
+            {
+                var car = kv.Key;
+                if (car == null || car.Model == null || car.Burn == null || !car.Burn.Exploded || kv.Value.Hosed >= HoseOut) continue;
+                if (car.Burn.WreckAge >= WreckSmoke && (Awaited == null || !Awaited(car.Model.position))) continue;
+                Vector3 d = car.Model.position - from;
+                d.y = 0f;
+                if (d.sqrMagnitude >= best) continue;
+                best = d.sqrMagnitude;
+                wreck = car;
+            }
+            return wreck != null;
+        }
+
+        /// <summary>Water on <paramref name="wreck"/> for <paramref name="dt"/> s; true once it is out.</summary>
+        public bool Hose(PlayerCar wreck, float dt)
+        {
+            if (wreck == null || !fx.TryGetValue(wreck, out var f)) return true;
+            f.Hosed += dt;
+            return f.Hosed >= HoseOut;
         }
 
         sealed class TrafficBurn
@@ -347,14 +385,16 @@ namespace OpenCity.Session
         {
             float now = Time.time;
             float wreckAge = b.Exploded ? (float)b.WreckAge : 0f;
-            bool flames = b.Burning || b.Exploded && wreckAge < WreckFlames;
-            bool smoke = b.Smoking || b.Exploded && wreckAge < WreckSmoke;
+            bool awaited = b.Exploded && wreckAge >= WreckFlames && Awaited != null && Awaited(engine);
+            bool flames = b.Burning || b.Exploded && (wreckAge < WreckFlames || awaited) && f.Hosed < HoseFlames;
+            bool smoke = b.Smoking || b.Exploded && (wreckAge < WreckSmoke || awaited);
+            if (b.Exploded && f.Hosed >= HoseOut) smoke = false;
             bool tankFire = f.TankFire && !b.Exploded;
             Vector3 seams = engine + Vector3.up * CarFireAnchors.UnderHood;
             Vector3 fire = b.Exploded ? Vector3.Lerp(engine, tank, 0.45f) : tankFire ? tank : engine;
             if (smoke && now >= f.NextPuff)
             {
-                bool dark = b.Stage >= EngineStage.Dark;
+                bool dark = b.Stage >= EngineStage.Dark && f.Hosed <= 0f; // steam under the hose
                 float rate = spend.SmokePerSecond * (b.Stage == EngineStage.Light ? 0.6f : 1f) * (b.Exploded ? Mathf.Lerp(1.3f, 0.3f, wreckAge / WreckSmoke) : 1f);
                 f.NextPuff = now + 1f / Mathf.Max(0.5f, rate);
                 Vector3 from = flames ? fire + Vector3.up * (b.Exploded ? 1.1f : tankFire ? 0.9f : 0.75f) : seams;
@@ -362,9 +402,9 @@ namespace OpenCity.Session
             }
             if (flames && now >= f.NextFlame)
             {
-                f.NextFlame = now + spend.FlameEvery;
+                f.NextFlame = now + spend.FlameEvery * (awaited ? 2.5f : 1f); // it has burnt low by then
                 float w = b.Exploded ? carWidth * 0.8f : tankFire ? carWidth : width;
-                effects.Flames(fire, right, w, b.Exploded ? 1.25f : 1f, rng, sides: tankFire);
+                effects.Flames(fire, right, w, awaited ? 0.9f : b.Exploded ? 1.25f : 1f, rng, sides: tankFire);
             }
             if (b.Leaking && !b.Burning && now >= f.NextVapour)
             {

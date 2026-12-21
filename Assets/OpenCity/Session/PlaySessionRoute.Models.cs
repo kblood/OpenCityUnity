@@ -53,6 +53,29 @@ namespace OpenCity.Session
                 }
             }
 
+            /// <summary>
+            /// Lane night-manifest: the Linden's and Skarv's lamps at dusk (the light turned down for two shots and back up): the engine and the
+            /// lamps on, from behind (the tail lamps go across the boot lid's edge, not only the corners) and from the front (the daytime strips).
+            /// </summary>
+            IEnumerator DuskLamps(string tag, PlayerCar car, Vector3 dims)
+            {
+                var look = s.City.Look;
+                if (look == null) yield break;
+                float night = look.Night;
+                bool lights = car.Lights, running = car.Running;
+                look.Night = 0.6f;
+                car.Lights = car.Running = true;
+                yield return rig.Seconds(0.8f);
+                Vector3 c = car.Model.position, f = car.Model.forward, r = car.Model.right;
+                Vector3 mid = c + Vector3.up * (dims.y * 0.5f);
+                yield return WorldShot(tag + "-dusk-rear", c - f * (dims.z * 0.5f + 3.4f) - r * 1.4f + Vector3.up * 1.5f, mid, 42f);
+                yield return WorldShot(tag + "-dusk-front", c + f * (dims.z * 0.5f + 3.4f) - r * 1.4f + Vector3.up * 1.3f, mid, 42f);
+                look.Night = night;
+                car.Lights = lights;
+                car.Running = running;
+                yield return rig.Seconds(0.8f);
+            }
+
             IEnumerator OneModel(string id)
             {
                 string tag = "62-" + VehicleClips.Short(id);
@@ -90,6 +113,8 @@ namespace OpenCity.Session
                 // the sidewalk is on the car's Unity +x (JS west, the driver's side: CitySetup.Js negates x), the lane on its -x
                 // the shot from over the lane: the sidewalk side has a lamp post at every slot
                 yield return WorldShot(tag + "-parked", c + f * (len * 0.5f + 3.2f) - r * 3.4f + Vector3.up * (dims.y + 0.6f), c + Vector3.up * (dims.y * 0.45f), 50f);
+                if (id != "tolvan_box") yield return DuskLamps(tag, car, dims);
+
                 s.Motor.Teleport(c - f * (len * 0.5f + 1.2f) + r * (dims.x * 0.5f + 1.0f) + Vector3.up * 0.05f, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
                 yield return rig.Seconds(0.4f);
 

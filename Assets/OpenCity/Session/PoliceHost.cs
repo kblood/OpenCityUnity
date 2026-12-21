@@ -511,7 +511,7 @@ namespace OpenCity.Session
             if (Time.time >= nextChirp) nextChirp = Time.time + ScannerEvery;
         }
 
-        static AudioClip SirenClip()
+        internal static AudioClip SirenClip()
         {
             const int rate = 24000;
             // one second of the tone: 640 and 1280 Hz are whole cycles in it, so it loops without a click

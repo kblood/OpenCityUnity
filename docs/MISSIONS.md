@@ -36,10 +36,10 @@ without cars gets `NoVehicleLeg`, which refuses every mission that needs one. A 
 | `Hud()` | the door prompt or refusal, the gear and the car's heading for the minimap |
 
 Corner Courier needs no car of its own, but its drop can be driven to: smoke `mission-drive` does that end to end. `CarVehicleLeg`
-refuses a mission whose car model is not in the build or is held back ("its car is not in this build"): Night Manifest's
-`tolvan_box` is in `CarCatalog.Slice` since the car-models lane (BACKLOG 24) but stays in `CarVehicleLeg.HeldBack` until BACKLOG 25
-plays it through (go, break in, enter, go, deliver) and takes the id out. A mission
-car the export marks locked (Glass Invoice's Vireo, Night Manifest's van) is parked locked, so the player breaks in (`CarBreakIn`).
+refuses a mission whose car model is not in the build ("its car is not in this build"). A mission
+car the export marks locked (Glass Invoice's Vireo, Night Manifest's Tolvan box truck) is parked locked, so the player breaks in
+(`CarBreakIn`). Night Manifest plays through since lane night-manifest (BACKLOG 25): go, break in, 970 m to the crossroads in 150 s,
+round and 500 m back in 90 s, stop at the drop; the play-session leg `night-manifest` (mission group) drives it.
 
 ## The cast: people, the rival, the police (lane mission-objectives, BACKLOG 23)
 

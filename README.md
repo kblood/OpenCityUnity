@@ -123,6 +123,8 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 - **Cars and bikes.** Get in at a door, pull a driver out of slow traffic, break into a locked parked car, ride as a
   passenger. Cars take damage (smoke, engine fire, an explosion, a burnt-out wreck; tyres burst). Five live radio stations
   in a car. A bicycle and a motorcycle with gears.
+- **Fire truck.** A car on fire or an explosion brings a red Tolvan with a ladder and an equipment box, two-tone siren on; it
+  stops by the wreck, puts it out and drives off. You can take it like any other car (F at the driver's door); it keeps its kit.
 - **Wanted level and police.** Witnesses phone in what they see (E near them or an aimed gun stops a call). The police know
   only what they see and hear: units go to the report, search the wanted area (the circle on the minimap) and look for
   the description (your car and clothes; change them unseen to break it). Out of the area and unseen, the stars cool.
@@ -173,9 +175,9 @@ The whole play-session route runs past the 1800 s job limit on HIGH, so it runs 
 |---|---|---|
 | `core` (the default; the owner build's smoke) | start, the controls sheet (F1), the Controls page (get-in rebound to G, used through the drive, then the defaults back), system costs, walk and settings, quick-save, weapons, harm, the mugging and its cash, polish, deaths (ragdolls close up), the drive with the map, car upright, death, the weather | 10 min |
 | `bike` | the crossing and the 2 km motorcycle ride | 14 min |
-| `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police | 14 min |
+| `mission` | the drive to the far kerb, then Corner Courier with its save checks; Glass Invoice's guard taken down, Last Address's follow (and Neri lost and retried), survive, rival and lose-the-police; Night Manifest from its ring to its payout (the locked Tolvan broken into and driven) | 14 min |
 | `police` | witness call, carjack, police, evading, escalation, the helicopter's rotor | 5 min |
-| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left) | 13 min |
+| `vehicles` | driver reactions, the wreck, parked cars, doors and passengers, indicators, smashed street furniture (bin, hydrant, lamp), a lamp solid to the player on foot, tree trunks (car stops, traffic clear), a bicycle into a bin, a car over a fallen lamp, a car stored in a garage, loaded back and driven out, the new car models (Linden, Skarv, Tolvan: parked, driven, ridden, left; the first two's lamps at dusk), a car set on fire, the fire truck that comes to put it out and the player taking it | 13 min |
 | `shops` | Slant Motor Works' repair and respray, Wren Corner Market's counter, Wren Flat Motors (a used Mote bought, a dented stolen SUV sold, a cash blip) | 3 min |
 
 Add 1-3 min of start to each. Give several as a list (`--groups=core,police,vehicles`) or `--groups=all` (too long for one

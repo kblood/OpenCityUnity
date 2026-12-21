@@ -62,7 +62,8 @@ namespace OpenCity.Tests
             var all = new MissionDirector(content, () => me, new Leg());
             Assert.AreEqual(4, all.Offered().Count());
             var game = new MissionDirector(content, () => me, new Leg()) { HideRefused = true };
-            CollectionAssert.AreEqual(new[] { "corner-courier" }, game.Offered().Select(m => m.Id).ToArray());
+            // night-manifest since BACKLOG 25 (its Tolvan is no longer held back); the other two need a cast this director has not
+            CollectionAssert.AreEqual(new[] { "night-manifest", "corner-courier" }, game.Offered().Select(m => m.Id).ToArray());
         }
 
         [Test]

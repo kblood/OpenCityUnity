@@ -27,6 +27,8 @@ namespace OpenCity.Session
 
         /// <summary>Whether the last car <see cref="Take"/> took out of the traffic was a police car (its light bar goes with it).</summary>
         public bool TookPolice { get; private set; }
+        /// <summary>Whether it was the fire truck (BACKLOG 106: its kit goes with it, <see cref="FitFireKit"/>).</summary>
+        public bool TookFire { get; private set; }
 
         /// <summary>
         /// A police car's light bar on a stolen car: the traffic's own bar mesh for the police model, set on the roof of the player car's
@@ -50,6 +52,21 @@ namespace OpenCity.Session
             r.sharedMaterial = OpenCity.Traffic.TrafficMeshes.CarMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.SetShaderUserValue(0u);
+            return go;
+        }
+
+        /// <summary>The fire truck's kit on a stolen one: the traffic's own mesh, in the model's frame (as the bar above), its lights off.
+        /// Named apart from the police's "LightBar", which the garage and the dealer turn away. Null for another model.</summary>
+        public static GameObject FitFireKit(PlayerCar car)
+        {
+            if (car == null || car.Model == null || car.Data == null || car.Data.Id != TrafficCatalog.Models[TrafficCatalog.FireModel]) return null;
+            var go = new GameObject("FireKit");
+            go.transform.SetParent(car.Model, false);
+            go.AddComponent<MeshFilter>().sharedMesh = OpenCity.Traffic.TrafficMeshes.FireKit(0);
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = OpenCity.Traffic.TrafficMeshes.CarMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.SetShaderUserValue(TrafficCatalog.FireRed);
             return go;
         }
 
@@ -102,7 +119,7 @@ namespace OpenCity.Session
         {
             Id = car.Id,
             Model = TrafficCatalog.Models[TrafficCatalog.ModelOf(car)],
-            Paint = TrafficCatalog.PaintHex[TrafficCatalog.PaintOf(car.Paint, car.Role)],
+            Paint = TrafficCatalog.HexOf(car.Paint, car.Role),
             Position = p,
             Rotation = r,
             Speed = (float)car.Speed,
@@ -113,7 +130,7 @@ namespace OpenCity.Session
             taken = default;
             var runner = session.Runner;
             var car = runner?.Traffic?.Get(id);
-            TookPolice = false;
+            TookPolice = TookFire = false;
             if (car == null) return false;
             var described = Describe(car, default, default);
             // whether an emptied police car (no driver to seat); which police cars may be stolen is Near's to say (a crewed one never
@@ -125,6 +142,7 @@ namespace OpenCity.Session
             described.Speed = (float)speed;
             taken = described;
             TookPolice = TrafficCatalog.IsPolice(car.Role);
+            TookFire = TrafficCatalog.IsFire(car.Role);
             return true;
         }
 

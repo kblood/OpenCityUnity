@@ -7,6 +7,8 @@ namespace OpenCity.Session
     {
         /// <summary>Lane car-damage (BACKLOG 41): the cars' damage stages, fires and explosions (<see cref="CarWrecks"/>).</summary>
         public CarWrecks Wrecks { get; private set; }
+        /// <summary>The fire truck that comes to burning cars (BACKLOG 106).</summary>
+        public FireResponse Fire { get; private set; }
 
         /// <summary>The burning cars: rounds from <see cref="OnFired"/>, the traffic and the parked cars, the player's body and vitals; the
         /// police's shot-up cars smoke by their damage stage from here, and the police's rounds damage cars too; a fire scares the
@@ -23,13 +25,21 @@ namespace OpenCity.Session
             Wrecks.Eject = EjectFromWreck;
             Wrecks.Made = car => Cars.Add(car);
             Wrecks.Despawned = car => Cars.Remove(car);
+            Fire = Wrecks.gameObject.AddComponent<FireResponse>();
+            Fire.Runner = Runner;
+            Fire.Wrecks = Wrecks;
+            Fire.Player = Motor.transform;
+            Fire.View = City.Cam;
+            Wrecks.Awaited = Fire.Tends;
             Wrecks.Ignited = (at, byPlayer) =>
             {
+                Fire.Call(at);
                 if (Drivers != null) Drivers.Gunfire(at);
                 if (Crowd != null) Crowd.Alarm(at, FireAlarmRadius);
             };
             Wrecks.Exploded = (at, byPlayer) =>
             {
+                Fire.Call(at);
                 if (Crowd != null) Crowd.Alarm(at, BlastAlarmRadius);
                 if (Drivers != null) Drivers.Gunfire(at);
                 if (Runner != null) Runner.Alarm(at, BlastAlarmRadius);

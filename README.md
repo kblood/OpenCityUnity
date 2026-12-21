@@ -135,7 +135,7 @@ the same data (`node tools/controls-sheet.mjs`). F8 in development builds hurts 
 - **Shops.** Wren Corner Market (first aid $25, a vest $60), wardrobes (new clothes $40), Slant Motor Works in Ledger
   Heights (repair $90, respray $120, which loses the police when no officer sees it).
 - **Garages and your cars.** Three lock-ups by the start (Seagrape Lock-ups with two bays, Seagrape End and Cinder Row
-  Garage with one each; orange on the map). Drive a car in and stop: the door comes down and the car is yours, with its
+  Garage with one each; magenta squares on the map). Drive a car in and stop: the door comes down and the car is yours, with its
   colour and damage, and the game autosaves. Not a stolen police car ("They'd find it here"), a burning wreck or with the
   police after you. Your cars are blue on the minimap and the map. One you leave in the street waits where you left it and
   comes back as you come near; left in a traffic lane or during a chase it is towed, and the police station's impound

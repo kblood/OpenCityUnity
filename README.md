@@ -158,6 +158,12 @@ HUD: top right the FPS, tier and position, the cash, the health and armour bars 
 out, its ammunition. In a car the speedometer also shows the car's health, the engine and the four tyres. Bottom left the
 minimap; prompts (F Enter, E Shop, ...) above the centre of the bottom edge.
 
+The phone (T, or LB + d-pad left; on foot, in a car or on a bike) runs while the game goes on: contacts and their jobs, the job
+list with how each stands, messages, abandon mission, quick-save, the city map and the settings. The arrows, Enter and
+Backspace or the d-pad work it while it is up; walking and driving keep their keys (a driver who steers with the arrows gets
+Page Up and Page Down instead). A job taken away from its ring puts the GPS on it and starts when the player stops there with no
+police after them. The phone goes away for a menu, a shop, an arrest, a hit, a gun and getting in or out.
+
 Saves: JSON files in `%USERPROFILE%\AppData\LocalLow\<company>\<product>\saves`: `auto.json` (F5 and every mission passed
 write it) and `slot1-3.json` (the pause menu's Save game). A save keeps where the player stands, cash, health, armour, guns
 and ammunition, the missions passed, the car he drove last and where it stands, the cars he owns (in their garages, in the

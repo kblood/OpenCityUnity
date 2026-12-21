@@ -40,7 +40,8 @@
         "GameSystems.Shops",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
-        "GameSystems.Smashables"
+        "GameSystems.Smashables",
+        "GameSystems.Garages"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

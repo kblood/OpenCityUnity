@@ -179,6 +179,35 @@ namespace OpenCity.Tests
             Assert.IsFalse(entry.Diving, Where);
         }
 
+        [UnityTest, Timeout(300000)]
+        public IEnumerator BlockedDoorsAndADeadEngineStillLetHimOut()
+        {
+            yield return Seated("mote_hatch");
+            float half = car.Data.DimensionsM.x * 0.5f;
+            // a short wall hard against each flank; nose and tail stay open
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floorWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foreach (var (o, side) in new[] { (wall, 1f), (floorWall, -1f) })
+            {
+                o.transform.position = car.Model.position + car.Model.right * (side * (half + 0.3f)) + Vector3.up * 1.5f;
+                o.transform.rotation = car.Model.rotation;
+                o.transform.localScale = new Vector3(0.3f, 3f, 3f);
+            }
+            yield return Wait(0.5f);
+            car.Running = true;
+            entry.Press();
+            yield return Wait(0.3f);
+            Assert.AreEqual(CarEntry.Phase.Seated, entry.State, "a live car can drive out: " + Where);
+            Assert.AreEqual(CarEntry.BlockedMessage, entry.Message);
+            int escapes = entry.Escapes;
+            car.Running = false; // the engine is dead
+            entry.Press();
+            float end = Time.time + 10f;
+            while (entry.State != CarEntry.Phase.OnFoot && Time.time < end) yield return null;
+            Assert.AreEqual(CarEntry.Phase.OnFoot, entry.State, "out past the dead engine: " + Where);
+            Assert.AreEqual(escapes + 1, entry.Escapes);
+        }
+
         /// <summary>Smoke 93-dive-up (HIGH): the roll ended against a parked car and he stood up on its roof. The rise spot now
         /// moves to the nearest free ground beside the car.</summary>
         [UnityTest, Timeout(60000)]

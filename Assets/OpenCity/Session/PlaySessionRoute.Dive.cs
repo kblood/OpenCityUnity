@@ -157,7 +157,7 @@ namespace OpenCity.Session
 
             /// <summary>
             /// Lane car-dive (BACKLOG 46): a traffic car stopped in its lane (halted, as at a light) and let go passes 18-25 km/h a few metres on; the
-            /// player waits at the kerb ahead of it, and at "Hold F  Jack car" holds the real F key: he runs alongside to its door, the
+            /// player waits ahead of its driver's door, and at "Hold F  Jack car" holds the real F key: he runs alongside to its door, the
             /// driver brakes (the drivers all give in here: CarJack.Force), and the car is his. Shots: the run alongside, the pull-out (or
             /// the driver bailing out of his own door), the player at the wheel. Up to eight cars are tried; a car that sped up past
             /// 25 km/h or turned off is let go. Logs the speeds and the crime reported.
@@ -214,7 +214,7 @@ namespace OpenCity.Session
                             continue;
                         }
                         string model = OpenCity.Traffic.CarCatalog.Models[OpenCity.Traffic.CarCatalog.ModelOf(aim.Id, aim.Role)];
-                        var seat = CarEntryData.Car(model)?.Seat(CarEntry.Passenger);
+                        var seat = CarEntryData.Car(model)?.Seat(CarEntry.Driver);
                         if (seat?.entry == null) continue;
                         s.Runner.EnginePose(aim, out Vector3 at, out Quaternion rot);
                         Vector3 fwd = rot * Vector3.forward;
@@ -224,14 +224,14 @@ namespace OpenCity.Session
                         outward.y = 0f;
                         outward.Normalize();
                         // pulling away at about 2.2 m/s², it passes 18 km/h some 6 m on and 25 km/h some 11 m on: the player 9 m ahead of
-                        // its passenger's door, a step out on the kerb side, facing the lane
+                        // its driver's door, a step out on that side, facing the lane
                         Vector3 stand = door + fwd * 9f + outward * 1.3f;
                         var js = OpenCity.Wanted.CrimeReporter.Js(stand);
                         s.Motor.Teleport(s.City.Ground(js.X, js.Z) + Vector3.up * 0.05f, Mathf.Atan2(-outward.x, -outward.z) * Mathf.Rad2Deg);
                         me = s.Motor.transform.position;
                         rig.Keys();
                         yield return rig.Seconds(0.8f);
-                        Say($"jackrun: {aim.Id} ({model}) stands in its lane; the player waits at the kerb ahead of its passenger's door; it is let go");
+                        Say($"jackrun: {aim.Id} ({model}) stands in its lane; the player waits ahead of its driver's door; it is let go");
                         s.Runner.Traffic.Halt(aim.Id, 0);
                         halted = null;
                         bool Hold() => s.Jack.Prompt == CarJack.HoldPrompt && s.Jack.CandidateId == aim.Id;
@@ -271,7 +271,7 @@ namespace OpenCity.Session
                         var car = s.Jack.Stolen;
                         // the pull-out (the driver's door) or the driver getting out of his own (the passenger's)
                         for (float until = Time.time + 12f; s.Jack.Driver != CarJack.DriverState.Pulled && s.Jack.Driver != CarJack.DriverState.Stumbling && s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
-                        yield return rig.Seconds(0.45f);
+                        yield return rig.Seconds(0.8f); // long enough for the driver to be half out of the seat
                         yield return Shot("95-jackrun-pull");
                         for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && Time.time < until;) yield return null;
                         if (s.CarEntry.State != CarEntry.Phase.Seated || s.CarEntry.Car != car) { Fail($"jackrun: the player did not get to the wheel of the car he ran down ({s.CarEntry.State}, {s.CarEntry.Message})"); yield break; }

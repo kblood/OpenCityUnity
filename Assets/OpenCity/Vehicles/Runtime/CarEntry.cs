@@ -903,7 +903,13 @@ namespace OpenCity.Vehicles
             {
                 if (ExitTarget(Car, s, out floor, out _) && LandingFree(Car, ExitClipOf(s), floor.y)) { chosen = s; break; }
             }
-            if (chosen == null) { Refuse(BlockedMessage); return; }
+            if (chosen == null)
+            {
+                // a dead engine cannot back him out of there: climb out any free side instead of being shut in for good
+                if (!Car.Running) { TippedExit(); return; }
+                Refuse(BlockedMessage);
+                return;
+            }
             var clip = ExitClipOf(chosen);
             if (clip == null || !HasPose(clip)) { Refuse("No vehicle animation for this car."); return; }
 

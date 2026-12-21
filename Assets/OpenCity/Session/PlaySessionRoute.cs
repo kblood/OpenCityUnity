@@ -2442,7 +2442,9 @@ namespace OpenCity.Session
                         dq.y = 0f;
                         float a = Vector3.Dot(dq, way0), o = Vector3.Dot(dq, outward);
                         if (o < 1f || o > 4.6f) continue;
-                        if (t.Speed < 2.0 ? a > -4.5f && a < 20f : Mathf.Abs(a) < 7f)
+                        // a moving car also while it comes up from behind within about 2.5 s (lane car-dive, MINIMAL vehicles: the lane
+                        // "cleared" 0.5 s before the next car, 8.5 m/s from behind, braked beside the pulling-out nose and sat 0.18 m in it)
+                        if (t.Speed < 2.0 ? a > -4.5f && a < 20f : a < 7f && a > -7f - (float)t.Speed * 2.5f)
                             return FormattableString.Invariant($"{t.Id} {a:0.0} m ahead, {o:0.0} m out, {t.Speed * 3.6:0} km/h");
                     }
                     return null;

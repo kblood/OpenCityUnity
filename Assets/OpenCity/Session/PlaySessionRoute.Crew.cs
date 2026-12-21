@@ -150,10 +150,16 @@ namespace OpenCity.Session
                     Vector3 OutsideNow() { Vector3 o = DoorNow() - (took.Model != null ? took.Model.position : DoorNow()); o.y = 0f; return DoorNow() + o.normalized * 0.9f; }
                     Say($"crew: '{CarEntry.InTheWayMessage}' on the way to {took.Data.Id}'s {first} door; F again at its {seatId} door");
                     yield return rig.WalkTo(OutsideNow, 0.6f, 20f);
+                    // F only with this car's own prompt up: a traffic car queued beside it may have the steal prompt (MINIMAL police:
+                    // F there stole a coupe instead, and the leg found no light bar); a step on to its door, facing it, first
+                    bool OwnPrompt() { string shown = s.Leg.Hud().Prompt ?? ""; return shown.Length > 0 && !shown.StartsWith(CarJack.StealPrompt, StringComparison.Ordinal) && !shown.StartsWith(CarJack.HoldPrompt, StringComparison.Ordinal); }
+                    if (!OwnPrompt()) yield return rig.WalkTo(DoorNow, 0.3f, 2.5f, OwnPrompt);
+                    if (!OwnPrompt()) { Say($"crew: no prompt for {took.Data.Id}'s {seatId} door ('{s.Leg.Hud().Prompt}' on {s.Jack.CandidateId ?? "-"}), F not pressed there"); continue; }
                     yield return rig.Tap(EnterKey());
                     for (float until = Time.time + 20f; s.CarEntry.State != CarEntry.Phase.Seated && !(s.CarEntry.State == CarEntry.Phase.OnFoot && s.CarEntry.Message == CarEntry.InTheWayMessage && Time.time > until - 19f) && Time.time < until;) yield return null;
                 }
                 if (s.CarEntry.State != CarEntry.Phase.Seated) { Fail($"crew: the player did not get to the wheel of the empty police car ({s.CarEntry.State}, {s.CarEntry.Message})"); p.StandDown(); p.enabled = true; yield break; }
+                if (s.Jack.StolenId != chosen) { Fail($"crew: the player ended up in {s.Jack.StolenId ?? "nothing"}, not the police car {chosen} he took"); p.StandDown(); p.enabled = true; yield break; }
                 var bar = s.Jack.Stolen != null && s.Jack.Stolen.Model != null ? s.Jack.Stolen.Model.Find("LightBar") : null;
                 // its foot over the roof (the car data's height): 0 when it stands on it; the first fit floated 0.8 m over it
                 // measured in the car's own frame (its mesh corners), so a car tilted on a kerb or against another car reads true

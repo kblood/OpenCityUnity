@@ -14,7 +14,9 @@ namespace OpenCity.Session
     /// count as driving (the speedometer, the turning map, "in a vehicle") and get the same prompt line the cars have.</summary>
     public sealed class SessionLeg : IMissionVehicleLeg
     {
-        public const string RidePrompt = "F  Ride", LiftPrompt = "F  Pick up and ride";
+        /// <summary>"F  Ride" and "F  Pick up and ride" with the current get-in key (BACKLOG 76).</summary>
+        public static string RidePrompt => KeyBindings.Prompt(Act.Enter, "Ride");
+        public static string LiftPrompt => KeyBindings.Prompt(Act.Enter, "Pick up and ride");
         /// <summary>Why F did nothing stays up this long (s), as the cars' messages do.</summary>
         public const float MessageSeconds = CarVehicleLeg.MessageSeconds;
 

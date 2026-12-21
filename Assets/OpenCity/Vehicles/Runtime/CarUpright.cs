@@ -1,6 +1,5 @@
 using OpenCity.Player;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -14,7 +13,9 @@ namespace OpenCity.Vehicles
     /// </summary>
     public sealed class CarUpright : MonoBehaviour
     {
-        public const string PushPrompt = "G  Push upright", NoRoomPrompt = "No room to push it upright";
+        public const string NoRoomPrompt = "No room to push it upright";
+        /// <summary>"G  Push upright" with the player's own key.</summary>
+        public static string PushPrompt => KeyBindings.Prompt(Act.Upright, "Push upright");
         /// <summary>How far from the car's footprint the player reaches (m), and the most a car may still move to be pushed.</summary>
         public const float Reach = 1.7f, RestSpeed = 1.2f, RestSpin = 1.2f;
         /// <summary>The roll-over's length (s) and the top of its arc over the straight path (m).</summary>
@@ -74,12 +75,8 @@ namespace OpenCity.Vehicles
             Pushing = null;
         }
 
-        static bool Pressed()
-        {
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            return (kb != null && kb.gKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame);
-        }
+        // the upright binding (G, pad Y)
+        static bool Pressed() => KeyBindings.Pressed(Act.Upright);
 
         /// <summary>Is the car tipped: on its side, its roof or its nose?</summary>
         public static bool Tipped(PlayerCar car) => car != null && car.Model != null && car.Model.up.y < CarEntry.UprightY;

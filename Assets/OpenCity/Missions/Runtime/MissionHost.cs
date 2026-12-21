@@ -1,19 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GameSystems.Bindings;
 using GameSystems.PlayerState;
 using OpenCity.City;
 using OpenCity.Hud;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Missions
 {
     /// <summary>
     /// The mission layer of a play session, on one GameObject: the <see cref="MissionDirector"/>, the world markers, the HUD
-    /// (UI Toolkit, <see cref="HudPanel"/>) and the J key (or the gamepad's right on the d-pad). Each frame it steps the director by the frame time, then fills the
+    /// (UI Toolkit, <see cref="HudPanel"/>) and the mission key (J, the pad's LB + d-pad right, on foot also d-pad right alone; the
+    /// player's bindings, <see cref="KeyBindings"/>). Each frame it steps the director by the frame time, then fills the
     /// <see cref="HudModel"/> from the player, the director and the clock and hands it to the view.
     /// </summary>
     public sealed class MissionHost : MonoBehaviour
@@ -33,7 +34,8 @@ namespace OpenCity.Missions
         public Action<HudModel> ModelHook;
         /// <summary>Off while a menu is up: J does nothing.</summary>
         public bool ReadKeys = true;
-        /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J still interacts.</summary>
+        /// <summary>True while the gamepad's d-pad right belongs to something else (the car radio's dial): J and the bound pad chord
+        /// (LB + d-pad right) still interact, d-pad right alone does not.</summary>
         public Func<bool> PadBusy;
         int padInteractFrame = -1;
 
@@ -105,12 +107,12 @@ namespace OpenCity.Missions
         void Update()
         {
             if (Director == null) return;
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
-            bool padPress = pad != null && pad.dpad.right.wasPressedThisFrame && !(PadBusy?.Invoke() ?? false);
+            // the bound chords everywhere (J, LB + d-pad right); the fixed d-pad right alone only on foot, not while the dial has it
+            bool padAlone = !(PadBusy?.Invoke() ?? false) && KeyBindings.PressedAlternate(BindingSide.Pad, Act.Mission, Ctx.Foot);
+            bool padPress = padAlone || KeyBindings.PressedBound(BindingSide.Pad, Act.Mission);
             if (ReadKeys && padPress && (Director.Failed || Director.NearStart() != null)) padInteractFrame = Time.frameCount;
             OpenCity.Smoke.StallWatch.Main = "missions: keys";
-            if (ReadKeys && (kb != null && kb.jKey.wasPressedThisFrame || padPress)) Director.Interact();
+            if (ReadKeys && (KeyBindings.PressedBound(BindingSide.Keys, Act.Mission) || padPress)) Director.Interact();
             OpenCity.Smoke.StallWatch.Main = "missions: tick";
             Director.Tick(Time.deltaTime);
 

@@ -4,6 +4,7 @@ using System.Globalization;
 using GameSystems.Missions;
 using GameSystems.PlayerState;
 using OpenCity.Hud;
+using OpenCity.Player;
 
 namespace OpenCity.Missions
 {
@@ -392,6 +393,16 @@ namespace OpenCity.Missions
             return true;
         }
 
+        /// <summary>The key that starts or retries a mission now (J by default; BACKLOG 76, <see cref="KeyBindings"/>).</summary>
+        static string MissionKey
+        {
+            get
+            {
+                string l = KeyBindings.Label(Act.Mission);
+                return l.Length > 0 ? l : KeyBindings.Unbound;
+            }
+        }
+
         /// <summary>The mission box text, as the browser's (src/game/missions/index.js tick).</summary>
         public void Fill(HudModel m)
         {
@@ -403,7 +414,7 @@ namespace OpenCity.Missions
                 var state = runner.State();
                 var o = runner.Objective;
                 if (state.Status == MissionStatus.Failed)
-                    m.MissionText = $"Mission failed · {failure} · J to retry";
+                    m.MissionText = $"Mission failed · {failure} · {MissionKey} to retry";
                 else
                 {
                     string remaining = o.Limit.HasValue && o.Limit.Value > 0 ? $" · {Math.Ceiling(o.Limit.Value - state.Elapsed).ToString("0", CultureInfo.InvariantCulture)}s"
@@ -423,7 +434,7 @@ namespace OpenCity.Missions
             var near = NearStart();
             if (near == null) return;
             string refusal = Refusal(near);
-            m.MissionText = refusal != null ? $"{near.Name} · {refusal}" : $"J · Start mission · {near.Name}";
+            m.MissionText = refusal != null ? $"{near.Name} · {refusal}" : $"{MissionKey} · Start mission · {near.Name}";
         }
 
         /// <summary>The objective's line: the export's text, a heat objective's made up when the export has none.</summary>

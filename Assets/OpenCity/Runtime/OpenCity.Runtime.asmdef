@@ -2,6 +2,8 @@
     "name": "OpenCity.Runtime",
     "rootNamespace": "OpenCity",
     "references": [
+        "GameSystems.Saves",
+        "GameSystems.Bindings",
         "GameSystems.Soundscape",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",

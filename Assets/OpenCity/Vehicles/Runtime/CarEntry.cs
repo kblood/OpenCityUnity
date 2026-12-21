@@ -2,8 +2,8 @@
 //
 // Design note: the browser rules this ports (OpenCity src/game/vehicles/index.js, car-entry.js, car-actions.js and
 // GameSystems approach.js, as read in the lane's r1 report), and where Unity differs.
-//  - Input: F (or gamepad West) tapped, read through the Input System; on foot Keyboard.current.fKey.wasPressedThisFrame, seated
-//    PlayerCar.Intent.Enter (DrivingInput maps F). F is ignored while walking to the door or playing a clip (no queue, no cancel).
+//  - Input: F (or gamepad West) tapped, the player's enter binding (BACKLOG 76, KeyBindings); on foot Act.Enter in Ctx.Foot, seated
+//    PlayerCar.Intent.Enter (DrivingInput maps the binding in Ctx.Car). F is ignored while walking to the door or playing a clip (no queue, no cancel).
 //    Which vehicle gets the press is EntryClaims' (cars and bikes): on foot this offers its door every frame and takes F (and shows
 //    the prompt) only while that is the nearest offer; from the F press until the player stands again it is engaged, so F in or at
 //    a car never reaches a bike, and while a bike has the player there is no candidate here.
@@ -72,11 +72,11 @@
 
 using System;
 using System.Collections.Generic;
+using GameSystems.Bindings;
 using OpenCity.City;
 using OpenCity.Player;
 using OpenCity.Tiers;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenCity.Vehicles
 {
@@ -123,7 +123,8 @@ namespace OpenCity.Vehicles
         public const float FloorUp = 0.65f, FloorDown = 1.6f, FloorNormalY = 0.65f, ColumnFrom = 0.06f, ColumnTo = 1.81f;
         public const string ApproachSegment = "walk-to-door";
         public const string StopMessage = "Stop the vehicle to exit.", BlockedMessage = "Both exits are blocked.", InTheWayMessage = "Something is in the way.";
-        public const string EnterPrompt = "F  Enter";
+        /// <summary>"F  Enter" with the player's own key.</summary>
+        public static string EnterPrompt => KeyBindings.Prompt(Act.Enter, "Enter");
         public const string HandBackSegment = "leave-car";
         public const string StandState = "Idle";
         public const string Driver = "driver", Passenger = "front-passenger";
@@ -364,19 +365,20 @@ namespace OpenCity.Vehicles
                     EntryClaims.Offer(this, EntryClaims.Score(byDoor ? metres : rideMetres, transform.position, transform.forward, offered.Model.position));
                     if (!EntryClaims.Wins(this)) break;
                     Prompt = plain && rides ? EnterPrompt + "   " + RidePrompt(rideSeat) : plain ? EnterPrompt : RidePrompt(rideSeat);
-                    var pad = readKeys ? Gamepad.current : null;
-                    bool f = press || (readKeys && KeyF());
-                    bool x = PadRules.FootX(pad); // LT held: X is the reload (PadRules)
-                    // Shift+F takes a passenger seat where one is in reach; otherwise it is a plain F (Shift is also sprint)
-                    if (rides && (pressRide || (f && readKeys && ShiftHeld()))) BeginRide(rideCar, rideData, rideSeat);
+                    // the ride chord (Shift+F, pad LB + X) takes a passenger seat where one is in reach; otherwise it is a plain enter
+                    bool rideKey = readKeys && (KeyBindings.PressedOn(BindingSide.Keys, Act.Ride, Ctx.Foot) || KeyBindings.PressedOn(BindingSide.Pad, Act.Ride, Ctx.Foot));
+                    bool f = press || (readKeys && (KeyBindings.PressedOn(BindingSide.Keys, Act.Enter, Ctx.Foot) || rideKey));
+                    bool x = readKeys && KeyBindings.PressedOn(BindingSide.Pad, Act.Enter, Ctx.Foot); // LT held: X is the reload (LT + X yields)
+                    if (rides && (pressRide || rideKey)) BeginRide(rideCar, rideData, rideSeat);
                     else if (plain && f) BeginEntry(car, data, seat);
                     else if (rides && (x || heldFrom >= 0f))
                     {
                         // pad: X held takes the passenger seat, an X tap the driver's door. Where a ride seat is offered the tap
-                        // is decided on release (at most HoldX later); elsewhere X acts at once. LT pressed meanwhile: neither.
+                        // is decided on release (at most HoldX later); elsewhere X acts at once. LT (or LB) pressed meanwhile: neither.
                         float from = x ? Time.time : heldFrom;
-                        if (pad == null || PadRules.AimHeld(pad)) { }
-                        else if (!pad.buttonWest.isPressed) { if (plain) BeginEntry(car, data, seat); }
+                        int hold = readKeys ? PadEnterHold() : -1;
+                        if (hold < 0) { }
+                        else if (hold == 0) { if (plain) BeginEntry(car, data, seat); }
                         else if (Time.time - from >= HoldX) BeginRide(rideCar, rideData, rideSeat);
                         else padHeldFrom = from;
                     }
@@ -390,7 +392,7 @@ namespace OpenCity.Vehicles
                 default:
                     Prompt = null;
                     StepClips(dt);
-                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? KeyF() || PadX() : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
+                    if (State == Phase.Seated && (press || (readKeys && (ride != null ? KeyBindings.Pressed(Act.Enter, Ctx.Car) : Car.AcceptInput && Car.Intent.Enter)))) TryExit();
                     break;
             }
             if (dt > 0f) DoorUpdate(dt);
@@ -454,19 +456,19 @@ namespace OpenCity.Vehicles
             feet.Segment = savedSegment;
         }
 
-        static bool KeyF()
+        /// <summary>The pad's enter button (X) for the hold: 0 let go, 1 held, -1 no pad, nothing bound, or held under a chord's
+        /// modifier (LT + X reloads, LB + X is the ride chord).</summary>
+        static int PadEnterHold()
         {
-            var kb = Keyboard.current;
-            return kb != null && kb.fKey.wasPressedThisFrame;
+            var chord = KeyBindings.Set.Get(Act.Enter, BindingSide.Pad);
+            var control = chord.IsNone ? null : KeyBindings.Control(BindingSide.Pad, chord.Control);
+            if (control == null) return -1;
+            if (!control.isPressed) return 0;
+            return KeyBindings.HeldOn(BindingSide.Pad, Act.Enter, Ctx.Foot) ? 1 : -1;
         }
 
-        static bool PadX()
-        {
-            var pad = Gamepad.current;
-            return pad != null && pad.buttonWest.wasPressedThisFrame;
-        }
-
-        /// <summary>Pad X held this long at a door with a passenger seat in reach takes that seat (Shift+F on the keyboard).</summary>
+        /// <summary>The pad's enter button (X) held this long at a door with a passenger seat in reach takes that seat (the ride
+        /// binding, Shift+F, on the keyboard).</summary>
         public const float HoldX = 0.35f;
         // when pad X went down at a door that offers a ride seat (-1: no hold pending)
         float padHeldFrom = -1f;

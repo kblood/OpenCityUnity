@@ -221,5 +221,44 @@ namespace OpenCity.Tests
             Assert.AreEqual(StreetSmash.PropState.Broken, lamp.State, "the car at 13 m/s never broke the lamp the player kept solid");
             Assert.Greater(Flat(car.Rig.Body.linearVelocity), 5f, "the lamp's walker collider stopped the car like a wall");
         }
+
+        // ---- lane flakes-2: a fallen pole does not stay propped on a car ----
+
+        /// <summary>The height of a pole capsule's highest point.</summary>
+        static float TopOf(CapsuleCollider pole)
+        {
+            var t = pole.transform;
+            float half = Mathf.Max(0f, pole.height * 0.5f - pole.radius);
+            Vector3 a = t.TransformPoint(pole.center - Vector3.up * half), b = t.TransformPoint(pole.center + Vector3.up * half);
+            return Mathf.Max(a.y, b.y) + pole.radius;
+        }
+
+        /// <summary>A lamp knocked onto the side of a standing car does not stay propped on it: the car's body only pushes it out
+        /// (the pieces ignore the cars' colliders), so it is nudged off (StreetSmash.LeanOff) and lies on the road within seconds.</summary>
+        [UnityTest]
+        public IEnumerator AFallenPoleDoesNotStayProppedOnACar()
+        {
+            var (smash, car) = Scene();
+            yield return new WaitForSeconds(0.5f);
+            Vector3 at = car.Model.position;
+            float side = car.Data.DimensionsM.x * 0.5f;
+            // 4.2 m out from the car's left side: the 5.75 m pole falls onto the car's roof edge
+            var lamp = smash.AddProp(SmashKind.Lamp, new Vector3(at.x - side - 4.2f, 0f, at.z), 0f, height: 5.6f, arm: 1.6f);
+            yield return null;
+            smash.Knock(lamp, Vector3.right, 7);
+            var piece = smash.PieceOf(lamp);
+            Assert.IsNotNull(piece, "no loose lamp piece");
+            var pole = piece.GetComponentInChildren<CapsuleCollider>();
+            Assert.IsNotNull(pole, "the lamp piece has no capsule");
+            float start = Time.time, top = TopOf(pole), highest = 0f;
+            for (float until = start + 10f; Time.time < until;)
+            {
+                yield return null;
+                top = TopOf(pole);
+                if (Time.time - start > 1.5f) highest = Mathf.Max(highest, top);
+                if (Time.time - start > 3f && top < 0.5f) break;
+            }
+            Assert.Less(top, 0.6f, $"the fallen pole still leans on the car {Time.time - start:0.0} s after the knock: its top {top:0.00} m up (highest after 1.5 s {highest:0.00} m), {Vector3.Angle(piece.up, Vector3.up):0} deg off upright, {smash.Nudges} nudge(s)");
+        }
     }
 }

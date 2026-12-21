@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using GameSystems.Traffic;
 using OpenCity.Look;
 using OpenCity.MissionCars;
@@ -41,7 +42,18 @@ namespace OpenCity.Session
                 // a kerb spot with room for the whole car (the truck is 7.6 m long)
                 PlayerCar car = null;
                 var half = new Vector3(dims.x / 2f + 0.2f, 0.8f, dims.z / 2f + 0.3f);
-                foreach (double z in WreckSpotsZ)
+                // and room ahead to pull out: the doors leg leaves its vireo on the next spot (316), and the pilot's way out of 307.5
+                // ran into it, so the Linden stood there 150 s (vehicles smoke, both tiers)
+                bool RoomAhead(double z) => !CarEntry.Cars.Any(o =>
+                {
+                    if (o == null || o.Model == null) return false;
+                    Vector2 js = s.City.Js(o.Model.position);
+                    double ahead = js.y - z;
+                    return Math.Abs(js.x - WreckKerbX) < 3.0 && ahead > -(dims.z / 2 + 3.0) && ahead < dims.z / 2 + 16.0;
+                });
+                var spots = WreckSpotsZ.Where(RoomAhead).Concat(WreckSpotsZ.Where(z => !RoomAhead(z))).ToArray();
+                if (!RoomAhead(spots[0])) Say($"models: WARNING no kerb spot with room ahead for the {id}; trying the free ones");
+                foreach (double z in spots)
                 {
                     Vector3 at = s.City.Ground(WreckKerbX, z);
                     Quaternion yaw = CitySetup.UnityYaw(0);

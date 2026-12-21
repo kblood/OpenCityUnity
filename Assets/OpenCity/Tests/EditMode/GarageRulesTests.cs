@@ -166,11 +166,16 @@ namespace OpenCity.Tests
         {
             Assert.AreEqual("Garage", MapStyle.Name(BlipKind.Garage));
             Assert.AreEqual("Owned car", MapStyle.Name(BlipKind.OwnedCar));
-            var others = new[] { BlipKind.Car, BlipKind.LastCar, BlipKind.Shop, BlipKind.Safehouse, BlipKind.PoliceStation, BlipKind.MissionStart };
-            foreach (var k in others)
+            // not just different: far enough apart to tell at a glance (the first orange garage read as a mission on the map)
+            static float Apart(BlipKind a, BlipKind b)
             {
-                Assert.AreNotEqual(MapStyle.Colour(k), MapStyle.Colour(BlipKind.Garage), "a garage stands out from " + k);
-                Assert.AreNotEqual(MapStyle.Colour(k), MapStyle.Colour(BlipKind.OwnedCar), "an owned car stands out from " + k);
+                UnityEngine.Color x = MapStyle.Colour(a), y = MapStyle.Colour(b);
+                return UnityEngine.Mathf.Sqrt((x.r - y.r) * (x.r - y.r) + (x.g - y.g) * (x.g - y.g) + (x.b - y.b) * (x.b - y.b));
+            }
+            foreach (BlipKind k in System.Enum.GetValues(typeof(BlipKind)))
+            {
+                if (k != BlipKind.Garage) Assert.Greater(Apart(k, BlipKind.Garage), 0.2f, "a garage stands out from " + k);
+                if (k != BlipKind.OwnedCar) Assert.Greater(Apart(k, BlipKind.OwnedCar), 0.2f, "an owned car stands out from " + k);
             }
             // the earlier kinds keep their numbers (the HUD tests count on them)
             Assert.AreEqual(14, (int)BlipKind.Crime);

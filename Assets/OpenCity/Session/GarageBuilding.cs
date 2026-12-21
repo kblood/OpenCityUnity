@@ -68,7 +68,9 @@ namespace OpenCity.Session
             float slat = Opening / Slats;
             for (int i = 0; i < Slats; i++)
             {
-                var s = Box("slat", Vector3.zero, new Vector3(inner, slat * 0.92f, 0.06f), DoorColour, false, curtain);
+                // each slat a little taller than its pitch and every other one a touch further in: they overlap like a real shutter's,
+                // so the ribs read without a gap to see the car through
+                var s = Box("slat", Vector3.zero, new Vector3(inner, slat * 1.08f, 0.06f), DoorColour, false, curtain);
                 slats.Add(s);
             }
             doorCollider = curtain.gameObject.AddComponent<BoxCollider>();
@@ -87,7 +89,7 @@ namespace OpenCity.Session
                 float y = bottom + (i + 0.5f) * slat;
                 bool shown = y + slat * 0.5f <= Opening + 0.01f;
                 slats[i].gameObject.SetActive(shown);
-                if (shown) slats[i].localPosition = new Vector3(0f, y, 0f);
+                if (shown) slats[i].localPosition = new Vector3(0f, y, (i & 1) * 0.025f);
             }
             if (doorCollider != null) doorCollider.enabled = Open < 0.05f;
         }

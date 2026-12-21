@@ -266,10 +266,11 @@ namespace OpenCity.Session
             foreach (var car in session.Cars)
             {
                 if (car == null || car == driving || car == last) continue;
+                if (session.Garages != null && session.Garages.Owns(car)) continue; // his own: the garages' blips (lane garages)
                 var p = session.City.Js(car.transform.position);
                 m.Blips.Add(new MapBlip { X = p.x, Z = p.y, Kind = BlipKind.Car, Local = true });
             }
-            if (last != null && last != driving)
+            if (last != null && last != driving && (session.Garages == null || !session.Garages.Owns(last)))
             {
                 var p = session.City.Js(last.transform.position);
                 m.Blips.Add(new MapBlip { X = p.x, Z = p.y, Kind = BlipKind.LastCar });

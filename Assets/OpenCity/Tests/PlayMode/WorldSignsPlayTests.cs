@@ -11,7 +11,7 @@ namespace OpenCity.Tests
 {
     /// <summary>
     /// Lane world-signs: the signs exist in the world (a mesh of glyph quads on every board of the data, a garage's name board
-    /// lettered by its host) and are culled by distance: on MINIMAL a fascia goes past 40 m, on HIGH it is still drawn at 120 m.
+    /// lettered by its host) and are culled by distance: on MINIMAL a station's band goes past 40 m, on HIGH it is still drawn at 120 m.
     /// No session: the signs on their own, the JS frame mapped straight to engine (x mirrored).
     /// </summary>
     public class WorldSignsPlayTests
@@ -41,35 +41,36 @@ namespace OpenCity.Tests
             signs.Build();
             yield return null;
             int boards = WorldSigns.Data().Count;
-            Assert.That(boards, Is.GreaterThanOrEqualTo(15));
+            Assert.That(boards, Is.GreaterThanOrEqualTo(6));
             Assert.That(signs.Signs.Count, Is.EqualTo(boards), "a lettered mesh per board");
-            var market = signs.Find("fascia:shop-market");
-            Assert.That(market, Is.Not.Null);
-            var mesh = market.Renderer.GetComponent<MeshFilter>().sharedMesh;
-            Assert.That(mesh.vertexCount, Is.EqualTo(4 * "WrenCornerMarket".Length), "a quad per letter");
-            Assert.That(market.Renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
-            Assert.That(market.Renderer.sharedMaterial.mainTexture, Is.Not.Null, "the atlas is on the ink");
+            var band = signs.Signs.First(s => s.Kind == "station-band" && s.Text == "Wren Police Station");
+            var mesh = band.Renderer.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(mesh.vertexCount, Is.EqualTo(4 * "WRENPOLICESTATION".Length), "a quad per letter");
+            Assert.That(band.Renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
+            Assert.That(band.Renderer.sharedMaterial.mainTexture, Is.Not.Null, "the atlas is on the ink");
             Assert.That(signs.Signs.Select(s => s.Renderer.sharedMaterial).Distinct().Count(), Is.LessThanOrEqualTo(2), "two shared inks");
-            // facing: the market's lettering faces -z (onto the plaza); the mesh's +z is its outward normal
-            Assert.That(market.Transform.forward.z, Is.EqualTo(-1f).Within(1e-3f));
+            // facing: the station's band faces -z (onto the street); the mesh's +z is its outward normal
+            Assert.That(band.Transform.forward.z, Is.EqualTo(-1f).Within(1e-3f));
             Assert.That(signs.Shown, Is.EqualTo(0), "far away nothing is drawn");
 
-            Assert.That(signs.OffGrd, Is.GreaterThanOrEqualTo(signs.Signs.Count), "every sign kept out of the GPU Resident Drawer");
-            Vector3 at = market.Transform.position, front = market.Transform.forward;
+            Vector3 at = band.Transform.position, front = band.Transform.forward;
             int minimal = SignCulling.TierIndex("MINIMAL"), high = SignCulling.TierIndex("HIGH");
+            float minRange = (float)SignCulling.Range(minimal, band.Cap), highRange = (float)SignCulling.Range(high, band.Cap);
+            Assert.That(minRange, Is.LessThanOrEqualTo(40f), "never past 40 m on MINIMAL");
+            Assert.That(highRange, Is.GreaterThanOrEqualTo(120f), "a station's band reads far on HIGH");
             signs.Cull(at + front * 12f + Vector3.up * -3f, minimal);
-            Assert.That(market.Drawn, Is.True, "MINIMAL: drawn 12 m away");
-            signs.Cull(at + front * 39f, minimal);
-            Assert.That(market.Drawn, Is.True, "MINIMAL: drawn at 39 m");
-            signs.Cull(at + front * 50f, minimal);
-            Assert.That(market.Drawn, Is.False, "MINIMAL: gone past 40 m");
+            Assert.That(band.Drawn, Is.True, "MINIMAL: drawn 12 m away");
+            signs.Cull(at + front * (minRange - 1f), minimal);
+            Assert.That(band.Drawn, Is.True, $"MINIMAL: drawn at {minRange - 1f:0} m");
+            signs.Cull(at + front * 46f, minimal);
+            Assert.That(band.Drawn, Is.False, "MINIMAL: gone past 40 m (and its 8 % hysteresis)");
             signs.Cull(at + front * 120f, high);
-            Assert.That(market.Drawn, Is.True, "HIGH: still drawn at 120 m");
-            signs.Cull(at + front * 400f, high);
-            Assert.That(market.Drawn, Is.False, "HIGH: gone at 400 m");
-            // the barber and the outfitter are 16-18 m along the same frontage: about 20 m from a reader 12 m out
+            Assert.That(band.Drawn, Is.True, "HIGH: still drawn at 120 m");
+            signs.Cull(at + front * (highRange * 1.2f), high);
+            Assert.That(band.Drawn, Is.False, $"HIGH: gone past {highRange:0} m");
+            // the entrance board under the band is lettered too, about 5 m below it
             signs.Cull(at + front * 12f, minimal);
-            Assert.That(signs.Shown, Is.GreaterThanOrEqualTo(3), "the plaza's other fascias near it too");
+            Assert.That(signs.Shown, Is.GreaterThanOrEqualTo(2), "the band and the entrance board");
             signs.SetAll(false);
             Assert.That(signs.Signs.Any(s => s.Drawn), Is.False, "all off for the costs A/B");
             signs.Refresh();

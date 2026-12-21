@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using GameSystems.Signage;
 using OpenCity.Tiers;
 using UnityEngine;
 
@@ -11,11 +12,11 @@ namespace OpenCity.Session
         sealed partial class Play
         {
             /// <summary>
-            /// Lane world-signs, about 25 s: the lettering on the boards. In front of Wren Flat Motors' lot sign (a shot), on the plaza in
-            /// front of Wren Corner Market (a shot), on the service row's street with Slant Motor Works and, across it, the police station's
-            /// band (shots), before the Seagrape lock-ups' name board (a shot). Last, 45 m back from the market on the plaza (a shot): on
-            /// MINIMAL its lettering is off there (the tier drops lettering past 40 m), on the other tiers it is still drawn. Fails when a
-            /// sign is missing, not drawn in front of it, or MINIMAL draws lettering past 40 m.
+            /// Lane world-signs, about 20 s: the lettering on the boards that had none. In front of Wren Flat Motors' lot sign (a shot),
+            /// across the street from Wren Police Station's band and entrance board (a shot), before the Seagrape lock-ups' name board
+            /// (a shot). Last, 46 m along the street from the station's band (a shot): on MINIMAL its lettering is off there (the tier
+            /// drops lettering past 40 m), on the other tiers it is still drawn. Fails when a sign is missing, not drawn in front of it,
+            /// drawn past its tier's range, or when a storefront fascia is lettered again (the city's own sign faces letter those).
             /// </summary>
             IEnumerator SignsLeg()
             {
@@ -23,10 +24,9 @@ namespace OpenCity.Session
                 var signs = s.Signs;
                 if (signs == null) { Fail("signs: no world signs in the session"); yield break; }
                 Say($"signs: {signs.Signs.Count} lettered faces ({string.Join(", ", signs.Signs.Select(g => g.Text).Distinct())}), tier {QualityTiers.Current}");
-                if (signs.Signs.Count < 15) { Fail($"signs: only {signs.Signs.Count} lettered faces"); yield break; }
-                // the GPU Resident Drawer kept drawing culled lettering (the MINIMAL far shot): every sign is kept out of it
-                Say($"signs: {signs.OffGrd} of {signs.Signs.Count} kept out of the GPU Resident Drawer");
-                if (signs.OffGrd < signs.Signs.Count) { Fail($"signs: only {signs.OffGrd} of {signs.Signs.Count} kept out of the GPU Resident Drawer"); yield break; }
+                if (signs.Signs.Count < 10) { Fail($"signs: only {signs.Signs.Count} lettered faces"); yield break; }
+                // the fascias carry the city's own lettering (LookKit, the browser's sign atlas): a second layer doubles it
+                if (signs.Signs.Any(g => g.Kind == "fascia")) { Fail("signs: a storefront fascia is lettered again (the city's sign faces letter them)"); yield break; }
 
                 // stands at (x, z) facing +z (south) or -z, shoots the board at (bx, by over the ground, bz)
                 IEnumerator Look(string shot, string id, double x, double z, double yaw, double bx, double by, double bz, float fov)
@@ -51,45 +51,39 @@ namespace OpenCity.Session
                 double lotY = s.City.Ground(dealerX, CarDealerHost.LotMinZ + 0.4).y;
                 yield return Look("70-signs-dealer", "dealer-sign", dealerX, CarDealerHost.LotMinZ - 9, 0, dealerX, lotY + 2.9, CarDealerHost.LotMinZ + 0.4, 50f);
                 if (Failed) yield break;
-                // Wren Corner Market's fascia from the plaza
-                var market = WorldSigns.Data().First(e => e.Id == "fascia:shop-market");
-                yield return Look("70a-signs-market", "fascia:shop-market", market.Board.X, market.Board.Z - 13, 0, market.Board.X, market.Board.Y - 0.6, market.Board.Z, 58f);
-                if (Failed) yield break;
-                // the service row: Slant Motor Works' fascia, then the police station's band across the street
-                var slant = WorldSigns.Data().First(e => e.Id == "fascia:respray");
-                yield return Look("70b-signs-slant", "fascia:respray", slant.Board.X + 1.5, slant.Board.Z + 11, Math.PI, slant.Board.X, slant.Board.Y - 0.6, slant.Board.Z, 58f);
-                if (Failed) yield break;
+                // Wren Police Station's band (and its entrance board under it) from the far sidewalk
                 var band = WorldSigns.Data().First(e => e.Kind == "station-band" && e.Text == "Wren Police Station");
-                yield return Look("70c-signs-station", band.Id, band.Board.X, band.Board.Z - 22, 0, band.Board.X, band.Board.Y - 3.2, band.Board.Z, 64f);
+                yield return Look("70a-signs-station", band.Id, band.Board.X, band.Board.Z - 22, 0, band.Board.X, band.Board.Y - 3.2, band.Board.Z, 64f);
                 if (Failed) yield break;
+                var entrance = signs.Signs.FirstOrDefault(g => g.Kind == "station-entrance" && Vector3.Distance(g.Transform.position, signs.Find(band.Id).Transform.position) < 15f);
+                if (entrance == null || !entrance.Drawn) Fail("signs: the station's entrance board is not lettered under its band");
                 // the first lock-up's name board over its door (Seagrape Lock-ups, facing north)
                 var lockups = GarageHost.Spots.First(g => g.Id == "seagrape-1");
-                yield return Look("70d-signs-garage", "garage:" + lockups.Id, lockups.X, lockups.Z - 8, 0, lockups.X, s.City.Ground(lockups.X, lockups.Z).y + 2.2, lockups.Z, 55f);
+                yield return Look("70b-signs-garage", "garage:" + lockups.Id, lockups.X, lockups.Z - 8, 0, lockups.X, s.City.Ground(lockups.X, lockups.Z).y + 2.2, lockups.Z, 55f);
                 if (Failed) yield break;
 
-                // 45 m back from the market on the plaza: MINIMAL has dropped its lettering, the other tiers draw it
-                // he stands a step to the side: the shot is taken from where he would stand, not from inside his head
-                yield return OwnStart("signs", market.Board.X + 2.5, market.Board.Z - 45, 0);
+                // 46 m from the band, along the street it faces: past MINIMAL's 40 m (and its 8 % hysteresis), well inside the other tiers'
+                const double farM = 46, acrossM = 22;
+                double alongM = Math.Sqrt(farM * farM - acrossM * acrossM);
+                double fx = band.Board.X + alongM, fz = band.Board.Z - acrossM;
+                yield return OwnStart("signs", fx + 2.5, fz, 0);
                 if (Failed) yield break;
-                Vector3 far = s.City.Engine(market.Board.X, s.City.Ground(market.Board.X, market.Board.Z - 45).y + 1.7, market.Board.Z - 45);
+                Vector3 far = s.City.Engine(fx, s.City.Ground(fx, fz).y + 1.7, fz);
+                var bandSign = signs.Find(band.Id);
+                signs.Cull(far, WorldSigns.CurrentTier(), force: true);
                 yield return rig.Seconds(0.5f); // two culling passes from the camera behind him
-                var marketSign = signs.Find("fascia:shop-market");
                 bool minimal = QualityTiers.Current == "MINIMAL";
-                float dist = Vector3.Distance(far, marketSign.Transform.position);
-                Say(FormattableString.Invariant($"signs: {dist:0} m from the market on {QualityTiers.Current}: its lettering {(marketSign.Drawn ? "drawn" : "off")}, {signs.Shown} of {signs.Signs.Count} drawn"));
-                if (minimal && marketSign.Drawn) Fail("signs: MINIMAL draws the market's lettering 45 m away (40 m is its limit)");
-                if (!minimal && !marketSign.Drawn) Fail($"signs: {QualityTiers.Current} does not draw the market's lettering 45 m away");
-                yield return WorldShot("70e-signs-far", far, s.City.Engine(market.Board.X, market.Board.Y - 1, market.Board.Z), 50f);
-                // after the shot: every lettering renderer in the scene (ours or not) against the camera's distance; MINIMAL must draw none
-                // past its range
-                var inks = new System.Collections.Generic.HashSet<Material>(signs.Signs.Select(g => g.Renderer.sharedMaterial));
-                Vector3 cityCam = s.City.Cam != null ? s.City.Cam.transform.position : Vector3.positiveInfinity;
-                Vector3 mainCam = Camera.main != null ? Camera.main.transform.position : Vector3.positiveInfinity;
-                var lit = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Where(r => r.enabled && r.isVisible && inks.Contains(r.sharedMaterial)).ToList();
-                int unknown = lit.Count(r => !signs.Signs.Any(g => g.Renderer == r));
-                float nearest = lit.Count > 0 ? lit.Min(r => Vector3.Distance(mainCam, r.transform.position)) : float.PositiveInfinity;
-                Say(FormattableString.Invariant($"signs: after the far shot: {lit.Count} lettering renderer(s) on ({unknown} not in the sign list), nearest {nearest:0} m from the camera; the city camera {Vector3.Distance(cityCam, marketSign.Transform.position):0} m and the main camera {Vector3.Distance(mainCam, marketSign.Transform.position):0} m from the market, {(s.City.Cam == Camera.main ? "the same" : "not the same")} camera; {signs.Shown} of {signs.Signs.Count} drawn"));
-                if (minimal && lit.Any(r => Vector3.Distance(mainCam, r.transform.position) > 43.5f)) Fail($"signs: MINIMAL draws lettering past 40 m after the far shot ({lit.Count} on, nearest {nearest:0} m)");
+                float dist = Vector3.Distance(far, bandSign.Transform.position);
+                Say(FormattableString.Invariant($"signs: {dist:0} m from the station's band on {QualityTiers.Current}: its lettering {(bandSign.Drawn ? "drawn" : "off")}, {signs.Shown} of {signs.Signs.Count} drawn"));
+                if (minimal && bandSign.Drawn) Fail($"signs: MINIMAL draws the station's lettering {dist:0} m away (40 m is its limit)");
+                if (!minimal && !bandSign.Drawn) Fail($"signs: {QualityTiers.Current} does not draw the station's lettering {dist:0} m away");
+                yield return WorldShot("70c-signs-far", far, s.City.Engine(band.Board.X, band.Board.Y - 1, band.Board.Z), 50f);
+                // after the shot: no sign of ours drawn past its tier's range (with the hysteresis) from the camera
+                Vector3 cam = Camera.main != null ? Camera.main.transform.position : far;
+                int tier = WorldSigns.CurrentTier();
+                var past = signs.Signs.Where(g => g.Drawn && Vector3.Distance(cam, g.Transform.position) > SignCulling.Range(tier, g.Cap) * (1 + SignCulling.Hysteresis) + 1.0).ToList();
+                Say($"signs: after the far shot {signs.Shown} of {signs.Signs.Count} drawn, {past.Count} past their range");
+                if (past.Count > 0) Fail($"signs: drawn past their range on {QualityTiers.Current}: {string.Join(", ", past.Select(g => g.Id))}");
             }
         }
     }

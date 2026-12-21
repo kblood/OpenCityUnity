@@ -11,7 +11,7 @@ namespace OpenCity.Tests
 {
     /// <summary>
     /// Lane world-signs: the lettered boards from the data (Resources/OpenCitySigns/signs.json, tools/signs.mjs) are the export's
-    /// fascias and station boards, each with its unit's name; the lettering goes on the street face (away from the building, toward
+    /// police station bands and entrance boards (not the fascias, which the city letters itself); the lettering goes on the street face (away from the building, toward
     /// its door), fits the board and is drawn by the baked font.
     /// </summary>
     public class WorldSignsTests
@@ -19,15 +19,15 @@ namespace OpenCity.Tests
         static List<SignEntry> Signs() => WorldSigns.Data();
 
         [Test]
-        public void EveryShopFrontAndStationIsInTheData()
+        public void EveryStationIsInTheDataAndNoFascia()
         {
             var signs = Signs();
             var texts = signs.Select(s => s.Text).ToList();
-            foreach (var name in new[] { "Slant Motor Works", "Wren Corner Market", "Latch & Lead", "Brass Comb Barbers", "Thread & Tack",
-                         "Gullet Burger", "Marrow Diner", "Quay Credit Bank", "Cask & Crown Liquor", "Three Rings Pawn", "Volt & Wire",
-                         "Slice Cellar", "Wren Police Annex", "Wren Police Station" })
+            foreach (var name in new[] { "Wren Police Station", "Midrise Police Station", "Suburb Police Station" })
                 Assert.That(texts, Does.Contain(name), name);
-            Assert.That(signs.Count(s => s.Kind == "fascia"), Is.EqualTo(13));
+            // the storefront fascias carry the city's own lettering (LookKit, the browser's sign atlas): not lettered again
+            Assert.That(signs.Count(s => s.Kind == "fascia"), Is.EqualTo(0));
+            Assert.That(signs.Select(s => s.Kind).Distinct().OrderBy(k => k), Is.EqualTo(new[] { "station-band", "station-entrance" }));
             Assert.That(signs.Count(s => s.Kind == "station-band"), Is.EqualTo(signs.Count(s => s.Kind == "station-entrance")));
             Assert.That(signs.Where(s => s.Kind == "station-entrance").Select(s => s.Text).Distinct(), Is.EqualTo(new[] { "POLICE" }));
             Assert.That(signs.Select(s => s.Id).Distinct().Count(), Is.EqualTo(signs.Count));
@@ -56,13 +56,7 @@ namespace OpenCity.Tests
                 Assert.That(Math.Abs(f.NormalX * f.RightX + f.NormalZ * f.RightZ), Is.LessThan(1e-9), $"{s.Id}: right lies along the face");
                 Assert.That(f.Width, Is.EqualTo(s.Board.Width).Within(1e-9));
             }
-            // Wren Corner Market's fascia faces -z (north, onto the plaza) and sits over its door
-            var market = Signs().First(s => s.Text == "Wren Corner Market").Face();
-            Assert.That(market.NormalZ, Is.EqualTo(-1).Within(1e-3));
-            Assert.That(market.X, Is.EqualTo(72.97).Within(0.01));
-            Assert.That(market.Y, Is.EqualTo(4.62).Within(0.01));
-            // the service row faces +z, the station across the street -z: they face each other
-            Assert.That(Signs().First(s => s.Text == "Slant Motor Works").Face().NormalZ, Is.EqualTo(1).Within(1e-3));
+            // the downtown station faces -z (north), across the street from the service row
             Assert.That(Signs().First(s => s.Text == "Wren Police Station").Face().NormalZ, Is.EqualTo(-1).Within(1e-3));
         }
 
